@@ -32,12 +32,16 @@ export let options = {
   thresholds,
 };
 
+// What a browser accepts: without it the node answers uncompressed, and the test would measure the
+// line to the node instead of the node
+const HEADERS = { 'Accept-Encoding': 'gzip, deflate, br, zstd' };
+
 // Requests the path with its parameters, the run among them where one is given, and counts the
 // answer as an error unless it is 200
 function get(kind, path, params = {}) {
   const all = RUN_ID ? Object.assign({}, params, { runId: RUN_ID }) : params;
   const query = Object.keys(all).map(key => `${key}=${encodeURIComponent(all[key])}`).join('&');
-  const res = http.get(`${BASE_URL}${path}${query ? '?' + query : ''}`, { tags: { name: kind } });
+  const res = http.get(`${BASE_URL}${path}${query ? '?' + query : ''}`, { headers: HEADERS, tags: { name: kind } });
   errorRate.add(res.status !== 200);
   return res;
 }
