@@ -2,7 +2,7 @@
 
 Jupyter notebooks that analyze the data of a run.
 
-- [`data_analysis_guide.ipynb`](data_analysis_guide.ipynb): how to build custom analyses of a run, step by step. It shows how to find and load the tables of a run, and uses them in examples on population and events, descent, the lives of single organisms and evolutionary activity.
+- [`data_analysis_guide.ipynb`](data_analysis_guide.ipynb): how to build custom analyses of a run, step by step. It shows how to find and load the tables of a run, and uses them in examples on population and events, descent, the lives of single organisms and evolutionary activity. A last part adds further examples: the tree of all genomes, the mutations on a line of descent, and where the branches live in the environment.
 
 A notebook reads its data from a node over HTTP. Its first code cell sets `BASE_URL`, the address of the node, and optionally `RUN_ID`, the run to analyze. Without `RUN_ID`, the notebook takes the longest run the node holds.
 
