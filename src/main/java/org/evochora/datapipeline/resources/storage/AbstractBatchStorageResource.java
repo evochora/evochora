@@ -11,7 +11,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -33,6 +32,7 @@ import java.util.BitSet;
 
 import org.evochora.datapipeline.api.contracts.DeltaType;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
+import org.evochora.datapipeline.utils.paths.FolderLevels;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.storage.ITickRelevance;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
@@ -77,20 +77,11 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
 
     private static final Logger log = LoggerFactory.getLogger(AbstractBatchStorageResource.class);
 
-    /**
-     * Digits of a folder name. The width is fixed: it keeps every directory listing below the page
-     * size an object store answers with, and it makes the lexicographic order of the names their
-     * tick order - which holds only as long as no level exceeds {@link #FOLDERS_PER_LEVEL}
-     * folders. A run that needs more ticks than the levels cover gets a further level above them,
-     * never wider names.
-     */
-    private static final int FOLDER_NAME_DIGITS = 3;
+    /** Digits of a folder name; why the width is fixed, {@link FolderLevels} says. */
+    private static final int FOLDER_NAME_DIGITS = FolderLevels.FOLDER_NAME_DIGITS;
 
-    /** Format of a folder name, derived from {@link #FOLDER_NAME_DIGITS}. */
-    private static final String FOLDER_NAME_FORMAT = "%0" + FOLDER_NAME_DIGITS + "d";
-
-    /** Folders a level can hold and still order them by name: ten to the power of the name width. */
-    private static final int FOLDERS_PER_LEVEL = (int) Math.pow(10, FOLDER_NAME_DIGITS);
+    /** Folders a level can hold and still order them by name. */
+    private static final int FOLDERS_PER_LEVEL = FolderLevels.FOLDERS_PER_LEVEL;
 
     /**
      * File names per page where a listing is read to its end. The pages are followed until the
@@ -107,6 +98,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * {@code folderStructure.levels} is absent from the configuration.
      */
     protected final List<Long> folderLevels;
+    /** The folder hierarchy of {@link #folderLevels}, which maps a tick to its folder. */
+    private final FolderLevels folderStructure;
     /**
      * Compression applied to every batch file this resource writes and expected on every file it
      * reads; it also supplies the file extension. Created and validated during construction, so an
@@ -185,34 +178,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         }
 
         // Parse folder structure configuration
-        if (options.hasPath("folderStructure.levels")) {
-            this.folderLevels = options.getLongList("folderStructure.levels")
-                .stream()
-                .map(Number::longValue)
-                .collect(Collectors.toList());
-        } else {
-            // Default: [100M, 100K]
-            this.folderLevels = Arrays.asList(100_000_000L, 100_000L);
-        }
-
-        if (folderLevels.isEmpty()) {
-            throw new IllegalArgumentException("folderStructure.levels cannot be empty");
-        }
-        for (Long level : folderLevels) {
-            if (level <= 0) {
-                throw new IllegalArgumentException("All folder levels must be positive");
-            }
-        }
-        for (int i = 1; i < folderLevels.size(); i++) {
-            long outer = folderLevels.get(i - 1);
-            long inner = folderLevels.get(i);
-            if (outer % inner != 0 || outer / inner > FOLDERS_PER_LEVEL) {
-                throw new IllegalArgumentException(String.format(
-                    "folderStructure.levels %s: level %d must divide level %d into at most %d folders, "
-                        + "because a folder name holds %d digits",
-                    folderLevels, inner, outer, FOLDERS_PER_LEVEL, FOLDER_NAME_DIGITS));
-            }
-        }
+        this.folderStructure = FolderLevels.fromOptions(options);
+        this.folderLevels = folderStructure.levels();
 
         // Parse metrics window configuration (default: 30 seconds)
         this.metricsWindowSeconds = options.hasPath("metricsWindowSeconds")
@@ -1063,41 +1030,13 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *   <li>Tick 123,456,789 → "001/234/"</li>
      *   <li>Tick 5,000,000,000 → "050/000/"</li>
      * </ul>
-     * <p>
-     * The name of a folder is its tick bucket in {@link #FOLDER_NAME_DIGITS} digits, so a bucket
-     * of {@link #FOLDERS_PER_LEVEL} or more has no name that keeps the order. The levels below the
-     * outermost one are bounded by the configuration check; the outermost one is bounded by the
-     * tick, which is why this is checked here.
      *
      * @param tick The tick the folder holds
      * @return The folder path below the run, levels separated by a slash
      * @throws IllegalStateException If the tick lies beyond the ticks the configured levels cover
      */
     private String calculateFolderPath(long tick) {
-        StringBuilder path = new StringBuilder();
-        long remaining = tick;
-
-        for (int i = 0; i < folderLevels.size(); i++) {
-            long divisor = folderLevels.get(i);
-            long bucket = remaining / divisor;
-
-            if (bucket >= FOLDERS_PER_LEVEL) {
-                throw new IllegalStateException(String.format(
-                    "Tick %d needs folder %d on the level dividing by %d, and a folder name holds "
-                        + "%d digits: configure a further level above %d to reach these ticks",
-                    tick, bucket, divisor, FOLDER_NAME_DIGITS, folderLevels.get(0)));
-            }
-
-            path.append(String.format(FOLDER_NAME_FORMAT, bucket));
-
-            if (i < folderLevels.size() - 1) {
-                path.append("/");
-            }
-
-            remaining %= divisor;
-        }
-
-        return path.toString();
+        return folderStructure.folderPath(tick);
     }
 
     /**

@@ -14,6 +14,9 @@ import org.evochora.datapipeline.api.resources.database.dto.TickRange;
  * as Parquet, the form the analyzer and analysis tools read; how the store keeps them is its own
  * business.
  * <p>
+ * <strong>Names.</strong> A run id and a table id follow the rule of names
+ * {@link IAnalyticsDataWriter} states.
+ * <p>
  * <strong>Thread Safety:</strong> Implementations are thread-safe, and reading does not wait for
  * the end of a run: rows are readable as soon as they are written.
  */
@@ -32,7 +35,8 @@ public interface IAnalyticsDataReader extends IResource {
      *
      * @param runId The run
      * @return The catalog; empty for a run the store holds nothing for
-     * @throws IOException if the store cannot be read
+     * @throws IllegalArgumentException if the run id breaks the rule of names
+     * @throws IOException              if the store cannot be read
      */
     AnalyticsCatalog readCatalog(String runId) throws IOException;
 
@@ -42,7 +46,8 @@ public interface IAnalyticsDataReader extends IResource {
      * @param runId The run
      * @return The smallest and the greatest tick over all tables of the run; empty while no table
      *         holds a row, and for a run the store holds nothing for
-     * @throws IOException if the store cannot be read
+     * @throws IllegalArgumentException if the run id breaks the rule of names
+     * @throws IOException              if the store cannot be read
      */
     Optional<TickRange> tickRange(String runId) throws IOException;
 
@@ -83,7 +88,8 @@ public interface IAnalyticsDataReader extends IResource {
      *                     as written
      * @return The Parquet file, which holds the table's columns and no row when no row matches;
      *         the caller closes it
-     * @throws IllegalArgumentException   if a tick bound is negative, if the tick interval is
+     * @throws IllegalArgumentException   if the run id or the table id breaks the rule of names,
+     *                                    if a tick bound is negative, if the tick interval is
      *                                    smaller than 1, or if one is given for a table of kind
      *                                    {@link org.evochora.datapipeline.api.analytics.TableKind#EVENTS}
      * @throws AnalyticsNotFoundException if the store holds no such table for the run

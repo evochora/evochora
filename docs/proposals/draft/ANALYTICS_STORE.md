@@ -209,13 +209,28 @@ Package `org.evochora.datapipeline.resources.analytics`.
 
 | Class | What it is |
 |---|---|
+| `AbstractAnalyticsResource` | What every implementation needs: the rules of the contract, and the engine that computes an answer. |
 | `DuckDbAnalyticsResource` | The default: one DuckDB file, one schema per run, one table per plugin. |
 | `ParquetFilesAnalyticsResource` | Parquet files under `storage/<runId>/analytics/`, as today. |
 | `wrappers.MonitoredAnalyticsDataWriter` | The wrapper an indexer gets for its binding; counts what this one indexer writes. |
 
-Both resources extend `AbstractResource`, hand out the wrapper as `IContextualResource` for the
-usage type `analytics-write`, and are closed by the service manager. The HTTP process gets the
-resource itself, as it does today.
+Both resources hand out the wrapper as `IContextualResource` for the usage type
+`analytics-write`, and are closed by the service manager. The HTTP process gets the resource
+itself, as it does today.
+
+**`AbstractAnalyticsResource`**
+
+- It checks a description and the rows of a write against the contract, checks what a read asks
+  for, hands out the wrapper, counts, and reports failures the same way for every implementation.
+- It holds a DuckDB as the engine that computes an answer and writes it as Parquet, bounded by
+  `memoryLimit`, `threads` and `maxConcurrentReads`. An implementation names the source the engine
+  reads: its own tables, the files of a tick range, and for a store on another database a table
+  of that database, which DuckDB can attach. The contract asks for Parquet, so every
+  implementation needs such an engine, and what a tick interval means is computed in one place
+  instead of once per implementation.
+- Where the rows live, how they are written and replaced, and how descriptions and runs are kept
+  is left to the implementation. A level between the two, one neutral class above one bound to
+  DuckDB, was rejected: no implementation would extend the neutral one.
 
 **`DuckDbAnalyticsResource`**
 
@@ -245,6 +260,31 @@ resource itself, as it does today.
   interval. It stores no levels. On the run of 1.08 billion ticks the node needs 0.7 to 1.7 s to
   read the 2,167 files of a table, where a card that shows the whole run gets its coarse level in
   0.12 s today.
+- A file is written under a temporary name and renamed. What a killed process leaves under such a
+  name stays and is passed over by every listing, as the storage resource does it; nothing walks
+  the runs when the node starts.
+- A table is read while it is written: a listing passes over an entry that vanishes, as the
+  temporary file of a write does, and a chunk that is written again replaces its file in one
+  rename.
+- It has no transaction, and adds no logic for what the operation of a run does not produce. A
+  change of a table's structure is not guarded against a write at the same moment, which takes
+  two indexers that disagree about the table. A read can fail once when a chunk that held rows
+  is written again without any while it is read, which takes indexing a run again into its
+  existing files with a plugin that computes otherwise. `DuckDbAnalyticsResource` holds both,
+  and its own tests show it.
+
+Two parts of the storage resource become helpers under `datapipeline.utils` that it and the
+Parquet resource both use: the rule that maps a tick to folders of a fixed name width, which keeps
+a listing below the page size of an object store and the names in tick order, and the walk over a
+directory that passes over an entry that vanishes. Both are an offer: a resource that orders its
+files otherwise is free to. The rule for the paths of the storage resource stays with it; the
+analytics resources have the rule of names below.
+
+**Names.** A run id and a table id consist of the ASCII letters, the digits, `-` and `_`, and are
+none of the names Windows reserves for devices. The rule is part of the contract and is checked
+in `AbstractAnalyticsResource` for every call, so that a plugin whose table one operating system
+or one implementation takes is taken by every one. It lists what is allowed instead of what is
+not: a name becomes a directory or a schema, and what must be kept out differs between them.
 
 ## The indexer
 

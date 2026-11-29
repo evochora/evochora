@@ -20,6 +20,14 @@ import org.evochora.datapipeline.api.resources.database.dto.TickRange;
  * is what lets the batches of a run reach an indexer more than once, also two indexers at the
  * same time.
  * <p>
+ * <strong>Names.</strong> A run id and a table id consist of the ASCII letters {@code a-z} and
+ * {@code A-Z}, the digits, {@code -} and {@code _}, at least one character, and are none of the
+ * names Windows reserves for devices ({@code CON}, {@code PRN}, {@code AUX}, {@code NUL},
+ * {@code COM1} to {@code COM9}, {@code LPT1} to {@code LPT9}) in any case. A name becomes a
+ * directory or a schema, and a plugin whose table is accepted on one operating system or by one
+ * implementation must be accepted on every one. The rule holds for every method of this interface
+ * and of {@link IAnalyticsDataReader}; the names of columns are not bound by it.
+ * <p>
  * <strong>Thread Safety:</strong> Implementations are thread-safe. Several writers may write to one
  * run at the same time, also to the same table and from different processes where the store is
  * reached by more than one.
@@ -43,7 +51,8 @@ public interface IAnalyticsDataWriter extends IResource {
      * @param runId The run the table belongs to
      * @param table The table: its id, its kind, its columns and their descriptions
      * @param cards The cards that draw the table; empty for a table without a card
-     * @throws IllegalArgumentException if the description is not sound in itself: the first column
+     * @throws IllegalArgumentException if the run id or the table id breaks the rule of names; if
+     *                                  the description is not sound in itself: the first column
      *                                  is not {@code tick} of type {@code BIGINT}; the kind, a
      *                                  text or a column's type is missing or no type of
      *                                  {@link org.evochora.datapipeline.api.analytics.ColumnType};
@@ -81,7 +90,8 @@ public interface IAnalyticsDataWriter extends IResource {
      *                   value is null or of the class
      *                   {@link org.evochora.datapipeline.api.analytics.ColumnType#getJavaType()}
      *                   names for the type of its column, and the tick of a row is never null
-     * @throws IllegalArgumentException   if no tick range is given; if a range begins at the first
+     * @throws IllegalArgumentException   if the run id or the table id breaks the rule of names; if
+     *                                    no tick range is given; if a range begins at the first
      *                                    tick of a range the table was written with before and
      *                                    ends at another tick; if a row has another number of
      *                                    values than the table has columns, a value of another

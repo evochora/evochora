@@ -7,20 +7,14 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.FileVisitOption;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -30,6 +24,7 @@ import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
 import org.evochora.datapipeline.api.resources.storage.IAnalyticsStorageRead;
 import org.evochora.datapipeline.api.resources.storage.IAnalyticsStorageWrite;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
+import org.evochora.datapipeline.utils.paths.FileTrees;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -247,7 +242,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource
 
         try {
             // Skip .tmp files and the superseded folder
-            List<Path> validPaths = regularFilesUnder(searchDir.toPath()).stream()
+            List<Path> validPaths = FileTrees.regularFilesUnder(searchDir.toPath()).stream()
                     .filter(path -> !path.getFileName().toString().endsWith(".tmp"))
                     .filter(path -> !path.toString().replace(File.separatorChar, '/').contains("/superseded/"))
                     .toList();
@@ -466,43 +461,6 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource
     }
 
     /**
-     * The regular files under a directory, at any depth.
-     * <p>
-     * The walk follows symbolic links, as reading a file does, so that every file a read can open
-     * is listed; a link that leads back into the walk fails it, and a link to nothing is skipped,
-     * as a read of it fails too.
-     * <p>
-     * A writer stores a file under a temporary name and renames it once complete, so a file seen in
-     * a directory can be gone by the time the walk reads its attributes. Such a file is skipped; any
-     * other failure is thrown.
-     *
-     * @param dir the directory to walk
-     * @return the regular files under it, in no particular order
-     * @throws IOException if the walk fails for another reason than a file disappearing
-     */
-    private static List<Path> regularFilesUnder(Path dir) throws IOException {
-        List<Path> files = new ArrayList<>();
-        Files.walkFileTree(dir, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                if (attributes.isRegularFile()) {
-                    files.add(file);
-                }
-                return FileVisitResult.CONTINUE;
-            }
-
-            @Override
-            public FileVisitResult visitFileFailed(Path file, IOException e) throws IOException {
-                if (e instanceof NoSuchFileException) {
-                    return FileVisitResult.CONTINUE;
-                }
-                throw e;
-            }
-        });
-        return files;
-    }
-
-    /**
      * Names the directory a listing has to walk to find every file whose path starts with a prefix.
      * <p>
      * A run holds one directory per metric and level, and a listing for one of them has no reason
@@ -545,7 +503,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource
         if (walkRoot == null) {
             return Collections.emptyList();
         }
-        return regularFilesUnder(walkRoot).stream()
+        return FileTrees.regularFilesUnder(walkRoot).stream()
                 .map(p -> rootPath.relativize(p))
                 .map(Path::toString)
                 .map(s -> s.replace(File.separatorChar, '/'))
@@ -573,7 +531,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource
             return Collections.emptyList();
         }
 
-        return regularFilesUnder(walkRoot).stream()
+        return FileTrees.regularFilesUnder(walkRoot).stream()
                 .map(p -> rootPath.relativize(p))
                 .map(Path::toString)
                 .map(s -> s.replace(File.separatorChar, '/'))
@@ -612,7 +570,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource
         long maxTick = Long.MIN_VALUE;
         boolean found = false;
 
-        List<String> paths = regularFilesUnder(walkRoot).stream()
+        List<String> paths = FileTrees.regularFilesUnder(walkRoot).stream()
             .map(p -> rootPath.relativize(p))
             .map(Path::toString)
             .map(s -> s.replace(File.separatorChar, '/'))

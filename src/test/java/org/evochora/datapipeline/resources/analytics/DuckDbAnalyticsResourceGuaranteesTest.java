@@ -176,6 +176,67 @@ class DuckDbAnalyticsResourceGuaranteesTest {
     }
 
     @Test
+    void aReaderSeesAChunkThatIsEmptiedAndFilledWholeOrNotAtAll() throws Exception {
+        open(Map.of());
+        store.describeTable(RUN, vitals(), List.of());
+        int chunks = 4;
+        int rounds = 6;
+        AtomicBoolean writing = new AtomicBoolean(true);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Void> writer = pool.submit(() -> {
+                try {
+                    for (int round = 1; round <= rounds; round++) {
+                        for (int index = 0; index < chunks; index++) {
+                            List<Object[]> rows = (round + index) % 2 == 0 ? List.of() : rows(index, round);
+                            store.replaceRows(RUN, VITALS, List.of(chunk(index)), rows);
+                        }
+                    }
+                } finally {
+                    writing.set(false);
+                }
+                return null;
+            });
+            Future<Integer> reader = pool.submit(() -> {
+                int answers = 0;
+                do {
+                    for (List<Integer> ofOneChunk : aliveByChunk().values()) {
+                        assertThat(ofOneChunk).hasSize(TICKS_PER_CHUNK);
+                        assertThat(Set.copyOf(ofOneChunk)).hasSize(1);
+                    }
+                    answers++;
+                } while (writing.get());
+                return answers;
+            });
+
+            writer.get(60, TimeUnit.SECONDS);
+            assertThat(reader.get(60, TimeUnit.SECONDS)).isPositive();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** The values of alive the table holds, by the chunk of their tick, read through an answer of the store. */
+    private Map<Long, List<Integer>> aliveByChunk() throws Exception {
+        Path file = Files.createTempFile(dir, "answer-", ".parquet");
+        try (AnalyticsParquet answer = store.readParquet(RUN, VITALS, null, null, null)) {
+            Files.copy(answer.content(), file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        Map<Long, List<Integer>> values = new java.util.HashMap<>();
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:");
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("SELECT tick, alive FROM read_parquet('"
+                 + file.toAbsolutePath().toString().replace("\\", "/") + "')")) {
+            while (result.next()) {
+                values.computeIfAbsent(result.getLong(1) / (STEP * TICKS_PER_CHUNK), chunk -> new ArrayList<>())
+                    .add(result.getInt(2));
+            }
+        }
+        Files.delete(file);
+        return values;
+    }
+
+    @Test
     void withOneReadAtATimeEveryOneOfManyReadsIsAnswered() throws Exception {
         open(Map.of("maxConcurrentReads", 1));
         store.describeTable(RUN, vitals(), List.of());

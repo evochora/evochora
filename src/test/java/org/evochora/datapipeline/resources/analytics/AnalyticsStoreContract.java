@@ -452,6 +452,61 @@ abstract class AnalyticsStoreContract {
     }
 
     @Test
+    void readsAreAnsweredWhileTheChunksOfTheTableAreReplaced() throws Exception {
+        int chunks = 4;
+        int rounds = 6;
+        int readers = 2;
+        writeVitals(RUN, 0, 1, 2, 3);
+        java.util.concurrent.atomic.AtomicBoolean written = new java.util.concurrent.atomic.AtomicBoolean();
+        ExecutorService pool = Executors.newFixedThreadPool(readers + 1);
+        try {
+            Future<Void> writing = pool.submit(() -> {
+                try {
+                    // Every chunk is written again with other rows, as a chunk that is recorded
+                    // again is while somebody looks at the table
+                    for (int round = 1; round <= rounds; round++) {
+                        for (int index = 0; index < chunks; index++) {
+                            writer.replaceRows(RUN, VITALS, List.of(chunk(index)), vitalRows(index, round * 1000));
+                        }
+                    }
+                    return null;
+                } finally {
+                    written.set(true);
+                }
+            });
+            List<Future<Integer>> reading = new ArrayList<>();
+            for (int r = 0; r < readers; r++) {
+                reading.add(pool.submit(() -> {
+                    int answers = 0;
+                    do {
+                        Map<Long, List<List<Object>>> byChunk = new LinkedHashMap<>();
+                        for (List<Object> row : rows(RUN, VITALS)) {
+                            byChunk.computeIfAbsent((Long) row.get(0) / CHUNK_SPAN, chunk -> new ArrayList<>()).add(row);
+                        }
+                        assertThat(byChunk).hasSize(chunks);
+                        for (List<List<Object>> ofOneChunk : byChunk.values()) {
+                            // alive is the offset of one write plus the tick's number: the rows of
+                            // a chunk an answer holds are all of them, from one write
+                            assertThat(ofOneChunk).hasSize(TICKS_PER_CHUNK);
+                            assertThat(ofOneChunk)
+                                .extracting(row -> (Integer) row.get(1) - (int) ((Long) row.get(0) / STEP))
+                                .containsOnly((Integer) ofOneChunk.get(0).get(1) - (int) ((Long) ofOneChunk.get(0).get(0) / STEP));
+                        }
+                        answers++;
+                    } while (!written.get());
+                    return answers;
+                }));
+            }
+            writing.get(120, TimeUnit.SECONDS);
+            for (Future<Integer> answers : reading) {
+                assertThat(answers.get(120, TimeUnit.SECONDS)).isPositive();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void severalWritersDescribeTheSameTableAtTheSameTime() throws Exception {
         int writers = 4;
         ExecutorService pool = Executors.newFixedThreadPool(writers);
@@ -784,6 +839,54 @@ abstract class AnalyticsStoreContract {
 
         assertThatThrownBy(() -> writer.describeTable(RUN, withoutTick, List.of()))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** The vitals table under another id. */
+    private static TableDescription vitalsNamed(String id) {
+        return new TableDescription(id, vitals().description(), vitals().kind(), vitals().tickIntervals(),
+            vitals().columns());
+    }
+
+    @Test
+    void namesOfAsciiLettersDigitsDashesAndUnderscoresAreTaken() throws Exception {
+        String run = "20260103-120000-cccccccc-0000-0000-0000-000000000003";
+
+        for (String table : List.of("vital_stats", "Table-2")) {
+            writer.describeTable(run, vitalsNamed(table), List.of());
+            writer.replaceRows(run, table, List.of(chunk(0)), vitalRows(0, 100));
+            assertThat(rows(run, table)).as(table).hasSize(TICKS_PER_CHUNK);
+        }
+
+        assertThat(reader.readCatalog(run).tables()).extracting(TableDescription::id)
+            .containsExactly("Table-2", "vital_stats");
+        assertThat(reader.tickRange(run)).isPresent();
+    }
+
+    @Test
+    void aNameOfOtherCharactersOrOfAWindowsDeviceIsRefusedByEveryMethod() throws Exception {
+        writeVitals(RUN, 0);
+
+        for (String name : List.of("a/b", "a.b", "a:b", "a b", "\u00e4", "", "..", "con", "COM1", "nul")) {
+            assertThatThrownBy(() -> writer.describeTable(name, vitals(), List.of()))
+                .as("run '%s' described", name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> writer.describeTable(RUN, vitalsNamed(name), List.of()))
+                .as("table '%s' described", name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> writer.replaceRows(name, VITALS, List.of(chunk(0)), List.of()))
+                .as("run '%s' written", name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> writer.replaceRows(RUN, name, List.of(chunk(0)), List.of()))
+                .as("table '%s' written", name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> reader.readCatalog(name))
+                .as("catalog of run '%s'", name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> reader.tickRange(name))
+                .as("tick range of run '%s'", name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> reader.readParquet(name, VITALS, null, null, null))
+                .as("run '%s' read", name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> reader.readParquet(RUN, name, null, null, null))
+                .as("table '%s' read", name).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        assertThat(reader.listRunIds()).containsExactly(RUN);
+        assertThat(ticks(RUN, VITALS)).hasSize(TICKS_PER_CHUNK);
     }
 
     // ---------------------------------------------------------------- runs
