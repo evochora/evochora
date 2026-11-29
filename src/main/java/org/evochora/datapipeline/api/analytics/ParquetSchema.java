@@ -31,16 +31,30 @@ import java.util.List;
  * added up. Rows of a {@code SUM} column are read by adding those falling into a range, never by
  * picking one, since a window reaching the end of a batch leaves its part as a row of its own.
  * <p>
+ * <strong>Kind.</strong> A table is a {@link TableKind#TIME_SERIES} unless the builder is told
+ * that it is a list of {@link TableKind#EVENTS}, which may hold no {@code SUM} column.
+ * <p>
  * <strong>Thread Safety:</strong> Immutable after construction.
  */
 public final class ParquetSchema {
     
     private final String description;
+    private final TableKind kind;
     private final List<Column> columns;
     
-    private ParquetSchema(String description, List<Column> columns) {
+    private ParquetSchema(String description, TableKind kind, List<Column> columns) {
         this.description = description;
+        this.kind = kind;
         this.columns = Collections.unmodifiableList(new ArrayList<>(columns));
+    }
+
+    /**
+     * Says what the rows of the table are.
+     *
+     * @return The kind of the table
+     */
+    public TableKind getKind() {
+        return kind;
     }
 
     /**
@@ -207,6 +221,7 @@ public final class ParquetSchema {
      */
     public static final class Builder {
         private final String description;
+        private TableKind kind = TableKind.TIME_SERIES;
         private final List<Column> columns = new ArrayList<>();
         
         private Builder(String description) {
@@ -248,16 +263,44 @@ public final class ParquetSchema {
         }
         
         /**
+         * Says what the rows of the table are. A table is a {@link TableKind#TIME_SERIES} unless
+         * this is called.
+         *
+         * @param kind The kind of the table
+         * @return This builder for chaining
+         * @throws IllegalArgumentException if the kind is null
+         */
+        public Builder kind(TableKind kind) {
+            if (kind == null) {
+                throw new IllegalArgumentException("Table kind must not be null");
+            }
+            this.kind = kind;
+            return this;
+        }
+
+        /**
          * Builds the schema.
          *
          * @return Immutable ParquetSchema
-         * @throws IllegalStateException if no columns were added
+         * @throws IllegalStateException if no columns were added, or a list of events declares a
+         *         summed column
          */
         public ParquetSchema build() {
             if (columns.isEmpty()) {
                 throw new IllegalStateException("Schema must have at least one column");
             }
-            return new ParquetSchema(description, columns);
+            if (kind == TableKind.EVENTS) {
+                for (Column column : columns) {
+                    // A sum over a range of ticks belongs to a row that stands for the range, and
+                    // a list of events has no such row
+                    if (column.aggregation() == Aggregation.SUM) {
+                        throw new IllegalStateException("Column '" + column.name() + "' is declared "
+                            + Aggregation.SUM + " in a table of kind " + TableKind.EVENTS
+                            + "; only a " + TableKind.TIME_SERIES + " has rows a sum can stand in");
+                    }
+                }
+            }
+            return new ParquetSchema(description, kind, columns);
         }
     }
 }

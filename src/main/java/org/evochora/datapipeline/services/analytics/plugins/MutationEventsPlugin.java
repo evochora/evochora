@@ -9,6 +9,7 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -62,6 +63,7 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
         .column("old_value", ColumnType.INTEGER,
             "The molecule before the write, as the one number that holds its type and its value.")
         .column("new_value", ColumnType.INTEGER, "The molecule after the write, in the same form.")
+        .kind(TableKind.EVENTS)
         .build();
 
     /**

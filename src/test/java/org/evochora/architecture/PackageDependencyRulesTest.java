@@ -11,9 +11,10 @@ import com.tngtech.archunit.junit.ArchTag;
 import com.tngtech.archunit.junit.ArchTest;
 
 /**
- * Enforces which top-level packages may reference which other top-level packages.
+ * Enforces which top-level packages may reference which other top-level packages, and which parts
+ * of {@code datapipeline} may reference which other parts of it.
  * <p>
- * The permitted graph is:
+ * The permitted graph of the top-level packages is:
  * <pre>
  * cli          -&gt;  node, datapipeline, compiler, runtime
  * node         -&gt;  datapipeline, runtime
@@ -38,6 +39,11 @@ import com.tngtech.archunit.junit.ArchTest;
  * <p>
  * Rules are written in the direction of the graph — "whom may I use" — so that they read the same
  * way the graph above does.
+ * <p>
+ * Inside {@code datapipeline} the rules keep a service apart from the resource it uses: a service
+ * and a controller know a resource by its interface under {@code datapipeline.api}, never by the
+ * class that implements it. That is what lets the configuration put another implementation behind
+ * the same interface, one in the same process or one reached over a network.
  * <p>
  * The Protobuf messages generated from {@code src/main/proto} are checked like any other
  * production code. What the generator emits is determined entirely by hand-written
@@ -134,6 +140,79 @@ class PackageDependencyRulesTest {
                 .should().dependOnClassesThat().resideInAnyPackage(
                         ROOT + ".compiler..",
                         ROOT + ".cli..")
+                .check(classes);
+    }
+
+    /**
+     * {@code datapipeline.api} references neither a resource nor a service.
+     * <p>
+     * It holds what resources and services agree on. An interface that named one of their classes
+     * would tie everything that uses it to that class.
+     */
+    @ArchTest
+    static void datapipelineApiDependsOnNoResourceAndNoService(JavaClasses classes) {
+        noClasses().that().resideInAPackage(ROOT + ".datapipeline.api..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        ROOT + ".datapipeline.resources..",
+                        ROOT + ".datapipeline.services..")
+                .check(classes);
+    }
+
+    /**
+     * A resource references no service.
+     * <p>
+     * A resource serves whichever service the configuration binds to it and cannot know which.
+     */
+    @ArchTest
+    static void datapipelineResourcesDependOnNoService(JavaClasses classes) {
+        noClasses().that().resideInAPackage(ROOT + ".datapipeline.resources..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".datapipeline.services..")
+                .check(classes);
+    }
+
+    /**
+     * A service references no class that implements a resource.
+     * <p>
+     * It is handed its resources by the service manager and uses them through the interfaces under
+     * {@code datapipeline.api.resources}. A service that named an implementation would run against
+     * that one only.
+     */
+    @ArchTest
+    static void datapipelineServicesDependOnNoResourceImplementation(JavaClasses classes) {
+        noClasses().that().resideInAPackage(ROOT + ".datapipeline.services..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".datapipeline.resources..")
+                .check(classes);
+    }
+
+    /**
+     * The HTTP process of the node references no class that implements a resource.
+     * <p>
+     * Its controllers read from resources as the services write to them, through the interfaces
+     * the configuration binds.
+     */
+    @ArchTest
+    static void httpProcessDependsOnNoResourceImplementation(JavaClasses classes) {
+        noClasses().that().resideInAPackage(ROOT + ".node.processes.http..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".datapipeline.resources..")
+                .check(classes);
+    }
+
+    /**
+     * No resource, and no interface of one, references an analytics plugin.
+     * <p>
+     * A resource that stores what plugins compute is told what a table is, in the description the
+     * plugin gave of it. It takes that description as data and knows nothing of plugins, so that
+     * it stores a table whoever computed it.
+     */
+    @ArchTest
+    static void resourcesDependOnNoAnalyticsPlugin(JavaClasses classes) {
+        noClasses().that().resideInAnyPackage(
+                        ROOT + ".datapipeline.api.resources..",
+                        ROOT + ".datapipeline.resources..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".datapipeline.api.analytics.IAnalyticsPlugin")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".datapipeline.api.analytics.AbstractAnalyticsPlugin")
                 .check(classes);
     }
 

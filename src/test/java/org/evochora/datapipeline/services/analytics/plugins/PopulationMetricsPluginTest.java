@@ -15,6 +15,7 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -61,6 +62,11 @@ class PopulationMetricsPluginTest {
         Config config = ConfigFactory.parseMap(Map.of("metricId", "population"));
         plugin.configure(config);
         plugin.initialize(createTestContext());
+    }
+
+    @Test
+    void theTableIsATimeSeries() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.TIME_SERIES);
     }
 
     @Test

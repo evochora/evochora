@@ -9,6 +9,7 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -53,6 +54,7 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
             "The tick the organism died at, which lies before the recorded tick that reported it.")
         .column("cause", ColumnType.INTEGER,
             "What the organism died of, as a number. " + DeathCause.numberedCauses())
+        .kind(TableKind.EVENTS)
         .build();
 
     /** Bytes one row takes while it is held: its object array with a boxed number per column. */

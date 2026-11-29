@@ -10,6 +10,7 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 
@@ -61,6 +62,7 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
             + "run started with, and 0 when the parent had no genome.")
         .column("first_birth_tick", ColumnType.BIGINT,
             "The earliest birth among the newborns of this row, as a tick.")
+        .kind(TableKind.EVENTS)
         .build();
 
     /** One genome and the genome it arose from; {@code parentGenome} is null for a founder. */

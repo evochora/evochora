@@ -15,12 +15,13 @@ import java.util.Map;
  *
  * @param id            Storage metric identifier of the table, under which its files are found
  * @param description   What the table holds and what one row of it is
+ * @param kind          What the rows of the table are, which decides how it can be read
  * @param tickIntervals Ticks between two rows for each level of detail the table has, by level
  *                      name ("lod0", "lod1", ...), finest first
  * @param columns       The columns, in the order they stand in a row
  */
-public record TableDescription(String id, String description, Map<String, Integer> tickIntervals,
-                               List<Column> columns) {
+public record TableDescription(String id, String description, TableKind kind,
+                               Map<String, Integer> tickIntervals, List<Column> columns) {
 
     /** Name of the file a table's description is written to, next to the table's files. */
     public static final String FILE_NAME = "table.json";
@@ -61,7 +62,8 @@ public record TableDescription(String id, String description, Map<String, Intege
             columns.add(new Column(column.name(), column.type().getSqlType(),
                 column.aggregation() == Aggregation.SUM, column.description()));
         }
-        return new TableDescription(plugin.getMetricId(), schema.getDescription(), tickIntervals, columns);
+        return new TableDescription(plugin.getMetricId(), schema.getDescription(), schema.getKind(),
+            tickIntervals, columns);
     }
 
     /**

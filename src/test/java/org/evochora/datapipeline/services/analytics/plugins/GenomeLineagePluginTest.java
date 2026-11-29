@@ -11,6 +11,7 @@ import java.util.Map;
 import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -38,6 +39,11 @@ class GenomeLineagePluginTest {
         plugin = new GenomeLineagePlugin();
         plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "genome_lineage")));
         plugin.initialize(context());
+    }
+
+    @Test
+    void theTableIsAListOfEvents() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.EVENTS);
     }
 
     @Test

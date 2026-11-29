@@ -58,6 +58,20 @@ database for analysis is built for, and what a store of immutable files is not.
   only and leaves no trace. `MERGE` was rejected: it needs the columns that identify a row, which
   every plugin would have to name, and it leaves rows standing that the repeated chunk no longer
   produces.
+- **What the interface promises is the replacement of each tick range as a whole**, and that
+  repeating a write leaves every row once. A write with several ranges may be seen with some of
+  them replaced, and a failed one may leave some replaced. A store of files cannot replace several
+  files in one step, and the indexer needs no more: a failed write leaves the batch unacknowledged
+  and is repeated. The DuckDB resource does more, the whole write in one transaction, and tests of
+  its own hold it to that.
+- **Two writers of the same chunk are ordered by the database, not by the process.** DuckDB lets
+  two transactions that fill the same empty tick range both commit, which leaves the rows twice. A
+  small table per run, `catalog/chunks`, holds one row per written chunk of each table with the
+  table and the chunk's first tick as its primary key; every write enters its chunks there in its
+  transaction. Of two writers of one chunk one fails on that key and repeats. A lock in the process
+  was rejected because it does not exist between two processes. This is what the table
+  `environment_chunks` and its key do for the environment chunks. The key is that of the chunk,
+  not of a row: the data tables stay without one.
 - **Tables get no primary key.** An index on it speeds up only the lookup of single rows, slows
   down every write, and nothing in the code needs it.
 - **The indexer hands over rows, not Parquet**, one table per call. Serialization belongs to the
@@ -75,10 +89,19 @@ database for analysis is built for, and what a store of immutable files is not.
 - **A plugin says whether its table is a time series or a list of events.** A request with a tick
   interval for a list of events is refused: a selection of events is not a coarser picture of them
   but a different set, and an answer that looks like a valid table would be taken for one.
-- **Changed columns are refused.** When a table of a run already holds rows and a build describes
-  it with other columns, the description is rejected with the table and the difference. This is
-  the rule that a run is read and resumed by the build that wrote it; the analytics of a run can
-  be indexed again without touching its recording.
+- **A store holds a table to its structure, not to how it is read.** When a table of a run
+  already holds rows and a build describes it with other columns, by name, type or order, the
+  description is rejected with the table and the difference. This is the rule that a run is read
+  and resumed by the build that wrote it; the analytics of a run can be indexed again without
+  touching its recording. How the table is read may change over its rows: its texts, its kind,
+  which columns are summed. The stored rows do not depend on it, so a corrected declaration needs
+  no new indexing. A plugin that changes what the values of a column mean gives the column a new
+  name.
+- **A value has exactly the class of its column's type.** `ColumnType` names the Java class a value
+  of each type has wherever rows are handed on as objects. A plugin returns that class, the indexer
+  checks it when the plugin returns its rows and converts nothing, and a store refuses any other.
+  Today the indexer converts whatever number it gets, cutting off what does not fit. How a store
+  keeps a type is its own business.
 - **`vital_stats` counts births as it counts deaths.** It gets a column `births`, summed, that
   counts every organism first reported by a recorded tick, the ancestors of the run included, and
   loses `total_born`. Births and deaths of a tick range are then two sums, and the births agree
@@ -86,12 +109,17 @@ database for analysis is built for, and what a store of immutable files is not.
 - **A plugin states the greatest number of rows it returns for one recorded tick**, one unless it
   says otherwise. The indexer holds the rows of a write in the heap and computes its memory
   estimate from that number, the recorded ticks of a write and the columns.
-- **DuckDB is bounded by two settings of the resource**: `memoryLimit`, a fixed size, default
-  128 MB, and `threads`, default 1. DuckDB takes its memory outside the Java heap and, left alone,
-  up to 80 % of the machine's memory and all its cores. A fixed size was chosen over a share of
-  the machine's memory because every other bound in the node is one and the memory estimate can
-  state it. With one thread DuckDB adds no thread to the node: a query runs in the thread that
-  asks. The memory estimate lists the limit as a figure outside the heap.
+- **DuckDB is bounded by three settings of the resource**: `memoryLimit`, a fixed size, default
+  256 MB; `maxConcurrentReads`, default 10; and `threads`, default 1. DuckDB takes its memory
+  outside the Java heap and, left alone, up to 80 % of the machine's memory and all its cores. A
+  fixed size was chosen over a share of the machine's memory because every other bound in the
+  node is one and the memory estimate can state it. The memory estimate lists the limit as a
+  figure outside the heap. With one thread DuckDB adds no thread to the node: a query runs in the
+  thread that asks, so the queries of several requests run side by side all the same.
+  Many queries at once do not make DuckDB slower under its limit but make some of them fail, so
+  the resource lets only `maxConcurrentReads` run and the others wait. The default lets the cards
+  of one page of the analyzer load together, with half of what the memory limit was measured to
+  hold; the two settings are changed together.
 - **All runs share one database file, with one schema per run**, at
   `<dataBaseDir>/analytics/analytics.duckdb`. Only schemas are reachable through DuckDB's remote
   protocol, so only this layout is the same in-process and across processes. A run is removed by
@@ -157,16 +185,23 @@ contract, by an interval for a list of events or a row outside the ranges, gets 
 
 ### Reading at a tick interval
 
-The tick ranges of an answer are counted from tick 0: with the interval `I`, the range `k` holds
-the ticks `k·I` to `(k+1)·I − 1`. `tickFrom` and `tickTo` choose the rows first; the ranges at the
-ends of an answer can therefore be incomplete.
+The tick ranges of an answer are counted from `tickFrom`, or from tick 0 where none is given: with
+that first tick `F` and the interval `I`, the range `k` holds the ticks `F + k·I` to
+`F + (k+1)·I − 1`. Every range covers the same number of ticks, except the last one where `tickTo`
+or the end of the table cuts it short.
+
+The ranges begin where the reader's stretch begins, and not on a grid fixed for the run, because
+the cards of the analyzer draw one stretch at intervals of their own: a grid per interval would
+leave the first bar of a card incomplete, or make every card widen the stretch to its own grid and
+show another one than its neighbours. The price is that the value of a bar depends on where the
+stretch begins.
 
 - A column declared `SAMPLE` takes its value from the first row of the range.
 - A column declared `SUM` takes the sum over all rows of the range. A table with such a column
   holds one row per recorded tick, which the indexer already enforces.
 - A time series with several rows per recorded tick, such as one row per genome, returns all rows
   of the first recorded tick of the range.
-- The column `tick` of every returned row is `k·I`.
+- The column `tick` of every returned row is `F + k·I`, the first tick of its range.
 
 ## The resources
 
@@ -184,10 +219,14 @@ resource itself, as it does today.
 
 **`DuckDbAnalyticsResource`**
 
-- The schema of a run is named by its run id. Two small tables in it hold the descriptions of the
-  run's tables and cards; a data table is created from the description when it is first given.
+- The schema of a run is named by its run id. Three small tables in it stand beside the data
+  tables: `catalog/tables` and `catalog/cards` with the descriptions, `catalog/chunks` with the
+  written chunks. A data table is created from the description when it is first given.
 - `replaceRows` writes the rows into a temporary table of its connection first and then, in one
-  transaction, deletes the tick ranges and inserts from there.
+  transaction, enters the chunks in `catalog/chunks`, deletes the tick ranges and inserts from
+  there. A transaction that fails on a conflict with another is repeated.
+- `tempDirectory` belongs to the resource alone, which empties it when it opens: the Parquet file
+  of an answer a killed process left there is of no use to anyone.
 - It uses only what works through the remote protocol as well, so that the second piece needs no
   change here: tables are always addressed with their schema, rows reach the store by one
   statement from a local table, and no prepared statement with parameters runs against the store.
@@ -266,6 +305,24 @@ generated table of 10 million rows. DuckDB 2.0.0.
 All of these with `memoryLimit` 128 MB and one thread. With 256 MB the whole table takes 0.7 s and
 nothing else changes; with two threads the sums and the whole table take half the time.
 
+Many answers at once, each the whole table of 5.2 million rows in tick order, the heaviest there
+is, with one thread:
+
+| `memoryLimit` | At once | Outcome |
+|---|---|---|
+| 128 MB | 10 | all succeed, 2.2 s |
+| 128 MB | 20 | 11 succeed, 9 fail with DuckDB's out-of-memory error |
+| 256 MB | 20 | all succeed, 4.2 s |
+| 256 MB | 30 | 21 succeed, 9 fail |
+
+Nothing was written to the temporary directory in any of these runs: the queries that did not fit
+failed and were not slowed down. An answer of this kind takes about 11 MB of the limit.
+
+Two transactions on two connections that both delete and insert the rows of one tick range while
+it is empty both commit, and the rows stand twice. With a row for the chunk in a table with a
+primary key, entered in the same transaction, the second fails, at its commit when the range was
+empty and at its delete when it was written before, and the rows stand once.
+
 Through the remote protocol, with a server and separate client processes: two clients wrote 2,000
 chunks of 2,500 rows at 38 chunks per second each and replaced them at the same speed, a third read
 meanwhile in 10 to 16 ms per query, and after the server was killed while both wrote, every chunk
@@ -288,12 +345,15 @@ node runs, its analytics are reached through HTTP only; this is what the second 
 2. **`ParquetFilesAnalyticsResource`**, against the same suite.
 3. **Indexer and controller switch over.** The old interfaces, `MonitoredAnalyticsStorageWriter`
    and the analytics methods of `FileSystemStorageResource` are deleted; `reference.conf` binds
-   `analytics-store`. The HTTP interface still takes `lod` and the controller translates it into
+   `analytics-store`. The indexer checks the class of every value a plugin returns against
+   `ColumnType`, a test holds the rows of every plugin against its schema, and plugins that return
+   another class are corrected. The HTTP interface still takes `lod` and the controller translates it into
    the interval, so the analyzer is untouched and the new store can be compared with the old card
    by card.
 4. **The levels go.** The analyzer asks with `interval`; `/data` and `/tick-range` are removed;
    `lodFactor` and `lodLevels` leave plugins and `reference.conf`; the card queries are simplified;
-   the load test follows.
+   the load test follows. `ColumnType.getSqlType()` is renamed to say what it returns, the name of
+   the type and no SQL type, since a store need not speak SQL.
 5. **What depends on it.** `cleanup` gets a fourth part that drops the schema of a run in the
    analytics database. `docs/USER_GUIDE.md` and the notebook describe the new way to the data.
    #227, #234 and the analytics part of #178 are closed for the default and what remains is
@@ -313,6 +373,10 @@ After each step the build is green and the node runs.
 - **Whoever called `/parquet` without `lod`** got a level the node chose and now gets all rows.
 - **DuckDB keeps the memory it once took** as cache; the plan for a machine has to count the whole
   `memoryLimit`.
+- **A write can fail on a conflict** with another writer of the same chunk. The resource repeats
+  it a bounded number of times; after that the indexer sees a failed write, leaves the batch
+  unacknowledged and gets it again. The conflict was tried with two connections of one process,
+  not through the remote protocol.
 - **A plugin returning very many rows per recorded tick** now loads the heap of the indexer. The
   largest table of the measured run has 242 rows per recorded tick on average.
 - **The first bar of the card Birth & Death Rates** shows the ancestors of a run as births.

@@ -12,6 +12,8 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableDescription;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -44,6 +46,12 @@ class DeathsPluginTest {
         plugin = new DeathsPlugin();
         plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "deaths")));
         plugin.initialize(contextOfARun());
+    }
+
+    @Test
+    void theTableIsAListOfEventsAndItsDescriptionSaysSo() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.EVENTS);
+        assertThat(TableDescription.of(plugin).kind()).isEqualTo(TableKind.EVENTS);
     }
 
     @Test

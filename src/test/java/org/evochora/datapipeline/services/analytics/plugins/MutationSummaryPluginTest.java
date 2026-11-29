@@ -12,6 +12,7 @@ import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -46,6 +47,11 @@ class MutationSummaryPluginTest {
         plugin = new MutationSummaryPlugin();
         plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "mutation_summary")));
         plugin.initialize(context(true));
+    }
+
+    @Test
+    void theTableIsAListOfEvents() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.EVENTS);
     }
 
     @Test

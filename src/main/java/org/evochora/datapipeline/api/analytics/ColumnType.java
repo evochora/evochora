@@ -9,32 +9,65 @@ public enum ColumnType {
     /**
      * 64-bit signed integer. Use for tick numbers, counters, IDs.
      */
-    BIGINT("BIGINT"),
+    BIGINT("BIGINT", Long.class),
     
     /**
      * 32-bit signed integer. Use for counts, small numbers.
      */
-    INTEGER("INTEGER"),
+    INTEGER("INTEGER", Integer.class),
     
     /**
      * 64-bit floating point. Use for averages, ratios, percentages.
      */
-    DOUBLE("DOUBLE"),
+    DOUBLE("DOUBLE", Double.class),
     
     /**
      * Variable-length string. Use for labels, categories.
      */
-    VARCHAR("VARCHAR"),
+    VARCHAR("VARCHAR", String.class),
     
     /**
      * Boolean (true/false).
      */
-    BOOLEAN("BOOLEAN");
+    BOOLEAN("BOOLEAN", Boolean.class);
     
     private final String sqlType;
+    private final Class<?> javaType;
     
-    ColumnType(String sqlType) {
+    ColumnType(String sqlType, Class<?> javaType) {
         this.sqlType = sqlType;
+        this.javaType = javaType;
+    }
+
+    /**
+     * Returns the class a value of this type has wherever rows are handed on as objects: from a
+     * plugin to the indexer, and from the indexer to the store that keeps them.
+     * <p>
+     * A value is an instance of exactly this class or null. Nothing converts on the way, so a
+     * column declared {@link #BIGINT} takes a {@code Long} and no {@code Integer}. How a store
+     * keeps a value of the type is its own business.
+     *
+     * @return {@code Long} for {@link #BIGINT}, {@code Integer} for {@link #INTEGER},
+     *         {@code Double} for {@link #DOUBLE}, {@code String} for {@link #VARCHAR} and
+     *         {@code Boolean} for {@link #BOOLEAN}
+     */
+    public Class<?> getJavaType() {
+        return javaType;
+    }
+
+    /**
+     * Finds the type a column of a {@link TableDescription} names.
+     *
+     * @param name The name as {@link #getSqlType()} returns it
+     * @return The type, or empty if no type has that name
+     */
+    public static java.util.Optional<ColumnType> named(String name) {
+        for (ColumnType type : values()) {
+            if (type.sqlType.equals(name)) {
+                return java.util.Optional.of(type);
+            }
+        }
+        return java.util.Optional.empty();
     }
     
     /**

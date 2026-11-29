@@ -11,6 +11,7 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -87,6 +88,7 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
         .column("variation", ColumnType.INTEGER,
             "How the newborn's genome came about, as a number. " + BirthVariation.numberedClasses()
             + " Empty for an ancestor.")
+        .kind(TableKind.EVENTS)
         .build();
 
     /**

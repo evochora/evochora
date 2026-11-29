@@ -9,6 +9,7 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -65,6 +66,7 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
         .column("params", ColumnType.VARCHAR,
             "The numbers the plugin gives for a mutation of this kind, written as a JSON list. "
             + "What they mean is documented with the plugin.")
+        .kind(TableKind.EVENTS)
         .build();
 
     /**

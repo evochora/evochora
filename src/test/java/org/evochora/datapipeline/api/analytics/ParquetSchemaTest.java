@@ -134,6 +134,45 @@ class ParquetSchemaTest {
     }
 
     @Test
+    void aTableIsATimeSeriesUnlessItSaysOtherwise() {
+        ParquetSchema schema = ParquetSchema.builder("A table.")
+            .column("tick", ColumnType.BIGINT, "A value.")
+            .build();
+
+        assertThat(schema.getKind()).isEqualTo(TableKind.TIME_SERIES);
+    }
+
+    @Test
+    void aTableCarriesTheKindItWasDeclaredWith() {
+        ParquetSchema schema = ParquetSchema.builder("A table.")
+            .column("tick", ColumnType.BIGINT, "A value.")
+            .kind(TableKind.EVENTS)
+            .build();
+
+        assertThat(schema.getKind()).isEqualTo(TableKind.EVENTS);
+    }
+
+    @Test
+    void aListOfEventsCannotHoldASummedColumn() {
+        ParquetSchema.Builder builder = ParquetSchema.builder("A table.")
+            .column("tick", ColumnType.BIGINT, "A value.")
+            .column("births", ColumnType.INTEGER, Aggregation.SUM, "A value.")
+            .kind(TableKind.EVENTS);
+
+        assertThatThrownBy(builder::build)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("births")
+            .hasMessageContaining("EVENTS");
+    }
+
+    @Test
+    void aTableWithoutAKindIsNoTable() {
+        assertThatThrownBy(() -> ParquetSchema.builder("A table.").kind(null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("kind");
+    }
+
+    @Test
     void aColumnWithoutADescriptionIsNoColumn() {
         assertThatThrownBy(() -> ParquetSchema.builder("A table.").column("births", ColumnType.INTEGER, (String) null))
             .isInstanceOf(IllegalArgumentException.class)

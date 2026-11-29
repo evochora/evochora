@@ -13,6 +13,7 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -66,6 +67,11 @@ class BirthsPluginTest {
         plugin = new BirthsPlugin();
         plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "births")));
         plugin.initialize(context());
+    }
+
+    @Test
+    void theTableIsAListOfEvents() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.EVENTS);
     }
 
     @Test

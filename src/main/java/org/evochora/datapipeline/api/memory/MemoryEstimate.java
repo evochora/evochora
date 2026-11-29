@@ -30,6 +30,9 @@ public record MemoryEstimate(
     
     /**
      * Category of memory usage for grouping and reporting.
+     * <p>
+     * Every category but {@link #OUTSIDE_HEAP} is counted against the Java heap, the memory
+     * {@code -Xmx} bounds.
      */
     public enum Category {
         /**
@@ -66,7 +69,16 @@ public record MemoryEstimate(
          * JVM baseline overhead (thread stacks, class metadata, etc.).
          * Fixed overhead independent of configuration.
          */
-        JVM_OVERHEAD("JVM Overhead");
+        JVM_OVERHEAD("JVM Overhead"),
+
+        /**
+         * Memory a component takes from the operating system outside the Java heap, such as the
+         * buffers of an embedded database engine written in native code.
+         * <p>
+         * It is part of what the process needs but not of what {@code -Xmx} bounds, so it is
+         * reported beside the estimate of the heap and never compared with the heap.
+         */
+        OUTSIDE_HEAP("Outside the Heap");
         
         private final String displayName;
         
