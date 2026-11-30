@@ -14,7 +14,7 @@ How to use Evochora is described in the [User Guide](docs/USER_GUIDE.md).
 
 ## Getting Help and Reporting Problems
 
-If something doesn't work, if you have a question or an idea, write to us wherever it suits you: open an [issue](https://github.com/evochora/evochora/issues), start a [discussion](https://github.com/evochora/evochora/discussions), or ask on [Discord](https://discord.gg/t9yEJc4MKX).
+If something doesn't work, if you have a question or an idea, write to us wherever it suits you: open an [issue](https://github.com/evochora/evochora/issues), start a [discussion](https://github.com/evochora/evochora/discussions), or ask on [Discord](https://discord.gg/t9yEJc4MKX). We usually answer within a day.
 
 ## For Researchers
 
