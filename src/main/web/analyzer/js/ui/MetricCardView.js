@@ -181,24 +181,6 @@ export function resolutionsOf() {
     return RESOLUTIONS;
 }
 
-
-/**
- * Takes over a manifest entry read again for a card.
- *
- * @param {Object} card - Card instance
- * @param {Object} metric - Metric manifest entry
- */
-export function updateMetric(card, metric) {
-    if (!card || !metric) return;
-    const active = card.resolutionChips.querySelector('.resolution-chip.active');
-    card.metric = metric;
-    renderResolutionChips(card.resolutionChips, metric);
-    if (active) {
-        setActiveResolution(card, Number(active.dataset.resolution),
-            { pinned: !!card.pinnedResolution, tooFine: card.tooFine || [] });
-    }
-}
-
 /**
  * Gets all card instances.
  * 
