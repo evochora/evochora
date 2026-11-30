@@ -32,8 +32,8 @@ import com.typesafe.config.Config;
  * <p>
  * Below the shares, the chart shows the failed instructions in absolute numbers, split by
  * instruction, with the failure texts in the tooltip. It reads them from the table
- * {@link InstructionFailuresPlugin} writes, as a companion that follows the chart's level of
- * detail.
+ * {@link InstructionFailuresPlugin} writes, as a companion that follows the chart's
+ * resolution.
  * <p>
  * <strong>Design:</strong>
  * <ul>
@@ -152,7 +152,7 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
      */
     private String generateAggregatedQuery() {
         // Build column list dynamically from discovered families
-        // A window the level holds no recording in carries nothing rather than zeros, which would
+        // A window the loaded rows hold no recording in carries nothing rather than zeros, which would
         // read as a window in which no instruction was executed at all
         String sumColumns = FAMILY_NAMES.stream()
             .map(name -> "CASE WHEN COUNT(per_tick.tick) = 0 THEN NULL"
@@ -201,11 +201,6 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
         entry.description = "Instruction families (%) with peak failure rate, and failed instructions "
             + "below (sampled).";
 
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
         
         // Use aggregated query with bucketing
         entry.generatedQuery = generateAggregatedQuery();

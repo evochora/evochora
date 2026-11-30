@@ -7,14 +7,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.evochora.datapipeline.api.resources.storage.CheckedConsumer;
@@ -31,6 +29,7 @@ import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
 import java.util.BitSet;
 
 import org.evochora.datapipeline.api.contracts.DeltaType;
+import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.datapipeline.utils.paths.FolderLevels;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
@@ -42,7 +41,6 @@ import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.resources.AbstractResource;
-import org.evochora.datapipeline.resources.storage.wrappers.MonitoredAnalyticsStorageWriter;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageReader;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageWriter;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
@@ -1706,7 +1704,6 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <ul>
      *   <li>storage-write - Returns a {@link MonitoredBatchStorageWriter} that tracks write metrics</li>
      *   <li>storage-read - Returns a {@link MonitoredBatchStorageReader} that tracks read metrics</li>
-     *   <li>analytics-write - Returns a {@link MonitoredAnalyticsStorageWriter} for analytics data</li>
      * </ul>
      *
      * @param context The resource context containing usage type and service information
@@ -1730,13 +1727,9 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
                 yield new MonitoredBatchStorageWriter(this, context);
             }
             case "storage-read" -> new MonitoredBatchStorageReader(this, context);
-            case "analytics-write" -> {
-                prepareForWriting();
-                yield new MonitoredAnalyticsStorageWriter(this, context);
-            }
             default -> throw new IllegalArgumentException(String.format(
                 "Unsupported usage type '%s' for storage resource '%s'. " +
-                "Supported types: storage-write, storage-read, analytics-write",
+                "Supported types: storage-write, storage-read",
                 context.usageType(), getResourceName()
             ));
         };
@@ -1909,21 +1902,16 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         // Pass null for startTick/endTick as they are not relevant for directory listing
         List<String> runDirs = listRaw("", true, null, 10000, null, null);
         
-        // Parse timestamps and filter
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmssSS");
+        // The runs that started after the timestamp; a directory that is no run id states no start
         return runDirs.stream()
             .map(dir -> dir.endsWith("/") ? dir.substring(0, dir.length() - 1) : dir)  // Strip trailing "/"
             .filter(runId -> {
-                if (runId.length() < 17) return false;
-                try {
-                    String timestampStr = runId.substring(0, 17);
-                    LocalDateTime ldt = LocalDateTime.parse(timestampStr, formatter);
-                    Instant runIdInstant = ldt.atZone(java.time.ZoneId.systemDefault()).toInstant();
-                    return runIdInstant.isAfter(afterTimestamp);
-                } catch (DateTimeParseException e) {
+                Optional<Instant> start = RunIds.startTime(runId);
+                if (start.isEmpty()) {
                     log.trace("Ignoring non-runId directory: {}", runId);
                     return false;
                 }
+                return start.get().isAfter(afterTimestamp);
             })
             .sorted()
             .toList();

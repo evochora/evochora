@@ -13,6 +13,7 @@ import org.evochora.datapipeline.api.analytics.ParquetSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 
 /**
  * Records which genome descends from which, so that the lineage of a run can be reconstructed
@@ -39,9 +40,10 @@ import org.evochora.datapipeline.api.contracts.TickData;
  * ancestor. Rows therefore appear where a genome is new, which is what a tree of descent is made
  * of.
  * <p>
- * <strong>One level of detail, every recorded tick.</strong> Both follow from the same thing: a
+ * <strong>A list of events, every recorded tick.</strong> Both follow from the same thing: a
  * lineage is a structure, not a quantity. Leaving rows out does not coarsen it, it removes edges
- * and turns descendants into roots. Neither value is therefore configurable; the plugin sets them.
+ * and turns descendants into roots. The table is therefore read with all its rows, and its
+ * sampling interval is not configurable; the plugin sets it.
  * <p>
  * Organisms without genome molecules are not genomes and get no row. They can still be a parent:
  * their children are written with a parent genome of 0, which the reconstruction has to treat as a
@@ -53,7 +55,7 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
             "Which genome arose from which. One row per recorded tick, genome and parent genome, "
             + "wherever organisms born since the previous recorded tick carry a genome their parent "
             + "did not. A genome that arises again later has a row each time, so it can have more "
-            + "than one. The table has one level of detail.")
+            + "than one.")
         .column("tick", ColumnType.BIGINT, "The recorded tick that reported the newborns.")
         .column("genome_hash", ColumnType.BIGINT,
             "Hash of the genome that arose, a signed 64-bit number. Equal hashes are equal genomes.")
@@ -79,12 +81,6 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    protected Fixed fixedLodLevels() {
-        return new Fixed(1, "a level of detail selects rows, and a selection from a lineage is a "
-            + "tree with edges missing, in which descendants look like roots");
-    }
-
-    @Override
     public ParquetSchema getSchema() {
         return SCHEMA;
     }
@@ -97,7 +93,7 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
      */
     @Override
     public List<Object[]> extractRows(TickData tick) {
-        long bornAfter = tick.getTickNumber() - getEffectiveSamplingInterval(0);
+        long bornAfter = tick.getTickNumber() - getTickInterval();
         edgesInTick.clear();
 
         for (OrganismState org : tick.getOrganismsList()) {
@@ -142,5 +138,15 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
     @Override
     public ManifestEntry getManifestEntry() {
         return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Bounded by the organisms that come into being in the span, since a row stands for a new genome of at least one newborn.
+     */
+    @Override
+    public long maxRowsIn(SimulationParameters params, long ticks) {
+        return params.maxOrganismsBornIn(ticks);
     }
 }

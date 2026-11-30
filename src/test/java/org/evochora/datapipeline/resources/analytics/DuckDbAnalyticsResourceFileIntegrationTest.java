@@ -10,7 +10,6 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -46,14 +45,13 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     Path dir;
 
     private DuckDbAnalyticsResource open(Path file, Map<String, Object> more) {
-        Map<String, Object> options = new HashMap<>(more);
-        options.put("database", file.toString());
-        options.put("tempDirectory", dir.resolve("tmp").toString());
+        Map<String, Object> options = AnalyticsStoreOptions.duckDb(file.toString(), dir.resolve("tmp"));
+        options.putAll(more);
         return new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options));
     }
 
     private static TableDescription vitals() {
-        return new TableDescription("vitals", "Living organisms.", TableKind.TIME_SERIES, Map.of("lod0", 10),
+        return new TableDescription("vitals", "Living organisms.", TableKind.TIME_SERIES, 10,
             List.of(
                 new TableDescription.Column("tick", "BIGINT", false, "The recorded tick."),
                 new TableDescription.Column("alive", "INTEGER", false, "Organisms alive at the tick.")));
@@ -113,16 +111,30 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     }
 
     @Test
-    void withoutSettingsTheDatabaseRunsWithTheDefaults() throws Exception {
-        Path file = dir.resolve("analytics.duckdb");
-        DuckDbAnalyticsResource store = open(file, Map.of());
-        try {
-            assertThat(setting(file, "memory_limit"))
-                .isEqualTo(memoryLimitAsDuckDbShowsIt(DuckDbAnalyticsResource.DEFAULT_MEMORY_LIMIT));
-            assertThat(setting(file, "threads")).isEqualTo(String.valueOf(DuckDbAnalyticsResource.DEFAULT_THREADS));
-        } finally {
-            store.close();
+    void aMissingOptionIsRefusedWithItsName() {
+        for (String option : List.of("database", "tempDirectory", "memoryLimit", "maxConcurrentReads", "threads",
+                "metricsWindowSeconds", "maxRetries", "retryBackoffMs")) {
+            Map<String, Object> options = AnalyticsStoreOptions.duckDb(dir.resolve("analytics.duckdb").toString(),
+                dir.resolve("tmp"));
+            options.remove(option);
+
+            assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options)))
+                .as(option).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("analytics-store").hasMessageContaining(option);
         }
+    }
+
+    @Test
+    void aRetryBackoffAboveTheLongestPauseIsRefused() {
+        Map<String, Object> options = AnalyticsStoreOptions.duckDb(dir.resolve("analytics.duckdb").toString(),
+            dir.resolve("tmp"));
+        options.put("retryBackoffMs", DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1);
+
+        assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("analytics-store").hasMessageContaining("retryBackoffMs")
+            .hasMessageContaining(String.valueOf(DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1))
+            .hasMessageContaining(String.valueOf(DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS));
     }
 
     @Test

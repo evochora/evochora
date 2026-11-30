@@ -1,20 +1,18 @@
 package org.evochora.datapipeline.services.analytics.plugins;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -64,7 +62,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(1, 950, 0xBBBB, 0xAAAA))
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[0]).isEqualTo(1000L);
         assertThat(row[1]).isEqualTo(0xBBBBL);
@@ -82,7 +80,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(1, 950, 0xAAAA, 0xAAAA))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -94,7 +92,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(3, 970, 0xAAAA, 0xAAAA))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)[1]).isEqualTo(0xBBBBL);
@@ -109,7 +107,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(founder(1, 0, 0xAAAA))
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[1]).isEqualTo(0xAAAAL);
         assertThat(row[2]).isNull();
@@ -122,7 +120,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(1, 950, 0xBBBB, 0))
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[2]).as("parent existed but carried no genome").isEqualTo(0L);
     }
@@ -134,7 +132,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(1, 950, 0, 0xAAAA))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -146,7 +144,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(2, 901, 0xBBBB, 0x1111))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)[1]).isEqualTo(0xBBBBL);
@@ -161,7 +159,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(3, 970, 0xBBBB, 0xAAAA))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)[3]).isEqualTo(950L);
@@ -177,7 +175,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(2, 960, 0xCCCC, 0xBBBB))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(2);
         assertThat(rows).extracting(row -> row[2]).containsExactlyInAnyOrder(0xAAAAL, 0xBBBBL);
@@ -191,7 +189,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(1, 950, 0xBBBB, 0xAAAA).toBuilder().setIsDead(true).build())
             .build();
 
-        assertThat(plugin.extractRows(tick)).hasSize(1);
+        assertThat(rowsOf(tick)).hasSize(1);
     }
 
     @Test
@@ -201,7 +199,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(child(1, 500, 0xBBBB, 0xAAAA))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -212,7 +210,7 @@ class GenomeLineagePluginTest {
             .addOrganisms(founder(2, 0, 0xBBBB))
             .build();
 
-        assertThat(plugin.extractRows(tick)).hasSize(2);
+        assertThat(rowsOf(tick)).hasSize(2);
     }
 
     @Test
@@ -249,21 +247,21 @@ class GenomeLineagePluginTest {
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }
             @Override public String getRunId() { return "test-run"; }
-            @Override public PublishedOutputStream openArtifactStream(String m, String l, String f) throws IOException {
-                throw new UnsupportedOperationException();
-            }
-            @Override public Path getTempDirectory() { throw new UnsupportedOperationException(); }
         };
     }
     @Test
-    void lodLevelsCannotBeConfigured() {
-        // The value follows from what the metric is, so a configuration file stating it would be
-        // a second place to hold it - and the place that wins when the two disagree
-        assertThatThrownBy(() -> new GenomeLineagePlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "m", "lodLevels", 3)))
-            ).isInstanceOf(IllegalArgumentException.class)
-             .hasMessageContaining("lodLevels")
-             .hasMessageContaining("descendants look like roots");
+    void aGenerationHoldsAtMostOneNewGenomePerOrganism() {
+        // Within one generation at most every organism comes into being once, over two at most twice
+        SimulationParameters params = SimulationParameters.of(new int[] {32, 32}, 50);
+        long generation = params.estimatedGenerationTicks();
+        assertThat(plugin.maxRowsIn(params, generation)).isEqualTo(50L);
+        assertThat(plugin.maxRowsIn(params, generation + 1)).isEqualTo(2 * 50L);
     }
 
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
+    }
 }

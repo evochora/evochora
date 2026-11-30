@@ -10,8 +10,8 @@
 
     /**
      * The error a failed response stands for. A 404 means the server holds nothing for what was
-     * asked - no run, or no file of a metric yet - and carries the code 'NO_DATA', so that a
-     * caller can tell it from a failure.
+     * asked - no run, no such table, or no row in the asked ticks - and carries the code
+     * 'NO_DATA', so that a caller can tell it from a failure.
      *
      * @param {Response} response - A response that is not OK
      * @returns {Promise<Error>} The error, with the server's text
@@ -41,51 +41,28 @@
     }
 
     /**
-     * Parses an integer from a response header.
-     *
-     * @param {Response} response
-     * @param {string} name - Header name
-     * @returns {number|null}
-     */
-    function parseIntHeader(response, name) {
-        const val = response.headers.get(name);
-        return val != null ? parseInt(val, 10) : null;
-    }
-
-    /**
      * Lists all available run IDs.
      *
-     * @returns {Promise<Array<{runId: string, startTime?: number, status?: string}>>}
+     * @returns {Promise<Array<{runId: string, label: string}>>} The runs, the newest first
      */
 export async function listRuns() {
         return await fetchJson('/runs');
     }
 
     /**
-     * Fetches the manifest for a specific run.
-     * Contains all metrics and their configurations.
+     * Fetches the manifest for a specific run: its cards under {@code metrics}, and its tables,
+     * each with its kind, its tick interval and its columns, under {@code tables}.
      *
      * @param {string} runId - Simulation run ID
- * @returns {Promise<{runId: string, metrics: Array<Object>}>}
+ * @returns {Promise<{metrics: Array<Object>, tables: Array<Object>}>}
      */
 export async function getManifest(runId) {
         return await fetchJson(`/manifest?runId=${encodeURIComponent(runId)}`);
     }
 
     /**
-     * Fetches tick range and file count for a metric. The server lists the metric's files for
-     * it, which on a run of tens of thousands of files takes a noticeable fraction of a second -
-     * the analyzer asks once per run and metric and keeps the answer.
-     *
-     * @param {string} metric - Metric identifier
-     * @param {string} runId - Simulation run ID
-     * @param {string} [lod] - Optional LOD level
-     * @returns {Promise<{tickMin: number|null, tickMax: number|null, fileCount: number, lod: string}>}
-     */
-/**
      * Asks how far a run has come: the first and the last tick it holds analytics for, over all of
-     * its metrics. One request for the run, since the metrics do not reach equally far and asking
-     * each of them would list the same files once per metric.
+     * its tables. One request for the run, which every card of the page draws its stretch from.
      *
      * @param {string} runId - Simulation run ID
      * @returns {Promise<{tickMin: ?number, tickMax: ?number}>} The ticks the run holds
@@ -94,67 +71,26 @@ export async function fetchRunRange(runId) {
         return await fetchJson(`/run-range?runId=${encodeURIComponent(runId)}`);
     }
 
-export async function fetchTickRange(metric, runId, lod = null) {
-        let url = `/tick-range?metric=${encodeURIComponent(metric)}&runId=${encodeURIComponent(runId)}`;
-        if (lod) {
-            url += `&lod=${encodeURIComponent(lod)}`;
-        }
-        return await fetchJson(url);
-    }
-
     /**
-     * Queries analytics data from the server.
-     * Server aggregates all Parquet files and returns JSON.
-     * Used by metrics without a generated query (server-side aggregation).
+     * Fetches rows of a table as one Parquet file, as a Blob for client-side DuckDB WASM queries.
      *
-     * @param {string} runId - Simulation run ID
-     * @param {string} metric - Metric identifier (e.g., 'population')
-     * @param {string} [lod] - Optional LOD level. If not specified, server auto-selects.
-     * @param {AbortSignal} [signal] - Optional abort signal
-     * @param {number} [tickFrom] - Optional minimum tick (inclusive)
-     * @param {number} [tickTo] - Optional maximum tick (inclusive)
-     * @returns {Promise<{data: Array<Object>, lod: string, tickMin: number|null, tickMax: number|null}>}
-     * @throws {Error} With code 'NO_DATA' if metric has no data yet
-     */
-export async function queryData(runId, metric, lod = null, signal = null, tickFrom = null, tickTo = null) {
-        let url = `/data?runId=${encodeURIComponent(runId)}&metric=${encodeURIComponent(metric)}`;
-        if (lod) {
-            url += `&lod=${encodeURIComponent(lod)}`;
-        }
-        if (tickFrom != null) {
-            url += `&tickFrom=${tickFrom}`;
-        }
-        if (tickTo != null) {
-            url += `&tickTo=${tickTo}`;
-        }
-        const response = await fetch(`${BASE_PATH}${url}`, signal ? { signal } : undefined);
-        if (!response.ok) {
-            throw await responseError(response);
-        }
-        const data = await response.json();
-        const resolvedLod = response.headers.get('X-LOD-Level') || null;
-        const tickMin = parseIntHeader(response, 'X-Tick-Min');
-        const tickMax = parseIntHeader(response, 'X-Tick-Max');
-        return { data, lod: resolvedLod, tickMin, tickMax };
-    }
-
-    /**
-     * Fetches a merged Parquet file as Blob for client-side DuckDB WASM queries.
-     * The server merges all Parquet files for a metric into one and streams it.
+     * With a tick interval the node cuts the ticks into tick ranges of that many ticks, counted
+     * from {@code tickFrom}, and answers one row per range that holds a row; without one it
+     * answers the rows as written.
      *
-     * @param {string} metric - Metric identifier (e.g., 'vital_stats')
+     * @param {string} table - The id of the table
      * @param {string} [runId] - Optional run ID. If not specified, server uses latest.
-     * @param {string} [lod=null] - LOD level. If null, server auto-selects optimal LOD.
+     * @param {?number} [interval=null] - Tick interval to read at, or null for the rows as written
      * @param {AbortSignal} [signal] - Optional abort signal
-     * @param {number} [tickFrom] - Optional minimum tick (inclusive)
+     * @param {number} [tickFrom] - Optional minimum tick (inclusive), where the tick ranges begin
      * @param {number} [tickTo] - Optional maximum tick (inclusive)
-     * @returns {Promise<{blob: Blob, metadata: {lod: string, fileCount: number, rowCount: number, processTimeMs: number, tickMin: number|null, tickMax: number|null}}>}
-     * @throws {Error} With code 'NO_DATA' if metric has no data yet
+     * @returns {Promise<{blob: Blob, metadata: {rowCount: number, processTimeMs: number}}>}
+     * @throws {Error} With code 'NO_DATA' if the run holds no such table or no row in the ticks
      */
-export async function fetchParquetBlob(metric, runId = null, lod = null, signal = null, tickFrom = null, tickTo = null) {
-        let url = `${BASE_PATH}/parquet?metric=${encodeURIComponent(metric)}`;
-        if (lod) {
-            url += `&lod=${encodeURIComponent(lod)}`;
+export async function fetchParquetBlob(table, runId = null, interval = null, signal = null, tickFrom = null, tickTo = null) {
+        let url = `${BASE_PATH}/parquet?table=${encodeURIComponent(table)}`;
+        if (interval != null) {
+            url += `&interval=${interval}`;
         }
         if (runId) {
             url += `&runId=${encodeURIComponent(runId)}`;
@@ -173,12 +109,8 @@ export async function fetchParquetBlob(metric, runId = null, lod = null, signal 
 
         // Extract metadata from response headers
         const metadata = {
-            lod: response.headers.get('X-LOD-Level') || 'unknown',
-            fileCount: parseInt(response.headers.get('X-File-Count') || '0', 10),
             rowCount: parseInt(response.headers.get('X-Row-Count') || '0', 10),
-            processTimeMs: parseInt(response.headers.get('X-Process-Time-Ms') || '0', 10),
-            tickMin: parseIntHeader(response, 'X-Tick-Min'),
-            tickMax: parseIntHeader(response, 'X-Tick-Max')
+            processTimeMs: parseInt(response.headers.get('X-Process-Time-Ms') || '0', 10)
         };
 
         const blob = await response.blob();

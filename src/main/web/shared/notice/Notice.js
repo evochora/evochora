@@ -49,9 +49,9 @@ export function showErrorNotice({ title, text, detail, actions = [], closable = 
 
 /**
  * Shows the start card of a run whose first data is not there yet.
- * @param {string} runLabel - Short form of the run's id.
+ * @param {string} runId - The id of the run; a starting run is in no list that could give its label.
  */
-export function showStartNotice(runLabel) {
+export function showStartNotice(runId) {
     const card = element('div', 'notice notice-start');
     card.setAttribute('role', 'status');
     card.append(
@@ -81,7 +81,7 @@ export function showStartNotice(runLabel) {
     const log = element('div', 'notice-log');
     log.hidden = true;
 
-    card.append(progress, phases, stats, log, element('div', 'notice-run', `Run ${runLabel}`));
+    card.append(progress, phases, stats, log, element('div', 'notice-run', `Run ${runId}`));
     show(card, { kind: 'start', closable: false, parts: { progress, fill, simulating, indexing, ticks, speed, log } });
 }
 

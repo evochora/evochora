@@ -12,6 +12,7 @@ import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.isa.Instruction.InstructionInfo;
 
@@ -102,5 +103,18 @@ public class InstructionFailuresPlugin extends AbstractAnalyticsPlugin {
     @Override
     public ManifestEntry getManifestEntry() {
         return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * One row per instruction and failure of at least one living organism, for every recorded tick of the span the plugin reads, bounded by the organisms one
+     * recording reports.
+     */
+    @Override
+    public long maxRowsIn(SimulationParameters params, long ticks) {
+        return Math.multiplyExact(
+            Math.ceilDiv(ticks, (long) params.samplingInterval() * getSamplingInterval()),
+            (long) params.worstCaseOrganismsPerTick());
     }
 }

@@ -20,9 +20,8 @@ import java.util.Map;
  * laid out like one indexed today, and a regrouping in the configuration shows at once. The
  * source is the plugin list the analytics indexer is configured with: an entry's
  * {@code options.group} and {@code options.fullWidth}, and its position in the list. A manifest
- * entry belongs to the plugin whose {@code metricId} is its {@link ManifestEntry#storageMetricId}
- * or, without one, its {@link ManifestEntry#id}, so the entries of a plugin that writes several
- * share its placement. Among themselves they stand in the order {@code options.cards} names their
+ * entry belongs to the plugin whose {@code metricId} is its {@link ManifestEntry#tableId}, so the
+ * entries of a plugin that writes several share its placement. Among themselves they stand in the order {@code options.cards} names their
  * ids in; those it does not name follow in the order they arrived, which is all of them where the
  * option is absent. Entries of no configured plugin come last, in the order they arrived.
  */
@@ -102,7 +101,7 @@ final class CardPlacements {
         List<Placed> ranked = new ArrayList<>(entries.size());
         for (int arrived = 0; arrived < entries.size(); arrived++) {
             ManifestEntry entry = entries.get(arrived);
-            Placement placement = byMetricId.get(entry.storageMetricId != null ? entry.storageMetricId : entry.id);
+            Placement placement = byMetricId.get(entry.tableId);
             if (placement != null) {
                 entry.group = placement.group();
                 entry.fullWidth = placement.fullWidth();

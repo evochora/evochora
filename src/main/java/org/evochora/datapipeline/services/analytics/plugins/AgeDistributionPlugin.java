@@ -2,7 +2,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
@@ -86,14 +85,14 @@ public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
     /**
      * Builds the query the browser runs over the loaded rows: one row per window of the stretch
      * shown, carrying the percentiles of the earliest recording of that window as they were
-     * measured, and nothing where the loaded level holds no recording in it.
+     * measured, and nothing where the loaded rows hold no recording in it.
      * <p>
      * The percentiles are not averaged over a window. A percentile is a position in a distribution,
      * not a quantity that can be added and divided: the mean of the medians of ten recordings is
      * not the median of what lived through them, it weighs a recording of twelve organisms like one
      * of two thousand, and it hands back to an outlier the influence a percentile is chosen to deny
-     * it. The levels of this metric are sampled rather than summed for the same reason, and this
-     * query follows them.
+     * it. The columns of this metric are sampled rather than summed over a tick range for the same
+     * reason, and this query follows them.
      *
      * @return SQL query string with {table} placeholder
      */
@@ -125,11 +124,6 @@ public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
         entry.description = "How old the living are: percentiles of their age, one recording per "
             + "time window. The oldest organism has its own line and its own scale.";
         
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
         
         // Use aggregated query with bucketing
         entry.generatedQuery = generateAggregatedQuery();

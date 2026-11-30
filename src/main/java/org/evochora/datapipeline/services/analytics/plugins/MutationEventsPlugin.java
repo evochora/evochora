@@ -13,7 +13,6 @@ import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
-import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 
@@ -39,10 +38,12 @@ import org.evochora.datapipeline.utils.MetadataConfigHelper;
  */
 public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
 
+    /** Molecules a newborn's mutations are assumed to change: a median duplication. */
+    private static final int MOLECULES_PER_NEWBORN = 17;
+
     private static final ParquetSchema SCHEMA = ParquetSchema.builder(
             "What the mutation plugins wrote into each newborn, molecule by molecule. One row per "
-            + "molecule a mutation changed; a mutation that changed no molecule has no row. The "
-            + "table has one level of detail.")
+            + "molecule a mutation changed; a mutation that changed no molecule has no row.")
         .column("tick", ColumnType.BIGINT,
             "The recorded tick that reported the mutation, the first one after the birth.")
         .column("birth_tick", ColumnType.BIGINT, "Tick at which the newborn was born.")
@@ -77,12 +78,6 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
         return new Fixed(1, "an organism's mutation events are written with the first recording "
             + "after its birth and dropped afterwards, so a skipped recording loses them for good "
             + "- they are events, not a state that can be sampled");
-    }
-
-    @Override
-    protected Fixed fixedLodLevels() {
-        return new Fixed(1, "a level of detail selects rows, and a selection from a table of "
-            + "individual writes is not a coarser picture of them but a different set of them");
     }
 
     /**
@@ -175,18 +170,14 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
         return null;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Bounded by the organisms that come into being in the span, each counted as a newborn whose mutations
+     * changed the molecules of a median duplication.
+     */
     @Override
-    public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // The rows of one recording, held until the indexer has written them. 17 rows stands for a
-        // median duplication on every organism the recording could report as newborn, and 120
-        // bytes for one row's object array with its boxed numbers and its two shared strings.
-        long rowBytes = params.maxOrganisms() * 17L * 120L;
-        return Collections.singletonList(new MemoryEstimate(
-            "Plugin: " + metricId,
-            rowBytes,
-            String.format("%d max organisms × ~17 changed molecules × ~120 bytes/row",
-                params.maxOrganisms()),
-            MemoryEstimate.Category.SERVICE_BATCH
-        ));
+    public long maxRowsIn(SimulationParameters params, long ticks) {
+        return Math.multiplyExact(params.maxOrganismsBornIn(ticks), (long) MOLECULES_PER_NEWBORN);
     }
 }

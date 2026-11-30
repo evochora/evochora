@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.within;
 import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
@@ -76,7 +76,7 @@ class GenomeDiversityPluginTest {
     void testExtractRows_SingleGenome_ShannonIndexZero() {
         TickData tick = createTickWithGenomes(100, 123456L, 123456L, 123456L);
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -92,7 +92,7 @@ class GenomeDiversityPluginTest {
     void testExtractRows_TwoEqualGenomes_ShannonIndexLn2() {
         TickData tick = createTickWithGenomes(100, 111L, 111L, 222L, 222L);
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -107,7 +107,7 @@ class GenomeDiversityPluginTest {
     void testExtractRows_ThreeEqualGenomes_ShannonIndexLn3() {
         TickData tick = createTickWithGenomes(100, 111L, 222L, 333L);
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -123,7 +123,7 @@ class GenomeDiversityPluginTest {
             111L, 111L, 111L, 111L, 111L, 111L, 111L, 111L,
             222L, 333L);
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -140,7 +140,7 @@ class GenomeDiversityPluginTest {
             .setTickNumber(50)
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -159,7 +159,7 @@ class GenomeDiversityPluginTest {
         builder.addOrganisms(OrganismState.newBuilder().setOrganismId(1).setGenomeHash(0L).build());
         builder.addOrganisms(OrganismState.newBuilder().setOrganismId(2).setGenomeHash(111L).build());
 
-        List<Object[]> rows = plugin.extractRows(builder.build());
+        List<Object[]> rows = rowsOf(builder.build());
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -180,7 +180,7 @@ class GenomeDiversityPluginTest {
                 .setIsDead(true).build())
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[3]).isEqualTo(1);
         assertThat((Double) row[4]).isCloseTo(1.0, within(0.001));
@@ -197,7 +197,7 @@ class GenomeDiversityPluginTest {
             .addOrganisms(OrganismState.newBuilder().setOrganismId(2).setGenomeHash(222L).build())
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -212,14 +212,13 @@ class GenomeDiversityPluginTest {
 
     @Test
     void testGetManifestEntry_DescribesTheDiversityChart() {
-        ManifestEntry diversity = plugin.getManifestEntry();
+        ManifestEntry diversity = plugin.getManifestEntries().get(0);
 
         assertThat(diversity.id).isEqualTo("genome_diversity");
-        assertThat(diversity.storageMetricId).isEqualTo("genome");
+        assertThat(diversity.tableId).isEqualTo("genome");
         assertThat(diversity.name).isEqualTo("Genome Diversity");
         assertThat(diversity.description).contains("Shannon");
 
-        assertThat(diversity.dataSources).containsKey("lod0");
         assertThat(diversity.visualization.type).isEqualTo("line-chart");
         assertThat(diversity.visualization.config.get("x")).isEqualTo("tick");
         assertThat(diversity.visualization.config.get("y")).isEqualTo(List.of("shannon_index", "dominant_share"));
@@ -238,6 +237,38 @@ class GenomeDiversityPluginTest {
     // ========================================================================
 
     /** A context for a run that records every {@code interval} ticks. */
+    @Test
+    void theIndexOfATickDoesNotDependOnTheTicksThePluginSawBefore() {
+        // 300 genomes carried by different numbers of organisms: shares whose sum depends on the
+        // order they are added in
+        List<Long> carriers = new java.util.ArrayList<>();
+        for (long genome = 1; genome <= 300; genome++) {
+            for (long n = 0; n < genome * 13 % 97 + 1; n++) {
+                carriers.add(genome * 7919L);
+            }
+        }
+        TickData tick = createTickWithGenomes(1000L, carriers.toArray(new Long[0]));
+
+        GenomeDiversityPlugin fresh = new GenomeDiversityPlugin();
+        fresh.configure(com.typesafe.config.ConfigFactory.parseString("metricId = \"genome\""));
+        fresh.initialize(runRecordingEvery(100));
+        Object untouched = fresh.extractRows(tick).get(0)[1];
+
+        // The same tick after a tick with far more genomes, which leaves the plugin's table of
+        // counts larger and so in another order
+        Long[] many = new Long[20000];
+        for (int i = 0; i < many.length; i++) {
+            many[i] = 1_000_003L * (i + 1);
+        }
+        GenomeDiversityPlugin used = new GenomeDiversityPlugin();
+        used.configure(com.typesafe.config.ConfigFactory.parseString("metricId = \"genome\""));
+        used.initialize(runRecordingEvery(100));
+        used.extractRows(createTickWithGenomes(900L, many));
+        Object afterMany = used.extractRows(tick).get(0)[1];
+
+        assertThat(afterMany).isEqualTo(untouched);
+    }
+
     private IAnalyticsContext runRecordingEvery(int interval) {
         SimulationMetadata metadata = SimulationMetadata.newBuilder()
             .setSimulationRunId("test-run")
@@ -246,12 +277,6 @@ class GenomeDiversityPluginTest {
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }
             @Override public String getRunId() { return "test-run"; }
-            @Override public PublishedOutputStream openArtifactStream(String m, String l, String f) {
-                throw new UnsupportedOperationException();
-            }
-            @Override public java.nio.file.Path getTempDirectory() {
-                throw new UnsupportedOperationException();
-            }
         };
     }
 
@@ -273,5 +298,12 @@ class GenomeDiversityPluginTest {
 
         builder.setTotalUniqueGenomes(uniqueHashes.size());
         return builder.build();
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

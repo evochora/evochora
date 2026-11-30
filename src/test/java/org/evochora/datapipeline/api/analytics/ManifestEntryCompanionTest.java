@@ -11,7 +11,7 @@ import com.google.gson.Gson;
 
 /**
  * The manifest travels as JSON from the indexer to the node and on to the browser; a companion
- * has to arrive there saying whether it follows the chart's level of detail.
+ * has to arrive there saying whether it follows the chart's resolution.
  */
 @Tag("unit")
 class ManifestEntryCompanionTest {
@@ -19,7 +19,7 @@ class ManifestEntryCompanionTest {
     private final Gson gson = new Gson();
 
     @Test
-    void aCompanionKeepsWhetherItFollowsTheLevelThroughJson() {
+    void aCompanionKeepsWhetherItFollowsTheResolutionThroughJson() {
         ManifestEntry entry = new ManifestEntry();
         entry.companions = List.of(
             new ManifestEntry.Companion("population", "SELECT 1", true),
@@ -28,8 +28,8 @@ class ManifestEntryCompanionTest {
         String json = gson.toJson(entry);
         ManifestEntry read = gson.fromJson(json, ManifestEntry.class);
 
-        assertThat(json).contains("\"followsLevel\":true").contains("\"followsLevel\":false");
-        assertThat(read.companions).extracting(ManifestEntry.Companion::followsLevel)
+        assertThat(json).contains("\"followsResolution\":true").contains("\"followsResolution\":false");
+        assertThat(read.companions).extracting(ManifestEntry.Companion::followsResolution)
             .containsExactly(true, false);
     }
 
@@ -38,6 +38,6 @@ class ManifestEntryCompanionTest {
         ManifestEntry read = gson.fromJson(
             "{\"companions\":[{\"metricId\":\"lineage\",\"query\":\"SELECT 1\"}]}", ManifestEntry.class);
 
-        assertThat(read.companions.get(0).followsLevel()).isFalse();
+        assertThat(read.companions.get(0).followsResolution()).isFalse();
     }
 }

@@ -12,7 +12,8 @@ import { tooltipValue } from './ChartUtils.js';
  * - `detail` - column whose values the tooltip of a segment lists with their counts
  * - `value` - column holding the count of a row
  * - `bucketSize` - column of the chart's own rows holding the bucket size its query used, so the
- *   companion rows, written per recording, fall into the same buckets
+ *   companion rows fall into the same buckets. The buckets are counted from the tick of the
+ *   chart's first row, where the card's stretch begins, not from tick 0
  * - `label` - axis title
  * - `maxGroups` - largest number of named segments; the rest is one segment
  *
@@ -66,10 +67,11 @@ export function build(data, xKey, companion, spec) {
 
     const index = new Map(data.map((row, i) => [toNumber(row[xKey]), i]));
     const size = toNumber(data[0]?.[spec.bucketSize]) || 1;
+    const origin = toNumber(data[0]?.[xKey]);
     const groups = new Map();
 
     for (const row of rows) {
-        const bucket = Math.floor(toNumber(row.tick) / size) * size;
+        const bucket = origin + Math.floor((toNumber(row.tick) - origin) / size) * size;
         const i = index.get(bucket);
         if (i === undefined) continue;
         const value = toNumber(row[spec.value]);

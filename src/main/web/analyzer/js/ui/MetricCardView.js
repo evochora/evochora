@@ -25,10 +25,10 @@ import * as MutationSuccessSeries from '../charts/MutationSuccessSeries.js';
  *
  * A module registered here exports {@code derive(companion, config, window, points)}:
  * <ul>
- *   <li>{@code companion} - what the card loaded for its companions: per companion metric id its
+ *   <li>{@code companion} - what the card loaded for its companions: per companion table id its
  *       rows, or, where the manifest marks the companion as columnar, one array of values per
  *       column keyed by column name. It is null for a metric without companions.</li>
- *   <li>{@code config} - the visualization config, which names the companion metric ids the
+ *   <li>{@code config} - the visualization config, which names the companion table ids the
  *       derivation reads and everything else it needs.</li>
  *   <li>{@code window} - the ticks the card shows, as {@code {from, to}}, or null for the whole
  *       run. What a derivation computes over the whole table it still draws for this window only,
@@ -152,8 +152,8 @@ function renderResolutionChips(container, metric) {
         const chip = document.createElement('button');
         chip.className = 'resolution-chip';
         chip.dataset.resolution = resolution;
-        // The chips choose how dense the points are, not which of the stored levels is read: that
-        // is the loader's business, and a reader who is offered it would be choosing twice
+        // The chips choose how dense the points are, not the tick interval the rows are read at:
+        // that is the loader's business, and a reader who is offered it would be choosing twice
         chip.textContent = 'R' + resolution;
         chip.addEventListener('click', () => {
             const card = cards[metric.id];
@@ -183,7 +183,7 @@ export function resolutionsOf() {
 
 
 /**
- * Takes over a manifest entry read again for a card: a running run gains levels of detail.
+ * Takes over a manifest entry read again for a card.
  *
  * @param {Object} card - Card instance
  * @param {Object} metric - Metric manifest entry
@@ -223,9 +223,9 @@ export function getAllCards() {
  * @param {Array<Object>} data - Data for the chart
  * @param {Object} [context] - Optional render context
  * @param {Object<string, Array<Object>|Object<string, ArrayLike<*>>>|null} [context.companion] -
- *        Per companion metric id its rows, or its columns where the companion is columnar, if the
+ *        Per companion table id its rows, or its columns where the companion is columnar, if the
  *        metric has companions
- * @param {Array<string>} [context.missing] - Companion tables that held nothing at this level
+ * @param {Array<string>} [context.missing] - Companion tables that held nothing for the card
  * @param {{from: number, to: number}|null} [context.window] - The ticks the card shows
  * @param {number|null} [context.points] - How many points the card draws
  * @param {Object|null} [context.viewState] - The view state this chart last asked for
@@ -352,10 +352,10 @@ export function setActiveResolution(card, resolution, { pinned = false, tooFine 
 }
 
 /**
- * Registers a callback for resolution level changes on a card.
+ * Registers a callback for resolution changes on a card.
  *
  * @param {Object} card - Card instance
- * @param {function(string): void} callback - Called with the selected resolution level
+ * @param {function(number): void} callback - Called with the selected resolution
  */
 export function setOnResolutionChange(card, callback) {
     if (card) {

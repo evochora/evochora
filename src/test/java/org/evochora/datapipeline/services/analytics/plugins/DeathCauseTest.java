@@ -3,13 +3,11 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
 
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -98,17 +96,6 @@ class DeathCauseTest {
             @Override
             public String getRunId() {
                 return "test-run";
-            }
-
-            @Override
-            public PublishedOutputStream openArtifactStream(String metricId, String lodLevel, String filename)
-                    throws IOException {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public java.nio.file.Path getTempDirectory() {
-                throw new UnsupportedOperationException();
             }
         };
     }

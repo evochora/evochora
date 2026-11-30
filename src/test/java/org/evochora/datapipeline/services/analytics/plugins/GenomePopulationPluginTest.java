@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
@@ -59,7 +60,7 @@ class GenomePopulationPluginTest {
             .addOrganisms(alive(3, 0xBBBB))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(2);
         assertThat(rows).allSatisfy(row -> assertThat(row[0]).isEqualTo(1000L));
@@ -75,7 +76,7 @@ class GenomePopulationPluginTest {
             builder.addOrganisms(alive(i, 1000 + i));
         }
 
-        assertThat(plugin.extractRows(builder.build())).hasSize(200);
+        assertThat(rowsOf(builder.build())).hasSize(200);
     }
 
     @Test
@@ -87,7 +88,7 @@ class GenomePopulationPluginTest {
             .addOrganisms(alive(2, 0xAAAA).toBuilder().setIsDead(true).build())
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[2]).isEqualTo(1);
     }
@@ -100,7 +101,7 @@ class GenomePopulationPluginTest {
             .addOrganisms(alive(2, 0xAAAA))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)[1]).isEqualTo(0xAAAAL);
@@ -111,7 +112,7 @@ class GenomePopulationPluginTest {
         // A zero row would claim a genome is alive with no carriers
         TickData tick = TickData.newBuilder().setTickNumber(1000).build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -126,8 +127,8 @@ class GenomePopulationPluginTest {
             .addOrganisms(alive(1, 0xAAAA))
             .build();
 
-        plugin.extractRows(first);
-        List<Object[]> rows = plugin.extractRows(second);
+        rowsOf(first);
+        List<Object[]> rows = rowsOf(second);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)[2]).isEqualTo(1);
@@ -135,15 +136,15 @@ class GenomePopulationPluginTest {
 
     @Test
     void theChartReadsTheLineageAndTheMutationsAlongsideTheCounts() {
-        ManifestEntry entry = plugin.getManifestEntry();
+        ManifestEntry entry = plugin.getManifestEntries().get(0);
 
         assertThat(entry.id).isEqualTo("genome_clades");
-        assertThat(entry.storageMetricId).isEqualTo("genome_population");
+        assertThat(entry.tableId).isEqualTo("genome_population");
         assertThat(entry.visualization.type).isEqualTo("clade-area-chart");
         assertThat(entry.companions).hasSize(2);
-        assertThat(entry.companions.get(0).metricId()).isEqualTo("genome_lineage");
+        assertThat(entry.companions.get(0).tableId()).isEqualTo("genome_lineage");
         assertThat(entry.companions.get(0).query()).contains("parent_genome_hash");
-        assertThat(entry.companions.get(1).metricId()).isEqualTo("mutation_summary");
+        assertThat(entry.companions.get(1).tableId()).isEqualTo("mutation_summary");
     }
 
     @Test
@@ -208,8 +209,8 @@ class GenomePopulationPluginTest {
 
         ManifestEntry entry = configured.getManifestEntry();
 
-        assertThat(entry.companions.get(0).metricId()).isEqualTo("other_lineage");
-        assertThat(entry.companions.get(1).metricId()).isEqualTo("other_summary");
+        assertThat(entry.companions.get(0).tableId()).isEqualTo("other_lineage");
+        assertThat(entry.companions.get(1).tableId()).isEqualTo("other_summary");
         assertThat(entry.visualization.config.get("lineageMetric")).isEqualTo("other_lineage");
         assertThat(entry.visualization.config.get("causeMetric")).isEqualTo("other_summary");
     }
@@ -227,8 +228,7 @@ class GenomePopulationPluginTest {
 
     @Test
     void memoryIsBoundedByTheOrganismLimit() {
-        SimulationParameters params = new SimulationParameters(
-            new int[]{100, 100}, 10_000L, 10_000L, 1000, 1, 10, 50, 50, 0.1);
+        SimulationParameters params = SimulationParameters.of(new int[]{100, 100}, 1000, 1, 10, 50, 50, 0.1);
 
         List<MemoryEstimate> estimates = plugin.estimateWorstCaseMemory(params);
 
@@ -241,5 +241,19 @@ class GenomePopulationPluginTest {
             .setOrganismId(id)
             .setGenomeHash(genomeHash)
             .build();
+    }
+
+    @Test
+    void everyRecordedTickHoldsAtMostOneGenomePerOrganism() {
+        // A run recording every tick: ten recorded ticks in ten ticks, each with at most 50 genomes
+        assertThat(plugin.maxRowsIn(SimulationParameters.of(new int[] {32, 32}, 50), 10))
+            .isEqualTo(10L * 50);
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

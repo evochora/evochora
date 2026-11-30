@@ -1,9 +1,10 @@
 package org.evochora.datapipeline.api.analytics;
 
 /**
- * Supported column types for analytics Parquet schema.
+ * The types a column of an analytics table can have.
  * <p>
- * Maps to DuckDB SQL types for schema generation.
+ * A type is logical: it names the Java class a plugin delivers its values in, and an analytics
+ * store maps it to a type of its own.
  */
 public enum ColumnType {
     /**
@@ -31,11 +32,11 @@ public enum ColumnType {
      */
     BOOLEAN("BOOLEAN", Boolean.class);
     
-    private final String sqlType;
+    private final String typeName;
     private final Class<?> javaType;
     
-    ColumnType(String sqlType, Class<?> javaType) {
-        this.sqlType = sqlType;
+    ColumnType(String typeName, Class<?> javaType) {
+        this.typeName = typeName;
         this.javaType = javaType;
     }
 
@@ -58,12 +59,12 @@ public enum ColumnType {
     /**
      * Finds the type a column of a {@link TableDescription} names.
      *
-     * @param name The name as {@link #getSqlType()} returns it
+     * @param name The name as {@link #getTypeName()} returns it
      * @return The type, or empty if no type has that name
      */
     public static java.util.Optional<ColumnType> named(String name) {
         for (ColumnType type : values()) {
-            if (type.sqlType.equals(name)) {
+            if (type.typeName.equals(name)) {
                 return java.util.Optional.of(type);
             }
         }
@@ -71,12 +72,12 @@ public enum ColumnType {
     }
     
     /**
-     * Returns the DuckDB SQL type name.
+     * Returns the name of the logical type, which a store maps to its own type.
      *
-     * @return SQL type string (e.g., "BIGINT", "DOUBLE")
+     * @return The name, such as {@code "BIGINT"} or {@code "DOUBLE"}
      */
-    public String getSqlType() {
-        return sqlType;
+    public String getTypeName() {
+        return typeName;
     }
 
     /**

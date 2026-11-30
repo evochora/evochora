@@ -11,7 +11,6 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -51,9 +50,8 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     private ParquetFilesAnalyticsResource store;
 
     private ParquetFilesAnalyticsResource open(Map<String, Object> more) {
-        Map<String, Object> options = new HashMap<>(more);
-        options.put("rootDirectory", root().toString());
-        options.put("tempDirectory", dir.resolve("tmp").toString());
+        Map<String, Object> options = AnalyticsStoreOptions.parquetFiles(root(), dir.resolve("tmp"));
+        options.putAll(more);
         store = new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(options));
         return store;
     }
@@ -74,7 +72,7 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     }
 
     private static TableDescription vitals() {
-        return new TableDescription(VITALS, "Living organisms.", TableKind.TIME_SERIES, Map.of(),
+        return new TableDescription(VITALS, "Living organisms.", TableKind.TIME_SERIES, 10,
             List.of(
                 new TableDescription.Column("tick", "BIGINT", false, "The recorded tick."),
                 new TableDescription.Column("alive", "INTEGER", false, "Organisms alive at the tick.")));
@@ -105,6 +103,19 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
             }
         }
         return values;
+    }
+
+    @Test
+    void aMissingOptionIsRefusedWithItsName() {
+        for (String option : List.of("rootDirectory", "folderStructure", "tempDirectory", "memoryLimit")) {
+            Map<String, Object> options = AnalyticsStoreOptions.parquetFiles(root(), dir.resolve("tmp"));
+            options.remove(option);
+            String named = "folderStructure".equals(option) ? "folderStructure.levels" : option;
+
+            assertThatThrownBy(() -> new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(options)))
+                .as(option).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("analytics-store").hasMessageContaining(named);
+        }
     }
 
     @Test
@@ -161,7 +172,7 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     void theDescriptionsLieInTheTablesDirectoryAndAreReadAfterReopening() throws Exception {
         ManifestEntry card = new ManifestEntry();
         card.id = "vitals_card";
-        card.storageMetricId = VITALS;
+        card.tableId = VITALS;
         card.name = "Vitals";
         open(Map.of()).describeTable(RUN, vitals(), List.of(card));
         store.close();

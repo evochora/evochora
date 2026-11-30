@@ -3,10 +3,10 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
@@ -17,7 +17,7 @@ import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,7 +77,7 @@ class DeathsPluginTest {
             .addOrganisms(dead(4, 9_999, 50, MAX_ENTROPY + 1))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)).containsExactly(10_000L, 2, 9_300L, DeathCause.ENERGY);
@@ -91,7 +91,7 @@ class DeathsPluginTest {
             .addOrganisms(alive(1))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -101,7 +101,7 @@ class DeathsPluginTest {
             .addOrganisms(OrganismState.newBuilder().setOrganismId(7).setIsDead(true).build())
             .build();
 
-        assertThatThrownBy(() -> plugin.extractRows(tick))
+        assertThatThrownBy(() -> rowsOf(tick))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("organism 7")
             .hasMessageContaining("without a time of death");
@@ -114,7 +114,7 @@ class DeathsPluginTest {
             .addOrganisms(dead(7, 9_000, 50, MAX_ENTROPY))
             .build();
 
-        assertThatThrownBy(() -> plugin.extractRows(tick))
+        assertThatThrownBy(() -> rowsOf(tick))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("neither");
     }
@@ -141,21 +141,10 @@ class DeathsPluginTest {
     }
 
     @Test
-    void theLevelsOfDetailCannotBeConfigured() {
-        DeathsPlugin configured = new DeathsPlugin();
-
-        assertThatThrownBy(() -> configured.configure(ConfigFactory.parseMap(
-                Map.of("metricId", "deaths", "lodLevels", 3))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("lodLevels");
-    }
-
-    @Test
     void theCardNamesTheDerivationAndTheTwoTablesItReads() {
         ManifestEntry entry = plugin.getManifestEntry();
 
         // Everything drawn is derived in the browser, so the card reads none of its own files
-        assertThat(entry.dataSources).isNull();
         assertThat(entry.generatedQuery).isNull();
         // What the browser looks up: the derivation by its name, and the two tables by the ids
         // the companions are loaded under
@@ -166,16 +155,16 @@ class DeathsPluginTest {
         // The columns the derivation joins and measures by, read whole and column by column
         assertThat(entry.companions).hasSize(2);
         assertThat(entry.companions.get(0)).satisfies(deaths -> {
-            assertThat(deaths.metricId()).isEqualTo("deaths");
+            assertThat(deaths.tableId()).isEqualTo("deaths");
             assertThat(deaths.query()).contains("organism_id").contains("death_tick");
             assertThat(deaths.columnar()).isTrue();
-            assertThat(deaths.followsLevel()).isFalse();
+            assertThat(deaths.followsResolution()).isFalse();
         });
         assertThat(entry.companions.get(1)).satisfies(births -> {
-            assertThat(births.metricId()).isEqualTo("births");
+            assertThat(births.tableId()).isEqualTo("births");
             assertThat(births.query()).contains("organism_id").contains("birth_tick");
             assertThat(births.columnar()).isTrue();
-            assertThat(births.followsLevel()).isFalse();
+            assertThat(births.followsResolution()).isFalse();
         });
     }
 
@@ -187,7 +176,7 @@ class DeathsPluginTest {
 
         ManifestEntry entry = renamed.getManifestEntry();
 
-        assertThat(entry.companions.get(1).metricId()).isEqualTo("life_table");
+        assertThat(entry.companions.get(1).tableId()).isEqualTo("life_table");
         assertThat(entry.visualization.config).containsEntry("birthsMetric", "life_table");
     }
 
@@ -232,17 +221,22 @@ class DeathsPluginTest {
             public String getRunId() {
                 return "test-run";
             }
-
-            @Override
-            public PublishedOutputStream openArtifactStream(String metricId, String lodLevel, String filename)
-                    throws IOException {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public java.nio.file.Path getTempDirectory() {
-                throw new UnsupportedOperationException();
-            }
         };
+    }
+
+    @Test
+    void everyOrganismOfAGenerationCanHaveDied() {
+        // Within one generation at most every organism comes into being once, over two at most twice
+        SimulationParameters params = SimulationParameters.of(new int[] {32, 32}, 50);
+        long generation = params.estimatedGenerationTicks();
+        assertThat(plugin.maxRowsIn(params, generation)).isEqualTo(50L);
+        assertThat(plugin.maxRowsIn(params, generation + 1)).isEqualTo(2 * 50L);
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

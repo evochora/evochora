@@ -12,7 +12,6 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,9 +61,8 @@ class DuckDbAnalyticsResourceGuaranteesTest {
     private DuckDbAnalyticsResource store;
 
     private DuckDbAnalyticsResource open(Map<String, Object> more) {
-        Map<String, Object> options = new HashMap<>(more);
-        options.put("database", DuckDbAnalyticsResource.IN_MEMORY);
-        options.put("tempDirectory", dir.resolve("tmp").toString());
+        Map<String, Object> options = AnalyticsStoreOptions.duckDb(DuckDbAnalyticsResource.IN_MEMORY, dir.resolve("tmp"));
+        options.putAll(more);
         store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options));
         return store;
     }
@@ -77,7 +75,7 @@ class DuckDbAnalyticsResourceGuaranteesTest {
     }
 
     private static TableDescription vitals() {
-        return new TableDescription(VITALS, "Living organisms.", TableKind.TIME_SERIES, Map.of(),
+        return new TableDescription(VITALS, "Living organisms.", TableKind.TIME_SERIES, 10,
             List.of(
                 new TableDescription.Column("tick", "BIGINT", false, "The recorded tick."),
                 new TableDescription.Column("alive", "INTEGER", false, "Organisms alive at the tick.")));
@@ -123,6 +121,28 @@ class DuckDbAnalyticsResourceGuaranteesTest {
         }
         Files.delete(file);
         return values;
+    }
+
+    @Test
+    void thePauseBeforeARepeatGrowsIsCappedAndStaysWithinItsRandomRange() {
+        long backoff = 5;
+        long previousLongest = 0;
+        long longestInAll = 0;
+        for (int repeat = 1; repeat <= 9; repeat++) {
+            long shortest = AbstractAnalyticsResource.retryPauseMillis(repeat, backoff, 0.0);
+            long longest = AbstractAnalyticsResource.retryPauseMillis(repeat, backoff, Math.nextDown(1.0));
+            assertThat(longest).as("repeat %d", repeat)
+                .isLessThanOrEqualTo(AbstractAnalyticsResource.MAX_RETRY_BACKOFF_MS)
+                .isGreaterThanOrEqualTo(previousLongest)
+                .isBetween(shortest, 2 * shortest + 1);
+            assertThat(AbstractAnalyticsResource.retryPauseMillis(repeat, backoff, 0.5)).isBetween(shortest, longest);
+            previousLongest = longest;
+            longestInAll += longest;
+        }
+        assertThat(AbstractAnalyticsResource.retryPauseMillis(1, backoff, Math.nextDown(1.0))).isLessThanOrEqualTo(backoff);
+        assertThat(previousLongest).as("the last pause is capped")
+            .isEqualTo(AbstractAnalyticsResource.MAX_RETRY_BACKOFF_MS - 1);
+        assertThat(longestInAll).as("nine repeats wait about a second at most").isBetween(800L, 1300L);
     }
 
     @Test

@@ -1,238 +1,124 @@
 package org.evochora.datapipeline.services.indexers;
 
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 
-import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
-import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
-import org.evochora.datapipeline.api.delta.ICellStateSource;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.datapipeline.api.delta.ChunkCorruptedException;
+import org.evochora.datapipeline.api.delta.ICellStateSource;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
-import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
-import org.evochora.datapipeline.api.resources.storage.IAnalyticsStorageWrite;
+import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
+import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.api.resources.storage.ITickRelevance;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
+import org.evochora.datapipeline.utils.delta.DeltaCodec;
+import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigObject;
 
 /**
- * Indexer service for generating analytics artifacts in Parquet format.
+ * Indexer service that turns the recorded ticks of a run into the tables of its analytics plugins
+ * and writes them to an analytics store.
  * <p>
- * <strong>Architecture:</strong> The indexer owns all I/O logic (DuckDB, Parquet, storage).
- * Plugins only define schemas and extract row data, keeping them simple and focused
- * on domain logic.
+ * <strong>Architecture:</strong> Plugins define their tables and extract rows from a recorded tick;
+ * the indexer feeds them the ticks of every chunk and hands their rows to the store bound as
+ * {@code analyticsOutput}, an {@link IAnalyticsDataWriter}. How the store keeps the rows is its
+ * own business.
  * <p>
- * <strong>Streaming Session Lifecycle:</strong>
+ * <strong>Lifecycle:</strong>
  * <ol>
- *   <li><strong>Lazy init</strong> ({@link #processChunk}): On first chunk, a DuckDB
- *       in-memory connection is created with tables and PreparedStatements for all
- *       plugin/LOD combinations.</li>
- *   <li><strong>Accumulate</strong> ({@link #processChunk}): Each chunk's ticks are
- *       fed to matching plugin/LOD tasks via {@code extractRows()}, rows are added
- *       to DuckDB table batches. Tick range is tracked for Parquet filenames.</li>
- *   <li><strong>Commit + reset</strong> ({@link #commitProcessedChunks}): After
- *       {@code insertBatchSize} chunks (or on timeout/shutdown), all DuckDB batches
- *       are executed, exported to ZSTD-compressed Parquet files, streamed to analytics
- *       storage, and the DuckDB session is closed and reset for the next window.</li>
+ *   <li><strong>Start</strong> ({@link #prepareTables}): every plugin is initialized and its table
+ *       and cards are described to the store.</li>
+ *   <li><strong>Collect</strong> ({@link #processChunk}): the recorded ticks of a chunk a plugin
+ *       samples are handed to it, and its rows are held per table in memory together with the
+ *       tick range of the chunk: from its first tick to the tick before the next chunk
+ *       begins.</li>
+ *   <li><strong>Commit</strong> ({@link #commitProcessedChunks}): after {@code insertBatchSize}
+ *       chunks, on timeout or at shutdown, every table gets one
+ *       {@link IAnalyticsDataWriter#replaceRows} with the tick ranges of all chunks collected
+ *       since the last commit, also a table that got no row in them, so that a chunk delivered
+ *       again leaves no row it no longer has.</li>
  * </ol>
  * <p>
- * <strong>Levels of detail:</strong> A coarser level writes one row per {@code lodFactor^level}
- * recordings. A column the plugin declared {@link org.evochora.datapipeline.api.analytics.Aggregation#SAMPLE}
- * takes that row's value from the recording the row stands on; a column declared
- * {@link org.evochora.datapipeline.api.analytics.Aggregation#SUM} takes the values of every
- * recording of the window added up, so a count of events keeps every event at every level. The
- * window of a level ends where the batch ends, since a batch is all an indexer sees and competing
- * indexers take the batches of a run in any order: what a window has accumulated by then is
- * written as a row of its own, and a reader adds the rows of a range rather than picking one.
+ * <strong>Repeated chunks:</strong> A write replaces what a table holds for its tick ranges, so a
+ * chunk delivered again, alone or grouped with others, leaves every row once.
  * <p>
- * <strong>Error Handling:</strong> A failing plugin does not stop the others from writing their
- * files, but the commit fails once they are done. The batch is then left unacknowledged and the
- * topic redelivers it; a failure that persists moves it to the dead letter queue after the
- * configured number of retries. Files already written are replaced on the retry, since the
- * storage publishes them atomically.
+ * <strong>Checks:</strong> The {@code tick} of every row a plugin returns must be the number of
+ * the recorded tick it was returned for; a row that breaks this is a failure of its plugin. The
+ * indexer checks nothing the store checks: a value of another class than its column's type, or
+ * two rows of one tick in a table with a summed column, is refused by the store, and that refusal
+ * is the failure of the plugin whose table it is.
+ * <p>
+ * <strong>Error Handling:</strong> A plugin that fails for a recorded tick of a chunk collected
+ * for a commit, by throwing or by a row that breaks a check, is a failed plugin of that commit:
+ * it is not called again until the commit, and its table is not written in it, so the table keeps
+ * what it held. The other plugins go on for every recorded tick, and their tables are written. A
+ * table whose write fails is a failure of its plugin in the same way. Once the other tables are
+ * written, a commit with a failed plugin fails: the batches are left unacknowledged and the topic
+ * redelivers them, and a failure that persists moves them to the dead letter queue after the
+ * configured number of retries. A failed plugin is logged and recorded once per commit, with its
+ * first failure.
  *
  * @param <ACK> The acknowledgment token type (implementation-specific, e.g., H2's AckToken)
  */
 public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements IMemoryEstimatable {
 
     private static final Logger log = LoggerFactory.getLogger(AnalyticsIndexer.class);
-    
-    /** Default hierarchy divisors: [100M, 100K] creates 000/000/ structure */
-    private static final List<Long> DEFAULT_FOLDER_HIERARCHY = List.of(100_000_000L, 100_000L);
 
-    private final IAnalyticsStorageWrite analyticsOutput;
+    /** Bytes of a held row's object array beside its values: header and one reference per column. */
+    private static final long ROW_ARRAY_BYTES = 16;
+
+    /** Bytes one value of a held row takes: its reference and its boxed number or flag. */
+    private static final long BOXED_VALUE_BYTES = 8 + 16;
+
+    /** Bytes one text value of a held row takes: its reference and a short string. */
+    private static final long TEXT_VALUE_BYTES = 8 + 56;
+
+    private final IAnalyticsDataWriter analyticsOutput;
     private final List<IAnalyticsPlugin> plugins = new ArrayList<>();
-    private final Path tempDirectory;
-    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
-    /** Hierarchical folder divisors for organizing Parquet files (same as PersistenceService). */
-    private final List<Long> folderHierarchyDivisors;
-    
-    // DuckDB driver loaded flag
-    private static volatile boolean duckDbDriverLoaded = false;
+    /** The tables of the run, one per plugin; built by {@link #prepareTables}. */
+    private List<PluginTable> tables = List.of();
 
-    // Metrics
-    private final AtomicLong ticksProcessed = new AtomicLong(0);
-    private final AtomicLong rowsWritten = new AtomicLong(0);
+    /** The rows of each table collected since the last commit. */
+    private final Map<PluginTable, List<Object[]>> pendingRows = new LinkedHashMap<>();
 
-    // Streaming session state (lazily initialized on first processChunk, reset on commitProcessedChunks)
-    private Connection duckDbConn;
-    private List<PluginLodTask> sessionTasks;
-    private Map<PluginLodTask, Integer> sessionRowsPerTask;
-    private Map<IAnalyticsPlugin, List<PluginLodTask>> sessionTasksByPlugin;
-    private DeltaCodec.Decoder sessionDecoder;
-    private long sessionStartTick = Long.MAX_VALUE;
-    private long sessionEndTick = Long.MIN_VALUE;
-    
+    /** The plugins that failed since the last commit, each with its first failure. */
+    private final Map<PluginTable, String> failedTables = new LinkedHashMap<>();
+
+    /** The tick ranges of the chunks collected since the last commit. */
+    private final List<TickRange> pendingRanges = new ArrayList<>();
+
+    /** Reconstructs the cells of a chunk for the plugins that read them; created per commit. */
+    private DeltaCodec.Decoder decoder;
+
     /**
-     * Internal record for tracking plugin processing tasks.
-     * Groups a plugin with its LOD configuration and database statement.
+     * One plugin and its table.
      *
-     * @param summedColumns the positions of the plugin's summed columns, or {@code null} if it
-     *        declares none
-     * @param window the running sums of this level's window, or {@code null} where none is needed:
-     *        for a plugin without summed columns, and for lod0, whose window is the single
-     *        recording its row already carries
+     * @param plugin   The plugin
+     * @param tableId  The id of its table, its metric id
+     * @param interval Ticks between two recorded ticks the plugin samples
      */
-    private record PluginLodTask(
-        IAnalyticsPlugin plugin,
-        String metricId,
-        String lodLevel,
-        int samplingInterval,
-        PreparedStatement statement,
-        ParquetSchema schema,
-        boolean needsEnvironment,
-        int[] summedColumns,
-        SumWindow window
-    ) {}
-
-    /**
-     * The running sums of one level's window, together with the row whose sampled values complete
-     * them.
-     * <p>
-     * A row is added for every recording the plugin reports since the last row this level wrote;
-     * the row written at the end of the window carries the sums and the sampled values of the last
-     * recording that fed them.
-     * <p>
-     * <strong>Thread Safety:</strong> Not thread-safe. One instance belongs to one plugin/LOD task
-     * of one DuckDB session and is touched only by the indexer's own thread.
-     */
-    private static final class SumWindow {
-
-        private final String metricId;
-        private final List<ParquetSchema.Column> columns;
-        private final int[] summedColumns;
-        private final long[] totals;
-        /** The totals with the row being added, taken over only once every column fits. */
-        private final long[] next;
-        private Object[] lastRow;
-
-        private SumWindow(String metricId, ParquetSchema schema, int[] summedColumns) {
-            this.metricId = metricId;
-            this.columns = schema.getColumns();
-            this.summedColumns = summedColumns;
-            this.totals = new long[summedColumns.length];
-            this.next = new long[summedColumns.length];
-        }
-
-        /**
-         * Adds one recording's row to the window.
-         * <p>
-         * The row is kept as a copy, so that a plugin handing out the same array again does not
-         * change what the window will write. A row is added whole or not at all: a column that
-         * overflows leaves the totals as they were, so that the window never carries part of a row.
-         *
-         * @param row the plugin's row for this recording
-         * @throws IllegalStateException if a total leaves the range of a long, which would
-         *         otherwise wrap around and reach the file as a wrong number
-         */
-        private void add(Object[] row) {
-            for (int i = 0; i < summedColumns.length; i++) {
-                Object value = row[summedColumns[i]];
-                next[i] = totals[i];
-                if (value != null) {
-                    try {
-                        next[i] = Math.addExact(totals[i], ((Number) value).longValue());
-                    } catch (ArithmeticException e) {
-                        throw new IllegalStateException("Metric '" + metricId + "': the sum of column '"
-                            + columns.get(summedColumns[i]).name() + "' over one window exceeds the"
-                            + " range of a 64-bit integer.", e);
-                    }
-                }
-            }
-            System.arraycopy(next, 0, totals, 0, totals.length);
-            lastRow = row.clone();
-        }
-
-        /**
-         * Whether no recording has fed this window since it last wrote a row.
-         *
-         * @return {@code true} if there is nothing to write
-         */
-        private boolean isEmpty() {
-            return lastRow == null;
-        }
-
-        /**
-         * Takes the row this window has accumulated and starts a new one.
-         *
-         * @return the last row that fed the window, its summed columns replaced by the totals
-         * @throws IllegalStateException if a total does not fit the column it belongs to, which
-         *         would otherwise reach the file as a silently truncated number
-         */
-        private Object[] takeRow() {
-            for (int i = 0; i < summedColumns.length; i++) {
-                ParquetSchema.Column column = columns.get(summedColumns[i]);
-                if (column.type() == ColumnType.INTEGER
-                        && (totals[i] > Integer.MAX_VALUE || totals[i] < Integer.MIN_VALUE)) {
-                    throw new IllegalStateException("Metric '" + metricId + "': the sum of column '"
-                        + column.name() + "' over one window is " + totals[i]
-                        + ", which does not fit its type INTEGER. Declare the column BIGINT.");
-                }
-            }
-            Object[] row = lastRow;
-            for (int i = 0; i < summedColumns.length; i++) {
-                row[summedColumns[i]] = totals[i];
-                totals[i] = 0L;
-            }
-            lastRow = null;
-            return row;
-        }
+    private record PluginTable(IAnalyticsPlugin plugin, String tableId, long interval) {
     }
 
     /**
@@ -240,46 +126,12 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      *
      * @param name Service name
      * @param options Configuration options
-     * @param resources Resource map (must contain "analyticsOutput")
+     * @param resources Resource map (must contain "analyticsOutput", an {@link IAnalyticsDataWriter})
      */
     public AnalyticsIndexer(String name, Config options, Map<String, List<IResource>> resources) {
         super(name, options, resources);
-        this.analyticsOutput = getRequiredResource("analyticsOutput", IAnalyticsStorageWrite.class);
-        
-        // Configure hierarchical folder structure (same as PersistenceService)
-        if (options.hasPath("folderStructure.levels")) {
-            this.folderHierarchyDivisors = options.getLongList("folderStructure.levels");
-        } else {
-            this.folderHierarchyDivisors = DEFAULT_FOLDER_HIERARCHY;
-        }
-        
-        // Configure temp directory
-        String tempPathStr = options.hasPath("tempDirectory") 
-            ? options.getString("tempDirectory") 
-            : System.getProperty("java.io.tmpdir") + "/evochora/analytics/" + name;
-        
-        this.tempDirectory = Paths.get(tempPathStr);
-        
-        // Load DuckDB driver once
-        loadDuckDbDriver();
-        
-        // Load plugins
+        this.analyticsOutput = getRequiredResource("analyticsOutput", IAnalyticsDataWriter.class);
         loadPlugins(options);
-    }
-    
-    /**
-     * Loads the DuckDB JDBC driver (thread-safe, idempotent).
-     */
-    private static synchronized void loadDuckDbDriver() {
-        if (!duckDbDriverLoaded) {
-            try {
-                Class.forName("org.duckdb.DuckDBDriver");
-                duckDbDriverLoaded = true;
-            } catch (ClassNotFoundException e) {
-                log.error("DuckDB driver not found on classpath");
-                throw new RuntimeException("DuckDB driver not found on classpath", e);
-            }
-        }
     }
 
     private void loadPlugins(Config options) {
@@ -292,8 +144,8 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
         for (ConfigObject co : pluginConfigs) {
             Config pluginConfig = co.toConfig();
             String className = pluginConfig.getString("className");
-            Config pluginOptions = pluginConfig.hasPath("options") 
-                ? pluginConfig.getConfig("options") 
+            Config pluginOptions = pluginConfig.hasPath("options")
+                ? pluginConfig.getConfig("options")
                 : com.typesafe.config.ConfigFactory.empty();
 
             try {
@@ -301,20 +153,20 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                 if (!IAnalyticsPlugin.class.isAssignableFrom(clazz)) {
                     throw new IllegalArgumentException("Class " + className + " does not implement IAnalyticsPlugin");
                 }
-                
+
                 IAnalyticsPlugin plugin = (IAnalyticsPlugin) clazz.getDeclaredConstructor().newInstance();
                 plugin.configure(pluginOptions);
-                
+
                 // Validate schema is defined
                 ParquetSchema schema = plugin.getSchema();
                 if (schema == null) {
                     throw new IllegalArgumentException("Plugin " + className + " returned null schema");
                 }
-                
+
                 plugins.add(plugin);
-                log.debug("Loaded analytics plugin: {} (metricId={}, columns={})", 
+                log.debug("Loaded analytics plugin: {} (metricId={}, columns={})",
                     className, plugin.getMetricId(), schema.getColumnCount());
-                
+
             } catch (Exception e) {
                 // A plugin that cannot be loaded is misconfigured: the cause is named, not traced
                 log.error("Failed to load analytics plugin {}: {}", className, e.getMessage());
@@ -327,37 +179,38 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     protected Set<ComponentType> getRequiredComponents() {
         return EnumSet.of(ComponentType.METADATA);
     }
-    
+
     @Override
     protected Set<ComponentType> getOptionalComponents() {
         return EnumSet.of(ComponentType.DLQ);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Initializes every plugin and describes its table and cards to the store, at every start of
+     * the indexer: what stands there then belongs to the build that goes on writing.
+     */
     @Override
     protected void prepareTables(String runId) throws Exception {
-        // 1. Startup Cleanup (Resilience)
-        cleanupTempDirectory();
-        Files.createDirectories(tempDirectory);
-        
-        // 2. Initialize Plugins
         IAnalyticsContext context = new AnalyticsContextImpl(runId);
+        List<PluginTable> prepared = new ArrayList<>(plugins.size());
         for (IAnalyticsPlugin plugin : plugins) {
             try {
                 plugin.initialize(context);
-                
-                // Write manifest immediately (idempotent)
-                writePluginMetadata(runId, plugin);
-                
+                analyticsOutput.describeTable(runId, TableDescription.of(plugin), plugin.getManifestEntries());
+                prepared.add(new PluginTable(plugin, plugin.getMetricId(),
+                    plugin.getTickInterval()));
             } catch (Exception e) {
-                // Initializing writes to storage; what fails in there is not known at this point -
-                // storage or a defect of the plugin - so the trace stays. The service's own error
-                // log names only the wrapper
+                // What fails here is not known at this point - the store or a defect of the plugin -
+                // so the trace stays. The service's own error log names only the wrapper
                 log.error("Failed to initialize analytics plugin: {}", plugin.getMetricId(), e);
                 throw new RuntimeException("Failed to initialize plugin: " + plugin.getMetricId(), e);
             }
         }
+        tables = List.copyOf(prepared);
+        clearPending();
 
-        // 3. Decide what the chunks of this run have to be read with
         tickRelevance = buildTickRelevance();
 
         log.debug("AnalyticsIndexer prepared for run: {}", runId);
@@ -366,9 +219,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     /**
      * {@inheritDoc}
      * <p>
-     * A batch is relevant when at least one configured plugin produces a row for a tick inside the
-     * range. Only each plugin's finest level is examined: a coarser level's interval is a multiple
-     * of it, so a tick matching a coarser level always matches the finest one too.
+     * A batch is relevant when at least one configured plugin samples a tick inside the range.
      * <p>
      * With no plugins configured nothing is relevant, which matches {@link #processChunk} returning
      * immediately in that case.
@@ -376,9 +227,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     @Override
     protected boolean batchRequiresProcessing(long tickStart, long tickEnd) {
         for (IAnalyticsPlugin plugin : plugins) {
-            // Coarser levels are multiples of the finest, so a batch holding nothing for the
-            // finest holds nothing for any of them
-            long interval = plugin.getEffectiveSamplingInterval(0);
+            long interval = plugin.getTickInterval();
             // Largest multiple of interval not beyond tickEnd; inside the range iff >= tickStart
             if (tickEnd / interval * interval >= tickStart) {
                 return true;
@@ -389,10 +238,8 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
 
     @Override
     protected void onShutdown() throws Exception {
-        // 1. Release DuckDB session if still open (e.g., shutdown before final commit)
-        resetSession();
+        clearPending();
 
-        // 2. Call onFinish() for all plugins
         for (IAnalyticsPlugin plugin : plugins) {
             try {
                 plugin.onFinish();
@@ -403,290 +250,162 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
             }
         }
 
-        // 3. Clean up temp directory
-        cleanupTempDirectory();
-
         log.debug("AnalyticsIndexer shutdown cleanup completed");
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Lazily initializes a DuckDB session on first call, then processes the chunk
-     * through all plugin/LOD tasks. Session state persists across calls until
-     * {@link #commitProcessedChunks()} exports and resets.
+     * Hands the chunk's recorded ticks to the plugins that sample them and holds their rows, with
+     * the chunk's tick range, until {@link #commitProcessedChunks()}.
      */
     @Override
     protected void processChunk(TickDataChunk chunk) throws Exception {
-        if (plugins.isEmpty()) {
+        if (tables.isEmpty()) {
             return;
         }
-
-        // Lazy init: DuckDB connection + tables + PreparedStatements + decoder
-        if (duckDbConn == null) {
-            initSession();
+        if (decoder == null && tables.stream().anyMatch(table -> table.plugin().needsEnvironmentData())) {
+            decoder = createDecoder();
         }
 
-        // Track tick range for Parquet filename
-        sessionStartTick = Math.min(sessionStartTick, chunk.getFirstTick());
-        sessionEndTick = Math.max(sessionEndTick, chunk.getLastTick());
+        // From the chunk's first tick to the tick before the next chunk begins
+        pendingRanges.add(new TickRange(chunk.getFirstTick(),
+            chunk.getFirstTick() + (long) chunk.getTickCount() * chunk.getSamplingInterval() - 1));
 
-        // Process chunk through all plugins
         try {
-            processChunkOptimized(chunk, sessionDecoder, sessionTasksByPlugin, sessionRowsPerTask);
+            processChunkTicks(chunk);
         } catch (ChunkCorruptedException e) {
             log.warn("Skipping corrupt chunk: {}", e.getMessage());
             recordError("CORRUPT_CHUNK", e.getMessage(),
                 String.format("firstTick=%d, lastTick=%d", chunk.getFirstTick(), chunk.getLastTick()));
         }
-
-        ticksProcessed.addAndGet(chunk.getTickCount());
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Executes all accumulated DuckDB batches, exports each plugin/LOD table to
-     * Parquet (ZSTD compressed), streams to analytics storage, then closes the
-     * DuckDB connection and resets session state.
+     * Writes the table of every plugin that did not fail with the tick ranges of the chunks
+     * collected since the last commit. The table of a failed plugin is left as it is. A table whose
+     * write fails is a failure of its plugin, and the others are still written; a commit with a
+     * failed plugin then fails, which leaves the batches unacknowledged.
      */
     @Override
     protected void commitProcessedChunks() throws Exception {
-        if (duckDbConn == null || sessionTasks == null) {
+        if (pendingRanges.isEmpty()) {
             return;
         }
-
         String runId = getMetadata().getSimulationRunId();
-        String subPath = calculateFolderPath(sessionStartTick);
-        String filename = String.format("batch_%020d_%020d.parquet", sessionStartTick, sessionEndTick);
+        List<TickRange> ranges = List.copyOf(pendingRanges);
 
-        // Failures are collected rather than thrown at once: the remaining plugins still write
-        // their files, so one broken metric does not cost the others their data. The batch is
-        // failed afterwards all the same, which leaves it unacknowledged for redelivery.
         Exception firstFailure = null;
         int failureCount = 0;
-        int taskCount = sessionTasks.size();
-
         try {
-            for (PluginLodTask task : sessionTasks) {
-                Path tempFile = null;
+            for (PluginTable table : tables) {
+                String extractFailure = failedTables.get(table);
+                if (extractFailure != null) {
+                    log.warn("Plugin {} failed, its table '{}' is not written in this commit: {}",
+                        table.tableId(), table.tableId(), extractFailure);
+                    recordError("PLUGIN_EXTRACT_ERROR", "Plugin failed during row extraction",
+                        String.format("Plugin: %s, Table: %s, First failure: %s", table.tableId(), table.tableId(),
+                            extractFailure));
+                    if (firstFailure == null) {
+                        firstFailure = new IllegalStateException(extractFailure);
+                    }
+                    failureCount++;
+                    continue;
+                }
+                List<Object[]> rows = pendingRows.get(table);
                 try {
-                    // What a level's window has accumulated leaves with this batch: the next batch
-                    // may be read by another indexer, and a window carried across would either be
-                    // lost or counted twice. Its partial sums are a row of their own, carrying the
-                    // tick of the last recording that fed them
-                    SumWindow window = task.window();
-                    if (window != null && !window.isEmpty()) {
-                        writeRow(task, window.takeRow(), sessionRowsPerTask);
-                    }
-
-                    int totalRows = sessionRowsPerTask.get(task);
-                    if (totalRows == 0) continue;
-
-                    task.statement().executeBatch();
-
-                    tempFile = Files.createTempFile(tempDirectory,
-                        task.metricId() + "_" + task.lodLevel() + "_", ".parquet");
-                    String exportPath = tempFile.toAbsolutePath().toString().replace("\\", "/");
-                    String tableName = task.metricId() + "_" + task.lodLevel();
-                    String exportSql = String.format(
-                        "COPY %s TO '%s' (FORMAT PARQUET, CODEC 'ZSTD')", tableName, exportPath);
-
-                    try (Statement stmt = duckDbConn.createStatement()) {
-                        stmt.execute(exportSql);
-                    }
-
-                    try (InputStream in = Files.newInputStream(tempFile);
-                         PublishedOutputStream out = analyticsOutput.openAnalyticsOutputStream(
-                             runId, task.metricId(), task.lodLevel(), subPath, filename)) {
-                        in.transferTo(out);
-                        // Only a transfer that ran to its end may become visible: half a Parquet
-                        // file passes a size check and then breaks every read over its directory
-                        out.publish();
-                    }
-
-                    log.debug("Plugin {} wrote {} rows for {} batch {}-{} to {}/{}",
-                        task.metricId(), totalRows, task.lodLevel(),
-                        sessionStartTick, sessionEndTick, subPath, filename);
-
-                    rowsWritten.addAndGet(totalRows);
-
-                } catch (Exception e) {
-                    log.warn("Failed to export plugin {} LOD {}: {}",
-                        task.metricId(), task.lodLevel(), e.getMessage());
-                    log.debug("Plugin export error details:", e);
+                    analyticsOutput.replaceRows(runId, table.tableId(), ranges, rows);
+                    log.debug("Plugin {} wrote {} rows for {} tick ranges", table.tableId(), rows.size(), ranges.size());
+                } catch (IOException | IllegalArgumentException e) {
+                    log.warn("Failed to write the rows of plugin {}: {}", table.tableId(), e.getMessage());
                     recordError("ANALYTICS_IO_ERROR", "Failed to write analytics data",
-                        String.format("Plugin: %s, LOD: %s", task.metricId(), task.lodLevel()));
+                        String.format("Plugin: %s, tick ranges: %d", table.tableId(), ranges.size()));
                     if (firstFailure == null) {
                         firstFailure = e;
                     }
                     failureCount++;
-                } finally {
-                    task.statement().close();
-                    if (tempFile != null) Files.deleteIfExists(tempFile);
                 }
             }
         } finally {
-            resetSession();
+            clearPending();
         }
 
         if (failureCount > 0) {
-            throw new IOException("Analytics export failed for " + failureCount + " of "
-                    + taskCount + " plugin/LOD tasks", firstFailure);
+            throw new IOException("Analytics commit failed for " + failureCount + " of "
+                + tables.size() + " tables", firstFailure);
         }
     }
 
     /**
-     * Initializes a DuckDB in-memory session with tables and PreparedStatements
-     * for all plugin/LOD combinations.
+     * Drops what was collected since the last commit, and the decoder, whose state belongs to it.
      */
-    private void initSession() throws Exception {
-        duckDbConn = DriverManager.getConnection("jdbc:duckdb:");
-        sessionTasks = new ArrayList<>();
-        sessionRowsPerTask = new HashMap<>();
-
-        boolean anyPluginNeedsEnvironment = plugins.stream()
-            .anyMatch(IAnalyticsPlugin::needsEnvironmentData);
-        sessionDecoder = anyPluginNeedsEnvironment ? createDecoder() : null;
-
-        for (IAnalyticsPlugin plugin : plugins) {
-            try {
-                boolean needsEnv = plugin.needsEnvironmentData();
-                ParquetSchema schema = plugin.getSchema();
-                int[] summed = schema.summedColumnIndexes();
-                int[] summedColumns = summed.length == 0 ? null : summed;
-
-                for (int level = 0; level < plugin.getLodLevels(); level++) {
-                    String lodLevel = "lod" + level;
-                    int effectiveSamplingInterval = plugin.getEffectiveSamplingInterval(level);
-
-                    String tableName = plugin.getMetricId() + "_" + lodLevel;
-
-                    try (Statement stmt = duckDbConn.createStatement()) {
-                        stmt.execute(schema.toCreateTableSql(tableName));
-                    }
-
-                    // lod0 holds one recording per row, so its window is the plugin's row itself
-                    // and the rows go to the statement the way they come
-                    SumWindow window = (summedColumns != null && level > 0)
-                        ? new SumWindow(plugin.getMetricId(), schema, summedColumns)
-                        : null;
-
-                    PreparedStatement ps = duckDbConn.prepareStatement(schema.toInsertSql(tableName));
-                    PluginLodTask task = new PluginLodTask(plugin, plugin.getMetricId(), lodLevel,
-                        effectiveSamplingInterval, ps, schema, needsEnv, summedColumns, window);
-                    sessionTasks.add(task);
-                    sessionRowsPerTask.put(task, 0);
-                }
-            } catch (Exception e) {
-                log.warn("Failed to initialize plugin {}, it will be skipped: {}",
-                    plugin.getMetricId(), e.getMessage());
-                log.debug("Plugin initialization error details:", e);
-            }
+    private void clearPending() {
+        pendingRanges.clear();
+        pendingRows.clear();
+        failedTables.clear();
+        for (PluginTable table : tables) {
+            pendingRows.put(table, new ArrayList<>());
         }
-
-        sessionTasksByPlugin = sessionTasks.stream()
-            .collect(java.util.stream.Collectors.groupingBy(PluginLodTask::plugin));
-
-        sessionStartTick = Long.MAX_VALUE;
-        sessionEndTick = Long.MIN_VALUE;
+        decoder = null;
     }
 
     /**
-     * Closes the DuckDB connection and resets all session state.
-     */
-    private void resetSession() {
-        if (duckDbConn != null) {
-            try {
-                duckDbConn.close();
-            } catch (Exception e) {
-                log.debug("Failed to close DuckDB connection: {}", e.getMessage());
-            }
-        }
-        duckDbConn = null;
-        sessionTasks = null;
-        sessionRowsPerTask = null;
-        sessionTasksByPlugin = null;
-        sessionDecoder = null;
-        sessionStartTick = Long.MAX_VALUE;
-        sessionEndTick = Long.MIN_VALUE;
-    }
-    
-    /**
-     * Processes a single chunk with optimized decompression.
+     * Hands the recorded ticks of a chunk to the plugins.
      * <p>
-     * <strong>Optimization Strategy:</strong>
-     * <ul>
-     *   <li>For ticks where no plugin needs environment data: read organisms directly from delta</li>
-     *   <li>For ticks where at least one plugin needs environment: decompress using stateful decoder</li>
-     *   <li>Decoder reuses state for sequential forward access (no repeated snapshot application)</li>
-     * </ul>
+     * For a tick no plugin that samples it reads cells of, the organisms are taken from the delta
+     * directly; otherwise the stateful decoder reconstructs the cells, reusing its state for
+     * sequential forward access.
      *
      * @param chunk The chunk to process
-     * @param decoder The stateful decoder (null if no plugins need environment)
-     * @param tasksByPlugin Plugin tasks grouped by plugin
-     * @param rowsWrittenPerTask Counter for rows written per task
      */
-    private void processChunkOptimized(
-            TickDataChunk chunk,
-            DeltaCodec.Decoder decoder,
-            Map<IAnalyticsPlugin, List<PluginLodTask>> tasksByPlugin,
-            Map<PluginLodTask, Integer> rowsWrittenPerTask) throws ChunkCorruptedException {
-        
+    private void processChunkTicks(TickDataChunk chunk) throws ChunkCorruptedException {
         String runId = chunk.getSimulationRunId();
-        
+
         // Process snapshot first (always has full environment data). Routing it through the
         // decoder loads its cells into the decoder's state, which is where plugins read them -
         // and is what the deltas that follow build upon anyway.
         TickData snapshot = chunk.getSnapshot();
         if (decoder != null) {
             TickData snapshotTick = decoder.decompressTickCellsInState(chunk, snapshot.getTickNumber());
-            processTickForPlugins(snapshotTick, decoder.getCellState(), tasksByPlugin, rowsWrittenPerTask);
+            processTickForPlugins(snapshotTick, decoder.getCellState());
         } else {
-            processTickForPlugins(snapshot, null, tasksByPlugin, rowsWrittenPerTask);
+            processTickForPlugins(snapshot, null);
         }
-        
-        // Process deltas
+
         for (TickDelta delta : chunk.getDeltasList()) {
             long tickNumber = delta.getTickNumber();
-            
-            // Determine if any plugin needs this tick AND needs environment data
-            boolean needsEnvironmentForThisTick = false;
+
             boolean anyPluginNeedsThisTick = false;
-            
-            for (Map.Entry<IAnalyticsPlugin, List<PluginLodTask>> entry : tasksByPlugin.entrySet()) {
-                for (PluginLodTask task : entry.getValue()) {
-                    if (tickNumber % task.samplingInterval() == 0) {
-                        anyPluginNeedsThisTick = true;
-                        if (task.needsEnvironment()) {
-                            needsEnvironmentForThisTick = true;
-                            break;
-                        }
+            boolean needsEnvironmentForThisTick = false;
+            for (PluginTable table : tables) {
+                if (tickNumber % table.interval() == 0) {
+                    anyPluginNeedsThisTick = true;
+                    if (table.plugin().needsEnvironmentData()) {
+                        needsEnvironmentForThisTick = true;
+                        break;
                     }
                 }
-                if (needsEnvironmentForThisTick) break;
             }
-            
             if (!anyPluginNeedsThisTick) {
-                continue; // No plugin needs this tick
+                continue;
             }
-            
+
             if (needsEnvironmentForThisTick && decoder != null) {
                 // Reconstruct the environment, but leave the cells in the decoder's state: the
                 // plugins that read them do so once, so packing them into the message is waste.
                 TickData fullTick = decoder.decompressTickCellsInState(chunk, tickNumber);
-                processTickForPlugins(fullTick, decoder.getCellState(), tasksByPlugin, rowsWrittenPerTask);
+                processTickForPlugins(fullTick, decoder.getCellState());
             } else {
-                // Create lightweight TickData with only organism data (no environment reconstruction)
-                TickData lightTick = createLightweightTickData(runId, delta);
-                processTickForPlugins(lightTick, null, tasksByPlugin, rowsWrittenPerTask);
+                processTickForPlugins(createLightweightTickData(runId, delta), null);
             }
 
             // Yield after each delta to prevent system freezing during heavy chunk processing
             Thread.yield();
         }
     }
-    
+
     /**
      * Creates a lightweight TickData with only organism data (no environment).
      * <p>
@@ -705,226 +424,48 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                 .addAllPluginStates(delta.getPluginStatesList())
                 .build();
     }
-    
+
     /**
-     * Processes a tick for all plugins that need it.
+     * Hands one recorded tick to every plugin that samples it and has not failed since the last
+     * commit, and holds the rows it returns.
      */
-    private void processTickForPlugins(
-            TickData tick,
-            ICellStateSource cells,
-            Map<IAnalyticsPlugin, List<PluginLodTask>> tasksByPlugin,
-            Map<PluginLodTask, Integer> rowsWrittenPerTask) {
-        
+    private void processTickForPlugins(TickData tick, ICellStateSource cells) {
         long tickNumber = tick.getTickNumber();
-        
-        for (Map.Entry<IAnalyticsPlugin, List<PluginLodTask>> entry : tasksByPlugin.entrySet()) {
-            IAnalyticsPlugin plugin = entry.getKey();
-            List<PluginLodTask> pluginTasks = entry.getValue();
-            
-            // Find the finest-grained LOD that matches this tick
-            PluginLodTask finestMatchingTask = null;
-            for (PluginLodTask task : pluginTasks) {
-                if (tickNumber % task.samplingInterval() == 0) {
-                    if (finestMatchingTask == null || 
-                        task.samplingInterval() < finestMatchingTask.samplingInterval()) {
-                        finestMatchingTask = task;
-                    }
-                }
-            }
-            
-            if (finestMatchingTask == null) continue;
-            
-            // Extract rows ONCE from the plugin
-            try {
-                List<Object[]> rows = plugin.extractRows(tick, cells);
-                requireOneRowPerRecording(finestMatchingTask, rows, tickNumber);
-
-                // Distribute the same rows to ALL matching LOD levels
-                for (PluginLodTask task : pluginTasks) {
-                    SumWindow window = task.window();
-                    if (window == null) {
-                        if (tickNumber % task.samplingInterval() == 0) {
-                            for (Object[] row : rows) {
-                                writeRow(task, row, rowsWrittenPerTask);
-                            }
-                        }
-                        continue;
-                    }
-                    // A recording the plugin reports nothing for adds nothing to the window, and
-                    // one that falls on the level's tick closes it - unless nothing has fed it
-                    // since its last row, which is a window with no recording to sum
-                    for (Object[] row : rows) {
-                        window.add(row);
-                    }
-                    if (tickNumber % task.samplingInterval() == 0 && !window.isEmpty()) {
-                        writeRow(task, window.takeRow(), rowsWrittenPerTask);
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Plugin {} failed to extract rows for tick {}. Skipping row: {}",
-                    plugin.getMetricId(), tickNumber, e.getMessage());
-                recordError("PLUGIN_EXTRACT_ERROR", "Plugin failed during row extraction",
-                    String.format("Plugin: %s, Tick: %d", plugin.getMetricId(), tickNumber));
-            }
-        }
-    }
-    
-    /**
-     * Refuses a recording for which a plugin with summed columns produced more than one row.
-     * <p>
-     * Summing over a window carries one row per recording forward, so the sampled columns of a
-     * level's row are the ones of a single recording. Where a plugin reports several rows for one
-     * recording there is no such row, and the sums would be attached to whichever of them came
-     * last - a metric that counts events therefore writes at most one row per recording. The
-     * plugin's own schema is what says this, so a schema of sampled columns keeps every shape.
-     *
-     * @param task the plugin's finest task, which carries the columns its schema declared summed
-     * @param rows the rows the plugin produced for this recording
-     * @param tickNumber the recording, for the message
-     * @throws IllegalStateException if a plugin with summed columns produced more than one row
-     */
-    private void requireOneRowPerRecording(PluginLodTask task, List<Object[]> rows, long tickNumber) {
-        if (task.summedColumns() != null && rows.size() > 1) {
-            throw new IllegalStateException("Metric '" + task.metricId() + "' declares summed "
-                + "columns and produced " + rows.size() + " rows for the recording at tick "
-                + tickNumber + "; a metric whose columns are summed over a window writes at most "
-                + "one row per recording.");
-        }
-    }
-
-    /**
-     * Adds one row to a task's DuckDB batch and counts it.
-     *
-     * @param task the plugin/LOD task the row belongs to
-     * @param row the values, in the order of the task's schema
-     * @param rowsWrittenPerTask counter for rows written per task
-     * @throws Exception if the row does not fit the schema or the statement refuses it
-     */
-    private void writeRow(PluginLodTask task, Object[] row,
-            Map<PluginLodTask, Integer> rowsWrittenPerTask) throws Exception {
-        bindRow(task.statement(), task.schema(), row);
-        task.statement().addBatch();
-        rowsWrittenPerTask.compute(task, (k, v) -> v + 1);
-    }
-
-    /**
-     * Calculates the hierarchical folder path based on tick number.
-     * <p>
-     * Uses the same algorithm as PersistenceService for consistency.
-     * With default divisors [100M, 100K]:
-     * <ul>
-     *   <li>Tick 12,345,678 → "000/123"</li>
-     *   <li>Tick 123,456,789 → "001/234"</li>
-     * </ul>
-     *
-     * @param tick The tick number to calculate the path for
-     * @return Hierarchical path string (e.g., "000/123")
-     */
-    private String calculateFolderPath(long tick) {
-        StringBuilder path = new StringBuilder();
-        long remaining = tick;
-        
-        for (int i = 0; i < folderHierarchyDivisors.size(); i++) {
-            long divisor = folderHierarchyDivisors.get(i);
-            long bucket = remaining / divisor;
-            
-            // Format with 3 digits (supports up to 999 per level)
-            path.append(String.format("%03d", bucket));
-            
-            if (i < folderHierarchyDivisors.size() - 1) {
-                path.append("/");
-            }
-            
-            remaining %= divisor;
-        }
-        
-        return path.toString();
-    }
-    
-    /**
-     * Binds a row of values to a PreparedStatement based on schema types.
-     */
-    private void bindRow(PreparedStatement ps, ParquetSchema schema, Object[] row) throws Exception {
-        List<ParquetSchema.Column> columns = schema.getColumns();
-        
-        if (row.length != columns.size()) {
-            throw new IllegalArgumentException(
-                "Row has " + row.length + " values but schema has " + columns.size() + " columns");
-        }
-        
-        for (int i = 0; i < row.length; i++) {
-            Object value = row[i];
-            ColumnType type = columns.get(i).type();
-            int paramIndex = i + 1; // JDBC is 1-indexed
-            
-            if (value == null) {
-                ps.setNull(paramIndex, java.sql.Types.NULL);
+        for (PluginTable table : tables) {
+            if (tickNumber % table.interval() != 0 || failedTables.containsKey(table)) {
                 continue;
             }
-            
-            switch (type) {
-                case BIGINT -> ps.setLong(paramIndex, ((Number) value).longValue());
-                case INTEGER -> ps.setInt(paramIndex, ((Number) value).intValue());
-                case DOUBLE -> ps.setDouble(paramIndex, ((Number) value).doubleValue());
-                case VARCHAR -> ps.setString(paramIndex, value.toString());
-                case BOOLEAN -> ps.setBoolean(paramIndex, (Boolean) value);
-            }
-        }
-    }
-    
-    private void cleanupTempDirectory() {
-        try {
-            if (Files.exists(tempDirectory)) {
-                try (var stream = Files.walk(tempDirectory)) {
-                     stream.sorted(Comparator.reverseOrder())
-                        .map(Path::toFile)
-                        .forEach(File::delete);
-                }
-                log.debug("Cleaned up temp directory: {}", tempDirectory);
-            }
-        } catch (IOException e) {
-            log.warn("Failed to clean temp directory: {}", e.getMessage());
-            recordError("TEMP_CLEANUP_FAILED", "Failed to clean analytics temp directory",
-                       "Path: " + tempDirectory + ", Error: " + e.getMessage());
-        }
-    }
-    
-    /**
-     * Writes what a plugin says about itself next to its data: the description of its table, and
-     * the manifest entry of every chart it has.
-     * <p>
-     * Both are written at every start of the indexer and not only at the first one of a run: what
-     * stands there then belongs to the build that goes on writing, also after a run was resumed
-     * with a newer one.
-     *
-     * @param runId  The run the plugin writes for
-     * @param plugin An initialized plugin
-     */
-    private void writePluginMetadata(String runId, IAnalyticsPlugin plugin) {
-        try {
-            String json = gson.toJson(TableDescription.of(plugin));
-            analyticsOutput.writeAnalyticsBlob(
-                runId,
-                plugin.getMetricId(),
-                null,
-                TableDescription.FILE_NAME,
-                json.getBytes(StandardCharsets.UTF_8)
-            );
-        } catch (Exception e) {
-            log.warn("Failed to write the table description for plugin {}: {}", plugin.getMetricId(), e.getMessage());
-        }
-        for (ManifestEntry entry : plugin.getManifestEntries()) {
             try {
-                String json = gson.toJson(entry);
-                analyticsOutput.writeAnalyticsBlob(
-                    runId,
-                    entry.id,
-                    null,
-                    "metadata.json",
-                    json.getBytes(StandardCharsets.UTF_8)
-                );
+                List<Object[]> rows = table.plugin().extractRows(tick, cells);
+                checkRows(table, rows, tickNumber);
+                List<Object[]> pending = pendingRows.get(table);
+                for (Object[] row : rows) {
+                    // A plugin may hand out the same array for every recorded tick; the rows are
+                    // held until the commit, so each keeps its own
+                    pending.add(row.clone());
+                }
             } catch (Exception e) {
-                log.warn("Failed to write metadata for plugin {}: {}", plugin.getMetricId(), e.getMessage());
+                // Its table cannot be written in this commit; its rows are of no use any more
+                failedTables.put(table, "at the recorded tick " + tickNumber + ": " + CauseChain.messages(e));
+                pendingRows.get(table).clear();
+            }
+        }
+    }
+
+    /**
+     * Refuses rows a plugin returned for a recorded tick that cannot stand in its table.
+     *
+     * @param table      The plugin and its table
+     * @param rows       The rows the plugin returned for the recorded tick
+     * @param tickNumber The recorded tick
+     * @throws IllegalStateException if a row's tick is not the recorded tick
+     */
+    private static void checkRows(PluginTable table, List<Object[]> rows, long tickNumber) {
+        for (Object[] row : rows) {
+            Object tick = row.length > 0 ? row[0] : null;
+            if (!(tick instanceof Number number) || number.longValue() != tickNumber) {
+                throw new IllegalStateException("Metric '" + table.tableId() + "' returned a row of table '"
+                    + table.tableId() + "' with the tick " + tick + " for the recorded tick " + tickNumber);
             }
         }
     }
@@ -953,13 +494,11 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
         List<Long> organismIntervals = new ArrayList<>();
         List<Long> cellIntervals = new ArrayList<>();
         for (IAnalyticsPlugin plugin : plugins) {
-            // The finest level speaks for all of them: the coarser ones are its multiples, so a
-            // recording it does not want is wanted by none
-            long finest = plugin.getEffectiveSamplingInterval(0);
+            long interval = plugin.getTickInterval();
             if (plugin.needsEnvironmentData()) {
-                cellIntervals.add(finest);
+                cellIntervals.add(interval);
             } else {
-                organismIntervals.add(finest);
+                organismIntervals.add(interval);
             }
         }
         return new AnalyticsTickRelevance(organismIntervals, cellIntervals);
@@ -1005,33 +544,31 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     private class AnalyticsContextImpl implements IAnalyticsContext {
         private final String runId;
 
-        public AnalyticsContextImpl(String runId) {
+        AnalyticsContextImpl(String runId) {
             this.runId = runId;
         }
 
         @Override
         public SimulationMetadata getMetadata() {
-            return AnalyticsIndexer.this.getMetadata(); 
+            return AnalyticsIndexer.this.getMetadata();
         }
 
         @Override
         public String getRunId() {
             return runId;
         }
-
-        @Override
-        public PublishedOutputStream openArtifactStream(String metricId, String lodLevel, String filename) throws IOException {
-            return analyticsOutput.openAnalyticsOutputStream(runId, metricId, lodLevel, filename);
-        }
-
-        @Override
-        public Path getTempDirectory() {
-            return AnalyticsIndexer.this.tempDirectory;
-        }
     }
-    
+
     // ==================== IMemoryEstimatable ====================
-    
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The rows of every table are held until a commit, which covers {@code insertBatchSize}
+     * chunks and so {@code insertBatchSize} times the simulation ticks of a chunk. Each plugin
+     * states the most rows it returns for that span ({@link IAnalyticsPlugin#maxRowsIn}); the
+     * estimate adds up those bounds, each row at the heap its schema's columns take.
+     */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
         List<MemoryEstimate> estimates = new ArrayList<>();
@@ -1046,42 +583,18 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
             MemoryEstimate.Category.SERVICE_BATCH
         ));
 
-        // 2. DuckDB in-memory tables: rows accumulate across insertBatchSize chunks
+        // 2. The rows of every table held until a commit, over insertBatchSize chunks
         int insertBatchSize = getInsertBatchSize();
-        int samplesPerChunk = params.samplesPerChunk();
-        long simulationTicksPerChunk = params.simulationTicksPerChunk();
-        long duckDbTableBytes = 0;
-        int totalTasks = 0;
-
+        long commitTicks = (long) insertBatchSize * params.simulationTicksPerChunk();
+        long heldRowBytes = 0;
         for (IAnalyticsPlugin plugin : plugins) {
-            // The configured interval counts recorded ticks, so the absolute tick interval is the
-            // product with the run's recording interval. Taken from the parameters rather than
-            // from the plugin, because estimation runs before any run metadata is available.
-            long baseSamplingInterval = (long) params.samplingInterval() * plugin.getSamplingInterval();
-            long bytesPerRow = estimateRowBytes(plugin.getSchema());
-
-            for (int level = 0; level < plugin.getLodLevels(); level++) {
-                long effectiveInterval = baseSamplingInterval
-                    * (long) Math.pow(plugin.getLodFactor(), level);
-                // Matching ticks per chunk: upper bound (not all simulation ticks are data samples)
-                long matchingTicksPerChunk = Math.min(
-                    Math.max(1, simulationTicksPerChunk / effectiveInterval),
-                    samplesPerChunk);
-                long rowsAccumulated = (long) insertBatchSize * matchingTicksPerChunk;
-                duckDbTableBytes += rowsAccumulated * bytesPerRow;
-                totalTasks++;
-            }
+            heldRowBytes += plugin.maxRowsIn(params, commitTicks) * estimateRowBytes(plugin.getSchema());
         }
-
-        // DuckDB engine overhead: connection state + per-table metadata
-        long duckDbEngineOverhead = 2L * 1024 * 1024 + (long) totalTasks * 64 * 1024;
-        long totalDuckDbBytes = duckDbTableBytes + duckDbEngineOverhead;
-
         estimates.add(new MemoryEstimate(
-            serviceName + " (DuckDB)",
-            totalDuckDbBytes,
-            String.format("DuckDB tables: %d chunks × %d samples/chunk across %d plugin/LOD tasks + engine overhead",
-                insertBatchSize, samplesPerChunk, totalTasks),
+            serviceName + " (rows)",
+            heldRowBytes,
+            String.format("rows held until a commit of %d chunks (%d ticks): the bounds the %d plugins state for"
+                + " those ticks", insertBatchSize, commitTicks, plugins.size()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
 
@@ -1104,20 +617,17 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     }
 
     /**
-     * Estimates in-memory bytes per row for a DuckDB table based on column types.
+     * Estimates the heap one held row takes: its object array and its boxed values.
      *
-     * @param schema The Parquet schema defining the table columns
-     * @return Estimated bytes per row including per-row overhead
+     * @param schema The schema of the row's table
+     * @return Estimated bytes per row
      */
-    private long estimateRowBytes(ParquetSchema schema) {
-        long bytes = 8; // per-row overhead (null mask, internal metadata)
+    private static long estimateRowBytes(ParquetSchema schema) {
+        long bytes = ROW_ARRAY_BYTES;
         for (ParquetSchema.Column col : schema.getColumns()) {
             bytes += switch (col.type()) {
-                case BIGINT -> 8;
-                case INTEGER -> 4;
-                case DOUBLE -> 8;
-                case VARCHAR -> 64;
-                case BOOLEAN -> 1;
+                case VARCHAR -> TEXT_VALUE_BYTES;
+                case BIGINT, INTEGER, DOUBLE, BOOLEAN -> BOXED_VALUE_BYTES;
             };
         }
         return bytes;

@@ -165,7 +165,7 @@ export async function queryParquetBlob(parquetBlob, sql) {
      * Registers a Parquet blob persistently for repeated queries.
      * If a blob is already registered for the same key, it is replaced.
      *
-     * @param {string} metricKey - Unique key (e.g. "population_lod0")
+     * @param {string} metricKey - Unique key (e.g. "card_population")
      * @param {Blob} parquetBlob - The Parquet blob
      * @returns {Promise<string>} The registered filename handle
      */

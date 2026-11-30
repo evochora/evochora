@@ -92,7 +92,7 @@ public class HttpServerProcess extends AbstractProcess {
                     // Get resource and cast to interface
                     // Note: This retrieves the RAW resource instance (singleton).
                     // If contextual wrappers are needed, this logic would need to parse usage types.
-                    // For Analytics (IAnalyticsStorageRead), we agreed to use the raw resource (no wrapper).
+                    // The analytics store (IAnalyticsDataReader) is bound as the raw resource, without a wrapper.
                     Object resource = serviceManager.getResource(resourceName, interfaceClass);
                     
                     // Register for Controllers

@@ -38,16 +38,13 @@ import com.typesafe.config.Config;
  * logs and records its own failures, so the wrapper adds no log line of its own.
  * <p>
  * The length of the sliding window comes from the binding's URI parameter
- * {@code metricsWindowSeconds}, else from the store's option of that name, else from
- * {@link #DEFAULT_METRICS_WINDOW_SECONDS}.
+ * {@code metricsWindowSeconds}, else from the store's option of that name, which every analytics
+ * store requires.
  * <p>
  * <strong>Thread Safety:</strong> Thread-safe as far as the store underneath is; the counters are
  * atomic.
  */
 public class MonitoredAnalyticsDataWriter extends AbstractResource implements IAnalyticsDataWriter, IWrappedResource {
-
-    /** Length of the sliding metric window when neither the binding nor the store names one. */
-    public static final int DEFAULT_METRICS_WINDOW_SECONDS = 30;
 
     /** Name of the URI parameter and of the store option that sets the length of the metric window. */
     private static final String METRICS_WINDOW_SECONDS = "metricsWindowSeconds";
@@ -73,7 +70,8 @@ public class MonitoredAnalyticsDataWriter extends AbstractResource implements IA
      * @param context       The binding; its usage type is appended to the store's name to name the
      *                      wrapper
      * @throws NullPointerException     if an argument is null
-     * @throws IllegalArgumentException if the window length is not a positive whole number
+     * @throws IllegalArgumentException if the window length is given by neither the binding nor the
+     *                                  store, or is not a positive whole number
      */
     public MonitoredAnalyticsDataWriter(IAnalyticsDataWriter delegate, Config storeOptions, ResourceContext context) {
         super(Objects.requireNonNull(delegate, "delegate").getResourceName() + "-"
@@ -99,7 +97,8 @@ public class MonitoredAnalyticsDataWriter extends AbstractResource implements IA
         } else if (storeOptions.hasPath(METRICS_WINDOW_SECONDS)) {
             seconds = storeOptions.getInt(METRICS_WINDOW_SECONDS);
         } else {
-            seconds = DEFAULT_METRICS_WINDOW_SECONDS;
+            throw new IllegalArgumentException("Neither the binding of service '" + context.serviceName()
+                + "' nor the options of its store give " + METRICS_WINDOW_SECONDS);
         }
         if (seconds < 1) {
             throw new IllegalArgumentException(METRICS_WINDOW_SECONDS + " for service '" + context.serviceName()

@@ -24,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
@@ -31,6 +32,7 @@ import java.util.regex.Pattern;
 import org.duckdb.DuckDBAppender;
 import org.duckdb.DuckDBConnection;
 import org.evochora.datapipeline.api.analytics.ColumnType;
+import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -54,7 +56,6 @@ import org.slf4j.LoggerFactory;
 import com.google.gson.Gson;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * What every analytics store that computes its answers with DuckDB does alike, whatever it keeps
@@ -89,19 +90,23 @@ import com.typesafe.config.ConfigFactory;
  *       {@link #getMetrics()} and closing.</li>
  * </ul>
  * <p>
- * <strong>Options</strong> read here, beside those of the subclass:
+ * <strong>Options</strong> read here, beside those of the subclass. Every one has to be given; its
+ * value and its explanation stand in {@code reference.conf}, and a missing one fails the store:
  * <ul>
- *   <li>{@code memoryLimit} (default {@value #DEFAULT_MEMORY_LIMIT}): a size in the notation of
- *       the configuration, DuckDB's {@code memory_limit}. DuckDB takes this memory outside the
- *       Java heap.</li>
- *   <li>{@code maxConcurrentReads} (default {@value #DEFAULT_MAX_CONCURRENT_READS}).</li>
- *   <li>{@code threads} (default {@value #DEFAULT_THREADS}): DuckDB's {@code threads}.</li>
- *   <li>{@code tempDirectory} (required): where the Parquet file of an answer is written before it
- *       is streamed, and DuckDB's {@code temp_directory}. Created when it is missing. The
- *       directory belongs to this store alone and is not shared with another: when the store
- *       opens, it deletes the answer files a store left in it.</li>
- *   <li>{@code metricsWindowSeconds} (default {@value #DEFAULT_METRICS_WINDOW_SECONDS}): the
- *       length of the sliding window of the latencies.</li>
+ *   <li>{@code memoryLimit}: a size in the notation of the configuration, DuckDB's
+ *       {@code memory_limit}. DuckDB takes this memory outside the Java heap.</li>
+ *   <li>{@code maxConcurrentReads}: how many reads run at a time.</li>
+ *   <li>{@code threads}: DuckDB's {@code threads}.</li>
+ *   <li>{@code tempDirectory}: where the Parquet file of an answer is written before it is
+ *       streamed, and DuckDB's {@code temp_directory}. Created when it is missing. The directory
+ *       belongs to this store alone and is not shared with another: when the store opens, it
+ *       deletes the answer files a store left in it.</li>
+ *   <li>{@code metricsWindowSeconds}: the length of the sliding window of the latencies.</li>
+ *   <li>{@code maxRetries}: how often an implementation repeats an attempt that met another
+ *       caller reaching for the same thing at the same moment, the first attempt not counted.</li>
+ *   <li>{@code retryBackoffMs}: the pause before the first repeat, at most
+ *       {@value #MAX_RETRY_BACKOFF_MS} ms; {@link #pauseBeforeRepeat} doubles it with every
+ *       further repeat up to that limit and takes a random part of it.</li>
  * </ul>
  * <p>
  * <strong>Errors.</strong> A call that breaks the contract of the interfaces fails with
@@ -124,17 +129,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /** The name DuckDB gives a database kept in memory. */
     public static final String IN_MEMORY = ":memory:";
 
-    /** DuckDB's memory limit when {@code memoryLimit} is not configured. */
-    public static final String DEFAULT_MEMORY_LIMIT = "256MB";
-
-    /** How many reads run at a time when {@code maxConcurrentReads} is not configured. */
-    public static final int DEFAULT_MAX_CONCURRENT_READS = 10;
-
-    /** DuckDB's number of threads when {@code threads} is not configured. */
-    public static final int DEFAULT_THREADS = 1;
-
-    /** Length of the sliding metric window in seconds when {@code metricsWindowSeconds} is not configured. */
-    public static final int DEFAULT_METRICS_WINDOW_SECONDS = 30;
+    /** The longest pause before a repeat, in milliseconds, however often the pause has doubled. */
+    public static final long MAX_RETRY_BACKOFF_MS = 320;
 
     /** The usage type a service binds the store under to write to it. */
     public static final String USAGE_ANALYTICS_WRITE = "analytics-write";
@@ -162,6 +158,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
 
     private final String database;
     private final long memoryLimitBytes;
+    private final int maxRetries;
+    private final long retryBackoffMs;
     private final Path tempDirectory;
     private final Semaphore readPermits;
 
@@ -197,11 +195,17 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     protected AbstractAnalyticsResource(String name, Config options, String database) {
         super(name, options);
         this.memoryLimitBytes = memoryLimit(name, options);
-        int threads = positive(name, options, "threads", DEFAULT_THREADS);
-        int maxConcurrentReads = positive(name, options, "maxConcurrentReads", DEFAULT_MAX_CONCURRENT_READS);
-        int windowSeconds = positive(name, options, "metricsWindowSeconds", DEFAULT_METRICS_WINDOW_SECONDS);
+        int threads = positive(name, options, "threads");
+        int maxConcurrentReads = positive(name, options, "maxConcurrentReads");
+        int windowSeconds = positive(name, options, "metricsWindowSeconds");
+        this.maxRetries = notNegative(name, options, "maxRetries");
+        this.retryBackoffMs = notNegative(name, options, "retryBackoffMs");
+        if (retryBackoffMs > MAX_RETRY_BACKOFF_MS) {
+            throw new IllegalArgumentException("Analytics store '" + name + "': retryBackoffMs must not exceed "
+                + MAX_RETRY_BACKOFF_MS + ", the longest pause between two attempts, got " + retryBackoffMs);
+        }
         this.readPermits = new Semaphore(maxConcurrentReads, true);
-        this.tempDirectory = Path.of(requiredString(options, "tempDirectory")).toAbsolutePath().normalize();
+        this.tempDirectory = Path.of(requiredString(name, options, "tempDirectory")).toAbsolutePath().normalize();
         createDirectory(name, tempDirectory, "tempDirectory");
         deleteAnswersLeftBehind(name, tempDirectory);
 
@@ -217,20 +221,46 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /**
      * Returns an option that has to be given.
      *
+     * @param name    The name of the resource, for the message
      * @param options The options of the resource
      * @param key     The name of the option
      * @return Its value
      * @throws IllegalArgumentException if the option is missing or blank
      */
-    protected static String requiredString(Config options, String key) {
-        if (!options.hasPath(key) || options.getString(key).isBlank()) {
-            throw new IllegalArgumentException("Analytics store: option '" + key + "' is required");
+    protected static String requiredString(String name, Config options, String key) {
+        require(name, options, key);
+        if (options.getString(key).isBlank()) {
+            throw new IllegalArgumentException("Analytics store '" + name + "': option '" + key + "' is empty");
         }
         return options.getString(key);
     }
 
-    private static int positive(String name, Config options, String key, int defaultValue) {
-        int value = options.hasPath(key) ? options.getInt(key) : defaultValue;
+    /**
+     * Refuses a configuration that does not give an option.
+     *
+     * @param name    The name of the resource, for the message
+     * @param options The options of the resource
+     * @param key     The name of the option
+     * @throws IllegalArgumentException if the option is missing
+     */
+    protected static void require(String name, Config options, String key) {
+        if (!options.hasPath(key)) {
+            throw new IllegalArgumentException("Analytics store '" + name + "': option '" + key + "' is required");
+        }
+    }
+
+    private static int notNegative(String name, Config options, String key) {
+        require(name, options, key);
+        int value = options.getInt(key);
+        if (value < 0) {
+            throw new IllegalArgumentException("Analytics store '" + name + "': " + key + " must not be negative, got " + value);
+        }
+        return value;
+    }
+
+    private static int positive(String name, Config options, String key) {
+        require(name, options, key);
+        int value = options.getInt(key);
         if (value < 1) {
             throw new IllegalArgumentException("Analytics store '" + name + "': " + key + " must be at least 1, got " + value);
         }
@@ -240,11 +270,11 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     private static long memoryLimit(String name, Config options) {
         long bytes;
         try {
-            bytes = options.withFallback(ConfigFactory.parseMap(Map.of("memoryLimit", DEFAULT_MEMORY_LIMIT)))
-                .getBytes("memoryLimit");
+            require(name, options, "memoryLimit");
+            bytes = options.getBytes("memoryLimit");
         } catch (ConfigException.BadValue | ConfigException.WrongType e) {
             throw new IllegalArgumentException("Analytics store '" + name + "': memoryLimit must be a size such as "
-                + DEFAULT_MEMORY_LIMIT + ": " + e.getMessage(), e);
+                + "256MB: " + e.getMessage(), e);
         }
         if (bytes < 1) {
             throw new IllegalArgumentException("Analytics store '" + name + "': memoryLimit must be greater than zero");
@@ -336,9 +366,9 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
 
     /**
      * Checks that a description is sound in itself, as the contract of
-     * {@link IAnalyticsDataWriter#describeTable} asks: an id, a kind and a text; {@code tick} of
-     * type {@code BIGINT} first; every column named, described and of a type of
-     * {@link ColumnType}; no two names that differ only in case, since DuckDB takes them for one;
+     * {@link IAnalyticsDataWriter#describeTable} asks: an id, a kind, a text and a tick interval of
+     * at least 1; {@code tick} of type {@code BIGINT} first; every column named, described and of
+     * a type of {@link ColumnType}; no two names that differ only in case, since DuckDB takes them for one;
      * a summed column only of a whole-number type and never in a table of kind
      * {@link TableKind#EVENTS}.
      *
@@ -356,14 +386,18 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         if (table.description() == null || table.description().isBlank()) {
             throw new IllegalArgumentException("Table '" + id + "' has no description");
         }
+        if (table.tickInterval() < 1) {
+            throw new IllegalArgumentException("Table '" + id + "' has the tick interval " + table.tickInterval()
+                + "; the ticks between two rows are at least 1");
+        }
         List<TableDescription.Column> columns = table.columns();
         if (columns == null || columns.isEmpty()) {
             throw new IllegalArgumentException("Table '" + id + "' has no column");
         }
         TableDescription.Column first = columns.get(0);
-        if (!TICK.equals(first.name()) || !ColumnType.BIGINT.getSqlType().equals(first.type())) {
+        if (!TICK.equals(first.name()) || !ColumnType.BIGINT.getTypeName().equals(first.type())) {
             throw new IllegalArgumentException("The first column of table '" + id + "' must be "
-                + TICK + " " + ColumnType.BIGINT.getSqlType() + ", got " + first.name() + " " + first.type());
+                + TICK + " " + ColumnType.BIGINT.getTypeName() + ", got " + first.name() + " " + first.type());
         }
         Set<String> names = new HashSet<>();
         for (TableDescription.Column column : columns) {
@@ -383,7 +417,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
                     + ", which is no type of " + ColumnType.class.getSimpleName()));
             if (column.summed() && !type.isIntegral()) {
                 throw new IllegalArgumentException("Column '" + name + "' of table '" + id + "' is summed but of type "
-                    + type.getSqlType() + "; only whole numbers are summed");
+                    + type.getTypeName() + "; only whole numbers are summed");
             }
             if (column.summed() && table.kind() == TableKind.EVENTS) {
                 throw new IllegalArgumentException("Column '" + name + "' of table '" + id + "' is summed in a table of kind "
@@ -456,8 +490,29 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     }
 
     /**
+     * Checks the cards of a table: every one has an id and names the table it draws.
+     *
+     * @param table The table the cards are described with
+     * @param cards The cards
+     * @throws IllegalArgumentException if a card has no id or names no table
+     */
+    protected static void validateCards(TableDescription table, List<ManifestEntry> cards) {
+        for (ManifestEntry card : cards) {
+            Objects.requireNonNull(card, "card");
+            if (card.id == null) {
+                throw new IllegalArgumentException("A card of table '" + table.id() + "' has no id");
+            }
+            if (card.tableId == null) {
+                throw new IllegalArgumentException("The card '" + card.id + "' of table '" + table.id()
+                    + "' names no table");
+            }
+        }
+    }
+
+    /**
      * Checks the rows of a write against the table and the ranges: the number of values, the class
-     * of each value, a tick in every row and in one of the ranges.
+     * of each value, a tick in every row and in one of the ranges, and for a table with a summed
+     * column no two rows of the same tick.
      *
      * @param table      The description of the table
      * @param tickRanges The ranges of the write
@@ -466,6 +521,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
      */
     protected static void validateRows(TableDescription table, List<TickRange> tickRanges, List<Object[]> rows) {
         List<TableDescription.Column> columns = table.columns();
+        Set<Long> summedTicks = columns.stream().anyMatch(TableDescription.Column::summed)
+            ? new HashSet<>(rows.size() * 2) : null;
         for (int r = 0; r < rows.size(); r++) {
             Object[] row = rows.get(r);
             if (row == null || row.length != columns.size()) {
@@ -489,6 +546,10 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
             if (!liesIn(tick, tickRanges)) {
                 throw new IllegalArgumentException("Row " + r + " of table '" + table.id() + "' has the tick "
                     + tick + ", which lies in none of the tick ranges " + tickRanges);
+            }
+            if (summedTicks != null && !summedTicks.add(tick)) {
+                throw new IllegalArgumentException("Table '" + table.id() + "' has a summed column and two rows "
+                    + "of the tick " + tick + "; such a table holds one row per tick");
             }
         }
     }
@@ -879,6 +940,57 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
      *                      {@link #readFailure} does
      */
     protected abstract Optional<TickRange> findTickRange(String runId) throws SQLException, IOException;
+
+    /**
+     * Returns how often an attempt that met another caller is repeated, the first attempt not
+     * counted: the option {@code maxRetries}.
+     *
+     * @return The number of repeats
+     */
+    protected final int maxRetries() {
+        return maxRetries;
+    }
+
+    /**
+     * Waits before an attempt that met another caller is repeated, for the pause
+     * {@link #retryPauseMillis} gives for the configured {@code retryBackoffMs} and a random part.
+     *
+     * @param repeat Which repeat follows, counted from 1
+     * @param what   What is repeated, for the messages
+     * @return The pause that was waited, in milliseconds
+     * @throws InterruptedIOException if the thread is interrupted while it waits; the interrupt is
+     *                                kept
+     */
+    protected final long pauseBeforeRepeat(int repeat, String what) throws InterruptedIOException {
+        long pause = retryPauseMillis(repeat, retryBackoffMs, ThreadLocalRandom.current().nextDouble());
+        try {
+            Thread.sleep(pause);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.debug("Analytics store '{}' interrupted while waiting to {} again", resourceName, what);
+            throw new InterruptedIOException("Interrupted while waiting to " + what + " again");
+        }
+        return pause;
+    }
+
+    /**
+     * Gives the pause before a repeat: the longest pause for the repeat, which starts at the
+     * backoff and doubles with every further repeat up to {@link #MAX_RETRY_BACKOFF_MS}, of which a
+     * random part between half and the whole is taken, so that two callers that met fall apart.
+     *
+     * @param repeat    Which repeat follows, counted from 1
+     * @param backoffMs The longest pause before the first repeat, {@code retryBackoffMs}
+     * @param fraction  A random number from 0 up to but excluding 1, which picks the part
+     * @return The pause in milliseconds
+     */
+    static long retryPauseMillis(int repeat, long backoffMs, double fraction) {
+        long longest = backoffMs;
+        for (int doubled = 1; doubled < repeat && longest < MAX_RETRY_BACKOFF_MS; doubled++) {
+            longest *= 2;
+        }
+        longest = Math.min(longest, MAX_RETRY_BACKOFF_MS);
+        return longest / 2 + (long) (fraction * (longest - longest / 2));
+    }
 
     private void acquireReadPermit(String what) throws InterruptedIOException {
         try {

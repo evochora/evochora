@@ -107,6 +107,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      *                  <li>{@code topicName} - JMS topic name (default: resource name)</li>
      *                  <li>{@code claimTimeout} - Seconds before stuck message recovery (default: 300, 0=disabled)</li>
      *                  <li>{@code maxPoolConnections} - Max connections in writer session pool (default: 1)</li>
+     *                  <li>{@code consumerWindowSize} - Bytes of messages a consumer fetches ahead of
+     *                      its work; 0 fetches none, so that competing consumers share a backlog
+     *                      (default: the Artemis client's own)</li>
      *                </ul>
      */
     public ArtemisTopicResource(String name, Config options) {
@@ -137,6 +140,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         // Create ConnectionFactory and writer pool
         try {
             this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
+            if (options.hasPath("consumerWindowSize")) {
+                this.connectionFactory.setConsumerWindowSize(options.getInt("consumerWindowSize"));
+            }
 
             // Writer pool: wraps the raw factory to pool sessions for send operations.
             // One connection is sufficient for InVM; increase for TCP under high throughput.

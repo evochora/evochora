@@ -2,7 +2,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
@@ -142,16 +141,10 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     public ManifestEntry getManifestEntry() {
         ManifestEntry entry = new ManifestEntry();
         entry.id = "genome_clades";
-        entry.storageMetricId = metricId;
         entry.name = "Clade Shares";
         entry.description = "How the living population divides between the branches of the genome "
             + "lineage. Click a band to open it into its child clades.";
 
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
 
         entry.generatedQuery = "SELECT tick, genome_hash::VARCHAR AS genome_hash, count "
             + "FROM {table} ORDER BY tick";
@@ -203,5 +196,18 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
                 params.maxOrganisms(), BYTES_PER_COUNT_ENTRY),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * One row per genome, which counts at least one living organism, for every recorded tick of the span the plugin reads, bounded by the organisms one
+     * recording reports.
+     */
+    @Override
+    public long maxRowsIn(SimulationParameters params, long ticks) {
+        return Math.multiplyExact(
+            Math.ceilDiv(ticks, (long) params.samplingInterval() * getSamplingInterval()),
+            (long) params.worstCaseOrganismsPerTick());
     }
 }

@@ -83,6 +83,36 @@ public final class MetadataConfigHelper {
     }
 
     /**
+     * Reads the simulation's sampling interval - the number of ticks between two recorded ticks -
+     * of a run that must state it.
+     * <p>
+     * For a reader that places rows on the recorded ticks of a run, an interval taken for granted
+     * would put every row on a tick the run did not record.
+     *
+     * @param metadata The simulation metadata
+     * @return The sampling interval, at least 1
+     * @throws IllegalStateException if the metadata carries no run configuration, states no
+     *         {@code samplingInterval}, or states one below 1
+     */
+    public static int requireSamplingInterval(SimulationMetadata metadata) {
+        if (metadata.getResolvedConfigJson().isEmpty()) {
+            throw new IllegalStateException("The metadata of run '" + metadata.getSimulationRunId()
+                + "' carries no run configuration, so its samplingInterval is unknown");
+        }
+        Config config = getResolvedConfig(metadata);
+        if (!config.hasPath("samplingInterval")) {
+            throw new IllegalStateException("The metadata of run '" + metadata.getSimulationRunId()
+                + "' states no samplingInterval");
+        }
+        int samplingInterval = config.getInt("samplingInterval");
+        if (samplingInterval < 1) {
+            throw new IllegalStateException("The metadata of run '" + metadata.getSimulationRunId()
+                + "' states samplingInterval=" + samplingInterval + ", which is not a valid recording interval");
+        }
+        return samplingInterval;
+    }
+
+    /**
      * Gets the accumulated delta interval from metadata.
      *
      * @param metadata The simulation metadata

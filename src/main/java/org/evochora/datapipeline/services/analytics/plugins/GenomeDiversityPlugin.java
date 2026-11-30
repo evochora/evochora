@@ -1,7 +1,7 @@
 package org.evochora.datapipeline.services.analytics.plugins;
 
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
@@ -96,7 +96,12 @@ public class GenomeDiversityPlugin extends AbstractAnalyticsPlugin {
         int maxCount = 0;
 
         if (totalOrganisms > 0) {
-            for (int count : genomeCounts.values()) {
+            // Added up from the smallest count to the largest: the sum of floating-point numbers
+            // depends on their order, and the order the map gives its counts in depends on what
+            // it held for earlier ticks, which differs between two indexers of the same run
+            int[] counts = genomeCounts.values().toIntArray();
+            Arrays.sort(counts);
+            for (int count : counts) {
                 double p = (double) count / totalOrganisms;
                 shannonIndex -= p * Math.log(p);
                 if (count > maxCount) {
@@ -119,15 +124,9 @@ public class GenomeDiversityPlugin extends AbstractAnalyticsPlugin {
     public ManifestEntry getManifestEntry() {
         ManifestEntry entry = new ManifestEntry();
         entry.id = "genome_diversity";
-        entry.storageMetricId = metricId;
         entry.name = "Genome Diversity";
         entry.description = "Shannon diversity index, total/active genome counts, and dominant genome share over time.";
 
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
 
         entry.visualization = VisualizationHint.chart("line-chart", "tick")
             .with("y", List.of("shannon_index", "dominant_share"))

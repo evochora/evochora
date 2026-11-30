@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.resources.analytics;
 
 import java.nio.file.Path;
-import java.util.Map;
 
 import org.junit.jupiter.api.Tag;
 
@@ -18,9 +17,8 @@ class ParquetFilesAnalyticsResourceTest extends AnalyticsStoreContract {
     @Override
     Store openStore(Path directory) {
         ParquetFilesAnalyticsResource resource = new ParquetFilesAnalyticsResource("analytics-store",
-            ConfigFactory.parseMap(Map.of(
-                "rootDirectory", directory.resolve("storage").toString(),
-                "tempDirectory", directory.resolve("tmp").toString())));
+            ConfigFactory.parseMap(
+                AnalyticsStoreOptions.parquetFiles(directory.resolve("storage"), directory.resolve("tmp"))));
         return new Store(resource, resource, resource);
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +30,7 @@ class AgeDistributionPluginTest {
     @Test
     void testExtractRows_EmptyPopulation_ReturnsZeros() {
         TickData tick = TickData.newBuilder().setTickNumber(100).build();
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
         
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -46,7 +47,7 @@ class AgeDistributionPluginTest {
         // One organism, age 50
         TickData tick = createTick(100, 50); 
         
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
         Object[] row = rows.get(0);
         
         // All percentiles (min to max) should be 50
@@ -101,7 +102,7 @@ class AgeDistributionPluginTest {
         // Ages: 0, 25, 50, 75, 100
         TickData tick = createTick(200, 0, 25, 50, 75, 100);
         
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
         Object[] row = rows.get(0);
         
         // Expected (approximate with nearest-rank):
@@ -130,5 +131,11 @@ class AgeDistributionPluginTest {
         }
         return builder.build();
     }
-}
 
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
+    }
+}

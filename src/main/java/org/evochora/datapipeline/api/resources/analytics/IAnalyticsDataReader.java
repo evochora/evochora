@@ -25,7 +25,7 @@ public interface IAnalyticsDataReader extends IResource {
     /**
      * Lists the runs the store holds at least one described table for.
      *
-     * @return The run ids, the newest run first
+     * @return The run ids, in no particular order; a caller that needs one orders them itself
      * @throws IOException if the store cannot be read
      */
     List<String> listRunIds() throws IOException;

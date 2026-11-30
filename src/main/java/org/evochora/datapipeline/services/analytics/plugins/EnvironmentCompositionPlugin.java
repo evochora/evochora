@@ -3,7 +3,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -199,11 +198,6 @@ public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
         entry.name = "Environment Composition";
         entry.description = "Distribution of molecule types in the environment.";
 
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
 
         List<String> percentBase = new ArrayList<>(COUNT_COLUMNS);
         percentBase.add("empty_cells");

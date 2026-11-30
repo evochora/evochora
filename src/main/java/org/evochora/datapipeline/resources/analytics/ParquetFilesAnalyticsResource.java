@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.resources.analytics;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
@@ -59,8 +58,7 @@ import com.typesafe.config.Config;
  *       step, which replaces a file written before; a range without rows removes its file. A
  *       file holds rows always, so a table with a file holds rows.</li>
  *   <li><strong>Answers.</strong> {@link #readParquet} finds the files of the asked ticks by their
- *       names and computes the answer from them with DuckDB, at any interval. No coarser level is
- *       stored.</li>
+ *       names and computes the answer from them with DuckDB, at any tick interval.</li>
  * </ul>
  * <p>
  * <strong>What it guarantees.</strong> Each range of a write is replaced as a whole: a reader sees
@@ -90,13 +88,14 @@ import com.typesafe.config.Config;
  * table's structure, and reads of the table then fail until the run's analytics are indexed
  * again.
  * <p>
- * <strong>Options</strong>, beside those {@link AbstractAnalyticsResource} reads:
+ * <strong>Options</strong>, beside those {@link AbstractAnalyticsResource} reads, among them
+ * {@code maxRetries} and {@code retryBackoffMs} for a move Windows refuses. Every one has to be
+ * given; the values stand in {@code reference.conf}, and a missing one fails the store:
  * <ul>
- *   <li>{@code rootDirectory} (required): the directory that holds one directory per run, the one
- *       the storage resource of the batches is configured with. Created when it is missing.</li>
- *   <li>{@code folderStructure.levels} (default {@link FolderLevels#DEFAULT_LEVELS}): the ticks per
- *       folder on each level below a table, outermost first, by the rules of
- *       {@link FolderLevels}.</li>
+ *   <li>{@code rootDirectory}: the directory that holds one directory per run, the one the
+ *       storage resource of the batches is configured with. Created when it is missing.</li>
+ *   <li>{@code folderStructure.levels}: the ticks per folder on each level below a table,
+ *       outermost first, by the rules of {@link FolderLevels}.</li>
  * </ul>
  * A DuckDB database in memory, bounded by {@code memoryLimit} and {@code threads}, writes the
  * files and computes the answers.
@@ -124,12 +123,6 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         Pattern.compile("(\\d{" + TICK_DIGITS + "})-(\\d{" + TICK_DIGITS + "})\\.parquet");
     private static final String TEMP_SUFFIX = ".tmp";
 
-    /** Attempts to move a finished file onto its name, the first one included. */
-    static final int MOVE_ATTEMPTS = 10;
-
-    /** Milliseconds between two attempts to move a finished file onto its name. */
-    static final long MOVE_PAUSE_MILLIS = 20;
-
     /**
      * What {@value #TABLE_FILE} holds.
      *
@@ -153,7 +146,7 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
      *                                  database
      */
     public ParquetFilesAnalyticsResource(String name, Config options) {
-        this(name, options, rootDirectoryOption(options), FolderLevels.fromOptions(options));
+        this(name, options, rootDirectoryOption(name, options), folderLevelsOption(name, options));
     }
 
     private ParquetFilesAnalyticsResource(String name, Config options, Path rootDirectory, FolderLevels folderLevels) {
@@ -170,8 +163,13 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
             name, rootDirectory, folderLevels);
     }
 
-    private static Path rootDirectoryOption(Config options) {
-        return Path.of(requiredString(options, "rootDirectory")).toAbsolutePath().normalize();
+    private static Path rootDirectoryOption(String name, Config options) {
+        return Path.of(requiredString(name, options, "rootDirectory")).toAbsolutePath().normalize();
+    }
+
+    private static FolderLevels folderLevelsOption(String name, Config options) {
+        require(name, options, FolderLevels.OPTION);
+        return new FolderLevels(options.getLongList(FolderLevels.OPTION));
     }
 
     // ---------------------------------------------------------------- paths
@@ -213,8 +211,8 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
      * <p>
      * Windows refuses the move while another move onto the same name runs, as two indexers cause
      * that describe the same table when they start; the other move is over a moment later, so a
-     * refused move is tried again after {@link #MOVE_PAUSE_MILLIS}, up to {@link #MOVE_ATTEMPTS}
-     * times in all.
+     * refused move is repeated up to {@code maxRetries} times, after the pause
+     * {@link AbstractAnalyticsResource#pauseBeforeRepeat} waits.
      *
      * @throws IOException if the file cannot be moved, also after the last attempt, or the thread
      *                     is interrupted while it waits
@@ -225,20 +223,13 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
                 Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 return;
             } catch (AccessDeniedException e) {
-                if (attempt >= MOVE_ATTEMPTS) {
+                if (attempt > maxRetries()) {
                     throw e;
                 }
                 countRepeatedAttempt();
-                log.debug("Analytics store '{}': attempt {} to move a file onto {} was refused and is repeated",
-                    resourceName, attempt, file);
-                try {
-                    Thread.sleep(MOVE_PAUSE_MILLIS);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    InterruptedIOException stopped = new InterruptedIOException("Interrupted while moving a file onto " + file);
-                    stopped.initCause(e);
-                    throw stopped;
-                }
+                long pause = pauseBeforeRepeat(attempt, "move a file onto " + file);
+                log.debug("Analytics store '{}': attempt {} to move a file onto {} was refused and is repeated after a "
+                    + "pause of {} ms", resourceName, attempt, file, pause);
             }
         }
     }
@@ -338,12 +329,7 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         validateName("table id", table.id());
         validateDescription(table);
         Path tableDirectory = tableDirectory(runId, table.id());
-        for (ManifestEntry card : cards) {
-            Objects.requireNonNull(card, "card");
-            if (card.id == null) {
-                throw new IllegalArgumentException("A card of table '" + table.id() + "' has no id");
-            }
-        }
+        validateCards(table, cards);
         byte[] content = gson.toJson(new TableFile(table, List.copyOf(cards))).getBytes(StandardCharsets.UTF_8);
 
         try {
@@ -511,7 +497,6 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         } catch (IOException e) {
             throw readFailure("READ_FAILED", "list the runs", null, null, e);
         }
-        runs.sort(Comparator.reverseOrder());
         return runs;
     }
 

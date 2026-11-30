@@ -198,7 +198,7 @@ stretch begins.
 
 - A column declared `SAMPLE` takes its value from the first row of the range.
 - A column declared `SUM` takes the sum over all rows of the range. A table with such a column
-  holds one row per recorded tick, which the indexer already enforces.
+  holds one row per recorded tick, which the store enforces when the rows are written.
 - A time series with several rows per recorded tick, such as one row per genome, returns all rows
   of the first recorded tick of the range.
 - The column `tick` of every returned row is `F + k·I`, the first tick of its range.
@@ -322,8 +322,8 @@ fails. Its write step changes:
 | `/tick-range` | Removed. The analyzer uses `/run-range`, one request instead of one per card. |
 | `/data` | Removed. The four cards that used it load Parquet like the others, and the controller no longer needs a DuckDB. |
 
-`metric` still takes the name of a card or of a table. No row in the asked range is still answered
-with "not found".
+`/parquet` takes the id of a table as `table`, in place of `metric`; every card names the table it
+draws as `tableId`. No row in the asked range is still answered with "not found".
 
 ## Measurements
 
@@ -385,21 +385,21 @@ node runs, its analytics are reached through HTTP only; this is what the second 
 2. **`ParquetFilesAnalyticsResource`**, against the same suite.
 3. **Indexer and controller switch over.** The old interfaces, `MonitoredAnalyticsStorageWriter`
    and the analytics methods of `FileSystemStorageResource` are deleted; `reference.conf` binds
-   `analytics-store`. The indexer checks the class of every value a plugin returns against
-   `ColumnType`, a test holds the rows of every plugin against its schema, and plugins that return
-   another class are corrected. The HTTP interface still takes `lod` and the controller translates it into
-   the interval, so the analyzer is untouched and the new store can be compared with the old card
-   by card.
-4. **The levels go.** The analyzer asks with `interval`; `/data` and `/tick-range` are removed;
+   `analytics-store`. The store refuses a value of another class than its column's type; the
+   indexer takes that as the failure of the one plugin the table belongs to and checks no class
+   itself. The tests of the plugins hold their rows against their schemas, and plugins that return
+   another class are corrected.
+   In the same step the levels go, so that nothing is built for the old HTTP interface only to be
+   removed: the analyzer asks with `interval`; `/data` and `/tick-range` are removed;
    `lodFactor` and `lodLevels` leave plugins and `reference.conf`; the card queries are simplified;
    the load test follows. `ColumnType.getSqlType()` is renamed to say what it returns, the name of
    the type and no SQL type, since a store need not speak SQL.
-5. **What depends on it.** `cleanup` gets a fourth part that drops the schema of a run in the
+4. **What depends on it.** `cleanup` gets a fourth part that drops the schema of a run in the
    analytics database. `docs/USER_GUIDE.md` and the notebook describe the new way to the data.
    #227, #234 and the analytics part of #178 are closed for the default and what remains is
    described in one issue for `ParquetFilesAnalyticsResource`.
-6. **The demo** gets the build, and the analytics of its runs are indexed again from their topics.
-7. **Operation across processes.** The node process that serves the database, the target of the
+5. **The demo** gets the build, and the analytics of its runs are indexed again from their topics.
+6. **Operation across processes.** The node process that serves the database, the target of the
    connection as a setting, the loading of the Quack extension, and a test with two processes.
 
 After each step the build is green and the node runs.
@@ -424,7 +424,7 @@ After each step the build is green and the node runs.
   atomic but not durable was not examined for the database file.
 - **The Quack extension is not part of the driver.** It is 14 to 19 MB compressed per platform,
   exists for all four platforms the project builds for, and is loaded from DuckDB's extension
-  server on first use. Step 7 decides whether a distribution brings it.
+  server on first use. Step 6 decides whether a distribution brings it.
 
 ## Rejected alternatives
 

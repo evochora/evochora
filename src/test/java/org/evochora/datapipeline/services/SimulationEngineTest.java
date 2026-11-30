@@ -337,8 +337,8 @@ class SimulationEngineTest {
     @Test
     void memoryEstimate_failsInsteadOfWrappingForAnAbsurdlyLongChunk() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
-        SimulationParameters absurd = new SimulationParameters(
-                new int[]{32768, 65504}, 32768L * 65504L, 32768L * 65504L, 10, 1, 1, 1, Integer.MAX_VALUE, 0.1);
+        SimulationParameters absurd = SimulationParameters.of(
+                new int[]{32768, 65504}, 10, 1, 1, 1, Integer.MAX_VALUE, 0.1);
         assertThrows(ArithmeticException.class, () -> engine.estimateWorstCaseMemory(absurd));
     }
 

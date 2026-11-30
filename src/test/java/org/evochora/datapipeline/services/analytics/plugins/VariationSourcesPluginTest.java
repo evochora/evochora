@@ -3,12 +3,11 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
@@ -19,7 +18,6 @@ import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -88,9 +86,9 @@ class VariationSourcesPluginTest {
     }
 
     @Test
-    void theCountsAreSummedIntoACoarserLevelAndTheRecordingIsSampled() {
-        // Births happen between two recordings, so a coarser level has to add the recordings of
-        // its window; the tick names the row and is taken from the recording it stands on
+    void theCountsAreSummedOverATickRangeAndTheTickIsSampled() {
+        // Births happen between two recordings, so a row that stands for a tick range has to add
+        // the recordings of the range; the tick names the row and is taken from its first row
         List<ParquetSchema.Column> columns = plugin.getSchema().getColumns();
 
         assertThat(columns.get(0).aggregation()).isEqualTo(Aggregation.SAMPLE);
@@ -101,7 +99,7 @@ class VariationSourcesPluginTest {
 
     @Test
     void aRowCarriesTheRecordingItCounts() {
-        List<Object[]> rows = plugin.extractRows(recordingOf(newborn(7).setGenomeHash(0x1234L)));
+        List<Object[]> rows = rowsOf(recordingOf(newborn(7).setGenomeHash(0x1234L)));
 
         assertThat(rows).singleElement()
             .satisfies(row -> assertThat(row[0]).isEqualTo(RECORDING));
@@ -209,7 +207,7 @@ class VariationSourcesPluginTest {
                 .addBirthMutations(event("instruction-insertion", 5)))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         assertThat(countsOf(rows.get(0))).containsExactly(
@@ -228,7 +226,7 @@ class VariationSourcesPluginTest {
                 .setGenomeHash(0x1234L))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -240,7 +238,7 @@ class VariationSourcesPluginTest {
                 .setGenomeHash(0x1234L))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -259,7 +257,7 @@ class VariationSourcesPluginTest {
             .addOrganisms(newborn(7).setBirthTick(500L).setGenomeHash(0x1234L))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -270,7 +268,7 @@ class VariationSourcesPluginTest {
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("recording interval");
+            .hasMessageContaining("previous recorded tick");
     }
 
     @Test
@@ -281,7 +279,6 @@ class VariationSourcesPluginTest {
         assertThat(entry.name).isEqualTo("Variation Sources");
         assertThat(entry.description)
             .isEqualTo("Births per time window, by what changed the genome at birth.");
-        assertThat(entry.dataSources).containsOnlyKeys("lod0");
         assertThat(entry.visualization.type).isEqualTo("stacked-bar-chart");
         assertThat(entry.visualization.config)
             .containsEntry("x", "tick")
@@ -301,20 +298,6 @@ class VariationSourcesPluginTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("samplingInterval")
             .hasMessageContaining("loses its births for good");
-    }
-
-    @Test
-    void levelsOfDetailAreConfiguredLikeForTheOtherMetrics() {
-        // The counts are summed over a level's window rather than sampled from it, so a coarser
-        // level holds all the births of the run and the metric needs no level of its own
-        VariationSourcesPlugin configured = new VariationSourcesPlugin();
-        configured.configure(ConfigFactory.parseMap(
-            Map.of("metricId", "variation_sources", "lodLevels", 3, "lodFactor", 10)));
-
-        assertThat(configured.getLodLevels()).isEqualTo(3);
-        assertThat(configured.getLodFactor()).isEqualTo(10);
-        assertThat(configured.getManifestEntry().dataSources)
-            .containsOnlyKeys("lod0", "lod1", "lod2");
     }
 
     @Test
@@ -363,10 +346,9 @@ class VariationSourcesPluginTest {
     @Test
     void theWindowsSpanTheStretchTheCardDrawsAndCountNothingOutsideIt()
             throws java.sql.SQLException {
-        // Every card of the analyzer shows the same stretch. A coarse level writes its newest row
-        // further back, so a query that took the stretch from its own rows would end earlier than
-        // the card beside it; and a file is fetched whole where it reaches into the stretch, so a
-        // row outside it must not be counted into the window at the edge
+        // Every card of the analyzer shows the same stretch. A table whose rows end earlier would
+        // make a query that took the stretch from its own rows end earlier than the card beside
+        // it; and a row outside the stretch must not be counted into the window at the edge
         String query = plugin.getManifestEntry().generatedQuery.replace("{table}", "sources")
             .replace("{from}", "1000").replace("{to}", "11000").replace("{buckets}", "10")
             .replace("{interval}", "1");
@@ -375,7 +357,7 @@ class VariationSourcesPluginTest {
             statement.execute("CREATE TABLE sources (tick BIGINT, " + COUNT_COLUMNS.stream()
                 .map(column -> column + " BIGINT").collect(java.util.stream.Collectors.joining(", "))
                 + ")");
-            // Rows of a level that ends halfway through the stretch, one before it and one past it
+            // Rows that end halfway through the stretch, one before it and one past it
             for (long tick : new long[] {0, 1000, 3000, 5000, 20000}) {
                 statement.execute("INSERT INTO sources VALUES (" + tick
                     + ", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)");
@@ -410,11 +392,10 @@ class VariationSourcesPluginTest {
     void theSecondCardReadsNothingOfThisMetricsOwnFiles() {
         ManifestEntry success = mutationSuccess(plugin);
 
-        assertThat(success.storageMetricId).isEqualTo("variation_sources");
+        assertThat(success.tableId).isEqualTo("variation_sources");
         assertThat(success.name).isEqualTo("Mutation Success");
         // The card draws only what it derives from the births table, so it reads nothing of this
         // plugin's own files - naming them would cost a pass over every one of them for nothing
-        assertThat(success.dataSources).isNull();
         assertThat(success.generatedQuery).isNull();
     }
 
@@ -440,9 +421,9 @@ class VariationSourcesPluginTest {
                 .isEqualTo(List.of(kind + "_low", kind, kind + "_high"));
         }
         assertThat(success.companions).singleElement().satisfies(companion -> {
-            assertThat(companion.metricId()).isEqualTo("births");
+            assertThat(companion.tableId()).isEqualTo("births");
             assertThat(companion.columnar()).isTrue();
-            assertThat(companion.followsLevel()).isFalse();
+            assertThat(companion.followsResolution()).isFalse();
             // Only what the derivation reads: a genome hash needs all 64 bits, and a query that
             // sorts a result carrying one fails in the browser's DuckDB
             assertThat(companion.query())
@@ -463,7 +444,7 @@ class VariationSourcesPluginTest {
         renamed.initialize(context());
 
         assertThat(mutationSuccess(renamed).companions).singleElement()
-            .satisfies(companion -> assertThat(companion.metricId()).isEqualTo("life_table"));
+            .satisfies(companion -> assertThat(companion.tableId()).isEqualTo("life_table"));
     }
 
     @Test
@@ -549,7 +530,7 @@ class VariationSourcesPluginTest {
      * The counts of a recording holding exactly these newborns, zeros left out.
      */
     private Map<String, Integer> birthsOf(OrganismState.Builder newborn) {
-        List<Object[]> rows = plugin.extractRows(recordingOf(newborn));
+        List<Object[]> rows = rowsOf(recordingOf(newborn));
         assertThat(rows).hasSize(1);
         return countsOf(rows.get(0));
     }
@@ -613,11 +594,13 @@ class VariationSourcesPluginTest {
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }
             @Override public String getRunId() { return "test-run"; }
-            @Override public PublishedOutputStream openArtifactStream(String m, String l, String f)
-                    throws IOException {
-                throw new UnsupportedOperationException();
-            }
-            @Override public Path getTempDirectory() { throw new UnsupportedOperationException(); }
         };
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

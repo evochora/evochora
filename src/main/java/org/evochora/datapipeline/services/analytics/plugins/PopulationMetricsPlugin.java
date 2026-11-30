@@ -2,7 +2,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -175,12 +174,6 @@ public class PopulationMetricsPlugin extends AbstractAnalyticsPlugin {
         entry.description = "Living organisms, and how their energy and entropy are spread among them: "
             + "median and percentile bands, as a share of the maximum.";
 
-        // Generate dataSources for all configured LOD levels
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
 
         entry.visualization = VisualizationHint.chart("band-chart", "tick")
             .with("groups", List.of(

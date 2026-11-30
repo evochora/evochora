@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.services.analytics.plugins;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +16,6 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.utils.MetadataConfigHelper;
 
 import com.typesafe.config.Config;
 
@@ -47,13 +45,12 @@ import com.typesafe.config.Config;
  * recording, and an organism's mutation events are written with that recording and dropped
  * afterwards. A plugin that skips it does not see those births later - it never sees them.
  * <p>
- * <strong>What a coarser level holds.</strong> The counts are declared
- * {@link Aggregation#SUM}, so a coarser level adds the recordings of its window into one row
- * instead of keeping one of them: every level holds all the births of the run, and only the width
- * of a row's window grows. A window that reaches the end of a batch leaves its part as a row of
- * its own, so the rows of a range are added rather than one of them picked - which is what the
- * chart's query does anyway when it sums the loaded rows into time buckets, so that a bar carries
- * the births of a window and not of one recording.
+ * <strong>What a row of a tick range holds.</strong> The counts are declared
+ * {@link Aggregation#SUM}, so a row that stands for a tick range adds up the recordings of the
+ * range instead of keeping one of them: at every tick interval the rows hold all the births of the
+ * run, and only the width of a row's range grows. The chart's query sums the loaded rows into time
+ * buckets in the same way, so that a bar carries the births of a window and not of one
+ * recording.
  * <p>
  * A recording without births produces no row: a row of zeros would read as a recording whose
  * births came from nowhere rather than as one that had none.
@@ -103,12 +100,8 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     /** Metric holding the single births the success of a mutation kind is counted over. */
     private String birthsMetricId = "births";
 
-    /**
-     * How many simulation ticks lie between two recordings, which is the window a state's birth
-     * tick has to fall into for the state to be a newborn of this recording. Zero until a context
-     * carrying metadata has been supplied.
-     */
-    private int recordingInterval;
+    /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
+    private PreviousRecordedTick previousRecordedTick;
 
     /**
      * Builds the colour of every class, in the order the classes are numbered in.
@@ -133,13 +126,13 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     private static ParquetSchema buildSchema() {
         ParquetSchema.Builder builder = ParquetSchema.builder(
                 "Births by how the newborn's genome came about. One row per recorded tick that "
-                + "reports births; every birth counts in exactly one column. A row of a coarser "
-                + "level adds up the births of its window, so every level holds all births of the "
-                + "run and the births of a range are the sum of its rows.")
+                + "reports births; every birth counts in exactly one column. A row that stands for a "
+                + "tick range adds up the births of the range, so the rows hold all births of the "
+                + "run at every tick interval and the births of a range are the sum of its rows.")
             .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.");
         for (String column : COUNT_COLUMNS) {
-            // Births are events between two recordings, not a state at one of them: a coarser
-            // level has to add the recordings of its window, or it would show a tenth of them
+            // Births are events between two recordings, not a state at one of them: a row of a
+            // tick range has to add the recordings of the range, or it would show a part of them
             builder.column(column, ColumnType.INTEGER, Aggregation.SUM,
                 "Births since the previous row where " + BirthVariation.meaningOf(column) + ".");
         }
@@ -176,7 +169,7 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     public void initialize(IAnalyticsContext context) {
         super.initialize(context);
         if (context != null) {
-            this.recordingInterval = MetadataConfigHelper.getSamplingInterval(context.getMetadata());
+            this.previousRecordedTick = new PreviousRecordedTick(context.getMetadata());
         }
     }
 
@@ -196,14 +189,14 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
      */
     @Override
     public List<Object[]> extractRows(TickData tick) {
-        if (recordingInterval < 1) {
-            throw new IllegalStateException("Metric '" + metricId + "': the recording interval is "
-                + "unavailable because the plugin was initialized without an analytics context.");
+        if (previousRecordedTick == null) {
+            throw new IllegalStateException("Metric '" + metricId + "': the previous recorded tick is "
+                + "unknown because the plugin was initialized without an analytics context.");
         }
 
         int[] births = new int[COUNT_COLUMNS.size()];
         int total = 0;
-        long previousRecording = tick.getTickNumber() - recordingInterval;
+        long previousRecording = previousRecordedTick.of(tick.getTickNumber());
         for (OrganismState org : tick.getOrganismsList()) {
             if (!org.hasParentId() || org.getBirthTick() <= previousRecording) {
                 continue;
@@ -239,11 +232,6 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
         entry.name = "Variation Sources";
         entry.description = "Births per time window, by what changed the genome at birth.";
 
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
 
         entry.generatedQuery = windowSumQuery();
         List<String> outputColumns = new java.util.ArrayList<>();
@@ -281,9 +269,9 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
      * The card draws no series this table holds. Whether a birth founded a line that goes on is a
      * question about single births and their descendants, which exists only across the rows of the
      * births table and over the whole run, so the browser derives the series from that table, read
-     * column by column and unfiltered. The entry therefore names neither a query nor a level of
-     * detail of its own: reading this plugin's table for the card would cost a second pass over
-     * every file of it and give the card nothing it draws.
+     * column by column and unfiltered. The entry therefore names no query of its own: reading this
+     * plugin's table for the card would cost a second read of it and give the card nothing it
+     * draws.
      * <p>
      * {@code ratioScale} asks for the axis a ratio is read on: a half and a double are the same
      * step away from one, and a window whose few births leave a wide interval would otherwise
@@ -306,7 +294,6 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     private ManifestEntry mutationSuccessEntry() {
         ManifestEntry entry = new ManifestEntry();
         entry.id = "mutation_success";
-        entry.storageMetricId = metricId;
         entry.name = "Mutation Success";
         entry.description = "How often a birth founds a line that goes on, by the mutation it "
             + "received, against the births no mutation plugin touched (= 1).";
@@ -362,15 +349,14 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
      * Builds the query the browser runs over the loaded rows: the births of one window, added up,
      * one row per window.
      * <p>
-     * The rows of a level do not already say this: a level writes what it holds when a batch ends
-     * too, so its rows fall on ticks closer together than its window is wide. How many windows the
-     * card draws it fills in for {@code {buckets}}; how wide one of them is follows from the ticks
-     * the loaded rows actually cover, which is the only thing that cannot be out of date.
+     * How many windows the card draws it fills in for {@code {buckets}}, and the stretch and the
+     * ticks between the loaded rows for the placeholders {@link #windowSource()} reads; a window is
+     * a whole number of the loaded rows' intervals wide.
      *
      * @return the SQL with {@code {table}} standing for the loaded rows
      */
     private static String windowSumQuery() {
-        // A window the level holds no recording in carries no count at all: nothing was counted
+        // A window the loaded rows hold no recording in carries no count at all: nothing was counted
         // there, which is not the same as nothing having happened. A zero would say the second
         String sums = COUNT_COLUMNS.stream()
             .map(name -> "CASE WHEN COUNT(rows.tick) = 0 THEN NULL"

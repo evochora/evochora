@@ -2,7 +2,6 @@ package org.evochora.datapipeline.services.analytics;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
@@ -18,8 +17,8 @@ import com.typesafe.config.Config;
  * An analytics plugin whose rows are known from the tick alone, for the indexer tests.
  * <p>
  * A recording at tick {@code t} produces the row {@code (t, t, t * 100)}: {@code events} is a
- * summed column, so a coarser level has to carry the sum of its window, and {@code alive} is a
- * sampled one, so it has to carry the value of the recording the level's row stands on. Both are
+ * summed column, so a row that stands for a tick range has to carry the sum of the range, and
+ * {@code alive} is a sampled one, so it has to carry the value of the range's first row. Both are
  * derived from the tick, which makes every expected number in a test a sum or a value the test can
  * name.
  * <p>
@@ -77,11 +76,6 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
         entry.id = metricId;
         entry.name = "Counted Events";
         entry.description = "Events per time window, for the indexer tests.";
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
         return entry;
     }
 }

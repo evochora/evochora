@@ -113,7 +113,7 @@ abstract class AnalyticsStoreContract {
 
     /** A time series with one row per recorded tick: a state, a text and a count. */
     private static TableDescription vitals() {
-        return new TableDescription(VITALS, "Living organisms and deaths.", TableKind.TIME_SERIES, Map.of("lod0", 10),
+        return new TableDescription(VITALS, "Living organisms and deaths.", TableKind.TIME_SERIES, 10,
             List.of(
                 new TableDescription.Column("tick", "BIGINT", false, "The recorded tick."),
                 new TableDescription.Column("alive", "INTEGER", false, "Organisms alive at the tick."),
@@ -123,7 +123,7 @@ abstract class AnalyticsStoreContract {
 
     /** A time series with several rows per recorded tick, one per genome. */
     private static TableDescription genomes() {
-        return new TableDescription(GENOMES, "Organisms per genome.", TableKind.TIME_SERIES, Map.of("lod0", 10),
+        return new TableDescription(GENOMES, "Organisms per genome.", TableKind.TIME_SERIES, 10,
             List.of(
                 new TableDescription.Column("tick", "BIGINT", false, "The recorded tick."),
                 new TableDescription.Column("genome_hash", "BIGINT", false, "Hash of the genome."),
@@ -132,7 +132,7 @@ abstract class AnalyticsStoreContract {
 
     /** A list of events, one row per organism. */
     private static TableDescription births() {
-        return new TableDescription(BIRTHS, "One row per organism.", TableKind.EVENTS, Map.of("lod0", 10),
+        return new TableDescription(BIRTHS, "One row per organism.", TableKind.EVENTS, 10,
             List.of(
                 new TableDescription.Column("tick", "BIGINT", false, "The recorded tick that reported the birth."),
                 new TableDescription.Column("organism_id", "INTEGER", false, "Id of the newborn."),
@@ -144,7 +144,7 @@ abstract class AnalyticsStoreContract {
     private static ManifestEntry card(String id, String tableId) {
         ManifestEntry entry = new ManifestEntry();
         entry.id = id;
-        entry.storageMetricId = tableId;
+        entry.tableId = tableId;
         entry.name = "Card " + id;
         entry.description = "Draws " + tableId + ".";
         return entry;
@@ -452,6 +452,23 @@ abstract class AnalyticsStoreContract {
     }
 
     @Test
+    void twoRowsOfOneTickInATableWithASummedColumnAreRefused() throws Exception {
+        writer.describeTable(RUN, vitals(), List.of());
+        writer.describeTable(RUN, genomes(), List.of());
+
+        assertThatThrownBy(() -> writer.replaceRows(RUN, VITALS, List.of(chunk(0)),
+            List.<Object[]>of(new Object[] {0L, 5, "p", 0}, new Object[] {0L, 6, "q", 1})))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining(VITALS).hasMessageContaining("tick 0");
+        assertThat(rows(RUN, VITALS)).isEmpty();
+
+        // A table without a summed column holds as many rows of one tick as it is given
+        writer.replaceRows(RUN, GENOMES, List.of(chunk(0)),
+            List.<Object[]>of(new Object[] {0L, 1L, 5}, new Object[] {0L, 2L, 6}));
+        assertThat(rows(RUN, GENOMES)).hasSize(2);
+    }
+
+    @Test
     void readsAreAnsweredWhileTheChunksOfTheTableAreReplaced() throws Exception {
         int chunks = 4;
         int rounds = 6;
@@ -719,8 +736,15 @@ abstract class AnalyticsStoreContract {
 
         assertThat(catalog.tables()).containsExactly(births(), vitals());
         assertThat(catalog.cards()).extracting(card -> card.id).containsExactly("a_card", "z_card");
-        assertThat(catalog.cards()).extracting(card -> card.storageMetricId).containsOnly(VITALS);
+        assertThat(catalog.cards()).extracting(card -> card.tableId).containsOnly(VITALS);
         assertThat(catalog.cards().get(0).name).isEqualTo("Card a_card");
+    }
+
+    @Test
+    void aCardThatNamesNoTableIsRefused() {
+        assertThatThrownBy(() -> writer.describeTable(RUN, vitals(), List.of(card("lost_card", null))))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("lost_card").hasMessageContaining("names no table");
     }
 
     @Test
@@ -728,7 +752,7 @@ abstract class AnalyticsStoreContract {
         writer.describeTable(RUN, vitals(), List.of(card("old_card", VITALS), card("kept_card", VITALS)));
         writeVitals(RUN, 0);
         TableDescription reworded = new TableDescription(VITALS, "Other words.", TableKind.TIME_SERIES,
-            vitals().tickIntervals(), vitals().columns());
+            vitals().tickInterval(), vitals().columns());
 
         writer.describeTable(RUN, reworded, List.of(card("kept_card", VITALS)));
 
@@ -744,7 +768,7 @@ abstract class AnalyticsStoreContract {
         List<TableDescription.Column> withOneMore = new ArrayList<>(vitals().columns());
         withOneMore.add(new TableDescription.Column("births", "INTEGER", true, "Births."));
         TableDescription changed = new TableDescription(VITALS, vitals().description(), TableKind.TIME_SERIES,
-            vitals().tickIntervals(), withOneMore);
+            vitals().tickInterval(), withOneMore);
 
         assertThatThrownBy(() -> writer.describeTable(RUN, changed, List.of()))
             .isInstanceOf(IllegalStateException.class)
@@ -760,7 +784,7 @@ abstract class AnalyticsStoreContract {
         List<TableDescription.Column> retyped = new ArrayList<>(vitals().columns());
         retyped.set(1, new TableDescription.Column("alive", "BIGINT", false, "Organisms alive at the tick."));
         TableDescription changed = new TableDescription(VITALS, vitals().description(), TableKind.TIME_SERIES,
-            vitals().tickIntervals(), retyped);
+            vitals().tickInterval(), retyped);
 
         assertThatThrownBy(() -> writer.describeTable(RUN, changed, List.of()))
             .isInstanceOf(IllegalStateException.class)
@@ -771,7 +795,7 @@ abstract class AnalyticsStoreContract {
     void otherColumnsAreAcceptedWhileTheTableHoldsNoRow() throws Exception {
         writer.describeTable(RUN, vitals(), List.of());
         TableDescription narrower = new TableDescription(VITALS, vitals().description(), TableKind.TIME_SERIES,
-            vitals().tickIntervals(), vitals().columns().subList(0, 2));
+            vitals().tickInterval(), vitals().columns().subList(0, 2));
 
         writer.describeTable(RUN, narrower, List.of());
         writer.replaceRows(RUN, VITALS, List.of(chunk(0)), List.<Object[]>of(new Object[] {0L, 3}));
@@ -785,7 +809,7 @@ abstract class AnalyticsStoreContract {
         List<TableDescription.Column> alsoSummed = new ArrayList<>(vitals().columns());
         alsoSummed.set(1, new TableDescription.Column("alive", "INTEGER", true, "Organisms counted at the tick."));
         TableDescription reread = new TableDescription(VITALS, vitals().description(), TableKind.TIME_SERIES,
-            vitals().tickIntervals(), alsoSummed);
+            vitals().tickInterval(), alsoSummed);
 
         writer.describeTable(RUN, reread, List.of());
 
@@ -800,16 +824,17 @@ abstract class AnalyticsStoreContract {
         TableDescription.Column count = new TableDescription.Column("n", "INTEGER", true, "A count.");
 
         List<TableDescription> unsound = List.of(
-            new TableDescription("no_kind", "Text.", null, Map.of(), List.of(tick)),
-            new TableDescription("no_text", null, TableKind.TIME_SERIES, Map.of(), List.of(tick)),
-            new TableDescription("no_column_text", "Text.", TableKind.TIME_SERIES, Map.of(),
+            new TableDescription("no_kind", "Text.", null, 10, List.of(tick)),
+            new TableDescription("no_text", null, TableKind.TIME_SERIES, 10, List.of(tick)),
+            new TableDescription("no_interval", "Text.", TableKind.TIME_SERIES, 0, List.of(tick)),
+            new TableDescription("no_column_text", "Text.", TableKind.TIME_SERIES, 10,
                 List.of(tick, new TableDescription.Column("n", "INTEGER", false, null))),
-            new TableDescription("unknown_type", "Text.", TableKind.TIME_SERIES, Map.of(),
+            new TableDescription("unknown_type", "Text.", TableKind.TIME_SERIES, 10,
                 List.of(tick, new TableDescription.Column("n", "DECIMAL", false, "A number."))),
-            new TableDescription("summed_text", "Text.", TableKind.TIME_SERIES, Map.of(),
+            new TableDescription("summed_text", "Text.", TableKind.TIME_SERIES, 10,
                 List.of(tick, new TableDescription.Column("label", "VARCHAR", true, "A label."))),
-            new TableDescription("summed_events", "Text.", TableKind.EVENTS, Map.of(), List.of(tick, count)),
-            new TableDescription("same_name_twice", "Text.", TableKind.TIME_SERIES, Map.of(),
+            new TableDescription("summed_events", "Text.", TableKind.EVENTS, 10, List.of(tick, count)),
+            new TableDescription("same_name_twice", "Text.", TableKind.TIME_SERIES, 10,
                 List.of(tick, count, new TableDescription.Column("N", "INTEGER", false, "The same name."))));
 
         for (TableDescription description : unsound) {
@@ -822,7 +847,7 @@ abstract class AnalyticsStoreContract {
     void aTableIdThatDiffersOnlyInCaseFromAnotherIsRefused() throws Exception {
         writer.describeTable(RUN, vitals(), List.of());
         TableDescription shouting = new TableDescription("VITALS", vitals().description(), TableKind.TIME_SERIES,
-            vitals().tickIntervals(), vitals().columns());
+            vitals().tickInterval(), vitals().columns());
 
         assertThatThrownBy(() -> writer.describeTable(RUN, shouting, List.of()))
             .isInstanceOf(IllegalArgumentException.class);
@@ -833,7 +858,7 @@ abstract class AnalyticsStoreContract {
     @Test
     void aTableWhoseFirstColumnIsNotTheTickIsRefused() {
         TableDescription withoutTick = new TableDescription("odd", "No tick first.", TableKind.TIME_SERIES,
-            Map.of("lod0", 10), List.of(
+            10, List.of(
                 new TableDescription.Column("alive", "INTEGER", false, "Organisms alive."),
                 new TableDescription.Column("tick", "BIGINT", false, "The recorded tick.")));
 
@@ -843,7 +868,7 @@ abstract class AnalyticsStoreContract {
 
     /** The vitals table under another id. */
     private static TableDescription vitalsNamed(String id) {
-        return new TableDescription(id, vitals().description(), vitals().kind(), vitals().tickIntervals(),
+        return new TableDescription(id, vitals().description(), vitals().kind(), vitals().tickInterval(),
             vitals().columns());
     }
 
@@ -892,13 +917,13 @@ abstract class AnalyticsStoreContract {
     // ---------------------------------------------------------------- runs
 
     @Test
-    void runsAreListedTheNewestFirstOnceATableIsDescribed() throws Exception {
+    void runsAreListedOnceATableIsDescribed() throws Exception {
         assertThat(reader.listRunIds()).isEmpty();
 
         writer.describeTable(RUN, vitals(), List.of());
         writer.describeTable(LATER_RUN, vitals(), List.of());
 
-        assertThat(reader.listRunIds()).containsExactly(LATER_RUN, RUN);
+        assertThat(reader.listRunIds()).containsExactlyInAnyOrder(RUN, LATER_RUN);
     }
 
     @Test

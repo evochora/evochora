@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-    NO_VALUE, activeRunIdOf, describeRuns, engineOf, factsOf, hasTicks, nodeStateOf, orderRunIds, paceText, recordedOf, startedAt, ticksText, toolLinks
+    NO_VALUE, activeRunIdOf, describeRuns, engineOf, factsOf, hasTicks, nodeStateOf, orderRunIds, paceText, recordedOf, ticksText, toolLinks
 } from '../../../../../main/web/root/js/model/Runs.js';
 
 const RUN = '20261120-20342916-f039496a-f0ca-48c9-a876-627026137174';
@@ -15,16 +15,6 @@ const metadata = experiment => ({
     environment: { shape: [2048, 1152], topology: 'TORUS' },
     samplingInterval: 10000,
     resolvedConfigJson: JSON.stringify(experiment === undefined ? {} : { metadata: { experiment } })
-});
-
-describe('when a run was started', () => {
-    test('is read from the date and time its ID begins with', () => {
-        expect(startedAt(RUN)).toBe('2026-11-20 20:34');
-    });
-
-    test('is the ID itself where it does not begin with a date', () => {
-        expect(startedAt('my-run')).toBe('my-run');
-    });
 });
 
 describe('the facts of a run', () => {
@@ -96,6 +86,10 @@ describe('the state of the node', () => {
         expect(nodeStateOf(pipeline('STOPPED', 'STOPPED'), false)).toBe('none');
     });
 
+    test('is none when services of the pipeline run without the simulation', () => {
+        expect(nodeStateOf(pipeline('RUNNING', 'STOPPED'), false)).toBe('none');
+    });
+
     test('is starting until the run it simulates has recorded its first tick', () => {
         expect(nodeStateOf(pipeline('RUNNING', 'RUNNING', RUN), false)).toBe('starting');
         expect(nodeStateOf(pipeline('RUNNING', 'RUNNING', RUN), true)).toBe('running');
@@ -107,11 +101,10 @@ describe('the state of the node', () => {
 });
 
 describe('the order of the runs', () => {
-    const listed = [{ runId: 'older', startTime: 1 }, { runId: 'newer', startTime: 2 }];
+    const listed = [{ runId: 'newer', label: 'Newer' }, { runId: 'older', label: 'Older' }];
 
-    test('is newest first and leaves the list it was given as it was', () => {
+    test('is the order the node lists them in', () => {
         expect(orderRunIds(listed, null)).toEqual(['newer', 'older']);
-        expect(listed.map(run => run.runId)).toEqual(['older', 'newer']);
     });
 
     test('puts a run that simulates but is not indexed yet at the top', () => {
@@ -179,7 +172,8 @@ describe('the table of runs', () => {
         [RUN]: { minTick: 0, maxTick: 2490000, alive: 85, born: 616 },
         [FORK]: { minTick: 1990000, maxTick: 1999999, alive: 52, born: 484 }
     };
-    const known = { runIds: [FORK, RUN], facts, recorded, activeRunId: null, state: 'none', togglePending: false };
+    const labels = { [RUN]: '2026-11-20/20:34:29-7174', [FORK]: '2026-11-20/20:47:21-59ef' };
+    const known = { runIds: [FORK, RUN], labels, facts, recorded, activeRunId: null, state: 'none', togglePending: false };
 
     test('has no column for names while no run has one', () => {
         expect(describeRuns(known).named).toBe(false);
@@ -194,7 +188,7 @@ describe('the table of runs', () => {
 
     test('writes the cells of a run that is not simulated', () => {
         expect(describeRuns(known).rows[1]).toEqual({
-            runId: RUN, started: '2026-11-20 20:34', live: false, state: null, mark: null, name: '',
+            runId: RUN, label: '2026-11-20/20:34:29-7174', live: false, state: null, mark: null, name: '',
             environment: { size: '2048 × 1152', topology: 'TORUS' }, sampling: '10,000', ticks: '2,490,000', alive: '85', born: '616', toggle: null,
             tools: [{ label: 'Visualizer', url: '/visualizer/?runId=' + RUN }, { label: 'Analyzer', url: '/analyzer/?runId=' + RUN }]
         });
@@ -236,8 +230,8 @@ describe('the table of runs', () => {
     });
 
     test('writes a starting run, of which nothing is known yet', () => {
-        const row = describeRuns({ runIds: ['starting'], facts: {}, recorded: {}, activeRunId: 'starting', state: 'starting', togglePending: false }).rows[0];
-        expect(row).toMatchObject({ started: 'starting', name: '', environment: null, sampling: NO_VALUE, ticks: NO_VALUE, alive: NO_VALUE, born: NO_VALUE });
+        const row = describeRuns({ runIds: ['starting'], labels: {}, facts: {}, recorded: {}, activeRunId: 'starting', state: 'starting', togglePending: false }).rows[0];
+        expect(row).toMatchObject({ label: 'starting', name: '', environment: null, sampling: NO_VALUE, ticks: NO_VALUE, alive: NO_VALUE, born: NO_VALUE });
     });
 
     test('gives every row its links to the tools, with what the address of the page names', () => {

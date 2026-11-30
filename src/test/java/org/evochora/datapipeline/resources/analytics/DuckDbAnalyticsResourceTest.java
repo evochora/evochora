@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.resources.analytics;
 
 import java.nio.file.Path;
-import java.util.Map;
 
 import org.junit.jupiter.api.Tag;
 
@@ -17,9 +16,8 @@ class DuckDbAnalyticsResourceTest extends AnalyticsStoreContract {
 
     @Override
     Store openStore(Path directory) {
-        DuckDbAnalyticsResource resource = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(Map.of(
-            "database", ":memory:",
-            "tempDirectory", directory.resolve("tmp").toString())));
+        DuckDbAnalyticsResource resource = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
+            AnalyticsStoreOptions.duckDb(DuckDbAnalyticsResource.IN_MEMORY, directory.resolve("tmp"))));
         return new Store(resource, resource, resource);
     }
 }

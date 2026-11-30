@@ -49,6 +49,8 @@ const paceElement = document.getElementById('pace');
 const facts = {};        // runId -> what never changes: name, environment, sampling
 const recorded = {};     // runId -> what was last read: minTick, maxTick, alive, born
 let runIds = [];
+/** The label the node gives each run it lists, by run ID. */
+let labels = {};
 let runListReadAt = 0;
 let pendingToggle = null;   // { leaving: the engine state the click wants to leave, since }
 
@@ -93,6 +95,7 @@ async function refresh() {
         const listed = await readRuns();
         if (listed) {
             runIds = orderRunIds(listed, activeRunId);
+            labels = Object.fromEntries(listed.map(run => [run.runId, run.label]));
             runListReadAt = Date.now();
         }
     }
@@ -107,7 +110,7 @@ async function refresh() {
         showRuns({ kind: 'empty', guide: documentation.startingRuns });
         return;
     }
-    showRuns({ kind: 'table', ...describeRuns({ runIds, facts, recorded, activeRunId, state, togglePending: !!pendingToggle, carried }) });
+    showRuns({ kind: 'table', ...describeRuns({ runIds, labels, facts, recorded, activeRunId, state, togglePending: !!pendingToggle, carried }) });
 }
 
 let refreshing = false;

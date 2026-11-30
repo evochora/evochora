@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.runtime.isa.Instruction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -44,7 +46,7 @@ class InstructionFailuresPluginTest {
             .addOrganisms(failed(jmpi, "No matching label"))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).containsExactly(
             new Object[] {7L, "ADDR", "Invalid register ID: 17", 2},
@@ -61,7 +63,7 @@ class InstructionFailuresPluginTest {
             .addOrganisms(OrganismState.newBuilder().setInstructionFailed(true).setFailureReason("no opcode"))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -69,8 +71,8 @@ class InstructionFailuresPluginTest {
         TickData first = TickData.newBuilder().setTickNumber(1).addOrganisms(failed(addr, "x")).build();
         TickData second = TickData.newBuilder().setTickNumber(2).addOrganisms(failed(addr, "x")).build();
 
-        plugin.extractRows(first);
-        List<Object[]> rows = plugin.extractRows(second);
+        rowsOf(first);
+        List<Object[]> rows = rowsOf(second);
 
         assertThat(rows).containsExactly(new Object[] {2L, "ADDR", "x", 1});
     }
@@ -94,5 +96,19 @@ class InstructionFailuresPluginTest {
             .findFirst()
             .orElseThrow()
             .opcodeId();
+    }
+
+    @Test
+    void everyRecordedTickHoldsAtMostOneFailurePerOrganism() {
+        // A run recording every tick: ten recorded ticks in ten ticks, each with at most 50 failures
+        assertThat(plugin.maxRowsIn(SimulationParameters.of(new int[] {32, 32}, 50), 10))
+            .isEqualTo(10L * 50);
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

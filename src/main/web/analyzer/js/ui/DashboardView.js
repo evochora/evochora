@@ -191,7 +191,7 @@ function closeMenu() {
 
 /**
  * Brings a group into view and hides the others. The cards of a hidden group stay as they are, so
- * that coming back finds their level of detail and scroll position unchanged.
+ * that coming back finds their resolution and scroll position unchanged.
  *
  * @param {string} name - Group name
  * @param {boolean} [notify=true] - Whether the group change handler is called

@@ -23,12 +23,9 @@ import java.util.List;
  * <pre>{@code
  * QuerySpec spec = QuerySpec.builder()
  *     .baseColumn("tick")
- *     .baseColumn("total_born")
  *     .baseColumn("alive_count")
- *     .computedColumn("births", ComputedColumn.delta("total_born"))
- *     .computedColumn("deaths", ComputedColumn.expression(
- *         "(LAG(alive_count) OVER (ORDER BY tick) + births) - alive_count"))
- *     .outputColumns("tick", "births", "deaths")
+ *     .computedColumn("growth", ComputedColumn.delta("alive_count"))
+ *     .outputColumns("tick", "alive_count", "growth")
  *     .build();
  * }</pre>
  */

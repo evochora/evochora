@@ -1,349 +1,353 @@
 package org.evochora.node.processes.http.api.analytics;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.typesafe.config.ConfigFactory;
-import io.javalin.Javalin;
-import org.evochora.node.processes.http.JavalinFactory;
-import io.javalin.testtools.JavalinTest;
-import org.evochora.datapipeline.api.resources.storage.IAnalyticsStorageRead;
-import org.evochora.junit.extensions.logging.ExpectLog;
-import org.evochora.junit.extensions.logging.LogLevel;
-import org.evochora.node.spi.ServiceRegistry;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import org.evochora.datapipeline.api.analytics.ManifestEntry;
+import org.evochora.datapipeline.api.analytics.TableDescription;
+import org.evochora.datapipeline.api.analytics.TableKind;
+import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataReader;
+import org.evochora.datapipeline.api.resources.database.dto.TickRange;
+import org.evochora.datapipeline.resources.analytics.AnalyticsStoreOptions;
+import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
+import org.evochora.datapipeline.utils.RunIds;
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.LogLevel;
+import org.evochora.node.processes.http.JavalinFactory;
+import org.evochora.node.spi.ServiceRegistry;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
+
+import io.javalin.Javalin;
+import io.javalin.testtools.JavalinTest;
+
+/**
+ * Tests the analytics endpoints against an analytics store kept in memory, filled through its
+ * writer.
+ */
 @Tag("unit")
 class AnalyticsControllerTest {
 
+    private static final String RUN = "20250202-12000000-run";
+
+    /** A table with one row per recorded tick, every ten ticks, whose births are counted since the row before. */
+    private static final TableDescription POP = new TableDescription("pop",
+        "The living organisms; it's one row per recorded tick.", TableKind.TIME_SERIES, 10,
+        List.of(new TableDescription.Column("tick", "BIGINT", false, "The recorded tick the row describes."),
+            new TableDescription.Column("alive", "INTEGER", false, "Organisms alive at the tick."),
+            new TableDescription.Column("births", "BIGINT", true, "Births since the recorded tick before.")));
+
+    /** A table of events, one row per death. */
+    private static final TableDescription DEATHS = new TableDescription("deaths", "One row per death.",
+        TableKind.EVENTS, 10,
+        List.of(new TableDescription.Column("tick", "BIGINT", false, "The recorded tick of the death."),
+            new TableDescription.Column("organism", "INTEGER", false, "The organism that died.")));
+
+    @TempDir
+    Path dir;
+
+    private DuckDbAnalyticsResource store;
+
+    @BeforeEach
+    void openStore() {
+        store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
+            AnalyticsStoreOptions.duckDb(DuckDbAnalyticsResource.IN_MEMORY, tempDirectory())));
+    }
+
+    @AfterEach
+    void closeStore() throws Exception {
+        store.close();
+    }
+
     @Test
-    void testManifestAggregation() throws Exception {
-        // 1. Mock Storage
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        
-        // Simulate 2 metrics present
-        when(storage.listAnalyticsFiles(eq("run1"), eq("")))
-            .thenReturn(List.of(
-                "pop/metadata.json",
-                "pop/raw/data.parquet",
-                "mol/metadata.json"
-            ));
+    void theRunsAreListedNewestFirst() throws Exception {
+        store.describeTable("20250101-12000000-older", POP, List.of());
+        store.describeTable(RUN, POP, List.of());
 
-        // Mock metadata content
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("pop/metadata.json")))
-            .thenReturn(new ByteArrayInputStream("{\"id\":\"pop\",\"name\":\"Population\"}".getBytes()));
-        
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("mol/metadata.json")))
-            .thenReturn(new ByteArrayInputStream("{\"id\":\"mol\",\"name\":\"Molecules\"}".getBytes()));
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            JsonArray runs = JsonParser.parseString(client.get("/api/runs").body().string()).getAsJsonArray();
+            assertThat(runs).hasSize(2);
+            assertThat(runs.get(0).getAsJsonObject().get("runId").getAsString()).isEqualTo(RUN);
+            assertThat(runs.get(0).getAsJsonObject().get("label").getAsString()).isEqualTo(RunIds.label(RUN));
+            assertThat(runs.get(1).getAsJsonObject().get("runId").getAsString()).isEqualTo("20250101-12000000-older");
+        });
+    }
 
-        // 2. Setup Controller
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
-        
-        AnalyticsController controller = new AnalyticsController(
-            registry, 
-            ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 1))
-        );
+    @Test
+    void theRunRangeIsTheFirstAndLastTickOfTheRun() throws Exception {
+        writePop();
 
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            JsonObject range = JsonParser.parseString(client.get("/api/run-range?runId=" + RUN).body().string())
+                .getAsJsonObject();
+            assertThat(range.get("tickMin").getAsLong()).isZero();
+            assertThat(range.get("tickMax").getAsLong()).isEqualTo(50);
 
-        // 3. Test Request
-        JavalinTest.test(app, (server, client) -> {
-            var response = client.get("/api/manifest?runId=run1");
+            var unknown = client.get("/api/run-range?runId=20250303-12000000-unknown");
+            assertThat(unknown.code()).isEqualTo(404);
+            assertThat(unknown.body().string()).isEqualTo("No data found for run: 20250303-12000000-unknown");
+        });
+    }
+
+    @Test
+    void theManifestListsCardsAndTablesWithKindAndTickInterval() throws Exception {
+        ManifestEntry card = card("pop", "pop");
+        card.name = "Population";
+        store.describeTable(RUN, POP, List.of(card));
+        store.describeTable(RUN, DEATHS, List.of());
+
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            var response = client.get("/api/manifest?runId=" + RUN);
             assertThat(response.code()).isEqualTo(200);
-            
-            String json = response.body().string();
-            assertThat(json).contains("\"id\":\"pop\"");
-            assertThat(json).contains("\"name\":\"Population\"");
-            assertThat(json).contains("\"id\":\"mol\"");
-            
-            // Verify aggregation structure
-            assertThat(json).contains("\"metrics\":[");
+            JsonObject manifest = JsonParser.parseString(response.body().string()).getAsJsonObject();
+
+            JsonArray metrics = manifest.getAsJsonArray("metrics");
+            assertThat(metrics).hasSize(1);
+            JsonObject pop = metrics.get(0).getAsJsonObject();
+            assertThat(pop.get("name").getAsString()).isEqualTo("Population");
+
+            JsonArray tables = manifest.getAsJsonArray("tables");
+            assertThat(tables).hasSize(2);
+            JsonObject deaths = tables.get(0).getAsJsonObject();
+            assertThat(deaths.get("id").getAsString()).isEqualTo("deaths");
+            assertThat(deaths.get("kind").getAsString()).isEqualTo("EVENTS");
+            JsonObject table = tables.get(1).getAsJsonObject();
+            assertThat(table.get("id").getAsString()).isEqualTo("pop");
+            assertThat(table.get("description").getAsString()).startsWith("The living organisms");
+            assertThat(table.get("kind").getAsString()).isEqualTo("TIME_SERIES");
+            assertThat(table.get("tickInterval").getAsInt()).isEqualTo(10);
+            JsonObject births = table.getAsJsonArray("columns").get(2).getAsJsonObject();
+            assertThat(births.get("name").getAsString()).isEqualTo("births");
+            assertThat(births.get("type").getAsString()).isEqualTo("BIGINT");
+            assertThat(births.get("aggregation").getAsString()).isEqualTo("SUM");
+            assertThat(births.get("description").getAsString()).isEqualTo("Births since the recorded tick before.");
+            assertThat(table.getAsJsonArray("columns").get(1).getAsJsonObject().get("aggregation").getAsString())
+                .isEqualTo("SAMPLE");
         });
     }
 
     @Test
     void theManifestCarriesWhereEachCardStandsFromThePluginList() throws Exception {
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        when(storage.listAnalyticsFiles(eq("run1"), eq("")))
-            .thenReturn(List.of("age_distribution/metadata.json", "population/metadata.json"));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("age_distribution/metadata.json")))
-            .thenReturn(new ByteArrayInputStream("{\"id\":\"age_distribution\"}".getBytes()));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("population/metadata.json")))
-            .thenReturn(new ByteArrayInputStream("{\"id\":\"population\"}".getBytes()));
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
+        store.describeTable(RUN, POP, List.of(card("age_distribution", "pop"), card("population", "pop")));
 
         // The plugin list names population first and gives the age distribution a row of its own
-        AnalyticsController controller = new AnalyticsController(registry, ConfigFactory.parseString("""
+        Config options = ConfigFactory.parseString("""
             plugins = [
-              { className = "P", options { metricId = "population", group = "Population" } },
-              { className = "A", options { metricId = "age_distribution", group = "Population", fullWidth = true } }
+              { className = "P", options { metricId = "pop", group = "Population", cards = ["population", "age_distribution"] } }
             ]
-            """));
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
-
-        JavalinTest.test(app, (server, client) -> {
-            JsonArray metrics = JsonParser.parseString(client.get("/api/manifest?runId=run1").body().string())
+            """);
+        JavalinTest.test(app(options), (server, client) -> {
+            JsonArray metrics = JsonParser.parseString(client.get("/api/manifest?runId=" + RUN).body().string())
                 .getAsJsonObject().getAsJsonArray("metrics");
             JsonObject first = metrics.get(0).getAsJsonObject();
             JsonObject second = metrics.get(1).getAsJsonObject();
 
             assertThat(first.get("id").getAsString()).isEqualTo("population");
             assertThat(first.get("group").getAsString()).isEqualTo("Population");
-            assertThat(first.has("fullWidth")).as("a card of no width says nothing about it").isFalse();
             assertThat(first.get("order").getAsInt()).isZero();
             assertThat(second.get("id").getAsString()).isEqualTo("age_distribution");
-            assertThat(second.get("fullWidth").getAsBoolean()).isTrue();
             assertThat(second.get("order").getAsInt()).isEqualTo(1);
         });
     }
 
     @Test
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Run run1: the card 'mutation_success' reads the table 'births', which this run holds nothing under and no plugin of this node writes.*")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Run " + RUN + ": the card 'mutation_success' reads the table 'births', which this run holds nothing under and no plugin of this node writes.*")
     void aCardWhoseCompanionTableTheRunDoesNotHoldIsReported() throws Exception {
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        when(storage.listAnalyticsFiles(eq("run1"), eq("")))
-            .thenReturn(List.of("mutation_success/metadata.json", "genome_diversity/metadata.json",
-                "generation_time/metadata.json", "generation_time/lod0/0/t_0_9.parquet",
-                "genome/lod0/0/g_0_9.parquet"));
-        // Reads a table no entry of the run is stored under
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("mutation_success/metadata.json")))
-            .thenReturn(new ByteArrayInputStream(("{\"id\":\"mutation_success\","
-                + "\"storageMetricId\":\"variation_sources\","
-                + "\"companions\":[{\"metricId\":\"births\",\"query\":\"q\"}]}").getBytes()));
-        // Reads the table another card is stored under, and the one it is stored under itself
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("genome_diversity/metadata.json")))
-            .thenReturn(new ByteArrayInputStream(("{\"id\":\"genome_diversity\","
-                + "\"storageMetricId\":\"genome\","
-                + "\"companions\":[{\"metricId\":\"generation_time\",\"query\":\"q\"},"
-                + "{\"metricId\":\"genome\",\"query\":\"q\"}]}").getBytes()));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("generation_time/metadata.json")))
-            .thenReturn(new ByteArrayInputStream("{\"id\":\"generation_time\"}".getBytes()));
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
+        ManifestEntry card = card("mutation_success", "pop");
+        card.companions = List.of(new ManifestEntry.Companion("births", "q"), new ManifestEntry.Companion("deaths", "q"));
+        store.describeTable(RUN, POP, List.of(card));
+        // A table without a card of its own is held all the same
+        store.describeTable(RUN, DEATHS, List.of());
 
-        // A node that writes the variation sources but no births: nothing will ever fill that table
-        AnalyticsController controller = new AnalyticsController(registry, ConfigFactory.parseString("""
-            analyticsManifestCacheTtlSeconds = 1
-            plugins = [
-              { className = "V", options { metricId = "variation_sources", group = "Evolution" } }
-            ]
-            """));
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
-
-        JavalinTest.test(app, (server, client) -> {
-            assertThat(client.get("/api/manifest?runId=run1").code()).isEqualTo(200);
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            assertThat(client.get("/api/manifest?runId=" + RUN).code()).isEqualTo(200);
         });
     }
 
     @Test
-    void aCompanionTableWithFilesIsHeldEvenWhereItWritesNoManifestEntry() throws Exception {
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        // A plugin that writes no card writes no metadata.json, only its files
-        when(storage.listAnalyticsFiles(eq("run1"), eq("")))
-            .thenReturn(List.of("mutation_success/metadata.json", "births/lod0/0/births_0_9.parquet"));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("mutation_success/metadata.json")))
-            .thenReturn(new ByteArrayInputStream(("{\"id\":\"mutation_success\","
-                + "\"storageMetricId\":\"variation_sources\","
-                + "\"companions\":[{\"metricId\":\"births\",\"query\":\"q\"}]}").getBytes()));
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
+    void theManifestIsServedFromTheCacheWhileItsTimeToLiveLasts() throws Exception {
+        store.describeTable(RUN, POP, List.of(card("pop", "pop")));
 
-        // Not configured here either, so only its files can say the run holds it
-        AnalyticsController controller = new AnalyticsController(registry, ConfigFactory.parseString("""
-            analyticsManifestCacheTtlSeconds = 1
-            plugins = [
-              { className = "V", options { metricId = "variation_sources", group = "Evolution" } }
-            ]
-            """));
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
-
-        JavalinTest.test(app, (server, client) -> {
-            assertThat(client.get("/api/manifest?runId=run1").code()).isEqualTo(200);
+        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 60))), (server, client) -> {
+            assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).doesNotContain("\"id\":\"deaths\"");
+            store.describeTable(RUN, DEATHS, List.of(card("deaths", "deaths")));
+            assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).doesNotContain("\"id\":\"deaths\"");
         });
     }
 
     @Test
-    void testManifestCaching() throws Exception {
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        when(storage.listAnalyticsFiles(anyString(), anyString())).thenReturn(List.of("pop/metadata.json"));
-        when(storage.openAnalyticsInputStream(anyString(), anyString()))
-            .thenReturn(new ByteArrayInputStream("{}".getBytes()));
-
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
-        
-        // TTL 60 seconds
-        AnalyticsController controller = new AnalyticsController(
-            registry, 
-            ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 60))
-        );
-
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
-
-        JavalinTest.test(app, (server, client) -> {
-            // First call
-            client.get("/api/manifest?runId=run1");
-            verify(storage, times(1)).listAnalyticsFiles(anyString(), anyString());
-            
-            // Second call (should be cached)
-            client.get("/api/manifest?runId=run1");
-            verify(storage, times(1)).listAnalyticsFiles(anyString(), anyString()); // Count remains 1
+    void aManifestWithoutCardsIsNotCached() throws Exception {
+        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 60))), (server, client) -> {
+            assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).contains("\"metrics\":[]");
+            store.describeTable(RUN, POP, List.of(card("pop", "pop")));
+            assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).contains("\"id\":\"pop\"");
         });
     }
 
     @Test
-    void emptyManifestIsNotCached() throws Exception {
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        when(storage.listAnalyticsFiles(anyString(), anyString()))
-            .thenReturn(List.of())
-            .thenReturn(List.of("pop/metadata.json"));
-        when(storage.openAnalyticsInputStream(anyString(), anyString()))
-            .thenReturn(new ByteArrayInputStream("{\"id\":\"pop\"}".getBytes()));
+    void parquetWithoutIntervalReturnsEveryRowWithTheDescriptions() throws Exception {
+        writePop();
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            HttpResponse<byte[]> response = parquet(server.port(), "runId=" + RUN + "&table=pop");
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Content-Type")).hasValue("application/octet-stream");
+            assertThat(response.headers().firstValue("X-Row-Count")).hasValue("6");
+            Path served = save(response.body());
 
-        AnalyticsController controller = new AnalyticsController(
-            registry,
-            ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 60))
-        );
-
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
-
-        JavalinTest.test(app, (server, client) -> {
-            assertThat(client.get("/api/manifest?runId=run1").body().string()).contains("\"metrics\":[]");
-            assertThat(client.get("/api/manifest?runId=run1").body().string()).contains("\"id\":\"pop\"");
-        });
-    }
-
-    private static final String TABLE_JSON = """
-        {"id":"pop","description":"The living organisms; it's one row per recorded tick.",
-         "tickIntervals":{"lod0":10},
-         "columns":[{"name":"tick","type":"BIGINT","summed":false,"description":"The recorded tick the row describes."},
-                    {"name":"alive","type":"INTEGER","summed":false,"description":"Organisms alive at the tick."}]}
-        """;
-
-    @Test
-    void theManifestListsTheTablesOfARunWithWhatTheyHold() throws Exception {
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        when(storage.listAnalyticsFiles(eq("run1"), eq("")))
-            .thenReturn(List.of("pop/table.json", "pop/metadata.json", "pop/lod0/000/a.parquet", "lineage/table.json"));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("pop/metadata.json")))
-            .thenAnswer(call -> new ByteArrayInputStream("{\"id\":\"pop\",\"name\":\"Population\"}".getBytes()));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("pop/table.json")))
-            .thenAnswer(call -> new ByteArrayInputStream(TABLE_JSON.getBytes()));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("lineage/table.json")))
-            .thenAnswer(call -> new ByteArrayInputStream(
-                "{\"id\":\"lineage\",\"description\":\"Which genome arose from which.\",\"columns\":[]}".getBytes()));
-
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
-        AnalyticsController controller = new AnalyticsController(registry, ConfigFactory.empty());
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
-
-        JavalinTest.test(app, (server, client) -> {
-            var response = client.get("/api/manifest?runId=run1");
-            assertThat(response.code()).isEqualTo(200);
-
-            JsonObject manifest = JsonParser.parseString(response.body().string()).getAsJsonObject();
-            assertThat(manifest.getAsJsonArray("metrics")).hasSize(1);
-            JsonArray tables = manifest.getAsJsonArray("tables");
-            // A table needs no chart to be listed, and a chart is no table
-            assertThat(tables).hasSize(2);
-            assertThat(tables.get(0).getAsJsonObject().get("id").getAsString()).isEqualTo("lineage");
-            JsonObject pop = tables.get(1).getAsJsonObject();
-            assertThat(pop.get("description").getAsString()).startsWith("The living organisms");
-            assertThat(pop.getAsJsonObject("tickIntervals").get("lod0").getAsInt()).isEqualTo(10);
-            assertThat(pop.getAsJsonArray("columns").get(1).getAsJsonObject().get("description").getAsString())
-                .isEqualTo("Organisms alive at the tick.");
+            assertThat(rows(served)).containsExactly(
+                List.of(0L, 5, 0L), List.of(10L, 6, 1L), List.of(20L, 7, 2L),
+                List.of(30L, 8, 3L), List.of(40L, 9, 4L), List.of(50L, 10, 5L));
+            assertThat(keyValueMetadata(served)).containsExactly(
+                Map.entry("description", "The living organisms; it's one row per recorded tick."),
+                Map.entry("description.tick", "The recorded tick the row describes."),
+                Map.entry("description.alive", "Organisms alive at the tick."),
+                Map.entry("description.births", "Births since the recorded tick before."));
         });
     }
 
     @Test
-    void aParquetFileThatLeavesTheNodeCarriesTheDescriptionOfItsTable(@TempDir Path dir) throws Exception {
-        assertThat(servedKeyValueMetadata(dir, TABLE_JSON)).containsExactly(
-            Map.entry("description", "The living organisms; it's one row per recorded tick."),
-            Map.entry("description.tick", "The recorded tick the row describes."),
-            Map.entry("description.alive", "Organisms alive at the tick."));
+    void parquetWithIntervalReturnsOneRowPerTickRangeCountedFromTickFrom() throws Exception {
+        writePop();
+
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            HttpResponse<byte[]> response = parquet(server.port(), "runId=" + RUN + "&table=pop&tickFrom=10&interval=20");
+            assertThat(response.statusCode()).isEqualTo(200);
+
+            // The ranges 10-29, 30-49 and 50-69: alive as at the first row, births summed
+            assertThat(rows(save(response.body()))).containsExactly(
+                List.of(10L, 6, 3L), List.of(30L, 8, 7L), List.of(50L, 10, 5L));
+        });
+    }
+
+    @Test
+    void anIntervalOnATableOfEventsIsRefused() throws Exception {
+        store.describeTable(RUN, DEATHS, List.of());
+        store.replaceRows(RUN, "deaths", List.of(new TickRange(0, 59)), List.<Object[]>of(new Object[] {10L, 1}));
+
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            assertThat(client.get("/api/parquet?runId=" + RUN + "&table=deaths&interval=20").code()).isEqualTo(400);
+        });
+    }
+
+    @Test
+    void namesOutsideTheRuleAreRefusedAndWhatTheStoreDoesNotHoldIsNotFound() throws Exception {
+        writePop();
+
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            assertThat(client.get("/api/parquet?runId=bad.run&table=pop").code()).isEqualTo(400);
+            assertThat(client.get("/api/parquet?runId=" + RUN + "&table=bad.table").code()).isEqualTo(400);
+            assertThat(client.get("/api/parquet?runId=" + RUN + "&table=pop&interval=x").code()).isEqualTo(400);
+            assertThat(client.get("/api/parquet?runId=20250303-12000000-unknown&table=pop").code()).isEqualTo(404);
+            assertThat(client.get("/api/parquet?runId=" + RUN + "&table=unknown").code()).isEqualTo(404);
+            assertThat(client.get("/api/parquet?runId=" + RUN + "&table=pop&tickFrom=1000").code()).isEqualTo(404);
+        });
+    }
+
+    @Test
+    void anAnsweredParquetRequestLeavesNoFileInTheStoresTempDirectory() throws Exception {
+        writePop();
+
+        JavalinTest.test(app(ConfigFactory.empty()), (server, client) -> {
+            assertThat(client.get("/api/parquet?runId=" + RUN + "&table=pop").code()).isEqualTo(200);
+            assertThat(client.get("/api/parquet?runId=" + RUN + "&table=pop&tickFrom=1000").code()).isEqualTo(404);
+            try (Stream<Path> files = Files.walk(tempDirectory())) {
+                assertThat(files.filter(Files::isRegularFile).toList()).isEmpty();
+            }
+        });
+    }
+
+    /** Describes the table {@link #POP} and writes its rows at the ticks 0 to 50. */
+    private void writePop() throws Exception {
+        store.describeTable(RUN, POP, List.of());
+        List<Object[]> rows = new ArrayList<>();
+        for (int i = 0; i <= 5; i++) {
+            rows.add(new Object[] {i * 10L, 5 + i, (long) i});
+        }
+        store.replaceRows(RUN, "pop", List.of(new TickRange(0, 59)), rows);
+    }
+
+    private static ManifestEntry card(String id, String tableId) {
+        ManifestEntry card = new ManifestEntry();
+        card.id = id;
+        card.tableId = tableId;
+        return card;
+    }
+
+    private Path tempDirectory() {
+        return dir.resolve("analytics-tmp");
+    }
+
+    /** The controller over the store; options that name no manifest cache lifetime get one. */
+    private Javalin app(Config options) {
+        ServiceRegistry registry = new ServiceRegistry();
+        registry.register(IAnalyticsDataReader.class, store);
+        AnalyticsController controller = new AnalyticsController(registry,
+            options.withFallback(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 30))));
+        return JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
     }
 
     /**
-     * Serves a table of two rows through the parquet endpoint and reads the key-value metadata of
-     * the file that arrives.
-     *
-     * @param dir       a directory for the files of the test
-     * @param tableJson the description the run holds for the table
-     * @return the keys and values of the served file, in file order
+     * Asks the parquet endpoint; the test client reads a body as text only, which a Parquet file is not.
      */
-    private Map<String, String> servedKeyValueMetadata(Path dir, String tableJson) throws Exception {
-        Path source = dir.resolve("source.parquet");
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:");
-             Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE TABLE t (tick BIGINT, alive INTEGER)");
-            stmt.execute("INSERT INTO t VALUES (0, 5), (10, 7)");
-            stmt.execute("COPY t TO '" + source.toString().replace("\\", "/") + "' (FORMAT PARQUET)");
-        }
-        byte[] parquet = Files.readAllBytes(source);
+    private static HttpResponse<byte[]> parquet(int port, String query) throws Exception {
+        return HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/parquet?" + query)).build(),
+            HttpResponse.BodyHandlers.ofByteArray());
+    }
 
-        IAnalyticsStorageRead storage = mock(IAnalyticsStorageRead.class);
-        when(storage.listAnalyticsFiles(eq("run1"), eq("pop/lod0/"), any(), any()))
-            .thenReturn(List.of("pop/lod0/000/a.parquet"));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("pop/lod0/000/a.parquet")))
-            .thenAnswer(call -> new ByteArrayInputStream(parquet));
-        when(storage.openAnalyticsInputStream(eq("run1"), eq("pop/table.json")))
-            .thenAnswer(call -> new ByteArrayInputStream(tableJson.getBytes()));
+    private Path save(byte[] parquet) throws Exception {
+        Path file = Files.createTempFile(dir, "served-", ".parquet");
+        Files.write(file, parquet);
+        return file;
+    }
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsStorageRead.class, storage);
-        AnalyticsController controller = new AnalyticsController(registry, ConfigFactory.empty());
-        Javalin app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
-
-        Path served = dir.resolve("served.parquet");
-        JavalinTest.test(app, (server, client) -> {
-            // The test client reads a body as text only, which a Parquet file is not
-            var response = java.net.http.HttpClient.newHttpClient().send(
-                java.net.http.HttpRequest.newBuilder(java.net.URI.create(
-                    "http://localhost:" + server.port() + "/api/parquet?runId=run1&metric=pop&lod=lod0")).build(),
-                java.net.http.HttpResponse.BodyHandlers.ofByteArray());
-            assertThat(response.statusCode()).isEqualTo(200);
-            Files.write(served, response.body());
-        });
-
-        Map<String, String> metadata = new LinkedHashMap<>();
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:");
-             Statement stmt = conn.createStatement();
-             ResultSet rows = stmt.executeQuery("SELECT decode(key), decode(value) FROM parquet_kv_metadata('"
-                 + served.toString().replace("\\", "/") + "')")) {
-            while (rows.next()) {
-                metadata.put(rows.getString(1), rows.getString(2));
+    private static List<List<Object>> rows(Path parquet) throws Exception {
+        List<List<Object>> rows = new ArrayList<>();
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:");
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("SELECT tick, alive, births FROM read_parquet('"
+                 + parquet.toString().replace("\\", "/") + "')")) {
+            while (result.next()) {
+                rows.add(List.of(result.getLong(1), result.getInt(2), result.getLong(3)));
             }
         }
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:");
-             Statement stmt = conn.createStatement();
-             ResultSet rows = stmt.executeQuery("SELECT count(*) FROM read_parquet('"
-                 + served.toString().replace("\\", "/") + "')")) {
-            rows.next();
-            assertThat(rows.getLong(1)).isEqualTo(2);
+        return rows;
+    }
+
+    private static Map<String, String> keyValueMetadata(Path parquet) throws Exception {
+        Map<String, String> metadata = new LinkedHashMap<>();
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:");
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("SELECT decode(key), decode(value) FROM parquet_kv_metadata('"
+                 + parquet.toString().replace("\\", "/") + "')")) {
+            while (result.next()) {
+                metadata.put(result.getString(1), result.getString(2));
+            }
         }
         return metadata;
     }

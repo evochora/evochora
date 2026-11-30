@@ -2,8 +2,6 @@ package org.evochora.datapipeline.services;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -13,7 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.compiler.Compiler;
@@ -53,6 +50,7 @@ import org.evochora.datapipeline.resume.SimulationRestorer;
 import org.evochora.datapipeline.resume.SnapshotLoader;
 import org.evochora.BuildInfo;
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
+import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
@@ -519,7 +517,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             // when its chunk grid begins there; then the parent's snapshot becomes that tick and
             // must name the fork, as the chunk around it does. Otherwise the fork simulates its
             // way to the first tick of its grid and captures it itself.
-            String runId = forkOrigin == null ? parentRunId : newRunId();
+            String runId = forkOrigin == null ? parentRunId : RunIds.create();
             TickData encoderSnapshot;
             if (forkOrigin == null) {
                 encoderSnapshot = checkpoint.snapshot();
@@ -775,11 +773,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         return values;
     }
 
-    private static String newRunId() {
-        return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmssSS"))
-            + "-" + UUID.randomUUID().toString();
-    }
-
     /**
      * Initializes a new simulation from configuration.
      */
@@ -929,7 +922,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         return new InitializedState(
-            simulation, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList, compiledPrograms, newRunId(), seed, startTimeMs, -1,
+            simulation, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList, compiledPrograms, RunIds.create(), seed, startTimeMs, -1,
             runOptions.samplingInterval(),
             runOptions.accumulatedDeltaInterval(),
             runOptions.snapshotInterval(),

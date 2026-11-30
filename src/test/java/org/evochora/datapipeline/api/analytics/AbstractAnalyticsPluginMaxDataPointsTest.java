@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -56,20 +55,6 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
     }
 
     @Test
-    void getManifestEntries_namesTheTickIntervalOfEveryLevel() {
-        // Recording every 100 ticks, a plugin taking every second recording, factor 10 per level
-        TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of(
-            "metricId", "test", "samplingInterval", 2, "lodFactor", 10, "lodLevels", 3)));
-        plugin.initialize(runRecordingEvery(100));
-
-        ManifestEntry entry = plugin.getManifestEntries().get(0);
-
-        assertThat(entry.tickIntervals)
-            .containsExactly(Map.entry("lod0", 200), Map.entry("lod1", 2000), Map.entry("lod2", 20000));
-    }
-
-    @Test
     void getManifestEntries_returnsEmptyForNullEntry() {
         NullEntryPlugin plugin = new NullEntryPlugin();
         plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
@@ -84,8 +69,8 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
     // ========================================================================
 
     /**
-     * A configured and initialized plugin. A manifest entry names the tick interval of every
-     * level, which a plugin only knows once it has read the recording interval of the run.
+     * A configured and initialized plugin, as the indexer hands a plugin the recording interval of
+     * the run before it asks for its manifest entry.
      */
     private TestPlugin createPlugin(Map<String, ?> configMap) {
         TestPlugin plugin = new TestPlugin();
@@ -104,12 +89,6 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }
             @Override public String getRunId() { return "test-run"; }
-            @Override public PublishedOutputStream openArtifactStream(String m, String l, String f) {
-                throw new UnsupportedOperationException();
-            }
-            @Override public java.nio.file.Path getTempDirectory() {
-                throw new UnsupportedOperationException();
-            }
         };
     }
 

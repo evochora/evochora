@@ -45,8 +45,9 @@ A visualizer user loads the metadata of the run and the range of its ticks, then
 recorded ticks in a row. For each tick it asks for the environment twice, zoomed out and zoomed
 in, for the list of the organisms and for the details of one of them.
 
-An analyzer user loads the list of the runs and the manifest of the metrics, then asks for every
-metric as the analyzer's page does: the range of its ticks and its data as Parquet.
+An analyzer user loads the list of the runs, the manifest of the cards and the range of the run's
+ticks, then asks for every card as the analyzer's page does: its rows as Parquet at the tick
+interval the page chooses for a card of the default width, and the tables it reads beside them.
 
 ## Reading the result
 

@@ -1401,6 +1401,9 @@ public class ServiceManager implements IMonitorable {
                     ? serviceConfig.getDouble("options.organismDensityFactor")
                     : SimulationParameters.DEFAULT_ORGANISM_DENSITY_FACTOR;
                 int maxOrganisms = Math.max(1, (int) (totalCells * organismDensityFactor));
+                long estimatedGenerationTicks = serviceConfig.hasPath("options.estimatedGenerationTicks")
+                    ? serviceConfig.getLong("options.estimatedGenerationTicks")
+                    : SimulationParameters.DEFAULT_ESTIMATED_GENERATION_TICKS;
 
                 // Read delta compression parameters
                 int samplingInterval = serviceConfig.hasPath("options.samplingInterval")
@@ -1426,7 +1429,7 @@ public class ServiceManager implements IMonitorable {
                 return new SimulationParameters(
                     shape, totalCells, totalCells, maxOrganisms,
                     samplingInterval, accumulatedDeltaInterval,
-                    snapshotInterval, chunkInterval, estimatedDeltaRatio
+                    snapshotInterval, chunkInterval, estimatedDeltaRatio, estimatedGenerationTicks
                 );
             }
         }

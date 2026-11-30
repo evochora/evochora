@@ -77,22 +77,25 @@ import com.typesafe.config.Config;
  * differ only in case. The reading methods find a
  * run and a table by their exact names only.
  * <p>
- * <strong>Options.</strong>
+ * <strong>Options.</strong> Every option has to be given; its value and its explanation stand
+ * in {@code reference.conf}, and a missing one fails the store.
  * <ul>
- *   <li>{@code database} (required): the database as DuckDB names it, a file path or
- *       {@value #IN_MEMORY}. The directory of a file is created when it is missing.</li>
- *   <li>{@code memoryLimit} (default {@value #DEFAULT_MEMORY_LIMIT}): a size in the notation of
- *       the configuration, DuckDB's {@code memory_limit}. DuckDB takes this memory outside the
- *       Java heap.</li>
- *   <li>{@code maxConcurrentReads} (default {@value #DEFAULT_MAX_CONCURRENT_READS}): how many
- *       calls of {@link #readParquet} and {@link #tickRange} run at a time; further ones wait.</li>
- *   <li>{@code threads} (default {@value #DEFAULT_THREADS}): DuckDB's {@code threads}.</li>
- *   <li>{@code tempDirectory} (required): where the Parquet file of an answer is written before it
- *       is streamed, and DuckDB's {@code temp_directory}. Created when it is missing. The
- *       directory belongs to this store alone and is not shared with another: when the store
- *       opens, it deletes the answer files a store left in it.</li>
- *   <li>{@code metricsWindowSeconds} (default {@value #DEFAULT_METRICS_WINDOW_SECONDS}): the
- *       length of the sliding window of the latencies.</li>
+ *   <li>{@code database}: the database as DuckDB names it, a file path or {@value #IN_MEMORY}.
+ *       The directory of a file is created when it is missing.</li>
+ *   <li>{@code memoryLimit}: a size in the notation of the configuration, DuckDB's
+ *       {@code memory_limit}. DuckDB takes this memory outside the Java heap.</li>
+ *   <li>{@code maxConcurrentReads}: how many calls of {@link #readParquet} and {@link #tickRange}
+ *       run at a time; further ones wait.</li>
+ *   <li>{@code threads}: DuckDB's {@code threads}.</li>
+ *   <li>{@code tempDirectory}: where the Parquet file of an answer is written before it is
+ *       streamed, and DuckDB's {@code temp_directory}. Created when it is missing. The directory
+ *       belongs to this store alone and is not shared with another: when the store opens, it
+ *       deletes the answer files a store left in it.</li>
+ *   <li>{@code metricsWindowSeconds}: the length of the sliding window of the latencies.</li>
+ *   <li>{@code maxRetries}: how often a transaction that met another is repeated, the first
+ *       attempt not counted.</li>
+ *   <li>{@code retryBackoffMs}: the pause before the first repeat, doubled with every further
+ *       one.</li>
  * </ul>
  * The memory limit, the threads and the temporary directory are applied to the database as
  * global settings right after it is opened, before the store runs any other statement.
@@ -118,10 +121,12 @@ import com.typesafe.config.Config;
  *       database, when both create the same schema or table, or one recreates a table the other
  *       writes to.</li>
  *   <li>A transaction that failed on such a conflict is rolled back and run again from its start,
- *       up to {@value #MAX_TRANSACTION_ATTEMPTS} times in all; the next attempt reads the state the
- *       other transaction committed. Conflicts end after a round each, because the transaction
- *       that caused one commits. A transaction that still fails after the last attempt is a
- *       failure of the store.</li>
+ *       up to {@code maxRetries} times; the next attempt reads the state the other transaction
+ *       committed. Before an attempt is repeated the thread waits, for a pause that starts at
+ *       {@code retryBackoffMs} and doubles with every further repeat up to a cap, of which a
+ *       random part is taken, so that two callers that met do not meet again at once
+ *       ({@link AbstractAnalyticsResource#pauseBeforeRepeat}). An interrupt while waiting ends the
+ *       call. A transaction that still fails after the last repeat is a failure of the store.</li>
  *   <li>A conflict is told by DuckDB's message: one that begins with
  *       {@code TransactionContext Error}, which DuckDB reports for write-write conflicts in the
  *       catalog and in rows and for a commit that fails, or with {@code Constraint Error} and
@@ -155,8 +160,6 @@ import com.typesafe.config.Config;
  */
 public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
 
-    /** How often a transaction runs in all before a conflict with other transactions fails it. */
-    public static final int MAX_TRANSACTION_ATTEMPTS = 10;
 
     /** Name of the catalog table that holds one row per table of a run. */
     public static final String TABLES_TABLE = "catalog/tables";
@@ -194,7 +197,7 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
      * @return {@value #IN_MEMORY} or the absolute path of the file
      */
     private static String databaseOption(String name, Config options) {
-        String target = requiredString(options, "database");
+        String target = requiredString(name, options, "database");
         if (target.contains(";")) {
             throw new IllegalArgumentException("Analytics store '" + name + "': database '" + target
                 + "' contains ';', which DuckDB's driver reads as the start of connection options");
@@ -237,11 +240,8 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
         validateDescription(table);
         String tableJson = gson.toJson(table);
         List<String> cardJson = new ArrayList<>(cards.size());
+        validateCards(table, cards);
         for (ManifestEntry card : cards) {
-            Objects.requireNonNull(card, "card");
-            if (card.id == null) {
-                throw new IllegalArgumentException("A card of table '" + table.id() + "' has no id");
-            }
             cardJson.add(gson.toJson(card));
         }
 
@@ -421,8 +421,7 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
             return retrying("list the runs", null, null, connection -> {
                 try (Statement statement = connection.createStatement();
                      ResultSet result = statement.executeQuery("SELECT table_schema FROM information_schema.tables"
-                         + " WHERE table_catalog = current_database() AND table_name = " + literal(TABLES_TABLE)
-                         + " ORDER BY table_schema DESC")) {
+                         + " WHERE table_catalog = current_database() AND table_name = " + literal(TABLES_TABLE))) {
                     List<String> runs = new ArrayList<>();
                     while (result.next()) {
                         runs.add(result.getString(1));
@@ -598,8 +597,8 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
 
     /**
      * Runs the work in a transaction on a borrowed connection, and runs it again on another when
-     * the transaction failed on a conflict with another transaction, up to
-     * {@link #MAX_TRANSACTION_ATTEMPTS} times in all.
+     * the transaction failed on a conflict with another transaction, up to {@code maxRetries}
+     * times, after a pause before each repeat.
      *
      * @throws SQLException the failure of the last attempt, or of one that failed otherwise than on
      *                      a conflict
@@ -609,6 +608,7 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
         for (int attempt = 1; ; attempt++) {
             DuckDBConnection connection = borrow();
             boolean reusable = false;
+            String conflict;
             try {
                 T result = inTransaction(connection, work);
                 reusable = true;
@@ -616,15 +616,17 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
             } catch (NotFound e) {
                 throw e.exception;
             } catch (SQLException e) {
-                if (!isConflict(e) || attempt >= MAX_TRANSACTION_ATTEMPTS || isClosed()) {
+                if (!isConflict(e) || attempt > maxRetries() || isClosed()) {
                     throw e;
                 }
                 countRepeatedAttempt();
-                log.debug("Analytics store '{}': attempt {} to {}{} met another transaction and is repeated: {}",
-                    resourceName, attempt, action, subject(runId, tableId), CauseChain.messages(e));
+                conflict = CauseChain.messages(e);
             } finally {
                 giveBack(connection, reusable);
             }
+            long pause = pauseBeforeRepeat(attempt, action + subject(runId, tableId));
+            log.debug("Analytics store '{}': attempt {} to {}{} met another transaction and is repeated after a "
+                + "pause of {} ms: {}", resourceName, attempt, action, subject(runId, tableId), pause, conflict);
         }
     }
 

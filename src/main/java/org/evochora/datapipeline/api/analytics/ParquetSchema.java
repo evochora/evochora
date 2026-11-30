@@ -21,15 +21,13 @@ import java.util.List;
  * }</pre>
  * <p>
  * <strong>Descriptions.</strong> The table and every column say in a sentence what they hold. The
- * descriptions travel with the data: the indexer writes them next to the files of a run, and
- * whoever reads a table reads them there instead of in this code. They are therefore written for
+ * descriptions travel with the data: the analytics store keeps them with the table, and whoever
+ * reads a table reads them there instead of in this code. They are therefore written for
  * a reader who has the table and nothing else.
  * <p>
- * <strong>Aggregation.</strong> Every column says how it survives a coarser level of detail: a
- * {@link Aggregation#SAMPLE} column, the default, keeps the value of the recording the level's row
- * stands on, a {@link Aggregation#SUM} column the values of every recording of the level's window
- * added up. Rows of a {@code SUM} column are read by adding those falling into a range, never by
- * picking one, since a window reaching the end of a batch leaves its part as a row of its own.
+ * <strong>Aggregation.</strong> Every column says how it is carried into a row that stands for a
+ * tick range: a {@link Aggregation#SAMPLE} column, the default, keeps the value of the range's
+ * first row, a {@link Aggregation#SUM} column the values of every row of the range added up.
  * <p>
  * <strong>Kind.</strong> A table is a {@link TableKind#TIME_SERIES} unless the builder is told
  * that it is a list of {@link TableKind#EVENTS}, which may hold no {@code SUM} column.
@@ -137,7 +135,7 @@ public final class ParquetSchema {
         for (int i = 0; i < columns.size(); i++) {
             if (i > 0) sb.append(", ");
             Column col = columns.get(i);
-            sb.append(col.name()).append(" ").append(col.type().getSqlType());
+            sb.append(col.name()).append(" ").append(col.type().getTypeName());
         }
         
         sb.append(")");
@@ -179,7 +177,7 @@ public final class ParquetSchema {
      *
      * @param name Column name (must be valid SQL identifier)
      * @param type Column data type
-     * @param aggregation How the column carries into a coarser level of detail
+     * @param aggregation How the column carries into a row that stands for a tick range
      * @param description What a value of the column says, with its unit where it has one
      */
     public record Column(String name, ColumnType type, Aggregation aggregation, String description) {
@@ -232,8 +230,8 @@ public final class ParquetSchema {
         }
         
         /**
-         * Adds a sampled column to the schema, which keeps the value of the recording a coarser
-         * level's row stands on.
+         * Adds a sampled column to the schema, which keeps the value of the first row of a tick
+         * range.
          *
          * @param name Column name
          * @param type Column type
@@ -246,7 +244,8 @@ public final class ParquetSchema {
         }
 
         /**
-         * Adds a column to the schema, saying how it carries into a coarser level of detail.
+         * Adds a column to the schema, saying how it carries into a row that stands for a tick
+         * range.
          *
          * @param name Column name
          * @param type Column type

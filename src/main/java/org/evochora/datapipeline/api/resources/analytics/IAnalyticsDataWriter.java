@@ -49,14 +49,15 @@ public interface IAnalyticsDataWriter extends IResource {
      * the same name.
      *
      * @param runId The run the table belongs to
-     * @param table The table: its id, its kind, its columns and their descriptions
+     * @param table The table: its id, its kind, its tick interval, its columns and their
+     *              descriptions
      * @param cards The cards that draw the table; empty for a table without a card
      * @throws IllegalArgumentException if the run id or the table id breaks the rule of names; if
      *                                  the description is not sound in itself: the first column
      *                                  is not {@code tick} of type {@code BIGINT}; the kind, a
      *                                  text or a column's type is missing or no type of
      *                                  {@link org.evochora.datapipeline.api.analytics.ColumnType};
-     *                                  two columns share a name; a summed column is not of a
+     *                                  the tick interval is below 1; two columns share a name; a summed column is not of a
      *                                  whole-number type or stands in a table of kind
      *                                  {@link org.evochora.datapipeline.api.analytics.TableKind#EVENTS};
      *                                  or the id differs only in case from that of another table
@@ -80,6 +81,10 @@ public interface IAnalyticsDataWriter extends IResource {
      * its chunk to the tick before the next chunk begins, and a chunk is given with the same range
      * every time. A range without a row among the given ones is emptied.
      * <p>
+     * A table with a summed column holds one row per tick: an answer at a tick interval sums such
+     * a table per tick range and takes its other columns from the first row of the range, which
+     * two rows of one tick would make depend on the order they were written in.
+     * <p>
      * Calls for ranges that do not overlap may run at the same time. Calls for the same range,
      * also from different processes, leave the table as if one had run after the other.
      *
@@ -96,7 +101,8 @@ public interface IAnalyticsDataWriter extends IResource {
      *                                    ends at another tick; if a row has another number of
      *                                    values than the table has columns, a value of another
      *                                    class than its column takes, or a tick that lies in none
-     *                                    of the ranges. Nothing is written then
+     *                                    of the ranges; if two rows of a table with a summed
+     *                                    column have the same tick. Nothing is written then
      * @throws AnalyticsNotFoundException if the table has not been described for the run
      * @throws IOException                if the store cannot be written
      */

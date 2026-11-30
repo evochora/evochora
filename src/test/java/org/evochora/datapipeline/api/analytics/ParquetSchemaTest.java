@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit tests for {@link ParquetSchema}: what a column says about the way it reaches a coarser
- * level of detail, and that a table and its columns say what they hold.
+ * Unit tests for {@link ParquetSchema}: what a column says about the way it is carried into a row
+ * that stands for a tick range, and that a table and its columns say what they hold.
  */
 @Tag("unit")
 class ParquetSchemaTest {
@@ -102,10 +102,10 @@ class ParquetSchemaTest {
             .column("births", ColumnType.INTEGER, Aggregation.SUM, "A value.")
             .build();
 
-        assertThat(schema.toCreateTableSql("metric_lod0"))
-            .isEqualTo("CREATE TABLE metric_lod0 (tick BIGINT, births INTEGER)");
-        assertThat(schema.toInsertSql("metric_lod0"))
-            .isEqualTo("INSERT INTO metric_lod0 VALUES (?, ?)");
+        assertThat(schema.toCreateTableSql("metric_rows"))
+            .isEqualTo("CREATE TABLE metric_rows (tick BIGINT, births INTEGER)");
+        assertThat(schema.toInsertSql("metric_rows"))
+            .isEqualTo("INSERT INTO metric_rows VALUES (?, ?)");
     }
 
     @Test
