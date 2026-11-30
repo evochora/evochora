@@ -408,6 +408,58 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The path of the database file, or the name DuckDB gives a database kept in memory.
+     */
+    @Override
+    public String getLocation() {
+        return databaseFile == null ? IN_MEMORY : databaseFile.toString();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Drops the schema of the run with everything in it, in one transaction, and then runs a
+     * {@code CHECKPOINT}: it hands the blocks the schema took over for reuse by later writes, and
+     * gives them back to the file system where they lie at the end of the file. A run id that
+     * differs only in case from the run the store holds is a run the store holds nothing of.
+     */
+    @Override
+    public void deleteRun(String runId) throws IOException {
+        validateName("run id", runId);
+        try {
+            boolean dropped = retrying("delete", runId, null, connection -> {
+                try (Statement statement = connection.createStatement()) {
+                    if (firstString(statement, "SELECT schema_name FROM information_schema.schemata"
+                            + " WHERE catalog_name = current_database() AND schema_name = " + literal(runId)) == null) {
+                        return false;
+                    }
+                    statement.execute("DROP SCHEMA " + identifier(runId) + " CASCADE");
+                    return true;
+                }
+            });
+            if (dropped) {
+                checkpoint();
+                log.debug("Analytics store '{}' removed run '{}'", resourceName, runId);
+            }
+        } catch (SQLException e) {
+            throw writeFailure("DELETE_FAILED", "delete", runId, null, e);
+        }
+    }
+
+    private void checkpoint() throws SQLException, IOException {
+        DuckDBConnection connection = borrow();
+        boolean reusable = false;
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("CHECKPOINT");
+            reusable = true;
+        } finally {
+            giveBack(connection, reusable);
+        }
+    }
+
     // ---------------------------------------------------------------- reading
 
     /**

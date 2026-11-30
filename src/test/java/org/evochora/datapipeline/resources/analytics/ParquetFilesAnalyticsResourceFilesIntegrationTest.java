@@ -106,6 +106,20 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     }
 
     @Test
+    void removingARunLeavesTheBatchesInTheDirectoryOfTheRun() throws Exception {
+        open(Map.of());
+        store.describeTable(RUN, vitals(), List.of());
+        store.replaceRows(RUN, VITALS, List.of(new TickRange(0, 49)), rows(new TickRange(0, 49), 5));
+        Path batch = Files.createDirectories(root().resolve(RUN).resolve("raw")).resolve("batch_0_49.pb");
+        Files.writeString(batch, "batch");
+
+        store.deleteRun(RUN);
+
+        assertThat(root().resolve(RUN).resolve("analytics")).doesNotExist();
+        assertThat(batch).hasContent("batch");
+    }
+
+    @Test
     void aMissingOptionIsRefusedWithItsName() {
         for (String option : List.of("rootDirectory", "folderStructure", "tempDirectory", "memoryLimit")) {
             Map<String, Object> options = AnalyticsStoreOptions.parquetFiles(root(), dir.resolve("tmp"));

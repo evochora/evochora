@@ -382,10 +382,10 @@ bin/evochora video minimap --run <run-id> --threads 4
 
 ## 8. Clean Up Simulation Runs
 
-`cleanup` deletes recorded runs from storage, from the database and from the topics of the message broker. A glob pattern on the run IDs selects the runs: `*` matches any characters, `?` a single one. Without `--force`, the command only previews what it would delete: for each of the three, the runs it would keep and the runs it would delete, and a summary.
+`cleanup` deletes recorded runs from storage, from the database, from the topics of the message broker and from the analytics data. A glob pattern on the run IDs selects the runs: `*` matches any characters, `?` a single one. Without `--force`, the command only previews what it would delete: for each of the four, the runs it would keep and the runs it would delete, and a summary.
 
 ```
-bin/evochora cleanup (--keep <pattern> | --delete <pattern>) [--storage] [--database] [--topics]
+bin/evochora cleanup (--keep <pattern> | --delete <pattern>) [--storage] [--database] [--topics] [--analytics]
     [--compact] [--force]
 bin/evochora cleanup --compact [--force]
 ```
@@ -394,7 +394,7 @@ Options:
 
 - `--keep <pattern>`: Keep the runs whose IDs match the pattern and delete all others.
 - `--delete <pattern>`: Delete the runs whose IDs match the pattern and keep all others.
-- `--storage`, `--database`, `--topics`: Clean up only the named ones (default: all three).
+- `--storage`, `--database`, `--topics`, `--analytics`: Clean up only the named ones (default: all four).
 - `--compact`: Compact the database afterwards to reclaim disk space. This works only while nothing else is connected to the database, and only if the database is among the targets. It can also be given alone, without a pattern.
 - `--force`: Delete and compact. Without it, nothing is changed.
 

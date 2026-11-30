@@ -40,6 +40,7 @@ public class CleanupCommandTest {
         assertThat(output).contains("--delete");
         assertThat(output).contains("--force");
         assertThat(output).contains("--compact");
+        assertThat(output).contains("--analytics");
     }
 
     @Test

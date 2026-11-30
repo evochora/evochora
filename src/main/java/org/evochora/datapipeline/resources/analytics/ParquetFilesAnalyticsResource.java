@@ -5,9 +5,12 @@ import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -476,6 +479,71 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         } finally {
             deleteQuietly(temp);
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The path of the directory that holds one directory per run.
+     */
+    @Override
+    public String getLocation() {
+        return rootDirectory.toString();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Removes the run's {@value #ANALYTICS_DIRECTORY} directory with everything in it. The
+     * directory of the run stays, since it holds the batches of the storage resource as well. A
+     * run id that differs only in case from the name of a run's directory is a run the store holds
+     * nothing of, whatever the file system does with case.
+     */
+    @Override
+    public void deleteRun(String runId) throws IOException {
+        validateName("run id", runId);
+        try {
+            if (!holdsDirectoryNamed(rootDirectory, runId)) {
+                return;
+            }
+            Path analytics = analyticsDirectory(runId);
+            if (!Files.isDirectory(analytics)) {
+                return;
+            }
+            Files.walkFileTree(analytics, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                    Files.delete(file);
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path directory, IOException failure) throws IOException {
+                    if (failure != null) {
+                        throw failure;
+                    }
+                    Files.delete(directory);
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw writeFailure("DELETE_FAILED", "delete", runId, null, e);
+        }
+        log.debug("Analytics store '{}' removed run '{}'", resourceName, runId);
+    }
+
+    private static boolean holdsDirectoryNamed(Path directory, String name) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return false;
+        }
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(directory)) {
+            for (Path entry : entries) {
+                if (entry.getFileName().toString().equals(name) && Files.isDirectory(entry)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- reading

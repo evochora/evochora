@@ -32,6 +32,7 @@ import java.util.regex.Pattern;
 import org.duckdb.DuckDBAppender;
 import org.duckdb.DuckDBConnection;
 import org.evochora.datapipeline.api.analytics.ColumnType;
+import org.evochora.datapipeline.api.resources.IRunCleanup;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.TableKind;
@@ -124,7 +125,8 @@ import com.typesafe.config.ConfigException;
  * <strong>Thread Safety:</strong> Thread-safe; a subclass keeps what it adds thread-safe as well.
  */
 public abstract class AbstractAnalyticsResource extends AbstractResource
-        implements IAnalyticsDataWriter, IAnalyticsDataReader, IContextualResource, IMemoryEstimatable, AutoCloseable {
+        implements IAnalyticsDataWriter, IAnalyticsDataReader, IRunCleanup, IContextualResource, IMemoryEstimatable,
+        AutoCloseable {
 
     /** The name DuckDB gives a database kept in memory. */
     public static final String IN_MEMORY = ":memory:";

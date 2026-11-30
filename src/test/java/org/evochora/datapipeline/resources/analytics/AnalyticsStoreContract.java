@@ -28,6 +28,7 @@ import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsCatalog;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsNotFoundException;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsParquet;
+import org.evochora.datapipeline.api.resources.IRunCleanup;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataReader;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
@@ -924,6 +925,53 @@ abstract class AnalyticsStoreContract {
         writer.describeTable(LATER_RUN, vitals(), List.of());
 
         assertThat(reader.listRunIds()).containsExactlyInAnyOrder(RUN, LATER_RUN);
+    }
+
+    @Test
+    void aRemovedRunIsGoneAndTheOtherRunsStay() throws Exception {
+        IRunCleanup cleanup = (IRunCleanup) store;
+        writeVitals(RUN, 0, 1);
+        writeVitals(LATER_RUN, 0);
+        assertThat(cleanup.listRunIds()).containsExactlyInAnyOrder(RUN, LATER_RUN);
+
+        cleanup.deleteRun(RUN);
+
+        assertThat(cleanup.listRunIds()).containsExactly(LATER_RUN);
+        assertThat(reader.listRunIds()).containsExactly(LATER_RUN);
+        assertThat(reader.readCatalog(RUN).tables()).isEmpty();
+        assertThat(reader.tickRange(RUN)).isEmpty();
+        assertThat(ticks(LATER_RUN, VITALS)).hasSize(TICKS_PER_CHUNK);
+    }
+
+    @Test
+    void aRemovedRunCanBeWrittenAgainFromNothing() throws Exception {
+        IRunCleanup cleanup = (IRunCleanup) store;
+        writeVitals(RUN, 0, 1, 2);
+
+        cleanup.deleteRun(RUN);
+        writeVitals(RUN, 1);
+
+        assertThat(ticks(RUN, VITALS)).hasSize(TICKS_PER_CHUNK);
+    }
+
+    @Test
+    void removingARunTheStoreHoldsNothingOfDoesNothing() throws Exception {
+        IRunCleanup cleanup = (IRunCleanup) store;
+        writeVitals(RUN, 0);
+
+        cleanup.deleteRun(LATER_RUN);
+        cleanup.deleteRun(LATER_RUN);
+
+        assertThat(cleanup.listRunIds()).containsExactly(RUN);
+        assertThat(ticks(RUN, VITALS)).hasSize(TICKS_PER_CHUNK);
+    }
+
+    @Test
+    void aRunIdTheStoreDoesNotTakeIsRefusedOnRemoval() {
+        IRunCleanup cleanup = (IRunCleanup) store;
+
+        assertThatThrownBy(() -> cleanup.deleteRun("a/b")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> cleanup.deleteRun("..")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

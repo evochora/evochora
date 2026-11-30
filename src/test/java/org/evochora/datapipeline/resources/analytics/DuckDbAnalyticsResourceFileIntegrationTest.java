@@ -80,6 +80,32 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     }
 
     @Test
+    void theSpaceOfARemovedRunIsUsedAgain() throws Exception {
+        Path file = dir.resolve("analytics.duckdb");
+        int rows = 200_000;
+        java.util.Random random = new java.util.Random(1);
+        List<Object[]> written = new java.util.ArrayList<>(rows);
+        for (int i = 0; i < rows; i++) {
+            written.add(new Object[] {i * 10L, random.nextInt()});
+        }
+        try (DuckDbAnalyticsResource store = open(file, Map.of())) {
+            store.describeTable(RUN, vitals(), List.of());
+            store.replaceRows(RUN, "vitals", List.of(new TickRange(0, rows * 10L - 1)), written);
+        }
+        long withTheRun = Files.size(file);
+
+        try (DuckDbAnalyticsResource store = open(file, Map.of())) {
+            store.deleteRun(RUN);
+            assertThat(store.listRunIds()).isEmpty();
+
+            // The same rows again take the room the removed run left, so the file does not grow by them
+            store.describeTable(RUN, vitals(), List.of());
+            store.replaceRows(RUN, "vitals", List.of(new TickRange(0, rows * 10L - 1)), written);
+        }
+        assertThat(Files.size(file)).isLessThan(withTheRun + withTheRun / 4);
+    }
+
+    @Test
     void whatWasWrittenIsThereAfterTheStoreWasClosedAndOpenedAgain() throws Exception {
         Path file = dir.resolve("analytics.duckdb");
         try (DuckDbAnalyticsResource store = open(file, Map.of())) {
