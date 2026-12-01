@@ -96,19 +96,6 @@ class ParquetSchemaTest {
     }
 
     @Test
-    void theTableTheSchemaCreatesCarriesTypesRegardlessOfAggregation() {
-        ParquetSchema schema = ParquetSchema.builder("A table.")
-            .column("tick", ColumnType.BIGINT, "A value.")
-            .column("births", ColumnType.INTEGER, Aggregation.SUM, "A value.")
-            .build();
-
-        assertThat(schema.toCreateTableSql("metric_rows"))
-            .isEqualTo("CREATE TABLE metric_rows (tick BIGINT, births INTEGER)");
-        assertThat(schema.toInsertSql("metric_rows"))
-            .isEqualTo("INSERT INTO metric_rows VALUES (?, ?)");
-    }
-
-    @Test
     void theTableAndItsColumnsCarryTheirDescriptions() {
         ParquetSchema schema = ParquetSchema.builder("One row per recording.")
             .column("tick", ColumnType.BIGINT, "Tick of the recording.")

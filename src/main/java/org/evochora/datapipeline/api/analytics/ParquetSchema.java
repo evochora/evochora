@@ -123,45 +123,6 @@ public final class ParquetSchema {
     }
 
     /**
-     * Generates the DuckDB CREATE TABLE SQL statement for this schema.
-     *
-     * @param tableName The table name to use
-     * @return SQL CREATE TABLE statement
-     */
-    public String toCreateTableSql(String tableName) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("CREATE TABLE ").append(tableName).append(" (");
-        
-        for (int i = 0; i < columns.size(); i++) {
-            if (i > 0) sb.append(", ");
-            Column col = columns.get(i);
-            sb.append(col.name()).append(" ").append(col.type().getTypeName());
-        }
-        
-        sb.append(")");
-        return sb.toString();
-    }
-    
-    /**
-     * Generates the DuckDB INSERT statement for this schema.
-     *
-     * @param tableName The table name to insert into
-     * @return SQL INSERT statement with ? placeholders
-     */
-    public String toInsertSql(String tableName) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("INSERT INTO ").append(tableName).append(" VALUES (");
-        
-        for (int i = 0; i < columns.size(); i++) {
-            if (i > 0) sb.append(", ");
-            sb.append("?");
-        }
-        
-        sb.append(")");
-        return sb.toString();
-    }
-    
-    /**
      * Creates a new schema builder.
      *
      * @param description What the table holds and what one row of it is
