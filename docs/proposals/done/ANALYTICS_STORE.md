@@ -1,6 +1,7 @@
 # Analytics Store
 
-**Status: DRAFT, on branch `analytics/store`.**
+**Status: ACCOMPLISHED — steps 1 to 4 implemented on branch `analytics/store`, 2026-12-01; steps 5
+and 6 follow.**
 
 ## Purpose
 
@@ -99,16 +100,19 @@ database for analysis is built for, and what a store of immutable files is not.
   name.
 - **A value has exactly the class of its column's type.** `ColumnType` names the Java class a value
   of each type has wherever rows are handed on as objects. A plugin returns that class, the indexer
-  checks it when the plugin returns its rows and converts nothing, and a store refuses any other.
+  converts nothing, and a store refuses any other.
   Today the indexer converts whatever number it gets, cutting off what does not fit. How a store
   keeps a type is its own business.
 - **`vital_stats` counts births as it counts deaths.** It gets a column `births`, summed, that
   counts every organism first reported by a recorded tick, the ancestors of the run included, and
   loses `total_born`. Births and deaths of a tick range are then two sums, and the births agree
   with the table `births`, which holds one row per organism.
-- **A plugin states the greatest number of rows it returns for one recorded tick**, one unless it
-  says otherwise. The indexer holds the rows of a write in the heap and computes its memory
-  estimate from that number, the recorded ticks of a write and the columns.
+- **A plugin states the greatest number of rows it returns over a span of ticks**, one for each
+  recorded tick it samples unless it says otherwise. The indexer holds the rows of a write in the
+  heap and computes its memory estimate from these numbers for the ticks of a write and from the
+  columns. A plugin whose rows follow births bounds them by the organisms that can be born in the
+  span, which rests on the setting `estimatedGenerationTicks` of the simulation engine, beside the
+  other assumptions of the memory estimate.
 - **DuckDB is bounded by three settings of the resource**: `memoryLimit`, a fixed size, default
   256 MB; `maxConcurrentReads`, default 10; and `threads`, default 1. DuckDB takes its memory
   outside the Java heap and, left alone, up to 80 % of the machine's memory and all its cores. A
@@ -127,7 +131,8 @@ database for analysis is built for, and what a store of immutable files is not.
 - **The resource is named `analytics-store` in the configuration** and is the default. The indexer
   binds it as `analytics-write:analytics-store`, the HTTP process by interface. The only binding
   parameter is `metricsWindowSeconds`.
-- **Operation across processes is part of this work**, as its second piece: a node process that
+- **Operation across processes is part of this work**, as its second piece, which follows the
+  pull request of the first: a node process that
   serves the database through DuckDB's remote protocol Quack, and the resource connecting to it by
   a setting, as the Artemis resources choose between `vm://` and `tcp://`. A feature that only the
   in-process variant can do would otherwise go unnoticed.
@@ -163,7 +168,7 @@ public interface IAnalyticsDataReader extends IResource {
 |---|---|
 | `describeTable` | Replaces the description of the table and its cards. Fails when the table already holds rows and its columns differ. |
 | `replaceRows` | One step that cannot be split: the rows of the table whose tick lies in one of the ranges are removed, the given rows are added. Every given row lies in one of the ranges, or nothing is written. Rows stand in the order of the table's columns. |
-| `listRunIds` | The runs that hold analytics, the newest first. |
+| `listRunIds` | The runs that hold analytics, in no particular order. |
 | `readCatalog` | The tables and cards of a run with their descriptions. |
 | `tickRange` | The first and the last tick the run holds rows for; empty while it holds none. |
 | `readParquet` | The rows of a table as Parquet, carrying the descriptions of the table and its columns. `tickFrom` and `tickTo` narrow the rows; `tickInterval` asks for one row per that many ticks and is allowed for a time series only. |
@@ -239,7 +244,9 @@ itself, as it does today.
   written chunks. A data table is created from the description when it is first given.
 - `replaceRows` writes the rows into a temporary table of its connection first and then, in one
   transaction, enters the chunks in `catalog/chunks`, deletes the tick ranges and inserts from
-  there. A transaction that fails on a conflict with another is repeated.
+  there. A transaction that fails on a conflict with another is repeated, after a pause that
+  grows with every repeat; how often it is repeated and the first pause are the settings
+  `maxRetries` and `retryBackoffMs` of the resource.
 - `tempDirectory` belongs to the resource alone, which empties it when it opens: the Parquet file
   of an answer a killed process left there is of no use to anyone.
 - It uses only what works through the remote protocol as well, so that the second piece needs no
@@ -296,6 +303,11 @@ fails. Its write step changes:
 - The tick range of a chunk comes from the chunk's header: its first tick, the number of its ticks
   and its sampling interval.
 - It checks that the `tick` of every row is the recorded tick the row was returned for.
+- A plugin that fails, or a table whose write fails, fails the commit once the other tables are
+  written. A failed commit leaves none of its batches acknowledged, so the topic delivers them
+  again.
+- Two indexers share a backlog of batches only when the topic hands a consumer no messages ahead
+  of its work; `batch-topic` gets the option `consumerWindowSize` for that.
 - Its own DuckDB session, its temporary directory with the option `tempDirectory`, the tasks per
   level and the summing over windows are removed.
 - At its start it hands every plugin's description to `describeTable`, as it writes `table.json`
@@ -309,14 +321,15 @@ fails. Its write step changes:
   `mutation_summary`) declare a list of events.
 - The queries of the cards lose their bucketing: the rows arrive at the resolution the card draws.
 - `VitalStatsPlugin` changes its columns as decided above.
-- `genome_population`, `births`, `mutation_events`, `genome_lineage` and `mutation_summary` state
-  their greatest number of rows per recorded tick.
+- `genome_population`, `births`, `deaths`, `mutation_events`, `mutation_summary`, `genome_lineage`
+  and `instruction_failures` state the greatest number of rows they return over a span of ticks.
 
 ## HTTP
 
 | Endpoint under `/analyzer/api` | Change |
 |---|---|
-| `/runs`, `/run-range` | none |
+| `/runs` | Each run comes with its `label`, a short name made from its id, in place of its start time; the runs stand the newest first. |
+| `/run-range` | none |
 | `/manifest` | Same form. Cards lose `dataSources` and `tickIntervals`; tables gain their kind and their interval. |
 | `/parquet` | `lod` goes, `interval` in ticks comes; without it all rows are returned. |
 | `/tick-range` | Removed. The analyzer uses `/run-range`, one request instead of one per card. |
@@ -394,15 +407,18 @@ node runs, its analytics are reached through HTTP only; this is what the second 
    `lodFactor` and `lodLevels` leave plugins and `reference.conf`; the card queries are simplified;
    the load test follows. `ColumnType.getSqlType()` is renamed to say what it returns, the name of
    the type and no SQL type, since a store need not speak SQL.
-4. **What depends on it.** `cleanup` gets a fourth part that drops the schema of a run in the
-   analytics database. `docs/USER_GUIDE.md` and the notebook describe the new way to the data.
-   #227, #234 and the analytics part of #178 are closed for the default and what remains is
-   described in one issue for `ParquetFilesAnalyticsResource`.
+4. **What depends on it.** `cleanup` gets a fourth part, `--analytics`, that removes the analytics
+   data of a run. A resource that holds data of runs offers the removal itself, through
+   `IRunCleanup`, and both analytics resources do. The documentation describes the new way to the
+   data. #227 and #234 are closed, and the analytics part of #178 is done.
+
+Steps 1 to 4 are one pull request. After each of them the build is green and the node runs. The
+two steps below follow that pull request:
+
 5. **The demo** gets the build, and the analytics of its runs are indexed again from their topics.
+   The notebook is adapted to the new way to the data after that, against the runs of the demo.
 6. **Operation across processes.** The node process that serves the database, the target of the
    connection as a setting, the loading of the Quack extension, and a test with two processes.
-
-After each step the build is green and the node runs.
 
 ## Pitfalls
 
