@@ -67,27 +67,23 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
     void initialize(IAnalyticsContext context);
     
     /**
-     * Returns the Parquet schema for this plugin's output.
+     * Returns the schema of this plugin's table: its columns and their types.
      * <p>
-     * The indexer uses this schema to:
-     * <ol>
-     *   <li>Create the DuckDB table</li>
-     *   <li>Bind values from {@link #extractRows(TickData)}</li>
-     *   <li>Export to Parquet format</li>
-     * </ol>
+     * The indexer describes the table to the analytics store from this schema, and the store
+     * holds every row to it.
      * <p>
      * <strong>Important:</strong> The schema must match the row arrays returned by
      * {@link #extractRows(TickData)} in both column count and type order.
      *
-     * @return The Parquet schema definition
+     * @return The schema of the table
      */
     ParquetSchema getSchema();
     
     /**
      * Extracts row data from a single tick.
      * <p>
-     * The indexer calls this for each tick (after sampling), collects the rows,
-     * and handles all I/O (DuckDB insertion, Parquet export, storage upload).
+     * The indexer calls this for each tick (after sampling), collects the rows
+     * and hands them to the analytics store.
      * <p>
      * Each {@code Object[]} in the returned list represents one row. The array
      * elements must match the schema column types:
