@@ -97,8 +97,9 @@ public interface IAnalyticsDataWriter extends IResource {
      *                   names for the type of its column, and the tick of a row is never null
      * @throws IllegalArgumentException   if the run id or the table id breaks the rule of names; if
      *                                    no tick range is given; if a range begins at the first
-     *                                    tick of a range the table was written with before and
-     *                                    ends at another tick; if a row has another number of
+     *                                    tick of a range the table holds rows of and ends at
+     *                                    another tick, which a store may also refuse for a range
+     *                                    it has emptied; if a row has another number of
      *                                    values than the table has columns, a value of another
      *                                    class than its column takes, or a tick that lies in none
      *                                    of the ranges; if two rows of a table with a summed
