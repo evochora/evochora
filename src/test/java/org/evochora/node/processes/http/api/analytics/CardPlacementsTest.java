@@ -30,10 +30,10 @@ class CardPlacementsTest {
         ]
         """);
 
-    private static ManifestEntry entry(String id, String storageMetricId) {
+    private static ManifestEntry entry(String id, String tableId) {
         ManifestEntry entry = new ManifestEntry();
         entry.id = id;
-        entry.storageMetricId = storageMetricId;
+        entry.tableId = tableId;
         return entry;
     }
 
@@ -44,7 +44,7 @@ class CardPlacementsTest {
     @Test
     void cardsStandInTheOrderOfThePluginList() {
         List<ManifestEntry> placed = placements().apply(new ArrayList<>(List.of(
-            entry("population", null), entry("genome_clades", "genome"), entry("vital_stats", null))));
+            entry("population", "population"), entry("genome_clades", "genome"), entry("vital_stats", "vital_stats"))));
 
         assertThat(placed).extracting(entry -> entry.id)
             .containsExactly("vital_stats", "genome_clades", "population");
@@ -62,7 +62,7 @@ class CardPlacementsTest {
     @Test
     void theEntriesOfOnePluginShareItsPlacementAndKeepTheirOrder() {
         List<ManifestEntry> placed = placements().apply(new ArrayList<>(List.of(
-            entry("genome_diversity", "genome"), entry("vital_stats", null), entry("genome_clades", "genome"))));
+            entry("genome_diversity", "genome"), entry("vital_stats", "vital_stats"), entry("genome_clades", "genome"))));
 
         assertThat(placed).extracting(entry -> entry.id)
             .containsExactly("vital_stats", "genome_diversity", "genome_clades");
@@ -80,7 +80,7 @@ class CardPlacementsTest {
 
         // The order a sorted storage listing hands the entries over in
         List<ManifestEntry> placed = placements.apply(List.of(
-            entry("mutation_success", "variation_sources"), entry("variation_sources", null)));
+            entry("mutation_success", "variation_sources"), entry("variation_sources", "variation_sources")));
 
         assertThat(placed).extracting(entry -> entry.id)
             .containsExactly("variation_sources", "mutation_success");
@@ -105,7 +105,7 @@ class CardPlacementsTest {
     @Test
     void aCardOfNoConfiguredPluginComesLastWithoutAGroup() {
         List<ManifestEntry> placed = placements().apply(new ArrayList<>(List.of(
-            entry("stranger", null), entry("vital_stats", null), entry("another", null))));
+            entry("stranger", "stranger"), entry("vital_stats", "vital_stats"), entry("another", "another"))));
 
         assertThat(placed).extracting(entry -> entry.id)
             .containsExactly("vital_stats", "stranger", "another");
@@ -116,7 +116,7 @@ class CardPlacementsTest {
     @Test
     void aPluginWithoutAGroupPlacesItsCardInNoGroupButInItsOrder() {
         List<ManifestEntry> placed = placements().apply(new ArrayList<>(List.of(
-            entry("stranger", null), entry("genome_lineage", null))));
+            entry("stranger", "stranger"), entry("genome_lineage", "genome_lineage"))));
 
         assertThat(placed).extracting(entry -> entry.id).containsExactly("genome_lineage", "stranger");
         assertThat(placed.get(0).group).isNull();
@@ -134,7 +134,7 @@ class CardPlacementsTest {
             ]
             """);
         ManifestEntry placed = new CardPlacements(twice.getConfigList("plugins"))
-            .apply(List.of(entry("vital_stats", null))).get(0);
+            .apply(List.of(entry("vital_stats", "vital_stats"))).get(0);
 
         assertThat(placed.group).isEqualTo("Ecology");
     }
@@ -142,7 +142,7 @@ class CardPlacementsTest {
     @Test
     void withoutAPluginListEveryCardKeepsTheOrderItArrivedIn() {
         List<ManifestEntry> placed = CardPlacements.none().apply(new ArrayList<>(List.of(
-            entry("b", null), entry("a", null))));
+            entry("b", "b"), entry("a", "a"))));
 
         assertThat(placed).extracting(entry -> entry.id).containsExactly("b", "a");
         assertThat(placed).allSatisfy(entry -> assertThat(entry.group).isNull());

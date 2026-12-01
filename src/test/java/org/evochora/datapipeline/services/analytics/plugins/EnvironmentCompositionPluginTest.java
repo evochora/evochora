@@ -7,7 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.SchemaRows;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.delta.ICellStateSource;
 import org.evochora.runtime.Config;
@@ -47,7 +48,7 @@ class EnvironmentCompositionPluginTest {
                 .occupiedRaw(new Molecule(Config.TYPE_CODE, 0).toInt(), 1)  // CODE:0 owned - counts as empty
                 .occupiedRaw(UNKNOWN_TYPE | 7, 0);                         // a type no column covers
 
-        Object[] row = plugin.extractRows(tick(1L), cells).get(0);
+        Object[] row = rowsOf(tick(1L), cells).get(0);
 
         // Schema: tick, code, data, energy, structure, label, labelref, register, state, unknown, empty
         assertThat(row[0]).isEqualTo(1L);
@@ -69,7 +70,7 @@ class EnvironmentCompositionPluginTest {
     @Test
     void columnNamesFollowTheRegistrationOrder() {
         List<String> columns = plugin.getSchema().getColumns().stream()
-                .map(ParquetSchema.Column::name)
+                .map(TableSchema.Column::name)
                 .toList();
 
         assertThat(columns).containsExactly(
@@ -88,7 +89,7 @@ class EnvironmentCompositionPluginTest {
         int expectedColumns = MoleculeTypeRegistry.typeCount() + 3; // tick, unknown and empty
         assertThat(plugin.getSchema().getColumnCount()).isEqualTo(expectedColumns);
 
-        Object[] row = plugin.extractRows(tick(1L), new FixedCellState(100)).get(0);
+        Object[] row = rowsOf(tick(1L), new FixedCellState(100)).get(0);
         assertThat(row).hasSize(expectedColumns);
 
         Map<String, Object> chart = plugin.getManifestEntry().visualization.config;
@@ -106,7 +107,7 @@ class EnvironmentCompositionPluginTest {
                 .occupied(Config.TYPE_CODE, 1)
                 .occupied(Config.TYPE_DATA, 7);
 
-        Object[] row = plugin.extractRows(tick(1L), cells).get(0);
+        Object[] row = rowsOf(tick(1L), cells).get(0);
 
         assertThat(row[10]).isEqualTo(98L);
     }
@@ -118,7 +119,7 @@ class EnvironmentCompositionPluginTest {
                 .occupied(Config.TYPE_DATA, 7)
                 .occupied(Config.TYPE_ENERGY, 7);
 
-        Object[] row = plugin.extractRows(tick(1L), cells).get(0);
+        Object[] row = rowsOf(tick(1L), cells).get(0);
 
         assertThat(row[10]).isEqualTo(0L);
     }
@@ -129,7 +130,7 @@ class EnvironmentCompositionPluginTest {
      */
     @Test
     void refusesToRunWithoutAnEnvironment() {
-        assertThatThrownBy(() -> plugin.extractRows(tick(1L)))
+        assertThatThrownBy(() -> rowsOf(tick(1L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("environment");
     }
@@ -172,5 +173,19 @@ class EnvironmentCompositionPluginTest {
         public int getTotalCells() {
             return totalCells;
         }
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
+    }
+
+    /** Extracts the rows of a recording with its cells and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick, ICellStateSource cells) {
+        List<Object[]> rows = plugin.extractRows(tick, cells);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

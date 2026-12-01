@@ -11,6 +11,10 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("unit")
 class SimulationParametersTest {
 
+    /** The generation time the factories assume, for the parameters built here component by component. */
+    private static final long GENERATION_TICKS = SimulationParameters.DEFAULT_ESTIMATED_GENERATION_TICKS;
+
+
     // ========================================================================
     // Factory Methods
     // ========================================================================
@@ -387,50 +391,63 @@ class SimulationParametersTest {
     @Test
     void constructor_rejectsMoreOccupiedCellsThanTheWorldHas() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[]{100, 100}, 10_000L, 10_001L, 10, 1, 1, 1, 1, 0.1));
+                new SimulationParameters(new int[]{100, 100}, 10_000L, 10_001L, 10, 1, 1, 1, 1, 0.1, GENERATION_TICKS));
         assertEquals("occupiedCells must lie between 0 and totalCells (10000), got 10001", exception.getMessage());
     }
 
     @Test
     void constructor_rejectsANegativeOccupiedCellCount() {
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[]{100, 100}, 10_000L, -1L, 10, 1, 1, 1, 1, 0.1));
+                new SimulationParameters(new int[]{100, 100}, 10_000L, -1L, 10, 1, 1, 1, 1, 0.1, GENERATION_TICKS));
     }
 
     @Test
     void constructor_rejectsEveryInvalidComponent() {
         int[] shape = {100, 100};
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[0], 1L, 1L, 10, 1, 1, 1, 1, 0.1), "empty shape");
+                new SimulationParameters(new int[0], 1L, 1L, 10, 1, 1, 1, 1, 0.1, GENERATION_TICKS), "empty shape");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[]{100, 0}, 0L, 0L, 10, 1, 1, 1, 1, 0.1), "zero dimension");
+                new SimulationParameters(new int[]{100, 0}, 0L, 0L, 10, 1, 1, 1, 1, 0.1, GENERATION_TICKS), "zero dimension");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 9_999L, 1L, 10, 1, 1, 1, 1, 0.1), "totalCells off the shape");
+                new SimulationParameters(shape, 9_999L, 1L, 10, 1, 1, 1, 1, 0.1, GENERATION_TICKS), "totalCells off the shape");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[]{65536, 65536, 65536, 65536}, 0L, 0L, 10, 1, 1, 1, 1, 0.1),
+                new SimulationParameters(new int[]{65536, 65536, 65536, 65536}, 0L, 0L, 10, 1, 1, 1, 1, 0.1, GENERATION_TICKS),
                 "a cell product that overflows long is rejected instead of wrapping to zero");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[]{65536, 65536}, 4_294_967_296L, 1L, 10, 1, 1, 1, 1, 0.1),
+                new SimulationParameters(new int[]{65536, 65536}, 4_294_967_296L, 1L, 10, 1, 1, 1, 1, 0.1, GENERATION_TICKS),
                 "more cells than an environment can index are rejected, so no estimate can overflow");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, -1, 1, 1, 1, 1, 0.1), "negative maxOrganisms");
+                new SimulationParameters(shape, 10_000L, 1L, -1, 1, 1, 1, 1, 0.1, GENERATION_TICKS), "negative maxOrganisms");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, 10, 0, 1, 1, 1, 0.1), "samplingInterval 0");
+                new SimulationParameters(shape, 10_000L, 1L, 10, 0, 1, 1, 1, 0.1, GENERATION_TICKS), "samplingInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 0, 1, 1, 0.1), "accumulatedDeltaInterval 0");
+                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 0, 1, 1, 0.1, GENERATION_TICKS), "accumulatedDeltaInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 0, 1, 0.1), "snapshotInterval 0");
+                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 0, 1, 0.1, GENERATION_TICKS), "snapshotInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 1, 0, 0.1), "chunkInterval 0");
+                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 1, 0, 0.1, GENERATION_TICKS), "chunkInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, 10, 1, Integer.MAX_VALUE, 2, 1, 0.1),
+                new SimulationParameters(shape, 10_000L, 1L, 10, 1, Integer.MAX_VALUE, 2, 1, 0.1, GENERATION_TICKS),
                 "intervals whose product overflows the ticks per chunk");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 1, 1, 1.5), "ratio above 1");
+                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 1, 1, 1.5, GENERATION_TICKS), "ratio above 1");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 1, 1, Double.NaN), "ratio NaN");
+                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 1, 1, Double.NaN, GENERATION_TICKS), "ratio NaN");
+        assertThrows(IllegalArgumentException.class, () ->
+                new SimulationParameters(shape, 10_000L, 1L, 10, 1, 1, 1, 1, 0.1, 0), "estimatedGenerationTicks 0");
         assertDoesNotThrow(() ->
-                new SimulationParameters(shape, 10_000L, 0L, 0, 1, 1, 1, 1, 0.0), "the lower bounds are valid");
+                new SimulationParameters(shape, 10_000L, 0L, 0, 1, 1, 1, 1, 0.0, 1), "the lower bounds are valid");
+    }
+
+    @Test
+    void theOrganismsBornInASpanAreOnePopulationForEveryGenerationItCovers() {
+        SimulationParameters params = new SimulationParameters(
+                new int[]{100, 100}, 10_000L, 10_000L, 1000, 1, 1, 1, 1, 0.1, 100);
+
+        assertEquals(1000, params.maxOrganismsBornIn(1), "a span shorter than a generation holds one population");
+        assertEquals(1000, params.maxOrganismsBornIn(100));
+        assertEquals(2000, params.maxOrganismsBornIn(101));
+        assertEquals(3000, params.maxOrganismsBornIn(300));
     }
 
     @Test
@@ -438,7 +455,7 @@ class SimulationParametersTest {
         // A world of two billion cells and a chunk of two billion samples: the bytes of one chunk
         // exceed a long, and every chunk estimate must say so rather than return a wrapped number
         SimulationParameters params = new SimulationParameters(
-                new int[]{32768, 65504}, 32768L * 65504L, 32768L * 65504L, 10, 1, 1, 1, Integer.MAX_VALUE, 0.1);
+                new int[]{32768, 65504}, 32768L * 65504L, 32768L * 65504L, 10, 1, 1, 1, Integer.MAX_VALUE, 0.1, GENERATION_TICKS);
         assertThrows(ArithmeticException.class, params::estimateBytesPerChunk);
         assertThrows(ArithmeticException.class, params::estimateSerializedBytesPerChunk);
         assertThrows(ArithmeticException.class, params::estimateCompressionRatio);

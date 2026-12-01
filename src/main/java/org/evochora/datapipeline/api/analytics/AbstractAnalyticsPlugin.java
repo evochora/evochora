@@ -10,19 +10,19 @@ import com.typesafe.config.Config;
  * Handles common configuration and provides default implementations.
  * Subclasses only need to implement:
  * <ul>
- *   <li>{@link #getSchema()} - Define the Parquet schema</li>
+ *   <li>{@link #getSchema()} - Define the schema of the table</li>
  *   <li>{@link #extractRows(org.evochora.datapipeline.api.contracts.TickData)} - Extract data from ticks</li>
  *   <li>{@link #getManifestEntry()} - Describe the metric for frontend</li>
  * </ul>
  * <p>
- * The indexer handles all I/O: DuckDB, Parquet generation, LOD aggregation, and storage.
+ * The indexer handles all I/O: it hands the rows to the analytics store.
  * <p>
  * <strong>Example:</strong>
  * <pre>{@code
  * public class MyMetricsPlugin extends AbstractAnalyticsPlugin {
  *     @Override
- *     public ParquetSchema getSchema() {
- *         return ParquetSchema.builder()
+ *     public TableSchema getSchema() {
+ *         return TableSchema.builder()
  *             .column("tick", ColumnType.BIGINT)
  *             .column("count", ColumnType.INTEGER)
  *             .build();
@@ -59,23 +59,15 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     /** Sampling interval: process every Nth recorded tick. Default is 1 (every recorded tick). */
     protected int samplingInterval = 1;
     
-    /** LOD factor: each higher level samples lodFactor^level times. Default is 10. */
-    protected int lodFactor = 10;
-    
-    /** Number of LOD levels to generate. Default is 1 (lod0). */
-    protected int lodLevels = 1;
-
     /** Maximum data points the frontend should load at once. Null means frontend default. */
     protected Integer maxDataPoints = null;
 
     /**
-     * Effective sampling interval per LOD level, in absolute ticks.
-     * <p>
-     * Computed in {@link #initialize(IAnalyticsContext)} from the run's recording interval and
-     * this plugin's configuration. {@code null} until a context carrying simulation metadata has
-     * been supplied.
+     * The ticks between two rows of the table, computed in {@link #initialize(IAnalyticsContext)}
+     * from the run's recording interval and {@link #samplingInterval}. Zero until a context
+     * carrying simulation metadata has been supplied.
      */
-    private int[] effectiveSamplingIntervals;
+    private int tickInterval;
     
     /**
      * {@inheritDoc}
@@ -84,12 +76,10 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * <ul>
      *   <li>{@code metricId} - Required unique identifier</li>
      *   <li>{@code samplingInterval} - Optional, default 1 (every recorded tick)</li>
-     *   <li>{@code lodFactor} - Optional, default 10</li>
-     *   <li>{@code lodLevels} - Optional, default 1</li>
      * </ul>
-     * A plugin for which only one value of an option is right states it through
-     * {@link #fixedSamplingInterval()} or {@link #fixedLodLevels()}; configuring such an option is
-     * then refused rather than obeyed or ignored.
+     * A plugin for which only one sampling interval is right states it through
+     * {@link #fixedSamplingInterval()}; configuring the option is then refused rather than obeyed
+     * or ignored.
      * <ul>
      *   <li>{@code maxDataPoints} - Optional, default null (frontend decides)</li>
      * </ul>
@@ -100,10 +90,6 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
         this.config = config;
         this.metricId = config.getString("metricId");
         this.samplingInterval = settle(config, "samplingInterval", fixedSamplingInterval(), samplingInterval);
-        this.lodLevels = settle(config, "lodLevels", fixedLodLevels(), lodLevels);
-        if (config.hasPath("lodFactor")) {
-            this.lodFactor = requireAtLeastOne(config.getInt("lodFactor"), "lodFactor");
-        }
         if (config.hasPath("maxDataPoints")) {
             this.maxDataPoints = config.getInt("maxDataPoints");
         }
@@ -154,18 +140,6 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     }
 
     /**
-     * The number of levels of detail this metric requires, or {@code null} if it may be configured.
-     * <p>
-     * A level of detail selects rows, which is a coarser picture of a quantity but a broken one of
-     * a structure. A metric carrying structure states its single level here.
-     *
-     * @return the number of levels this metric requires, or {@code null}
-     */
-    protected Fixed fixedLodLevels() {
-        return null;
-    }
-
-    /**
      * Determines an option's value from what the plugin fixes and what the configuration says.
      * <p>
      * A configured value is refused wherever the plugin fixes one - including a value that agrees.
@@ -195,8 +169,8 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     /**
      * Rejects a configured interval below one.
      * <p>
-     * All three interval options are used as divisors or as loop bounds, where a zero turns into
-     * an arithmetic failure per batch or into a metric that produces nothing at all. Rejecting the
+     * The interval is used as a divisor, where a zero turns into an arithmetic failure per
+     * batch. Rejecting the
      * value where it is read names the metric and the option; failing later names neither.
      *
      * @param value  The configured value
@@ -226,8 +200,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
         // deferring that failure would surface it inside the indexer's per-plugin bulkhead, where
         // it would be logged and the metric dropped for the whole run.
         if (context != null) {
-            this.effectiveSamplingIntervals = computeEffectiveSamplingIntervals(
-                readRecordingInterval(context));
+            this.tickInterval = computeTickInterval(readRecordingInterval(context));
         }
     }
 
@@ -242,55 +215,33 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      *         guess
      */
     private int readRecordingInterval(IAnalyticsContext context) {
-        if (context.getMetadata() == null || context.getMetadata().getResolvedConfigJson().isEmpty()) {
+        if (context.getMetadata() == null) {
             throw new IllegalStateException(
                 "Metric '" + metricId + "': the analytics context carries no run configuration. "
                 + "The recording interval is required to place metric rows on the run's tick grid.");
         }
-        Config resolvedConfig = MetadataConfigHelper.getResolvedConfig(context.getMetadata());
-        if (!resolvedConfig.hasPath("samplingInterval")) {
-            throw new IllegalStateException(
-                "Metric '" + metricId + "': run metadata states no samplingInterval. "
-                + "The recording interval is required to place metric rows on the run's tick grid.");
-        }
-        int recordingInterval = resolvedConfig.getInt("samplingInterval");
-        if (recordingInterval < 1) {
-            throw new IllegalStateException(
-                "Metric '" + metricId + "': run metadata states samplingInterval=" + recordingInterval
-                + ", which is not a valid recording interval.");
-        }
-        return recordingInterval;
+        return MetadataConfigHelper.requireSamplingInterval(context.getMetadata());
     }
 
     /**
-     * Computes the absolute tick interval for every LOD level.
+     * Computes the ticks between two rows of the table: {@code recordingInterval * samplingInterval}.
      * <p>
-     * Formula: {@code recordingInterval * samplingInterval * lodFactor^level}. The recording
-     * interval turns the configured value into a count of recorded ticks rather than of
-     * simulation ticks, so the same configuration yields the same number of rows per recording
-     * regardless of how densely the run was recorded.
+     * The recording interval turns the configured value into a count of recorded ticks rather
+     * than of simulation ticks, so the same configuration yields the same number of rows per
+     * recording regardless of how densely the run was recorded.
      *
      * @param recordingInterval Ticks between two recorded ticks
-     * @return Absolute tick interval per LOD level
-     * @throws IllegalStateException if an interval exceeds the range of {@code int}
+     * @return The ticks between two rows
+     * @throws IllegalStateException if the interval exceeds the range of {@code int}
      */
-    private int[] computeEffectiveSamplingIntervals(int recordingInterval) {
-        int[] intervals = new int[lodLevels];
-        for (int level = 0; level < lodLevels; level++) {
-            long interval = (long) recordingInterval * samplingInterval;
-            for (int i = 0; i < level; i++) {
-                interval *= lodFactor;
-                if (interval > Integer.MAX_VALUE) break;
-            }
-            if (interval > Integer.MAX_VALUE) {
-                throw new IllegalStateException(
-                    "Metric '" + metricId + "': effective sampling interval for lod" + level
-                    + " exceeds the supported range (recordingInterval=" + recordingInterval
-                    + ", samplingInterval=" + samplingInterval + ", lodFactor=" + lodFactor + ").");
-            }
-            intervals[level] = (int) interval;
+    private int computeTickInterval(int recordingInterval) {
+        long interval = (long) recordingInterval * samplingInterval;
+        if (interval > Integer.MAX_VALUE) {
+            throw new IllegalStateException(
+                "Metric '" + metricId + "': the tick interval exceeds the supported range (recordingInterval="
+                + recordingInterval + ", samplingInterval=" + samplingInterval + ").");
         }
-        return intervals;
+        return (int) interval;
     }
 
     /**
@@ -321,55 +272,19 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     
     /**
      * {@inheritDoc}
-     */
-    @Override
-    public int getLodFactor() {
-        return lodFactor;
-    }
-    
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public int getLodLevels() {
-        return lodLevels;
-    }
-    
-    /**
-     * {@inheritDoc}
      * <p>
-     * Example for a run recording every 100th tick, with samplingInterval=10 and lodFactor=10:
-     * <ul>
-     *   <li>lod0: every 10th recorded tick = every 1000th tick</li>
-     *   <li>lod1: every 100th recorded tick = every 10000th tick</li>
-     *   <li>lod2: every 1000th recorded tick = every 100000th tick</li>
-     * </ul>
+     * For a run recording every 100th tick and a samplingInterval of 10, it is every 1000th tick.
      */
     @Override
-    public int getEffectiveSamplingInterval(int level) {
-        if (effectiveSamplingIntervals == null) {
+    public int getTickInterval() {
+        if (tickInterval == 0) {
             throw new IllegalStateException(
-                "Metric '" + metricId + "': sampling intervals are unavailable because the plugin "
+                "Metric '" + metricId + "': the tick interval is unavailable because the plugin "
                 + "was initialized without an analytics context.");
         }
-        if (level < 0 || level >= effectiveSamplingIntervals.length) {
-            throw new IllegalArgumentException(
-                "Metric '" + metricId + "': LOD level " + level + " is outside the configured range 0.."
-                + (effectiveSamplingIntervals.length - 1) + ".");
-        }
-        return effectiveSamplingIntervals[level];
+        return tickInterval;
     }
-    
-    /**
-     * Helper method to generate LOD level name.
-     *
-     * @param level LOD level number (0, 1, 2, ...)
-     * @return LOD level name (e.g., "lod0", "lod1", "lod2")
-     */
-    public static String lodLevelName(int level) {
-        return "lod" + level;
-    }
-    
+
     /**
      * {@inheritDoc}
      * <p>
@@ -387,22 +302,15 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     }
 
     /**
-     * Applies common configuration fields to a manifest entry.
-     * <p>
-     * The tick interval of every level is filled in here rather than by each plugin: it follows
-     * from the sampling the plugin was configured with, and a reader needs it to know how many
-     * points a level holds without opening a single file.
+     * Applies common configuration fields to a manifest entry: the table it draws, this plugin's
+     * own, and the settings every card of a plugin shares.
      *
      * @param entry The manifest entry to configure
      */
     protected void applyCommonConfig(ManifestEntry entry) {
+        entry.tableId = metricId;
         if (maxDataPoints != null) {
             entry.maxDataPoints = maxDataPoints;
-        }
-
-        entry.tickIntervals = new java.util.LinkedHashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            entry.tickIntervals.put(lodLevelName(level), getEffectiveSamplingInterval(level));
         }
 
         // Counts may not be dropped to fit a card, only added up; the browser has to know which
@@ -418,27 +326,25 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * <p>
      * A card says which stretch of the run it draws, as {@code {from}} and {@code {to}}, and into
      * how many windows at most it cuts it, as {@code {buckets}}. All three come from the page and
-     * not from the rows: every card of the analyzer shows the same stretch, and which of the stored
-     * levels is read to fill it is a choice about how dense the points are. Read from the rows
-     * instead, the stretch would be a property of that level - a coarse level writes its newest row
-     * further back, and the card would quietly end earlier than the card beside it.
+     * not from the rows: every card of the analyzer shows the same stretch, and a table whose rows
+     * end earlier would otherwise make its card end earlier than the card beside it.
      * <p>
-     * The card also says how far apart the ticks of the level it loaded lie, as
-     * {@code {interval}}, and a window is a whole number of those intervals wide. A window of any
-     * other width holds one row more or less than its neighbour, and a query that adds up counts
-     * would draw that as bars rising and falling in turn. The width is rounded up, so the stretch
-     * is cut into no more windows than the card asked for, and what does not fill a whole window
-     * is left to the last one.
+     * The card also says how far apart the ticks of the rows it loaded lie, as {@code {interval}}:
+     * the tick interval it asked for, or the table's own where it read the rows as written. A
+     * window is a whole number of those intervals wide, counted from {@code {from}}, as the tick
+     * ranges of the answer are. A window of any other width holds one row more or less than its
+     * neighbour, and a query that adds up counts would draw that as bars rising and falling in
+     * turn. The width is rounded up, so the stretch is cut into no more windows than the card
+     * asked for, and what does not fill a whole window is left to the last one.
      * <p>
      * {@code window_rows} therefore holds the rows of that stretch and nothing else, each carrying
-     * the window it falls into: a file is fetched whole where it reaches into the stretch, and a
-     * row of it that lies outside would otherwise be counted into the window at the edge. The last
-     * window holds what would fall past it, since a stretch that divides evenly into as many
-     * windows as the card asked for puts its very last tick on the edge of one more.
+     * the window it falls into. The last window holds what would fall past it, since a stretch
+     * that divides evenly into as many windows as the card asked for puts its very last tick on
+     * the edge of one more.
      * <p>
      * {@code windows} holds every window of the stretch, so that a query joins its rows into them
-     * and answers for all of them. A window the loaded level holds nothing in belongs in the answer
-     * as an empty one: the level knows nothing there, which is not the same as nothing having
+     * and answers for all of them. A window the loaded rows hold nothing in belongs in the answer
+     * as an empty one: the table knows nothing there, which is not the same as nothing having
      * happened, and a card that simply ended early would show a shorter stretch than the card
      * beside it.
      *

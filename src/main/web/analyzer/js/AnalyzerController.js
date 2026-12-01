@@ -5,6 +5,7 @@ import * as DashboardView from './ui/DashboardView.js';
 import * as DuckDBClient from './data/DuckDBClient.js';
 import * as MetricCardView from './ui/MetricCardView.js';
 import * as TickWindowView from './ui/TickWindowView.js';
+import { intervalFor, tableOf } from './model/CardTable.js';
 import { dismissClosableNotice } from '../../shared/notice/Notice.js';
 import {
     RunUnavailableError, RunWaiter, WAIT_INTERVAL_MS, chooseInitialRunId, fetchPipelineStatus,
@@ -17,8 +18,9 @@ import {
  * Main application controller. Coordinates between API and UI components.
  * Handles data loading and chart updates.
  * 
- * Uses client-side DuckDB WASM for flexible local queries on merged Parquet files.
- * The server only merges Parquet files; all SQL transformations happen in the browser.
+ * Uses client-side DuckDB WASM for flexible local queries on Parquet files. The node answers a
+ * card with the rows of its table over the card's stretch, at the tick interval the card asks for;
+ * the card's own query runs in the browser.
  * 
  * @module AnalyzerController
  */
@@ -43,8 +45,8 @@ import {
      * Per-metric view state a chart asked for, keyed by metric ID.
      *
      * A chart that lets the reader choose what it shows - which clade is opened, say - stores that
-     * choice here and gets it back on every render, so it survives a redraw and a change of level
-     * of detail. Charts that show one fixed thing never touch it.
+     * choice here and gets it back on every render, so it survives a redraw and a change of
+     * resolution. Charts that show one fixed thing never touch it.
      */
     const viewStates = {};
 
@@ -52,14 +54,14 @@ import {
     const loadedData = {};
 
     /**
-     * The whole tables read for the run shown, each as the pending or finished read of one table
-     * at one level of detail, keyed by both.
+     * The whole tables read for the run shown, each as the pending or finished read of all rows
+     * of one table as written, keyed by its metric id.
      *
      * A card that draws from a whole table - the births, the lineage - names it as a companion,
      * and several cards name the same one. A table is therefore read once and queried by every
      * card that needs it, each with its own columns: the first card to ask starts the read, and
      * every other one waits for that same read. The value resolves to the name the table is
-     * registered under in DuckDB, or to null where the run holds nothing for it at that level.
+     * registered under in DuckDB, or to null where the run holds nothing for it there.
      * @type {Map<string, Promise<?string>>}
      */
     const wholeTables = new Map();
@@ -70,6 +72,9 @@ import {
     /** Aborts the reads of whole tables that are still under way when the tables are dropped. */
     let wholeTablesAbort = new AbortController();
 
+    /** The query of a card that names none: the rows as the node answers them. */
+    const ALL_ROWS = 'SELECT * FROM {table} ORDER BY tick';
+
     /** Hard cap on data points loaded per chart */
     const HARD_CAP = 5000;
 
@@ -79,9 +84,6 @@ import {
 
     /** What a card is taken to be wide while the browser has not laid it out yet. */
     const DEFAULT_CHART_WIDTH = 800;
-
-    /** How many moments of its level a metric that counts events reads for every point it draws. */
-    const INTERVALS_PER_WINDOW = 10;
 
     /** How many resolutions a card offers, each half as fine as the one before it. */
     const RESOLUTIONS = 5;
@@ -98,7 +100,7 @@ import {
     let tickWindow = null;
 
     /**
-     * Tick range of the run shown, over all its metrics.
+     * Tick range of the run shown, over all its tables.
      * @type {?{min: number, max: number}}
      */
     let runExtent = null;
@@ -119,14 +121,6 @@ import {
 
     /** Runs while the run shown is the one being written and the page is in front. */
     let runRangePoll = null;
-
-    /**
-     * Tick range each metric was last found to hold, keyed by metric ID. Listing a metric's files
-     * is what a load costs before any data, so the answer is asked for once per run, and again
-     * when the page asks for a stretch reaching past the one the cards were read over - which is
-     * where a run that is being written has grown since those answers were given.
-     */
-    const tickRanges = {};
 
     /**
      * Initializes the controller and UI components.
@@ -346,7 +340,7 @@ export async function loadDashboard(runId) {
                         return;
                     }
                     // A resolution changes how dense the points are, not which stretch is read:
-                    // a companion that does not follow the level is kept
+                    // a companion that does not follow the card's tick interval is kept
                     loadMetricData(card, { keepCompanion: true }).catch(error => {
                         if (error.name !== 'AbortError') {
                             let message = error.message || 'Failed to load data';
@@ -361,9 +355,9 @@ export async function loadDashboard(runId) {
 
                 // The screen holds several times the points a card in the dashboard does, so the
                 // card reads the stretch it shows again at that density - and again on the way
-                // back. Only the density changes, so a companion that does not follow the level is
-                // kept: reading it again would cost seconds of the browser's one thread for a
-                // table that the width of the card says nothing about
+                // back. Only the density changes, so a companion that does not follow the card's
+                // tick interval is kept: reading it again would cost seconds of the browser's one
+                // thread for a table that the width of the card says nothing about
                 MetricCardView.setOnFullscreenChange(card, () => {
                     loadMetricData(card, { keepCompanion: true }).catch(error => {
                         if (error.name !== 'AbortError') {
@@ -376,11 +370,9 @@ export async function loadDashboard(runId) {
 
             updateRunRangePoll();
 
-            const ranges = await fetchTickRanges(runId, manifest.metrics);
+            const extent = await fetchRunExtent(runId);
             if (generation !== loadGeneration) return;
-            Object.keys(tickRanges).forEach(metricId => delete tickRanges[metricId]);
-            Object.assign(tickRanges, ranges);
-            runExtent = extentOf(ranges);
+            runExtent = extent;
             loadedExtent = runExtent;
             TickWindowView.show(runExtent, tickWindow);
 
@@ -523,60 +515,30 @@ export async function loadDashboard(runId) {
 
 
     /**
-     * How many moments the shown ticks hold at the finest the run was recorded with.
+     * How many moments the shown ticks hold in the table a card draws.
      *
      * A card cannot draw more points than there are moments behind them, however wide it is. Where
-     * the manifest states no interval - nothing is known about what the run holds - no resolution
-     * is held back.
+     * no stretch is known, no resolution is held back.
      *
-     * @param {Object} metric - Manifest entry, carrying the tick interval of every level
+     * @param {?Object} table - The table's manifest entry, or null for a card without a table
      * @param {number|null} from - First tick shown
      * @param {number|null} to - Last tick shown
-     * @returns {number} The moments the window holds
+     * @returns {number} The moments the stretch holds
      */
-    function momentsHeld(metric, from, to) {
-        const intervals = metric.tickIntervals ? Object.values(metric.tickIntervals) : [];
-        if (intervals.length === 0 || from == null || to == null) {
+    function momentsHeld(table, from, to) {
+        if (!table || from == null || to == null) {
             return Infinity;
         }
-        return Math.floor((to - from) / Math.min(...intervals)) + 1;
-    }
-
-    /**
-     * Picks the stored level a card reads to fill the points it draws.
-     *
-     * The finest level that still holds at least as many moments as the card draws: a coarser one
-     * could not fill them, a finer one would only cost transfer. A metric that counts events is
-     * read finer, with several moments to every point. Where the metric says nothing about its
-     * levels, the server decides.
-     *
-     * @param {Object} metric - Manifest entry, carrying the tick interval of every level
-     * @param {number} points - How many points the card draws
-     * @param {number|null} from - First tick shown
-     * @param {number|null} to - Last tick shown
-     * @returns {string|null} The level to read, or null to let the server choose
-     */
-    function finestLevelFor(metric, points, from, to) {
-        const levels = metric.dataSources ? Object.keys(metric.dataSources).sort() : [];
-        if (levels.length === 0 || from == null || to == null) {
-            return null;
-        }
-        const holds = lod => (to - from) / (metric.tickIntervals?.[lod] || Infinity) + 1;
-        // A metric that counts events draws windows that are whole multiples of its level's
-        // interval. With several intervals to a window, rounding the width to such a multiple
-        // changes the number of windows only a little
-        const wanted = metric.summedColumns?.length > 0 ? points * INTERVALS_PER_WINDOW : points;
-        const coarse = [...levels].reverse().find(lod => holds(lod) >= wanted);
-        return coarse || levels[0];
+        return Math.floor((to - from) / table.tickInterval) + 1;
     }
 
     /**
      * How many points a card draws at one of its resolutions.
      *
      * The finest is as many as the card can show apart - its width divided by what a bar or a
-     * point of a line needs - and every further one is half of that. What the levels of the stored
-     * files hold does not enter: which of them is read to fill these points is the loader's
-     * business, not a choice the reader has to make.
+     * point of a line needs - and every further one is half of that. The tick interval the rows
+     * are read at to fill these points is the loader's business, not a choice the reader has to
+     * make.
      *
      * @param {number} capacity - How many points the card can show apart
      * @param {number} resolution - The resolution, counted from the finest
@@ -588,35 +550,35 @@ export async function loadDashboard(runId) {
 
     /**
      * Fills the stretch a card draws, how many windows it cuts it into at most, and how far apart
-     * the ticks of the level it loaded lie, into a query that asks for them.
+     * the ticks of the rows it loaded lie, into a query that asks for them.
      *
-     * A metric whose rows are counts writes one row per window of its level, and another whenever a
-     * batch ends inside one, so its rows lie closer together than its window is wide. Such a query
-     * says {@code {buckets}} where the number of windows belongs, and {@code {from}} and
-     * {@code {to}} where the stretch does. The stretch is the page's, not the level's: a coarse
-     * level holds its newest row further back, and a card reading its own rows for the answer would
-     * end earlier than the card beside it.
+     * Such a query says {@code {buckets}} where the number of windows belongs, and {@code {from}}
+     * and {@code {to}} where the stretch does. The stretch is the page's, not the table's: every
+     * card shows the same one, and a table whose rows end earlier ends there within it.
      *
-     * Where the page knows no stretch, because the metric holds no tick at all, the placeholders
+     * The ticks between two loaded rows stand where the query says {@code {interval}}, and the
+     * query makes its windows whole multiples of it, counted from {@code {from}}. The node counts
+     * the tick ranges of its answer from the same first tick and labels each row with the first
+     * tick of its range, so a window of the query and a range of the answer begin at the same
+     * tick: each window holds the rows of whole ranges, and a query that adds up counts adds up
+     * whole ones.
+     *
+     * Where the page knows no stretch, because the run holds no tick at all, the placeholders
      * become the first and last tick of the rows themselves - which is what the query would have
      * asked of them in any case.
-     *
-     * The interval of the loaded level stands where the query says {@code {interval}}: only the
-     * page knows which level it loaded, and the query makes its windows whole multiples of it.
-     * Where the manifest states no interval for the level, the query gets 1, which leaves the
-     * width of a window to the stretch and the number of windows alone.
      *
      * @param {string} query - The metric's query
      * @param {number} points - How many points the card draws
      * @param {?number} from - First tick drawn
      * @param {?number} to - Last tick drawn
-     * @param {?number} interval - Ticks between two moments of the level the card loaded
+     * @param {number} interval - Ticks between two rows the card loaded: the tick interval it asked
+     *        for, or the table's own where it asked for the rows as written
      * @returns {string} The query with the numbers filled in
      */
     function fillWindow(query, points, from, to, interval) {
         return query
             .replaceAll('{buckets}', String(Math.max(1, points)))
-            .replaceAll('{interval}', String(interval > 0 ? interval : 1))
+            .replaceAll('{interval}', String(interval))
             .replaceAll('{from}', from != null ? String(from) : 'SELECT MIN(tick) FROM {table}')
             .replaceAll('{to}', to != null ? String(to) : 'SELECT MAX(tick) FROM {table}');
     }
@@ -649,9 +611,9 @@ export async function loadDashboard(runId) {
     /**
      * Keeps every nth row so that at most `limit` ticks remain, and returns the rest unchanged.
      *
-     * The coarsest level is drawn even when it holds more moments over the tick window than the
-     * chart can draw; they are thinned evenly then rather than cut off at one end. Rows sharing a
-     * tick stay together, so a metric with several rows per moment keeps its moments whole.
+     * Rows that hold more moments over the tick window than the chart can draw are thinned evenly
+     * rather than cut off at one end. Rows sharing a tick stay together, so a metric with several
+     * rows per moment keeps its moments whole.
      *
      * @param {Array<Object>} rows - Rows ordered by tick
      * @param {number} limit - Greatest number of ticks to keep
@@ -720,11 +682,11 @@ export async function loadDashboard(runId) {
     /**
      * Loads data for a single metric card, over the tick window of the page.
      * <p>
-     * 1. The ticks the metric holds are known from the load of the run, or asked for.
-     * 2. The card draws the finest level of detail whose points over the tick window fit what it
-     *    can draw, unless the reader pinned a level; a pinned level that has become too fine for
-     *    the window is released.
-     * 3. The data request names the window, so the server only merges the files it needs.
+     * 1. The card shows the stretch the timeline shows, within the ticks the run holds.
+     * 2. The reader's resolution, or the finest one the stretch can fill, says how many points
+     *    the card draws; a pinned resolution that has become too fine for the stretch is released.
+     * 3. The card asks for the rows of its table over the stretch at the tick interval that gives
+     *    no more rows than points (see {@link intervalFor}), and runs its query over them.
      *
      * @param {Object} card - MetricCard instance
      * @param {Object} [options]
@@ -745,41 +707,29 @@ export async function loadDashboard(runId) {
         MetricCardView.showLoading(card);
 
         try {
-            // A card that derives its rows holds no table of its own: it names no query, no level
-            // and no tick range, and everything it draws comes from its companions
+            // A card that derives its rows holds no table of its own: it names no query and no
+            // table, and everything it draws comes from its companions
             const derived = !!metric.visualization?.config?.derived;
-            const hasGeneratedQuery = metric.generatedQuery && metric.generatedQuery.trim();
-            const isParquet = !!hasGeneratedQuery;
+            const table = derived ? null : tableOf(manifest.tables, metric);
             const effectiveLimit = calculateEffectiveLimit(card);
 
-            // Phase 1: which ticks the metric holds
-            const rangeInfo = derived
-                ? { tickMin: null, tickMax: null, lod: null }
-                : tickRanges[metricId]
-                    ?? (tickRanges[metricId] =
-                        await AnalyticsApi.fetchTickRange(metricId, currentRunId, null));
-            const tickMin = rangeInfo.tickMin;
-            const tickMax = rangeInfo.tickMax;
-            const hasRange = tickMin != null && tickMax != null;
-
-            // Every card covers the same stretch, the one the timeline shows: a moment found in one
-            // chart is looked at in all of them. A metric that holds less of it ends where its rows
-            // end, and one that holds more is cut to it rather than reaching further than the rest
+            // Phase 1: the stretch. Every card covers the one the timeline shows: a moment found in
+            // one chart is looked at in all of them. A window reaching past the run is cut to it
             const shown = shownWindow();
-            const from = hasRange ? Math.max(tickMin, shown ? shown.from : tickMin) : null;
-            const to = hasRange ? Math.min(tickMax, shown ? shown.to : tickMax) : null;
-            if (hasRange && from > to) {
+            const from = shown ? Math.max(shown.from, runExtent ? runExtent.min : shown.from) : null;
+            const to = shown ? Math.min(shown.to, runExtent ? runExtent.max : shown.to) : null;
+            if (from != null && from > to) {
                 MetricCardView.showNoData(card);
                 return;
             }
 
             // Phase 2: the resolution. The reader picks how many points are drawn; the finest is
-            // as many as the card can show apart, and each further one is half of that. Which of
-            // the stored levels is read to fill them is decided below, not by the reader
+            // as many as the card can show apart, and each further one is half of that. The tick
+            // interval the rows are read at to fill them is decided below, not by the reader
             const resolutions = MetricCardView.resolutionsOf();
-            // A resolution asking for more points than the window holds shows nothing finer than
+            // A resolution asking for more points than the stretch holds shows nothing finer than
             // the one below it, so it is offered greyed out rather than as a choice without effect
-            const held = momentsHeld(metric, from, to);
+            const held = momentsHeld(table, from, to);
             const tooFine = resolutions.filter(step => pointsAt(effectiveLimit, step) > held);
             if (tooFine.includes(card.pinnedResolution)) {
                 card.pinnedResolution = null;
@@ -787,36 +737,28 @@ export async function loadDashboard(runId) {
             const resolution = card.pinnedResolution ?? Math.max(0,
                 resolutions.findIndex(step => !tooFine.includes(step)));
             const points = pointsAt(effectiveLimit, resolution);
-            // The finest stored level that still holds more moments than the card draws; a coarser
-            // one would have to be stretched, a finer one only costs transfer
-            const storageLevel = derived ? null : finestLevelFor(metric, points, from, to);
-            // Only the files the shown stretch reaches into are fetched, whether the reader set a
-            // window or is looking at the whole run: what lies past it is drawn by no card
-            const viewFrom = from;
-            const viewTo = to;
+            const interval = derived ? null : intervalFor(table, points, from, to);
 
-            // Phase 3: fetch the data of the window
+            // Phase 3: fetch the rows of the stretch, at the tick interval, and query them
             let data;
             if (derived) {
                 data = [];
-            } else if (isParquet) {
+            } else {
                 const { blob: parquetBlob } = await AnalyticsApi.fetchParquetBlob(
-                    metricId, currentRunId, storageLevel, controller.signal, viewFrom, viewTo
+                    table.id, currentRunId, interval, controller.signal, from, to
                 );
-                const blobKey = `${metricId}_${storageLevel || 'auto'}`;
+                // Registered under the card's name, so that each load replaces what the one before
+                // it registered
+                const blobKey = `card_${metricId}`;
                 await DuckDBClient.registerParquetBlob(blobKey, parquetBlob);
+                // A card without a query of its own draws the rows as they arrive
+                const query = fillWindow(metric.generatedQuery?.trim() ? metric.generatedQuery : ALL_ROWS,
+                    points, from, to, interval ?? table.tickInterval);
                 // A metric whose rows carry a second dimension is read column by column: the same
                 // values, without an object per row (see ManifestEntry.columnar)
-                const query = fillWindow(metric.generatedQuery, points, from, to,
-                    metric.tickIntervals?.[storageLevel]);
                 data = metric.columnar
                     ? await DuckDBClient.queryRegisteredBlobColumns(blobKey, query)
                     : await DuckDBClient.queryRegisteredBlob(blobKey, query);
-            } else {
-                const result = await AnalyticsApi.queryData(
-                    currentRunId, metricId, storageLevel, controller.signal, viewFrom, viewTo
-                );
-                data = result.data;
             }
 
             card.shownResolution = resolution;
@@ -830,14 +772,17 @@ export async function loadDashboard(runId) {
             }
 
             const previous = loadedData[metricId];
-            // A companion that follows the level was read from the level this card read, so it is
-            // kept only while that stays the same - the resolution says nothing about it
-            const followsLevel = (metric.companions || []).some(companion => companion.followsLevel);
+            // A companion that follows the card is read as the card's rows were: over its stretch at
+            // its tick interval, or whole where the card read its rows as written. It is kept only
+            // while that stays the same
+            const followed = interval != null ? { interval, from, to } : null;
+            const followsCard = (metric.companions || [])
+                .some(companion => companion.followsResolution);
             const companionKept = keepCompanion && previous?.companion
-                && (!followsLevel || previous.storageLevel === storageLevel);
+                && (!followsCard || sameReading(previous.followed, followed));
             const companion = companionKept
                 ? { rows: previous.companion, missing: previous.missing }
-                : await loadCompanionData(metric, storageLevel, controller.signal);
+                : await loadCompanionData(metric, followed, controller.signal);
             // A load that was overtaken while it read - by another load of the card, or by another
             // run - keeps what it read to itself
             if (controller.signal.aborted) {
@@ -847,7 +792,7 @@ export async function loadDashboard(runId) {
                 data: fitToCard(data, points, metric),
                 companion: companion ? companion.rows : null,
                 missing: companion ? companion.missing : [],
-                storageLevel,
+                followed,
                 points,
                 window: tickWindow
             };
@@ -871,16 +816,34 @@ export async function loadDashboard(runId) {
     }
 
     /**
+     * Whether two readings of a table asked for the same rows.
+     *
+     * @param {?{interval: number, from: number, to: number}|undefined} one - A reading, or null
+     *        for all rows as written
+     * @param {?{interval: number, from: number, to: number}} other - Another reading, or null for
+     *        all rows as written
+     * @returns {boolean} true if both asked for the same rows
+     */
+    function sameReading(one, other) {
+        if (one == null || other == null) {
+            return one === null && other === null;
+        }
+        return one.interval === other.interval && one.from === other.from && one.to === other.to;
+    }
+
+    /**
      * Loads the companion tables of a metric, or returns null when it has none.
      *
-     * The rows arrive keyed by the metric id of the table they came from, which is how a chart
+     * The rows arrive keyed by the id of the table they came from, which is how a chart
      * asks for the one it means: the ids stand in its visualization config, so a chart reading two
      * companions never depends on the order the manifest happens to list them in.
      *
-     * A companion is read at its finest level of detail: it carries structure, and a thinned-out
+     * A companion is read whole, as its rows were written: it carries structure, and a thinned-out
      * structure is not a coarser view of it but a wrong one - a lineage missing edges turns
      * descendants into roots. A companion that carries values over time instead says so
-     * ({@code followsLevel}) and is read at the level the chart shows, as its own data is.
+     * ({@code followsResolution}) and is read as the card's own rows are: over the card's stretch
+     * at the card's tick interval, so that its tick ranges are the card's, or whole where the card
+     * read its rows as written.
      *
      * The table itself is read once for the run and shared by every card that names it (see
      * {@link wholeTable}); what a card gets here is the answer to its own query over it. A running
@@ -890,8 +853,8 @@ export async function loadDashboard(runId) {
      *
      * A change of the tick window inside that stretch is not such a moment. The copy read already
      * covers it, so the load carries the card's rows along instead of asking for them again -
-     * unless the companion follows the level and the level changed with the window. Opening a
-     * clade likewise redraws from what is already loaded and costs no request.
+     * unless the companion follows the card and the card's reading changed with the window.
+     * Opening a clade likewise redraws from what is already loaded and costs no request.
      *
      * A companion the manifest marks as columnar arrives as one array of values per selected column
      * instead of one object per row, because a table of hundreds of thousands of rows costs more in
@@ -900,15 +863,17 @@ export async function loadDashboard(runId) {
      * the types of those values are stands at {@link DuckDBClient.queryRegisteredBlobColumns}.
      *
      * @param {Object} metric - Manifest entry of the metric being loaded
-     * @param {string|null} lod - Level of detail the chart shows, for companions following it
+     * @param {?{interval: number, from: number, to: number}} followed - The stretch and the tick
+     *        interval the companions following the card are read at; null where the card read its
+     *        rows as written, and they are read whole
      * @param {AbortSignal} signal - Signal of this card's load; the shared read of a table goes on
      *        for the other cards waiting for it, and only this card stops taking part
      * @returns {Promise<{rows: Object<string, Array<Object>|Object<string, ArrayLike<*>>>,
-     *          missing: Array<string>}|null>} Per companion metric id its rows, or its columns
-     *          where the companion is columnar, and the metric ids of the tables that hold nothing
-     *          at this level; null if the metric has no companions
+     *          missing: Array<string>}|null>} Per companion table id its rows, or its columns
+     *          where the companion is columnar, and the ids of the tables that hold nothing
+     *          for the card; null if the metric has no companions
      */
-    async function loadCompanionData(metric, lod, signal) {
+    async function loadCompanionData(metric, followed, signal) {
         if (!metric.companions || metric.companions.length === 0) {
             return null;
         }
@@ -916,24 +881,55 @@ export async function loadDashboard(runId) {
         const rowsByMetric = {};
         const missing = [];
         for (const companion of metric.companions) {
-            const level = companion.followsLevel && lod ? lod : 'lod0';
-            const blobKey = await wholeTable(companion.metricId, level);
+            const blobKey = companion.followsResolution && followed
+                ? await followingTable(metric.id, companion.tableId, followed, signal)
+                : await wholeTable(companion.tableId);
             if (signal.aborted) {
                 throw new DOMException('Another load of the card took over', 'AbortError');
             }
-            // A table that holds nothing at this level is not an error of the card: a table
-            // written only now and then has no coarse level yet while one written every
-            // recording does. The card draws what it has, and says which table it misses only
-            // where that leaves it with nothing to draw
+            // A table that holds nothing for the card is not an error of the card: a table
+            // written only now and then may hold no row in the card's stretch yet while one
+            // written every recording does. The card draws what it has, and says which table it
+            // misses only where that leaves it with nothing to draw
             if (blobKey === null) {
-                missing.push(companion.metricId);
+                missing.push(companion.tableId);
                 continue;
             }
-            rowsByMetric[companion.metricId] = companion.columnar
+            rowsByMetric[companion.tableId] = companion.columnar
                 ? await DuckDBClient.queryRegisteredBlobColumns(blobKey, companion.query)
                 : await DuckDBClient.queryRegisteredBlob(blobKey, companion.query);
         }
         return { rows: rowsByMetric, missing };
+    }
+
+    /**
+     * Reads a companion that follows a card over the card's stretch at the card's tick interval.
+     *
+     * Such a read belongs to the one card and its current stretch, so it is not shared: it is
+     * registered under a name of the card and the table, which the next read of it replaces.
+     *
+     * @param {string} cardId - Metric id of the card
+     * @param {string} tableId - Id of the companion table
+     * @param {{interval: number, from: number, to: number}} followed - The card's stretch and tick
+     *        interval
+     * @param {AbortSignal} signal - Signal of the card's load
+     * @returns {Promise<?string>} The name the table is registered under in DuckDB, or null where
+     *          the run holds nothing for it in the stretch
+     */
+    async function followingTable(cardId, tableId, followed, signal) {
+        let blob;
+        try {
+            ({ blob } = await AnalyticsApi.fetchParquetBlob(tableId, currentRunId, followed.interval, signal,
+                followed.from, followed.to));
+        } catch (error) {
+            if (error.code !== 'NO_DATA') {
+                throw error;
+            }
+            return null;
+        }
+        const blobKey = `follows_${cardId}_${tableId}`;
+        await DuckDBClient.registerParquetBlob(blobKey, blob);
+        return blobKey;
     }
 
     /**
@@ -942,23 +938,21 @@ export async function loadDashboard(runId) {
      * A read that failed, and one that found nothing, is not kept: a run that is being written
      * gets the table later, and the next card to ask reads again.
      *
-     * @param {string} metricId - Metric id of the table
-     * @param {string} level - Level of detail to read it at
+     * @param {string} tableId - Id of the table
      * @returns {Promise<?string>} The name the table is registered under in DuckDB, or null where
-     *          the run holds nothing for it at that level
+     *          the run holds nothing for it
      */
-    function wholeTable(metricId, level) {
-        const key = `${metricId}_${level}`;
-        const pending = wholeTables.get(key);
+    function wholeTable(tableId) {
+        const pending = wholeTables.get(tableId);
         if (pending) {
             return pending;
         }
-        const blobKey = `table_${wholeTablesRound}_${key}`;
+        const blobKey = `table_${wholeTablesRound}_${tableId}`;
         const signal = wholeTablesAbort.signal;
         const read = (async () => {
             let blob;
             try {
-                ({ blob } = await AnalyticsApi.fetchParquetBlob(metricId, currentRunId, level, signal));
+                ({ blob } = await AnalyticsApi.fetchParquetBlob(tableId, currentRunId, null, signal));
             } catch (error) {
                 if (error.code !== 'NO_DATA') {
                     throw error;
@@ -969,8 +963,8 @@ export async function loadDashboard(runId) {
             return blobKey;
         })();
         const forget = () => {
-            if (wholeTables.get(key) === read) {
-                wholeTables.delete(key);
+            if (wholeTables.get(tableId) === read) {
+                wholeTables.delete(tableId);
             }
         };
         read.then(registered => {
@@ -978,7 +972,7 @@ export async function loadDashboard(runId) {
                 forget();
             }
         }, forget);
-        wholeTables.set(key, read);
+        wholeTables.set(tableId, read);
         return read;
     }
 
@@ -1029,42 +1023,24 @@ export async function loadDashboard(runId) {
     }
 
     /**
-     * Reads the tick range of every metric of a run. Every request is the lightweight one.
+     * Reads the tick range of a run over all its tables.
      *
      * The answer is handed back rather than stored, so that a load that was overtaken while it
-     * asked leaves the ranges of the run now shown as they are.
+     * asked leaves the range of the run now shown as it is.
      *
      * @param {string} runId - Simulation run ID
-     * @param {Array<Object>} metrics - Metric manifest entries
-     * @returns {Promise<Object<string, Object>>} The tick range of each metric that answered, by
-     *          metric id
+     * @returns {Promise<?{min: number, max: number}>} The range, or null while no table holds a row
      */
-    async function fetchTickRanges(runId, metrics) {
-        const ranges = {};
-        await Promise.all(metrics.map(async metric => {
-            try {
-                ranges[metric.id] = await AnalyticsApi.fetchTickRange(metric.id, runId, null);
-            } catch (error) {
-                // The card of the metric asks again and shows what went wrong
+    async function fetchRunExtent(runId) {
+        try {
+            const range = await AnalyticsApi.fetchRunRange(runId);
+            return { min: range.tickMin, max: range.tickMax };
+        } catch (error) {
+            if (error.code === 'NO_DATA') {
+                return null;
             }
-        }));
-        return ranges;
-    }
-
-    /**
-     * The tick range of a run over all its metrics.
-     *
-     * @param {Object<string, Object>} ranges - The tick range of each metric, by metric id
-     * @returns {?{min: number, max: number}} The range, or null if no metric holds a tick
-     */
-    function extentOf(ranges) {
-        const held = Object.values(ranges)
-            .filter(range => range.tickMin != null && range.tickMax != null);
-        if (held.length === 0) return null;
-        return {
-            min: Math.min(...held.map(range => range.tickMin)),
-            max: Math.max(...held.map(range => range.tickMax))
-        };
+            throw error;
+        }
     }
 
     /**
@@ -1081,13 +1057,12 @@ export async function loadDashboard(runId) {
         loadedExtent = runExtent;
         const toLoad = shownWindow();
         // A stretch reaching past the one the cards were read over is the one case in which what
-        // they read earlier can be short of it: a run that is being written has grown since. Both
-        // answers of that reading are therefore dropped - how far each metric reaches, and the
-        // companion tables, which a card that derives everything it draws reads its own stretch
-        // from. A stretch lying inside the earlier one is covered by both, so they stand.
+        // they read earlier can be short of it: a run that is being written has grown since. The
+        // companion tables are therefore dropped, which a card that derives everything it draws
+        // reads its own stretch from. A stretch lying inside the earlier one is covered by them,
+        // so they stand.
         if (loadedBefore && toLoad
                 && (toLoad.to > loadedBefore.to || toLoad.from < loadedBefore.from)) {
-            Object.keys(tickRanges).forEach(metricId => delete tickRanges[metricId]);
             dropWholeTables();
             Object.values(loadedData).forEach(loaded => {
                 loaded.companion = null;

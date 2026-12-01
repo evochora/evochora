@@ -410,12 +410,10 @@ class MetadataPersistenceServiceTest {
 
         service.start();
 
+        // The service records the failed write first and the full DLQ after it
         await().atMost(5, java.util.concurrent.TimeUnit.SECONDS)
-            .until(() -> service.getErrors().size() > 0);
-
-        // Verify error recorded for DLQ full
-        assertTrue(service.getErrors().stream()
-            .anyMatch(e -> e.errorType().equals("DLQ_FULL")));
+            .until(() -> service.getErrors().stream()
+                .anyMatch(e -> e.errorType().equals("DLQ_FULL")));
     }
 
     // ========== Shutdown Tests ==========

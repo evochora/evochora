@@ -1,6 +1,6 @@
 import { PipelineStatusPoller } from '../pipeline/PipelineStatusPoller.js';
 import { includeStartingRun } from './RunAvailability.js';
-import { filterRuns, formatRunId, sortRuns, stepIndex } from './RunList.js';
+import { filterRuns, labelOf, stepIndex } from './RunList.js';
 
 /**
  * How a run is chosen in a web interface: a field that shows the run on display and, once opened,
@@ -65,6 +65,8 @@ export class RunSwitcher {
 
         this._attachEvents();
         this.updateCurrent();
+        // The run on display is shown by its label, which the list of runs holds
+        this._ensureRunsLoaded().then(() => this.updateCurrent());
         this._poller.start();
     }
 
@@ -92,7 +94,7 @@ export class RunSwitcher {
     updateCurrent() {
         if (!this.valueEl) return;
         const current = this.getCurrentRunId ? (this.getCurrentRunId() || '(none)') : '(none)';
-        this.valueEl.textContent = formatRunId(current);
+        this.valueEl.textContent = current === '(none)' ? current : labelOf(this.runs, current);
         this.valueEl.title = current;
         if (this.view.titled) {
             this.view.titled.title = current;
@@ -254,7 +256,7 @@ export class RunSwitcher {
             if (run.runId === currentRunId) itemClasses.push('current');
             if (run.runId === activeRunId) itemClasses.push(statusClass(status));
             return `<div class="${itemClasses.join(' ')}" data-index="${index}">`
-                + `<span class="run-id" title="${run.runId}">${formatRunId(run.runId)}</span>`
+                + `<span class="run-id" title="${run.runId}">${run.label || run.runId}</span>`
                 + `</div>`;
         }).join('') || `<div class="${classes.empty}">No runs available</div>`;
 
@@ -272,13 +274,13 @@ export class RunSwitcher {
     }
 
     /**
-     * Loads and sorts the runs, once.
+     * Loads the runs, once, in the order the node lists them.
      * @private
      */
     async _ensureRunsLoaded() {
         if (this.runs.length) return;
         try {
-            this.runs = sortRuns(await this.fetchRuns() || []);
+            this.runs = await this.fetchRuns() || [];
         } catch (error) {
             console.error('[RunSwitcher] Failed to fetch runs:', error);
             this.runs = [];

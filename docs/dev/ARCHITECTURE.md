@@ -193,25 +193,31 @@ The runtime computes and keeps nothing. Everything that comes out of a run is ma
 
 ### The data flow
 
-The simulation engine drives the simulation and, at a set interval, takes the state of a tick as raw data. The raw data go to a queue, and the engine goes on simulating. The queue is what keeps the pace of the simulation independent of the storage. A persistence service takes the raw data from the queue in batches and writes them to storage. It announces every batch on a topic, a channel that any number of readers can subscribe to. The indexers listen to the topic and turn the raw data into what the two frontends read. For the visualizer that is the state of every recorded tick, retrievable by tick. For the analyzer it is tables of measures over the run. The HTTP controllers of the node serve both to the browser.
+The simulation engine drives the simulation and, at a set interval, takes the state of a tick as raw data. The raw data go to a queue, and the engine goes on simulating. The queue is what keeps the pace of the simulation independent of the storage. A persistence service takes the raw data from the queue in batches and writes them to storage. It announces every batch on a topic, a channel that any number of readers can subscribe to. The indexers listen to the topic, read the raw data from storage and turn them into what the two frontends read. For the visualizer that is the state of every recorded tick, retrievable by tick. For the analyzer it is tables of measures over the run. The HTTP controllers of the node serve both to the browser.
 
 ```text
                        ┌───────────────────────┐
                        │   Simulation engine   │
                        └───────────┬───────────┘
-                                   │ queue
+                                   │
+                                 queue
+                                   │
                                    ▼
                        ┌───────────────────────┐
                        │ Persistence service * │
                        └───────────┬───────────┘
-                                   │ storage, topic
+                                   │
+                            storage, topic
+                                   │
              ┌─────────────────────┼─────────────────────┐
              ▼                     ▼                     ▼
      ┌───────────────┐     ┌───────────────┐     ┌───────────────┐
      │  Environment  │     │    Organism   │     │   Analytics   │
      │   indexer *   │     │   indexer *   │     │   indexer *   │
      └───────┬───────┘     └───────┬───────┘     └───────┬───────┘
-             │ database            │ database            │ storage
+             │                     │                     │
+         database              database           analytics store
+             │                     │                     │
              ▼                     ▼                     ▼
      ┌─────────────────────────────────────┐     ┌───────────────┐
      │              Visualizer             │     │    Analyzer   │
@@ -222,7 +228,7 @@ The simulation engine drives the simulation and, at a set interval, takes the st
 
 The boxes are services. The labels on the arrows name the resources they share.
 
-The services do not call each other. They share resources: a queue, a topic, a storage and a database. Which implementation stands behind a resource is configuration. Today everything runs in one process with in-process resources, and the tests run the whole pipeline in memory. The services are built so that resources on a network could take their place. That is the subject of [section 7](#7-distributed-execution). Several instances of a service can read the same resource as competing consumers and share the work. A batch can then be delivered twice, so every service writes idempotently: a second delivery changes nothing.
+The services do not call each other. They share resources: a queue, a topic, a storage, a database and an analytics store. Which implementation stands behind a resource is configuration. Today everything runs in one process with in-process resources, and the tests run the whole pipeline in memory. The services are built so that resources on a network could take their place. That is the subject of [section 7](#7-distributed-execution). Several instances of a service can read the same resource as competing consumers and share the work. A batch can then be delivered twice, so every service writes idempotently: a second delivery changes nothing.
 
 On one machine, the same separation is what keeps the simulation at its own pace, lets a recording be indexed later or on another node, and lets the tests run the whole pipeline in memory. Why the pipeline took this form is told in [Architecture & Design Decisions](ARCHITECTURE_DECISIONS.md).
 
@@ -246,11 +252,11 @@ The analytics tables are computed from every n-th recorded tick, and the tuning 
 
 The services of the pipeline need their resources. Some resources are running programs: a broker for the queue and the topics, a database server, a storage service. Each of them either lies on the network or has to be started on the same machine before the services can run. The HTTP server that serves the frontends has to be started as well. This is the node: the program that starts everything a run needs on one machine and stops it again at the end. What it starts is called a process in the configuration and in the code, although all of them run inside the node itself. In the default configuration these are the brokers, the pipeline with its services and the HTTP server. Two optional processes are switched on as well: a management console for the index database, and a TCP server through which other programs can read the index. The configuration names the processes and the dependencies between them. The node starts them in that order and stops them in the reverse order. Because the configuration decides what a node consists of, a node without the pipeline is the same program and only serves recorded runs; this is what `node show` starts. A node whose resources lie on the network starts none of them locally.
 
-The processes of a node do not call each other. What connects them are the resources of [section 4](#4-the-data-pipeline). The brokers are the processes that provide the queue and the topics. The controllers of the HTTP server read through the database and storage resources, the same ones the indexers write to. Every resource is addressed by configuration, so a process can move to another machine as soon as its resource is reachable over the network. The two brokers show the principle in the small. The queue broker and the topic broker are separate, so either can be replaced by a broker on the network while the other stays in the node.
+The processes of a node do not call each other. What connects them are the resources of [section 4](#4-the-data-pipeline). The brokers are the processes that provide the queue and the topics. The controllers of the HTTP server read through the database and the analytics store, the same resources the indexers write to. Every resource is addressed by configuration, so a process can move to another machine as soon as its resource is reachable over the network. The two brokers show the principle in the small. The queue broker and the topic broker are separate, so either can be replaced by a broker on the network while the other stays in the node.
 
 Which services a node runs is configuration as well. The node that simulates runs the whole pipeline and records a run. The run may begin at the start, at the last complete state of an earlier run, or as a fork of one. The node that only shows runs the HTTP server over runs that are already recorded and indexed. Between the two, any part of the pipeline can form a node, because the services share nothing but their resources. The stages of a pipeline can therefore also run one after another, a recording first and its indexing later. The [CLI Usage Guide](../CLI_USAGE.md) describes the commands that start a node. Work on programs and recordings outside a run, such as compiling an ancestor or inspecting a recording, needs no node at all.
 
-The visualizer and the analyzer are web applications. The HTTP server serves them as static files, and they read everything they show through its controllers. This is why a node that only shows needs nothing but the HTTP server, the database and the storage. The visualizer shows a run tick by tick, from the environment down to one organism, its state and the source line of the instruction it executes. The analyzer draws its charts from the tables in two ways. Either a controller merges and filters the rows of a table on the node, or the browser loads the files and runs the queries itself. A third set of controllers reports the state of the pipeline and controls it: start, stop, pause and resume.
+The visualizer and the analyzer are web applications. The HTTP server serves them as static files, and they read everything they show through its controllers. This is why a node that only shows needs nothing but the HTTP server, the database and the analytics store. The visualizer shows a run tick by tick, from the environment down to one organism, its state and the source line of the instruction it executes. The analyzer draws its charts from the tables: the browser loads them from the node and runs queries against them. A third set of controllers reports the state of the pipeline and controls it: start, stop, pause and resume.
 
 ```text
        Browser (JavaScript Apps)                       Node (Java Backend)
@@ -296,6 +302,6 @@ The tests of this property come in three kinds, and the earlier paragraphs have 
 
 ## 7. Distributed execution
 
-Evochora runs on one machine today, as one node with in-process resources. The pipeline is built so that this is a configuration and not a limit: its services share nothing but resources, several instances of a service share the work, and any part of the pipeline can form a node ([section 4](#4-the-data-pipeline), [section 5](#5-the-node-and-the-frontends)). Spreading the pipeline over several machines therefore takes one thing: implementations of the existing resource interfaces that reach over the network. These would be a storage on an object store, a database on a database server, and brokers outside the node. The services, the controllers and the frontends stay as they are, because none of them knows what stands behind a resource. The tests already run the same services against in-memory resources, which is the same exchange in the other direction.
+Evochora runs on one machine today, as one node with in-process resources. The pipeline is built so that this is a configuration and not a limit: its services share nothing but resources, several instances of a service share the work, and any part of the pipeline can form a node ([section 4](#4-the-data-pipeline), [section 5](#5-the-node-and-the-frontends)). Spreading the pipeline over several machines therefore takes one thing: implementations of the existing resource interfaces that reach over the network. These would be a storage on an object store, a database and an analytics store on database servers, and brokers outside the node. The services, the controllers and the frontends stay as they are, because none of them knows what stands behind a resource. The tests already run the same services against in-memory resources, which is the same exchange in the other direction.
 
 The simulation itself runs as one process. A tick is one order of writes into the environment with one conflict resolution, and that is what makes a run deterministic ([section 6](#6-determinism)). It scales over the threads of a tick on one machine. Partitioning the environment across machines would have to produce the same order at the borders between the parts. The idea for that exists. An organism touches only the cells around its pointers, so the parts would have to exchange only what happens at their borders. It is an idea, not a design in this architecture.

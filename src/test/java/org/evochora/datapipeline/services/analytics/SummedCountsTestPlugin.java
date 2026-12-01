@@ -2,14 +2,13 @@ package org.evochora.datapipeline.services.analytics;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
 
 import com.typesafe.config.Config;
@@ -18,8 +17,8 @@ import com.typesafe.config.Config;
  * An analytics plugin whose rows are known from the tick alone, for the indexer tests.
  * <p>
  * A recording at tick {@code t} produces the row {@code (t, t, t * 100)}: {@code events} is a
- * summed column, so a coarser level has to carry the sum of its window, and {@code alive} is a
- * sampled one, so it has to carry the value of the recording the level's row stands on. Both are
+ * summed column, so a row that stands for a tick range has to carry the sum of the range, and
+ * {@code alive} is a sampled one, so it has to carry the value of the range's first row. Both are
  * derived from the tick, which makes every expected number in a test a sum or a value the test can
  * name.
  * <p>
@@ -33,7 +32,7 @@ import com.typesafe.config.Config;
  */
 public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder("Events and living organisms of a test.")
+    private static final TableSchema SCHEMA = TableSchema.builder("Events and living organisms of a test.")
         .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.")
         .column("events", ColumnType.INTEGER, Aggregation.SUM, "Events since the previous row.")
         .column("alive", ColumnType.INTEGER, "Organisms alive at the tick.")
@@ -54,7 +53,7 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 
@@ -77,11 +76,6 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
         entry.id = metricId;
         entry.name = "Counted Events";
         entry.description = "Events per time window, for the indexer tests.";
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
         return entry;
     }
 }

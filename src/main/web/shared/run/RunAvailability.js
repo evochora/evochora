@@ -71,15 +71,15 @@ export function isRunStarting(pipeline, runId) {
 
 /**
  * Chooses the run to show when none was asked for: the starting run, otherwise the newest run
- * with data.
- * @param {Array<{runId: string, startTime?: number}>} runs - runs with data
+ * with data, the first the node lists.
+ * @param {Array<{runId: string}>} runs - runs with data, in the order the node lists them
  * @param {object|null} pipeline
  * @returns {string|null}
  */
 export function chooseInitialRunId(runs, pipeline) {
     const starting = startingRunId(pipeline);
     if (starting) return starting;
-    const newest = sortRunsNewestFirst(runs || [])[0];
+    const newest = (runs || [])[0];
     return newest ? newest.runId : null;
 }
 
@@ -94,32 +94,6 @@ export function includeStartingRun(runs, pipeline) {
     const list = runs || [];
     if (!starting || list.some(r => r.runId === starting)) return list;
     return [{ runId: starting, starting: true }, ...list];
-}
-
-/**
- * Sorts runs newest first, by start time or by the timestamp their id begins with.
- * @param {Array<{runId: string, startTime?: number}>} runs
- * @returns {Array} a new, sorted list
- */
-export function sortRunsNewestFirst(runs) {
-    const score = (r) => {
-        if (r.startTime) return r.startTime;
-        const m = (r.runId || '').match(/^(\d{8})-(\d{8})/);
-        return m ? Number(m[1] + m[2]) : 0;
-    };
-    return [...runs].sort((a, b) => score(b) - score(a));
-}
-
-/**
- * Shortens a run id for display: its start date and time and the last characters of its UUID.
- * @param {string} runId
- * @returns {string}
- */
-export function formatRunLabel(runId) {
-    const m = (runId || '').match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d*-([0-9a-fA-F-]+)$/);
-    if (!m) return runId || '';
-    const tail = m[6].replace(/-/g, '').slice(-4);
-    return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} \u00b7 \u2026${tail}`;
 }
 
 /**
@@ -149,7 +123,7 @@ export function startProgress(pipeline) {
  * @returns {Promise<any>} the first non-null result of the check
  */
 export async function waitWithStartNotice(waiter, runId, check) {
-    showStartNotice(formatRunLabel(runId));
+    showStartNotice(runId);
     try {
         return await waiter.wait(runId, {
             check,
@@ -187,7 +161,7 @@ export async function showRunUnavailableNotice(error) {
         reload.primary = true;
     }
     showErrorNotice({
-        title: `Run ${formatRunLabel(error.runId)} has no data`,
+        title: `Run ${error.runId} has no data`,
         text: 'Your configuration probably points to the wrong data location, or this run has not been indexed yet.',
         actions
     });

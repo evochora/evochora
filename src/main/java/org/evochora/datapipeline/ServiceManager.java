@@ -1168,13 +1168,18 @@ public class ServiceManager implements IMonitorable {
      * <p>
      * Collects estimates from all resources AND services that implement
      * {@link IMemoryEstimatable} and compares the total against available heap.
+     * Estimates of category {@link MemoryEstimate.Category#OUTSIDE_HEAP} are memory that
+     * {@code -Xmx} does not bound: they are listed in the breakdown and summed into a figure of
+     * their own, but neither counted into the totals compared with the heap nor named among the
+     * largest components of the heap.
      * <p>
      * <strong>IMPORTANT:</strong> This method must be called AFTER services are
      * instantiated (after startAllInternal) to access service instances.
      * <p>
      * <strong>Output:</strong>
      * <ul>
-     *   <li>INFO log if estimated memory fits within -Xmx</li>
+     *   <li>INFO log if estimated memory fits within -Xmx, with the memory outside the heap as a
+     *       further figure when there is any</li>
      *   <li>WARN log if estimated memory exceeds -Xmx</li>
      *   <li>DEBUG log with per-component breakdown</li>
      * </ul>
@@ -1218,13 +1223,17 @@ public class ServiceManager implements IMonitorable {
             "Thread stacks, class metadata, GC overhead, native memory",
             MemoryEstimate.Category.JVM_OVERHEAD
         ));
-        long worstCaseTotal = worstCaseEstimates.stream().mapToLong(MemoryEstimate::estimatedBytes).sum()
+        long worstCaseTotal = worstCaseEstimates.stream().filter(ServiceManager::isOnHeap)
+                            .mapToLong(MemoryEstimate::estimatedBytes).sum()
                             + nodeProcessOverhead;
+        long outsideHeapTotal = worstCaseEstimates.stream().filter(estimate -> !isOnHeap(estimate))
+            .mapToLong(MemoryEstimate::estimatedBytes).sum();
 
         // 2. Expected-peak estimation (25% cell occupancy)
         SimulationParameters expectedParams = params.withCellOccupancy(
             SimulationParameters.DEFAULT_EXPECTED_CELL_OCCUPANCY);
         long expectedComponentTotal = collectEstimates(expectedParams).stream()
+            .filter(ServiceManager::isOnHeap)
             .mapToLong(MemoryEstimate::estimatedBytes).sum();
         long expectedTotal = expectedComponentTotal + fixedOverhead;
 
@@ -1246,17 +1255,27 @@ public class ServiceManager implements IMonitorable {
         log.debug("  Node processes: {}", SimulationParameters.formatBytes(nodeProcessOverhead));
 
         // Always log expected peak at INFO level
-        log.info("Memory peak estimate: {} ({}% occupancy), {} worst-case, heap: {} (-Xmx)",
-            SimulationParameters.formatBytes(expectedTotal),
-            (int) (SimulationParameters.DEFAULT_EXPECTED_CELL_OCCUPANCY * 100),
-            SimulationParameters.formatBytes(worstCaseTotal),
-            SimulationParameters.formatBytes(maxHeapBytes));
+        if (outsideHeapTotal > 0) {
+            log.info("Memory peak estimate: {} ({}% occupancy), {} worst-case, heap: {} (-Xmx), outside the heap: {}",
+                SimulationParameters.formatBytes(expectedTotal),
+                (int) (SimulationParameters.DEFAULT_EXPECTED_CELL_OCCUPANCY * 100),
+                SimulationParameters.formatBytes(worstCaseTotal),
+                SimulationParameters.formatBytes(maxHeapBytes),
+                SimulationParameters.formatBytes(outsideHeapTotal));
+        } else {
+            log.info("Memory peak estimate: {} ({}% occupancy), {} worst-case, heap: {} (-Xmx)",
+                SimulationParameters.formatBytes(expectedTotal),
+                (int) (SimulationParameters.DEFAULT_EXPECTED_CELL_OCCUPANCY * 100),
+                SimulationParameters.formatBytes(worstCaseTotal),
+                SimulationParameters.formatBytes(maxHeapBytes));
+        }
 
         // WARN if worst-case exceeds available heap
         if (worstCaseTotal > maxHeapBytes) {
             long recommendedHeapBytes = (long) (worstCaseTotal * 1.3);
 
             String topOffenders = worstCaseEstimates.stream()
+                .filter(ServiceManager::isOnHeap)
                 .sorted((a, b) -> Long.compare(b.estimatedBytes(), a.estimatedBytes()))
                 .limit(3)
                 .map(e -> e.componentName() + " " + e.formattedBytes())
@@ -1268,6 +1287,17 @@ public class ServiceManager implements IMonitorable {
                 topOffenders,
                 formatHeapRecommendation(recommendedHeapBytes));
         }
+    }
+
+    /**
+     * Tells whether an estimate is memory of the Java heap, the memory {@code -Xmx} bounds.
+     *
+     * @param estimate The estimate
+     * @return {@code false} for an estimate of category
+     *         {@link MemoryEstimate.Category#OUTSIDE_HEAP}, {@code true} for every other
+     */
+    private static boolean isOnHeap(MemoryEstimate estimate) {
+        return estimate.category() != MemoryEstimate.Category.OUTSIDE_HEAP;
     }
 
     /**
@@ -1371,6 +1401,9 @@ public class ServiceManager implements IMonitorable {
                     ? serviceConfig.getDouble("options.organismDensityFactor")
                     : SimulationParameters.DEFAULT_ORGANISM_DENSITY_FACTOR;
                 int maxOrganisms = Math.max(1, (int) (totalCells * organismDensityFactor));
+                long estimatedGenerationTicks = serviceConfig.hasPath("options.estimatedGenerationTicks")
+                    ? serviceConfig.getLong("options.estimatedGenerationTicks")
+                    : SimulationParameters.DEFAULT_ESTIMATED_GENERATION_TICKS;
 
                 // Read delta compression parameters
                 int samplingInterval = serviceConfig.hasPath("options.samplingInterval")
@@ -1396,7 +1429,7 @@ public class ServiceManager implements IMonitorable {
                 return new SimulationParameters(
                     shape, totalCells, totalCells, maxOrganisms,
                     samplingInterval, accumulatedDeltaInterval,
-                    snapshotInterval, chunkInterval, estimatedDeltaRatio
+                    snapshotInterval, chunkInterval, estimatedDeltaRatio, estimatedGenerationTicks
                 );
             }
         }

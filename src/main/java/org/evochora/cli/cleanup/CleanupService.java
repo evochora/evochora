@@ -6,12 +6,13 @@ import java.nio.file.PathMatcher;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import com.typesafe.config.Config;
 
 /**
- * Orchestrates cleanup of simulation runs across storage, database, and topics.
+ * Orchestrates cleanup of simulation runs across storage, database, topics and analytics.
  * <p>
  * Uses glob patterns to determine which runs to keep or delete.
  */
@@ -20,6 +21,7 @@ public class CleanupService {
     private final StorageCleaner storageCleaner;
     private final DatabaseCleaner databaseCleaner;
     private final TopicCleaner topicCleaner;
+    private final Config config;
 
     /**
      * Statistics for a single cleanup area.
@@ -35,11 +37,14 @@ public class CleanupService {
      * @param storage storage directory statistics (null if not processed)
      * @param database database schema statistics (null if not processed)
      * @param topics topic queue statistics (null if not processed)
+     * @param analytics statistics of each analytics resource, by its name, in the order of the
+     *                  configuration (null if not processed; empty where none is configured)
      */
     public record CleanupResult(
         AreaStats storage,
         AreaStats database,
-        AreaStats topics
+        AreaStats topics,
+        Map<String, AreaStats> analytics
     ) {}
 
     /**
@@ -51,6 +56,7 @@ public class CleanupService {
         this.storageCleaner = new StorageCleaner(config);
         this.databaseCleaner = new DatabaseCleaner(config);
         this.topicCleaner = new TopicCleaner(config);
+        this.config = config;
     }
 
     /**
@@ -61,6 +67,7 @@ public class CleanupService {
      * @param doStorage whether to clean storage
      * @param doDatabase whether to clean database
      * @param doTopics whether to clean topics
+     * @param doAnalytics whether to clean analytics
      * @param force if true, execute deletion; if false, dry-run only
      * @param out output writer for progress information
      * @return cleanup result with statistics
@@ -72,6 +79,22 @@ public class CleanupService {
             boolean doStorage,
             boolean doDatabase,
             boolean doTopics,
+            boolean doAnalytics,
+            boolean force,
+            PrintWriter out) throws Exception {
+        try (AnalyticsCleaner analyticsCleaner = new AnalyticsCleaner(config)) {
+            return cleanup(pattern, keepMode, doStorage, doDatabase, doTopics, doAnalytics ? analyticsCleaner : null,
+                force, out);
+        }
+    }
+
+    private CleanupResult cleanup(
+            String pattern,
+            boolean keepMode,
+            boolean doStorage,
+            boolean doDatabase,
+            boolean doTopics,
+            AnalyticsCleaner analyticsCleaner,
             boolean force,
             PrintWriter out) throws Exception {
 
@@ -89,6 +112,9 @@ public class CleanupService {
         }
         if (doTopics) {
             allRunIds.addAll(topicCleaner.listRunIds());
+        }
+        if (analyticsCleaner != null) {
+            allRunIds.addAll(analyticsCleaner.listRunIds());
         }
 
         // Partition runs into keep/delete based on pattern and mode
@@ -138,7 +164,12 @@ public class CleanupService {
             topicsStats = topicCleaner.cleanup(toKeep, toDelete, force, out);
         }
 
-        return new CleanupResult(storageStats, databaseStats, topicsStats);
+        Map<String, AreaStats> analyticsStats = null;
+        if (analyticsCleaner != null) {
+            analyticsStats = analyticsCleaner.cleanup(toKeep, toDelete, force, out);
+        }
+
+        return new CleanupResult(storageStats, databaseStats, topicsStats, analyticsStats);
     }
 
     /**

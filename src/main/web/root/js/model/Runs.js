@@ -33,17 +33,6 @@ const STATE_HINT = {
 const numberText = value => value === null || value === undefined ? NO_VALUE : groupDigits(value);
 
 /**
- * When a run was started, read from its ID, which begins with the date and the time.
- *
- * @param {string} runId
- * @returns {string} "2026-11-20 20:47", or the ID itself where it does not begin that way
- */
-export function startedAt(runId) {
-    const m = runId.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/);
-    return m ? m[1] + '-' + m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5] : runId;
-}
-
-/**
  * What never changes about a run, taken from its metadata.
  *
  * @param {object} metadata - The metadata the node answers for the run
@@ -123,20 +112,20 @@ export function activeRunIdOf(status) {
 export function nodeStateOf(status, activeRunHasData) {
     if (engineOf(status).state === 'PAUSED') return 'paused';
     if (status.status === 'DEGRADED') return 'degraded';
-    if (status.status !== 'RUNNING') return 'none';
+    if (status.status !== 'RUNNING' || engineOf(status).state !== 'RUNNING') return 'none';
     return activeRunIdOf(status) && !activeRunHasData ? 'starting' : 'running';
 }
 
 /**
- * The runs in the order the table lists them: the newest first. A run that simulates but is not
- * indexed yet is listed all the same, at the top.
+ * The runs in the order the table lists them: the order the node lists them in, the newest first.
+ * A run that simulates but is not indexed yet is listed all the same, at the top.
  *
- * @param {Array<{runId: string, startTime: number}>} listed - The runs the node has indexed
+ * @param {Array<{runId: string}>} listed - The runs the node has indexed, in its order
  * @param {string|null} activeRunId
  * @returns {string[]}
  */
 export function orderRunIds(listed, activeRunId) {
-    const runIds = [...listed].sort((a, b) => b.startTime - a.startTime).map(run => run.runId);
+    const runIds = listed.map(run => run.runId);
     if (activeRunId && !runIds.includes(activeRunId)) runIds.unshift(activeRunId);
     return runIds;
 }
@@ -188,6 +177,8 @@ export function toolLinks(runId, carried = {}) {
  *
  * @param {object} known
  * @param {string[]} known.runIds - The runs in the order of the table
+ * @param {Object<string, string>} known.labels - The label the node gives each run it lists; a run
+ *     it does not list yet is shown by its ID
  * @param {Object<string, {name: string, size: string, topology: string, sampling: number}>} known.facts
  * @param {Object<string, {minTick: number, maxTick: number, alive: number|null, born: number|null}>} known.recorded
  * @param {string|null} known.activeRunId - The run the node simulates
@@ -199,7 +190,7 @@ export function toolLinks(runId, carried = {}) {
  *     with it whether the table has a column for names. A row holds the texts of its cells; mark
  *     and toggle are null for every run but the one the node simulates.
  */
-export function describeRuns({ runIds, facts, recorded, activeRunId, state, togglePending, carried = {} }) {
+export function describeRuns({ runIds, labels, facts, recorded, activeRunId, state, togglePending, carried = {} }) {
     const named = runIds.some(runId => facts[runId] && facts[runId].name);
     const rows = runIds.map(runId => {
         const live = runId === activeRunId;
@@ -207,7 +198,7 @@ export function describeRuns({ runIds, facts, recorded, activeRunId, state, togg
         const paused = state === 'paused';
         return {
             runId,
-            started: startedAt(runId),
+            label: labels[runId] || runId,
             live,
             state: live ? state : null,
             mark: live ? { state, hint: STATE_HINT[state] || '' } : null,

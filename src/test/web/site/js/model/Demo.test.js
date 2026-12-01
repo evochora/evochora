@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { describeEntry, hasTicks, namingOf, orderRunIds, samplingText, startedOn } from '../../../../../../infrastructure/demo/site/js/model/Demo.js';
+import { describeEntry, hasTicks, namingOf, samplingText } from '../../../../../../infrastructure/demo/site/js/model/Demo.js';
 
-const RUN = '20261120-20342916-f039496a-f0ca-48c9-a876-627026137174';
+const RUN_ID = '20261120-20342916-f039496a-f0ca-48c9-a876-627026137174';
+
+/** The run as the node lists it. */
+const RUN = { runId: RUN_ID, label: '2026-11-20/20:34:29-7174' };
 
 /** The metadata of a run as the node answers it. */
 const metadata = (experiment, changes = {}) => ({
@@ -13,18 +16,6 @@ const metadata = (experiment, changes = {}) => ({
 
 const plain = text => ({ text, strong: false });
 const strong = text => ({ text, strong: true });
-
-describe('the runs of the demo', () => {
-    test('are listed the newest first', () => {
-        expect(orderRunIds([{ runId: 'a', startTime: 1 }, { runId: 'c', startTime: 3 }, { runId: 'b', startTime: 2 }])).toEqual(['c', 'b', 'a']);
-    });
-
-    test('leave the list the node answered as it is', () => {
-        const listed = [{ runId: 'a', startTime: 1 }, { runId: 'b', startTime: 2 }];
-        orderRunIds(listed);
-        expect(listed.map(run => run.runId)).toEqual(['a', 'b']);
-    });
-});
 
 describe('the ticks of a run', () => {
     test('are none without an answer or without a last tick', () => {
@@ -83,16 +74,15 @@ describe('the entry of a run', () => {
                 [strong('61,600'), plain(' organisms born')]
             ],
             links: [
-                { label: 'Open in Visualizer', url: '/visualizer/?runId=' + RUN },
-                { label: 'Open in Analyzer', url: '/analyzer/?runId=' + RUN }
+                { label: 'Open in Visualizer', url: '/visualizer/?runId=' + RUN_ID },
+                { label: 'Open in Analyzer', url: '/analyzer/?runId=' + RUN_ID }
             ]
         });
     });
 
-    test('is titled by the day it was started where the run has no name', () => {
-        expect(describeEntry(RUN, metadata(), ticks, organisms).title).toBe('Run of 2026-11-20');
-        expect(describeEntry(RUN, metadata('unnamed'), ticks, organisms).title).toBe('Run of 2026-11-20');
-        expect(startedOn('my-run')).toBe('my-run');
+    test('is titled by the label the node gives it where the run has no name', () => {
+        expect(describeEntry(RUN, metadata(), ticks, organisms).title).toBe('Run 2026-11-20/20:34:29-7174');
+        expect(describeEntry(RUN, metadata('unnamed'), ticks, organisms).title).toBe('Run 2026-11-20/20:34:29-7174');
     });
 
     test('names a fork by the stretch of its parent run it holds', () => {
@@ -102,7 +92,7 @@ describe('the entry of a run', () => {
 
     test('of a run without metadata has a title, its ticks and births, and nothing of the metadata', () => {
         const entry = describeEntry(RUN, null, ticks, organisms);
-        expect(entry.title).toBe('Run of 2026-11-20');
+        expect(entry.title).toBe('Run 2026-11-20/20:34:29-7174');
         expect(entry.description).toBe('');
         expect(entry.facts).toEqual([[strong('2,490,000'), plain(' ticks')], [strong('61,600'), plain(' organisms born')]]);
     });
@@ -126,6 +116,6 @@ describe('the entry of a run', () => {
     });
 
     test('opens the run by its encoded ID', () => {
-        expect(describeEntry('a b&c', null, null).links[0].url).toBe('/visualizer/?runId=a%20b%26c');
+        expect(describeEntry({ runId: 'a b&c', label: 'a b&c' }, null, null).links[0].url).toBe('/visualizer/?runId=a%20b%26c');
     });
 });

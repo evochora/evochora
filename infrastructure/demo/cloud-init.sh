@@ -76,10 +76,7 @@ fi
 # --- Application Directory Structure ---
 echo "--- Preparing application directories ---"
 APP_DIR="$MOUNT_POINT/app"
-mkdir -p "$APP_DIR/evochora-data/storage"
-mkdir -p "$APP_DIR/evochora-data/database"
-mkdir -p "$APP_DIR/evochora-data/topic"
-mkdir -p "$APP_DIR/evochora-data/queue"
+mkdir -p "$APP_DIR/evochora-data"
 mkdir -p "$APP_DIR/config"
 chown -R ubuntu:ubuntu "$APP_DIR"
 

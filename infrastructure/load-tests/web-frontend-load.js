@@ -1,6 +1,7 @@
 import { sleep } from 'k6';
 import http from 'k6/http';
 import { Rate } from 'k6/metrics';
+import { intervalFor, tableOf } from '../../src/main/web/analyzer/js/model/CardTable.js';
 
 // Every request that is not answered with 200 counts as an error
 export let errorRate = new Rate('errors');
@@ -14,7 +15,8 @@ const SCENARIO = __ENV.SCENARIO || 'mixed';
 // The requests by what they ask for. A request carries one of these names, so that the summary
 // lists the response times of each kind instead of one line per tick.
 const KINDS = ['metadata', 'ticks', 'environment 800x600', 'environment 100x50', 'organisms', 'organism details',
-               'analyzer runs', 'analyzer manifest', 'analyzer tick range', 'analyzer parquet'];
+               'analyzer runs', 'analyzer manifest', 'analyzer run range', 'analyzer parquet',
+               'analyzer companion'];
 
 const thresholds = {
   errors: ['rate<0.01'],             // Error rate should be below 1%
@@ -35,6 +37,12 @@ export let options = {
 // What a browser accepts: without it the node answers uncompressed, and the test would measure the
 // line to the node instead of the node
 const HEADERS = { 'Accept-Encoding': 'gzip, deflate, br, zstd' };
+
+// How wide the analyzer takes a card to be before it is laid out, and how many pixels one bar and
+// one point of a line need; together they give the points a card draws at its finest resolution
+const CARD_WIDTH = 800;
+const PIXELS_PER_BAR = 9;
+const PIXELS_PER_LINE_POINT = 5;
 
 // Requests the path with its parameters, the run among them where one is given, and counts the
 // answer as an error unless it is 200
@@ -140,16 +148,52 @@ function analyzerScenario() {
   // 1. The runs of the node
   if (get('analyzer runs', '/analyzer/api/runs').status !== 200) return;
 
-  // 2. The manifest, which names the metrics
+  // 2. The manifest, which names the cards and describes the tables
   const manifest = jsonOf(get('analyzer manifest', '/analyzer/api/manifest'));
   if (!manifest || !manifest.metrics) return;
 
-  // 3. Every metric as the Analyzer's page loads it: the range of its ticks, then its data as
-  //    Parquet at the level of detail the node chooses
-  manifest.metrics.forEach(metric => {
-    get('analyzer tick range', '/analyzer/api/tick-range', { metric: metric.id });
-    get('analyzer parquet', '/analyzer/api/parquet', { metric: metric.id });
+  // 3. The ticks the run holds, which every card shows
+  const range = jsonOf(get('analyzer run range', '/analyzer/api/run-range'));
+  const from = range ? range.tickMin : null;
+  const to = range ? range.tickMax : null;
+
+  // 4. Every card as the analyzer's page loads it: its rows over the run at the tick interval
+  //    that gives no more rows than it draws points, and its companions - those that follow the
+  //    card at the card's tick interval, the others whole and once for the page
+  const wholeTables = new Set();
+  manifest.metrics.forEach(card => {
+    let interval = null;
+    if (!(card.visualization && card.visualization.config && card.visualization.config.derived)) {
+      const table = tableOf(manifest.tables, card);
+      interval = intervalFor(table, pointsOf(card), from, to);
+      get('analyzer parquet', '/analyzer/api/parquet', readParams(table.id, interval, from, to));
+    }
+    (card.companions || []).forEach(companion => {
+      if (companion.followsResolution && interval != null) {
+        get('analyzer companion', '/analyzer/api/parquet', readParams(companion.tableId, interval, from, to));
+      } else if (!wholeTables.has(companion.tableId)) {
+        wholeTables.add(companion.tableId);
+        get('analyzer companion', '/analyzer/api/parquet', { table: companion.tableId });
+      }
+    });
   });
 
   sleep(1);
+}
+
+// The points a card draws at its finest resolution, as the analyzer counts them
+function pointsOf(card) {
+  const type = (card.visualization && card.visualization.type) || '';
+  const perPoint = type.includes('bar') ? PIXELS_PER_BAR : PIXELS_PER_LINE_POINT;
+  const target = Math.max(20, Math.floor(CARD_WIDTH / perPoint));
+  return card.maxDataPoints ? Math.min(card.maxDataPoints, target) : target;
+}
+
+// The parameters of a request for a table over the run, at a tick interval or as written
+function readParams(table, interval, from, to) {
+  const params = { table };
+  if (interval != null) params.interval = interval;
+  if (from != null) params.tickFrom = from;
+  if (to != null) params.tickTo = to;
+  return params;
 }

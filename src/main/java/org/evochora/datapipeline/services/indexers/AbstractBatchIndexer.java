@@ -376,8 +376,8 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     /**
      * Commits the pending chunks because the oldest of them has reached {@code flushTimeoutMs}.
      * <p>
-     * A failed commit discards the pending chunks. Their batches stay unacknowledged, so the
-     * topic redelivers them after the claim timeout and they are processed again.
+     * A failed commit is logged and recorded here and goes no further; what it leaves behind is
+     * described at {@link #streamingCommitAndAck()}.
      */
     private void commitPendingChunksOnTimeout() {
         try {
@@ -386,8 +386,6 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             log.warn("Streaming commit failed (uncommitted chunks discarded, will be reprocessed on redelivery): {}", e.getMessage());
             recordError("STREAMING_COMMIT_FAILED", "Streaming commit failed",
                 "Error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-            streamingTracker.clear();
-            streamingUncommittedChunks = 0;
         }
     }
 
@@ -599,6 +597,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * Called when the uncommitted chunk count reaches {@code insertBatchSize}, when the oldest
      * uncommitted chunk has waited {@code flushTimeoutMs}, or during shutdown. After committing,
      * drains all fully completed batches from the tracker and ACKs their topic messages.
+     * <p>
+     * A failed commit discards every pending chunk and every batch the tracker holds, whichever
+     * of the three triggered it: none of those batches is acknowledged, so the topic redelivers
+     * them after the claim timeout and they are processed again. A batch kept in the tracker would
+     * otherwise be marked committed by the next commit, which does not hold its chunks, and be
+     * acknowledged without its data written.
      *
      * @throws Exception if commit or ACK fails
      */
@@ -610,6 +614,10 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             ackCompletedBatches();
 
             streamingUncommittedChunks = 0;
+        } catch (Exception e) {
+            streamingTracker.clear();
+            streamingUncommittedChunks = 0;
+            throw e;
         } finally {
             setShutdownPhase(ShutdownPhase.WAITING);
         }

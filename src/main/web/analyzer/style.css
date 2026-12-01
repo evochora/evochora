@@ -369,8 +369,8 @@ main.container {
     background-color: var(--bg-secondary);
 }
 
-/* A level the reader chose stands out from one the card chose for the tick window: the card's
-   choice is marked quietly, the reader's is filled */
+/* A resolution the reader chose stands out from one the card chose for the tick window: the
+   card's choice is marked quietly, the reader's is filled */
 .resolution-chip.active.pinned {
     background-color: var(--accent-blue);
     border-color: var(--accent-blue);

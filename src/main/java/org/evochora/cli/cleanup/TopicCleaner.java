@@ -7,8 +7,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.activemq.artemis.api.core.SimpleString;
 import org.apache.activemq.artemis.api.core.TransportConfiguration;
@@ -17,6 +15,7 @@ import org.apache.activemq.artemis.core.config.impl.ConfigurationImpl;
 import org.apache.activemq.artemis.core.remoting.impl.invm.InVMAcceptorFactory;
 import org.apache.activemq.artemis.core.server.ActiveMQServer;
 import org.apache.activemq.artemis.core.server.embedded.EmbeddedActiveMQ;
+import org.evochora.datapipeline.utils.RunIds;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,12 +30,6 @@ import com.typesafe.config.Config;
 public class TopicCleaner {
 
     private static final Logger log = LoggerFactory.getLogger(TopicCleaner.class);
-
-    /**
-     * Pattern to extract runId from topic/queue names.
-     * Matches: topicName_YYYYMMDD-HHmmssSS-UUID
-     */
-    private static final Pattern RUN_ID_PATTERN = Pattern.compile(".*_([0-9]{8}-[0-9]{8}-[a-f0-9-]{36})$");
 
     private final String dataDirectory;
 
@@ -224,11 +217,7 @@ public class TopicCleaner {
      * @return the run ID, or null if not a simulation topic
      */
     private String extractRunId(String name) {
-        Matcher matcher = RUN_ID_PATTERN.matcher(name);
-        if (matcher.matches()) {
-            return matcher.group(1);
-        }
-        return null;
+        return RunIds.atEndOf(name).orElse(null);
     }
 
     /**

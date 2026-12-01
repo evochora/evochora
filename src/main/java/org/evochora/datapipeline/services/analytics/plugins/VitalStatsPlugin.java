@@ -2,7 +2,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +11,7 @@ import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -21,33 +20,36 @@ import org.evochora.datapipeline.api.contracts.TickData;
  * Tracks births and deaths over time, the deaths split by what killed the organism.
  * <p>
  * <strong>Architecture:</strong> This plugin is completely <strong>stateless</strong>.
- * It stores only raw "facts" that can be extracted from a single tick: the organisms created so
- * far, the organisms alive, and the organisms the recording reports as dead, by cause.
+ * It stores only raw "facts" that can be extracted from a single tick: the organisms the recording
+ * reports as born since the recording before it, the organisms alive, and the organisms the
+ * recording reports as dead, by cause.
+ * <p>
+ * <strong>Births.</strong> A birth is counted by the recording that first reports the organism:
+ * the one whose tick is the first at or after its birth tick, which is the recording whose window
+ * since the recording before it holds the birth tick. The organisms a run starts with are births of
+ * its first recording. The births of a stretch of ticks therefore agree with the rows of the
+ * {@code births} table for it, which holds one row per organism by the same rule.
  * <p>
  * <strong>Causes.</strong> {@link DeathCause} reads the cause of each death from the dead
  * organism's state, by the rule the runtime kills with.
  * <p>
- * <strong>Why this plugin must see every recording.</strong> A dead organism appears in exactly one
- * recording and is removed afterwards, so the per-cause counts are complete only if no recording
- * is skipped. The number of births needs no such care: {@code total_born} is a running total kept
- * by the simulation, which survives a resume and whose difference is exact on every level of
- * detail.
+ * <strong>Why this plugin must see every recording.</strong> A newborn and a dead organism are each
+ * reported by exactly one recording, so the counts are complete only if no recording is skipped.
  * <p>
- * <strong>Levels of detail.</strong> The two running totals are states and are sampled. The deaths
- * by cause are events of one recording and are declared {@link Aggregation#SUM}, so a coarser
- * level adds the recordings of its window instead of keeping one of them: every level holds all
- * the deaths of the run with their causes.
+ * <strong>Tick intervals.</strong> The organisms alive are a state and are sampled. The births
+ * and the deaths by cause are events of one recording and are declared {@link Aggregation#SUM}, so
+ * a row that stands for a tick range adds up the recordings of the range instead of keeping one of
+ * them: at every tick interval the rows hold all the births and deaths of the run.
  * <p>
  * <strong>Query-Time Computation:</strong>
  * <pre>
  * 1. Take the width of one window from the card, which asks for as many as it can show
- * 2. For each row: births = delta(total_born)
- * 3. Aggregate by bucket: the births and the deaths of each cause added up
+ * 2. Aggregate by bucket: the births and the deaths of each cause added up
  * </pre>
  */
 public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
 
-    /** How many columns stand before the deaths by cause: tick, total_born and alive_count. */
+    /** How many columns stand before the deaths by cause: tick, births and alive_count. */
     private static final int COLUMNS_BEFORE_CAUSES = 3;
 
     /** The colour each cause of death is drawn in on the card. */
@@ -56,23 +58,24 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
         "entropy", "#c084fc");
 
     /** Schema stores only raw facts - no derived values */
-    private static final ParquetSchema SCHEMA = schema();
+    private static final TableSchema SCHEMA = schema();
 
     /**
-     * Builds the schema: the two running totals, and one column of deaths per cause
+     * Builds the schema: the births, the organisms alive, and one column of deaths per cause
      * {@link DeathCause} knows, in its order.
      *
      * @return the schema
      */
-    private static ParquetSchema schema() {
-        ParquetSchema.Builder builder = ParquetSchema.builder(
-                "Births and deaths. One row per recorded tick. The births between two rows are the "
-                + "change of total_born, which is exact on every level of detail. The deaths are "
-                + "counted by cause, and a row of a coarser level holds the deaths of all the "
-                + "recorded ticks it stands for.")
+    private static TableSchema schema() {
+        TableSchema.Builder builder = TableSchema.builder(
+                "Births and deaths. One row per recorded tick. The births and the deaths are those "
+                + "the recorded tick reports, the deaths counted by cause, and a row that stands for "
+                + "a tick range holds the births and deaths of all the recorded ticks in it.")
             .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.")
-            .column("total_born", ColumnType.BIGINT,
-                "Organisms created since the run began, the ancestors included.")
+            .column("births", ColumnType.INTEGER, Aggregation.SUM,
+                "Organisms born after the previous recorded tick. The ancestors of a run count as "
+                + "born at the tick the run starts with, so its first recorded tick reports them. "
+                + "A newborn is reported by one recorded tick only.")
             .column("alive_count", ColumnType.INTEGER, "Organisms alive at the tick.");
         for (String cause : DeathCause.CAUSES) {
             builder.column(columnOf(cause), ColumnType.INTEGER, Aggregation.SUM,
@@ -96,6 +99,9 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
     /** Reads the cause of a death; {@code null} until a run has been supplied. */
     private DeathCause deathCause;
 
+    /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
+    private PreviousRecordedTick previousRecordedTick;
+
     @Override
     protected Fixed fixedSamplingInterval() {
         return new Fixed(1, "a dead organism is reported in exactly one recording and removed "
@@ -107,11 +113,12 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
         super.initialize(context);
         if (context != null) {
             this.deathCause = DeathCause.forRun(metricId, context);
+            this.previousRecordedTick = new PreviousRecordedTick(context.getMetadata());
         }
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 
@@ -122,10 +129,10 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
      * available in the TickData, with no reference to previous ticks.
      *
      * @param tick The tick data to process
-     * @return Single row with tick, total_born, alive_count and the deaths of each cause
+     * @return Single row with tick, births, alive_count and the deaths of each cause
      * @throws IllegalStateException if the plugin was initialized without an analytics context,
-     *         since the limit a death by entropy is recognized by would then be unknown, or if a
-     *         dead organism's state fits no cause of death
+     *         since the limit a death by entropy is recognized by and the window a birth belongs to
+     *         would then be unknown, or if a dead organism's state fits no cause of death
      */
     @Override
     public List<Object[]> extractRows(TickData tick) {
@@ -133,9 +140,14 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
             throw new IllegalStateException("Metric '" + metricId + "': the cause of a death cannot "
                 + "be read because the plugin was initialized without an analytics context.");
         }
+        int births = 0;
         int aliveCount = 0;
         int[] deaths = new int[DeathCause.CAUSES.size()];
+        long previousRecording = previousRecordedTick.of(tick.getTickNumber());
         for (OrganismState org : tick.getOrganismsList()) {
+            if (org.getBirthTick() > previousRecording) {
+                births++;
+            }
             if (!org.getIsDead()) {
                 aliveCount++;
             } else {
@@ -144,7 +156,7 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
         }
         Object[] row = new Object[COLUMNS_BEFORE_CAUSES + deaths.length];
         row[0] = tick.getTickNumber();
-        row[1] = tick.getTotalOrganismsCreated();
+        row[1] = births;
         row[2] = aliveCount;
         for (int cause = 0; cause < deaths.length; cause++) {
             row[COLUMNS_BEFORE_CAUSES + cause] = deaths[cause];
@@ -160,38 +172,28 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
      * very long simulations.
      * <p>
      * Deaths are returned as negative values, one column per cause, for mirrored stacked bars.
-     * The first row of the data has no predecessor and therefore no births.
      *
      * @return SQL query string with {table} placeholder
      */
     private String generateAggregatedQuery() {
-        StringBuilder carried = new StringBuilder();
         StringBuilder summed = new StringBuilder();
         for (String cause : DeathCause.CAUSES) {
             String column = columnOf(cause);
-            carried.append(",\n        ").append(column);
             summed.append(",\n    (-SUM(").append(column).append("))::BIGINT AS ").append(column);
         }
         return """
             WITH
-            %s,
-            computed AS (
-                SELECT
-                    tick,
-                    window_tick,
-                    COALESCE(total_born - LAG(total_born) OVER (ORDER BY tick), 0) AS births%s
-                FROM window_rows
-            )
-            -- A window the level holds no recording in carries nothing rather than zeros: the
-            -- level knows nothing there, which is not the same as nobody having been born
+            %s
+            -- A window the loaded rows hold no recording in carries nothing rather than zeros:
+            -- the table knows nothing there, which is not the same as nobody having been born
             SELECT
                 windows.window_tick AS tick,
                 SUM(births)::BIGINT AS births%s
-            FROM windows LEFT JOIN computed
-                ON computed.window_tick = windows.window_tick
+            FROM windows LEFT JOIN window_rows
+                ON window_rows.window_tick = windows.window_tick
             GROUP BY windows.window_tick
             ORDER BY tick
-            """.formatted(windowSource(), carried, summed);
+            """.formatted(windowSource(), summed);
     }
 
     @Override
@@ -201,12 +203,6 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
         entry.name = "Birth & Death Rates";
         entry.description = "Births (up) and deaths by cause (down) over time.";
 
-        // Generate dataSources for all configured LOD levels
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
 
         // The births, and one series per cause of death in the order DeathCause numbers them
         List<String> series = new ArrayList<>();

@@ -23,12 +23,9 @@ import java.util.List;
  * <pre>{@code
  * QuerySpec spec = QuerySpec.builder()
  *     .baseColumn("tick")
- *     .baseColumn("total_born")
  *     .baseColumn("alive_count")
- *     .computedColumn("births", ComputedColumn.delta("total_born"))
- *     .computedColumn("deaths", ComputedColumn.expression(
- *         "(LAG(alive_count) OVER (ORDER BY tick) + births) - alive_count"))
- *     .outputColumns("tick", "births", "deaths")
+ *     .computedColumn("growth", ComputedColumn.delta("alive_count"))
+ *     .outputColumns("tick", "alive_count", "growth")
  *     .build();
  * }</pre>
  */
@@ -93,9 +90,9 @@ public class QuerySpec {
      * @param schema The schema to create passthrough spec for
      * @return QuerySpec that passes through all columns unchanged
      */
-    public static QuerySpec passthrough(ParquetSchema schema) {
+    public static QuerySpec passthrough(TableSchema schema) {
         Builder builder = builder();
-        for (ParquetSchema.Column col : schema.getColumns()) {
+        for (TableSchema.Column col : schema.getColumns()) {
             builder.baseColumn(col.name());
         }
         return builder.build();
