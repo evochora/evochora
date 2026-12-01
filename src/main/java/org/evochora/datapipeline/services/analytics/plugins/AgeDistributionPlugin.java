@@ -7,7 +7,7 @@ import java.util.List;
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -25,7 +25,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  */
 public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "How old the living organisms are, as percentiles of their age. One row per recorded "
             + "tick. All ages are 0 when no organism is alive.")
         .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.")
@@ -39,7 +39,7 @@ public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
         .build();
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

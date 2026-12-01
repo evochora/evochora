@@ -9,7 +9,7 @@ import java.util.Locale;
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.delta.ICellStateSource;
@@ -50,7 +50,7 @@ public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
     /** Count slot for a molecule whose type is not registered. */
     private static final int UNKNOWN_SLOT = COUNT_COLUMNS.size() - 1;
 
-    private static final ParquetSchema SCHEMA = buildSchema();
+    private static final TableSchema SCHEMA = buildSchema();
 
     /**
      * Builds the column name of every count slot: {@code <lowercased type name>_cells} for each
@@ -87,12 +87,12 @@ public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
     }
 
     /**
-     * Builds the Parquet schema: the tick, one column per count slot, then the empty count.
+     * Builds the schema of the table: the tick, one column per count slot, then the empty count.
      *
      * @return The schema of this metric's rows.
      */
-    private static ParquetSchema buildSchema() {
-        ParquetSchema.Builder builder = ParquetSchema.builder(
+    private static TableSchema buildSchema() {
+        TableSchema.Builder builder = TableSchema.builder(
                 "What the cells of the environment hold, by molecule type. One row per recorded "
                 + "tick; the counts of a row add up to the number of cells of the environment.")
             .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.");
@@ -119,7 +119,7 @@ public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

@@ -13,7 +13,7 @@ import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -71,17 +71,17 @@ class VariationSourcesPluginTest {
 
     @Test
     void schemaCarriesTheRecordingAndOneCountPerSource() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
-        List<ParquetSchema.Column> columns = schema.getColumns();
+        List<TableSchema.Column> columns = schema.getColumns();
         assertThat(schema.getColumnCount()).isEqualTo(COUNT_COLUMNS.size() + 1);
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(columns.subList(1, columns.size()))
-            .extracting(ParquetSchema.Column::name)
+            .extracting(TableSchema.Column::name)
             .containsExactlyElementsOf(COUNT_COLUMNS);
         assertThat(columns.subList(1, columns.size()))
-            .extracting(ParquetSchema.Column::type)
+            .extracting(TableSchema.Column::type)
             .containsOnly(ColumnType.INTEGER);
     }
 
@@ -89,11 +89,11 @@ class VariationSourcesPluginTest {
     void theCountsAreSummedOverATickRangeAndTheTickIsSampled() {
         // Births happen between two recordings, so a row that stands for a tick range has to add
         // the recordings of the range; the tick names the row and is taken from its first row
-        List<ParquetSchema.Column> columns = plugin.getSchema().getColumns();
+        List<TableSchema.Column> columns = plugin.getSchema().getColumns();
 
         assertThat(columns.get(0).aggregation()).isEqualTo(Aggregation.SAMPLE);
         assertThat(columns.subList(1, columns.size()))
-            .extracting(ParquetSchema.Column::aggregation)
+            .extracting(TableSchema.Column::aggregation)
             .containsOnly(Aggregation.SUM);
     }
 

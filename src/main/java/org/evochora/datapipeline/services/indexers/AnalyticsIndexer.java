@@ -10,8 +10,8 @@ import java.util.Set;
 
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
 import org.evochora.datapipeline.api.analytics.TableDescription;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -158,7 +158,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                 plugin.configure(pluginOptions);
 
                 // Validate schema is defined
-                ParquetSchema schema = plugin.getSchema();
+                TableSchema schema = plugin.getSchema();
                 if (schema == null) {
                     throw new IllegalArgumentException("Plugin " + className + " returned null schema");
                 }
@@ -622,9 +622,9 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * @param schema The schema of the row's table
      * @return Estimated bytes per row
      */
-    private static long estimateRowBytes(ParquetSchema schema) {
+    private static long estimateRowBytes(TableSchema schema) {
         long bytes = ROW_ARRAY_BYTES;
-        for (ParquetSchema.Column col : schema.getColumns()) {
+        for (TableSchema.Column col : schema.getColumns()) {
             bytes += switch (col.type()) {
                 case VARCHAR -> TEXT_VALUE_BYTES;
                 case BIGINT, INTEGER, DOUBLE, BOOLEAN -> BOXED_VALUE_BYTES;

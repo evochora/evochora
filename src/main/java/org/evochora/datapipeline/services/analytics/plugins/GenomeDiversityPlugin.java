@@ -8,7 +8,7 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -33,7 +33,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
  */
 public class GenomeDiversityPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "How varied the genomes of the living organisms are. One row per recorded tick. Living "
             + "organisms without a genome are left out of every value.")
         .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.")
@@ -72,7 +72,7 @@ public class GenomeDiversityPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

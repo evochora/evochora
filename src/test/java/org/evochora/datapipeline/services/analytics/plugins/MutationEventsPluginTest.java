@@ -10,7 +10,7 @@ import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -53,10 +53,10 @@ class MutationEventsPluginTest {
 
     @Test
     void schemaCarriesTheBirthTheEventAndTheMolecule() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema.getColumnCount()).isEqualTo(12);
-        List<ParquetSchema.Column> columns = schema.getColumns();
+        List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(columns.get(1).name()).isEqualTo("birth_tick");

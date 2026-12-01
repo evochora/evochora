@@ -3,7 +3,7 @@ package org.evochora.datapipeline.api.analytics;
 /**
  * What the rows of an analytics table are, which decides how the table can be read.
  * <p>
- * A plugin states the kind in its {@link ParquetSchema}. Whoever stores the table acts on that
+ * A plugin states the kind in its {@link TableSchema}. Whoever stores the table acts on that
  * statement and never on the plugin's type.
  */
 public enum TableKind {

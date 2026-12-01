@@ -10,8 +10,8 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -58,7 +58,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  */
 public class BirthsPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "Every organism of the run, at the beginning of its life: the newborn, its parent, their "
             + "genomes and how the newborn's genome came about. One row per organism. An ancestor, "
             + "one of the organisms a run starts with, has a row whose parent_id, "
@@ -115,7 +115,7 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

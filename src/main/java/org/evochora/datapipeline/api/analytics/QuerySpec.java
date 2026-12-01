@@ -90,9 +90,9 @@ public class QuerySpec {
      * @param schema The schema to create passthrough spec for
      * @return QuerySpec that passes through all columns unchanged
      */
-    public static QuerySpec passthrough(ParquetSchema schema) {
+    public static QuerySpec passthrough(TableSchema schema) {
         Builder builder = builder();
-        for (ParquetSchema.Column col : schema.getColumns()) {
+        for (TableSchema.Column col : schema.getColumns()) {
             builder.baseColumn(col.name());
         }
         return builder.build();

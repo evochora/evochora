@@ -5,7 +5,7 @@ import java.util.List;
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
 
 /**
@@ -16,7 +16,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
  */
 public class WrongTickTestPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder("Rows of a faulty test plugin.")
+    private static final TableSchema SCHEMA = TableSchema.builder("Rows of a faulty test plugin.")
         .column("tick", ColumnType.BIGINT, "The tick the plugin wrongly names.")
         .column("organisms", ColumnType.INTEGER, "Organisms of the recorded tick.")
         .build();
@@ -30,7 +30,7 @@ public class WrongTickTestPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

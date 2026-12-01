@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
@@ -66,7 +66,7 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
 
     private static final Map<Integer, String> OPCODE_TO_FAMILY_NAME = new HashMap<>();
     private static final List<String> FAMILY_NAMES;
-    private static final ParquetSchema SCHEMA;
+    private static final TableSchema SCHEMA;
 
     static {
         // Dynamically discover all instruction families from the Instruction class.
@@ -87,7 +87,7 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
         FAMILY_NAMES = familyClassToSimpleName.values().stream().sorted().collect(Collectors.toList());
         
         // Build schema dynamically from the discovered family names
-        ParquetSchema.Builder builder = ParquetSchema.builder(
+        TableSchema.Builder builder = TableSchema.builder(
             "Which instructions the living organisms execute, by instruction family. One row per "
             + "recorded tick. A recorded tick holds the one instruction each living organism "
             + "executed at it, so the rows are a sample of what runs.");
@@ -103,7 +103,7 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

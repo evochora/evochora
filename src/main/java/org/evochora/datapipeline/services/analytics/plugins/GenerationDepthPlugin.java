@@ -6,7 +6,7 @@ import java.util.List;
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -33,7 +33,7 @@ import com.typesafe.config.Config;
  */
 public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "How many replications separate the living organisms from the ancestors, the organisms "
             + "a run starts with. One row per recorded tick. Both values are 0 when no organism is "
             + "alive.")
@@ -66,7 +66,7 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

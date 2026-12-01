@@ -9,8 +9,8 @@ import java.util.Map;
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
@@ -51,7 +51,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  */
 public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "Which genome arose from which. One row per recorded tick, genome and parent genome, "
             + "wherever organisms born since the previous recorded tick carry a genome their parent "
             + "did not. A genome that arises again later has a row each time, so it can have more "
@@ -81,7 +81,7 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

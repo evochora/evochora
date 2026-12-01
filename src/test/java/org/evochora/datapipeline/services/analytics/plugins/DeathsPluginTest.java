@@ -11,7 +11,7 @@ import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -56,12 +56,12 @@ class DeathsPluginTest {
 
     @Test
     void schemaCarriesTheOrganismItsDeathTickAndTheCause() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
-        List<ParquetSchema.Column> columns = schema.getColumns();
-        assertThat(columns).extracting(ParquetSchema.Column::name)
+        List<TableSchema.Column> columns = schema.getColumns();
+        assertThat(columns).extracting(TableSchema.Column::name)
             .containsExactly("tick", "organism_id", "death_tick", "cause");
-        assertThat(columns).extracting(ParquetSchema.Column::type)
+        assertThat(columns).extracting(TableSchema.Column::type)
             .containsExactly(ColumnType.BIGINT, ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.INTEGER);
         assertThat(columns.get(3).description())
             .contains("0 (energy)").contains("1 (entropy)");

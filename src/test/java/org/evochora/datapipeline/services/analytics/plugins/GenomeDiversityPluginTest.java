@@ -10,7 +10,7 @@ import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -46,12 +46,12 @@ class GenomeDiversityPluginTest {
 
     @Test
     void testGetSchema_ReturnsCorrectColumns() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema).isNotNull();
         assertThat(schema.getColumnCount()).isEqualTo(5);
 
-        List<ParquetSchema.Column> columns = schema.getColumns();
+        List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
 

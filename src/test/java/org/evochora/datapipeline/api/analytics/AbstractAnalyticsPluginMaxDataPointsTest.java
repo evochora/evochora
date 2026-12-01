@@ -95,8 +95,8 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
     /** Minimal concrete plugin for testing AbstractAnalyticsPlugin. */
     private static class TestPlugin extends AbstractAnalyticsPlugin {
         @Override
-        public ParquetSchema getSchema() {
-            return ParquetSchema.builder("A table of a test.")
+        public TableSchema getSchema() {
+            return TableSchema.builder("A table of a test.")
                 .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.").build();
         }
 

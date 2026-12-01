@@ -12,7 +12,7 @@ import java.util.List;
  * <p>
  * <strong>Example:</strong>
  * <pre>{@code
- * ParquetSchema schema = ParquetSchema.builder("The living organisms and the births among them.")
+ * TableSchema schema = TableSchema.builder("The living organisms and the births among them.")
  *     .column("tick", ColumnType.BIGINT, "Tick of the recording.")
  *     .column("alive_count", ColumnType.INTEGER, "Organisms alive at the tick.")
  *     .column("avg_energy", ColumnType.DOUBLE, "Mean energy of the living organisms.")
@@ -34,13 +34,13 @@ import java.util.List;
  * <p>
  * <strong>Thread Safety:</strong> Immutable after construction.
  */
-public final class ParquetSchema {
+public final class TableSchema {
     
     private final String description;
     private final TableKind kind;
     private final List<Column> columns;
     
-    private ParquetSchema(String description, TableKind kind, List<Column> columns) {
+    private TableSchema(String description, TableKind kind, List<Column> columns) {
         this.description = description;
         this.kind = kind;
         this.columns = Collections.unmodifiableList(new ArrayList<>(columns));
@@ -176,7 +176,7 @@ public final class ParquetSchema {
     }
     
     /**
-     * Builder for constructing ParquetSchema instances.
+     * Builder for constructing TableSchema instances.
      */
     public static final class Builder {
         private final String description;
@@ -241,11 +241,11 @@ public final class ParquetSchema {
         /**
          * Builds the schema.
          *
-         * @return Immutable ParquetSchema
+         * @return Immutable TableSchema
          * @throws IllegalStateException if no columns were added, or a list of events declares a
          *         summed column
          */
-        public ParquetSchema build() {
+        public TableSchema build() {
             if (columns.isEmpty()) {
                 throw new IllegalStateException("Schema must have at least one column");
             }
@@ -260,7 +260,7 @@ public final class ParquetSchema {
                     }
                 }
             }
-            return new ParquetSchema(description, kind, columns);
+            return new TableSchema(description, kind, columns);
         }
     }
 }

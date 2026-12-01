@@ -8,28 +8,28 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit tests for {@link ParquetSchema}: what a column says about the way it is carried into a row
+ * Unit tests for {@link TableSchema}: what a column says about the way it is carried into a row
  * that stands for a tick range, and that a table and its columns say what they hold.
  */
 @Tag("unit")
-class ParquetSchemaTest {
+class TableSchemaTest {
 
     @Test
     void aColumnIsSampledUnlessItSaysOtherwise() {
-        ParquetSchema schema = ParquetSchema.builder("A table.")
+        TableSchema schema = TableSchema.builder("A table.")
             .column("tick", ColumnType.BIGINT, "A value.")
             .column("avg_energy", ColumnType.DOUBLE, "A value.")
             .build();
 
         assertThat(schema.getColumns())
-            .extracting(ParquetSchema.Column::aggregation)
+            .extracting(TableSchema.Column::aggregation)
             .containsOnly(Aggregation.SAMPLE);
         assertThat(schema.summedColumnIndexes()).isEmpty();
     }
 
     @Test
     void aColumnCarriesTheAggregationItWasDeclaredWith() {
-        ParquetSchema schema = ParquetSchema.builder("A table.")
+        TableSchema schema = TableSchema.builder("A table.")
             .column("tick", ColumnType.BIGINT, "A value.")
             .column("births", ColumnType.INTEGER, Aggregation.SUM, "A value.")
             .column("alive", ColumnType.INTEGER, "A value.")
@@ -37,7 +37,7 @@ class ParquetSchemaTest {
             .build();
 
         assertThat(schema.getColumns())
-            .extracting(ParquetSchema.Column::name, ParquetSchema.Column::aggregation)
+            .extracting(TableSchema.Column::name, TableSchema.Column::aggregation)
             .containsExactly(
                 tuple("tick", Aggregation.SAMPLE),
                 tuple("births", Aggregation.SUM),
@@ -47,7 +47,7 @@ class ParquetSchemaTest {
 
     @Test
     void theSummedColumnsAreFoundByTheirPositionInTheRow() {
-        ParquetSchema schema = ParquetSchema.builder("A table.")
+        TableSchema schema = TableSchema.builder("A table.")
             .column("tick", ColumnType.BIGINT, "A value.")
             .column("births", ColumnType.INTEGER, Aggregation.SUM, "A value.")
             .column("alive", ColumnType.INTEGER, "A value.")
@@ -61,18 +61,18 @@ class ParquetSchemaTest {
     void aColumnThatCannotBeAddedCannotBeSummed() {
         // Adding the averages of a window produces a number nothing measures, and adding text or
         // a flag produces nothing at all
-        assertThatThrownBy(() -> ParquetSchema.builder("A table.")
+        assertThatThrownBy(() -> TableSchema.builder("A table.")
                 .column("avg_energy", ColumnType.DOUBLE, Aggregation.SUM, "A value."))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("avg_energy")
             .hasMessageContaining("INTEGER or BIGINT");
 
-        assertThatThrownBy(() -> ParquetSchema.builder("A table.")
+        assertThatThrownBy(() -> TableSchema.builder("A table.")
                 .column("kind", ColumnType.VARCHAR, Aggregation.SUM, "A value."))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("kind");
 
-        assertThatThrownBy(() -> ParquetSchema.builder("A table.")
+        assertThatThrownBy(() -> TableSchema.builder("A table.")
                 .column("is_dead", ColumnType.BOOLEAN, Aggregation.SUM, "A value."))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("is_dead");
@@ -80,7 +80,7 @@ class ParquetSchemaTest {
 
     @Test
     void bothWholeNumberTypesCanBeSummed() {
-        ParquetSchema schema = ParquetSchema.builder("A table.")
+        TableSchema schema = TableSchema.builder("A table.")
             .column("births", ColumnType.INTEGER, Aggregation.SUM, "A value.")
             .column("energy_spent", ColumnType.BIGINT, Aggregation.SUM, "A value.")
             .build();
@@ -90,21 +90,21 @@ class ParquetSchemaTest {
 
     @Test
     void aColumnWithoutAnAggregationIsNoColumn() {
-        assertThatThrownBy(() -> ParquetSchema.builder("A table.").column("births", ColumnType.INTEGER, null, "A value."))
+        assertThatThrownBy(() -> TableSchema.builder("A table.").column("births", ColumnType.INTEGER, null, "A value."))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("aggregation");
     }
 
     @Test
     void theTableAndItsColumnsCarryTheirDescriptions() {
-        ParquetSchema schema = ParquetSchema.builder("One row per recording.")
+        TableSchema schema = TableSchema.builder("One row per recording.")
             .column("tick", ColumnType.BIGINT, "Tick of the recording.")
             .column("births", ColumnType.INTEGER, Aggregation.SUM, "Organisms born since the previous row.")
             .build();
 
         assertThat(schema.getDescription()).isEqualTo("One row per recording.");
         assertThat(schema.getColumns())
-            .extracting(ParquetSchema.Column::name, ParquetSchema.Column::description)
+            .extracting(TableSchema.Column::name, TableSchema.Column::description)
             .containsExactly(
                 tuple("tick", "Tick of the recording."),
                 tuple("births", "Organisms born since the previous row."));
@@ -112,17 +112,17 @@ class ParquetSchemaTest {
 
     @Test
     void aTableWithoutADescriptionIsNoTable() {
-        assertThatThrownBy(() -> ParquetSchema.builder(null))
+        assertThatThrownBy(() -> TableSchema.builder(null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("description");
-        assertThatThrownBy(() -> ParquetSchema.builder("  "))
+        assertThatThrownBy(() -> TableSchema.builder("  "))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("description");
     }
 
     @Test
     void aTableIsATimeSeriesUnlessItSaysOtherwise() {
-        ParquetSchema schema = ParquetSchema.builder("A table.")
+        TableSchema schema = TableSchema.builder("A table.")
             .column("tick", ColumnType.BIGINT, "A value.")
             .build();
 
@@ -131,7 +131,7 @@ class ParquetSchemaTest {
 
     @Test
     void aTableCarriesTheKindItWasDeclaredWith() {
-        ParquetSchema schema = ParquetSchema.builder("A table.")
+        TableSchema schema = TableSchema.builder("A table.")
             .column("tick", ColumnType.BIGINT, "A value.")
             .kind(TableKind.EVENTS)
             .build();
@@ -141,7 +141,7 @@ class ParquetSchemaTest {
 
     @Test
     void aListOfEventsCannotHoldASummedColumn() {
-        ParquetSchema.Builder builder = ParquetSchema.builder("A table.")
+        TableSchema.Builder builder = TableSchema.builder("A table.")
             .column("tick", ColumnType.BIGINT, "A value.")
             .column("births", ColumnType.INTEGER, Aggregation.SUM, "A value.")
             .kind(TableKind.EVENTS);
@@ -154,18 +154,18 @@ class ParquetSchemaTest {
 
     @Test
     void aTableWithoutAKindIsNoTable() {
-        assertThatThrownBy(() -> ParquetSchema.builder("A table.").kind(null))
+        assertThatThrownBy(() -> TableSchema.builder("A table.").kind(null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("kind");
     }
 
     @Test
     void aColumnWithoutADescriptionIsNoColumn() {
-        assertThatThrownBy(() -> ParquetSchema.builder("A table.").column("births", ColumnType.INTEGER, (String) null))
+        assertThatThrownBy(() -> TableSchema.builder("A table.").column("births", ColumnType.INTEGER, (String) null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("births")
             .hasMessageContaining("description");
-        assertThatThrownBy(() -> ParquetSchema.builder("A table.").column("births", ColumnType.INTEGER, Aggregation.SUM, " "))
+        assertThatThrownBy(() -> TableSchema.builder("A table.").column("births", ColumnType.INTEGER, Aggregation.SUM, " "))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("births");
     }

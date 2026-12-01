@@ -23,8 +23,8 @@ import com.typesafe.config.Config;
  * <pre>{@code
  * public class MyMetricsPlugin extends AbstractAnalyticsPlugin {
  *     @Override
- *     public ParquetSchema getSchema() {
- *         return ParquetSchema.builder()
+ *     public TableSchema getSchema() {
+ *         return TableSchema.builder()
  *             .column("tick", ColumnType.BIGINT)
  *             .column("value", ColumnType.DOUBLE)
  *             .build();
@@ -77,7 +77,7 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      *
      * @return The schema of the table
      */
-    ParquetSchema getSchema();
+    TableSchema getSchema();
     
     /**
      * Extracts row data from a single tick.

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.SchemaRows;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.delta.ICellStateSource;
 import org.evochora.runtime.Config;
@@ -70,7 +70,7 @@ class EnvironmentCompositionPluginTest {
     @Test
     void columnNamesFollowTheRegistrationOrder() {
         List<String> columns = plugin.getSchema().getColumns().stream()
-                .map(ParquetSchema.Column::name)
+                .map(TableSchema.Column::name)
                 .toList();
 
         assertThat(columns).containsExactly(

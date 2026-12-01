@@ -8,7 +8,7 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
 
 import com.typesafe.config.Config;
@@ -32,7 +32,7 @@ import com.typesafe.config.Config;
  */
 public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder("Events and living organisms of a test.")
+    private static final TableSchema SCHEMA = TableSchema.builder("Events and living organisms of a test.")
         .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.")
         .column("events", ColumnType.INTEGER, Aggregation.SUM, "Events since the previous row.")
         .column("alive", ColumnType.INTEGER, "Organisms alive at the tick.")
@@ -53,7 +53,7 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

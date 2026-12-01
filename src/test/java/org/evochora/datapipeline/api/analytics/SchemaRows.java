@@ -25,8 +25,8 @@ public final class SchemaRows {
      * @param schema The schema of the plugin
      * @param rows   The rows the plugin returned
      */
-    public static void assertRowsMatch(ParquetSchema schema, List<Object[]> rows) {
-        List<ParquetSchema.Column> columns = schema.getColumns();
+    public static void assertRowsMatch(TableSchema schema, List<Object[]> rows) {
+        List<TableSchema.Column> columns = schema.getColumns();
         for (int r = 0; r < rows.size(); r++) {
             Object[] row = rows.get(r);
             assertThat(row).as("row %d", r).isNotNull().hasSize(columns.size());

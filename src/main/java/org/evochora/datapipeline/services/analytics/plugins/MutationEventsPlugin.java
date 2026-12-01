@@ -8,8 +8,8 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -41,7 +41,7 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
     /** Molecules a newborn's mutations are assumed to change: a median duplication. */
     private static final int MOLECULES_PER_NEWBORN = 17;
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "What the mutation plugins wrote into each newborn, molecule by molecule. One row per "
             + "molecule a mutation changed; a mutation that changed no molecule has no row.")
         .column("tick", ColumnType.BIGINT,
@@ -96,7 +96,7 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

@@ -11,7 +11,7 @@ import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -58,7 +58,7 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
         "entropy", "#c084fc");
 
     /** Schema stores only raw facts - no derived values */
-    private static final ParquetSchema SCHEMA = schema();
+    private static final TableSchema SCHEMA = schema();
 
     /**
      * Builds the schema: the births, the organisms alive, and one column of deaths per cause
@@ -66,8 +66,8 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
      *
      * @return the schema
      */
-    private static ParquetSchema schema() {
-        ParquetSchema.Builder builder = ParquetSchema.builder(
+    private static TableSchema schema() {
+        TableSchema.Builder builder = TableSchema.builder(
                 "Births and deaths. One row per recorded tick. The births and the deaths are those "
                 + "the recorded tick reports, the deaths counted by cause, and a row that stands for "
                 + "a tick range holds the births and deaths of all the recorded ticks in it.")
@@ -118,7 +118,7 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

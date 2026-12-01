@@ -12,7 +12,7 @@ import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -69,12 +69,12 @@ class PopulationMetricsPluginTest {
 
     @Test
     void testGetSchema_ReturnsCorrectColumns() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema).isNotNull();
         assertThat(schema.getColumnCount()).isEqualTo(13);
 
-        List<ParquetSchema.Column> columns = schema.getColumns();
+        List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
 
@@ -85,7 +85,7 @@ class PopulationMetricsPluginTest {
         assertThat(columns.get(2).type()).isEqualTo(ColumnType.INTEGER);
 
         assertThat(columns.subList(3, 13))
-            .extracting(ParquetSchema.Column::name)
+            .extracting(TableSchema.Column::name)
             .containsExactly(
                 "energy_p10", "energy_p25", "energy_p50", "energy_p75", "energy_p90",
                 "entropy_p10", "entropy_p25", "entropy_p50", "entropy_p75", "entropy_p90");

@@ -9,7 +9,7 @@ import java.util.Map;
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
@@ -32,7 +32,7 @@ import org.evochora.runtime.isa.Instruction.InstructionInfo;
  */
 public class InstructionFailuresPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "Failed instructions by instruction and reason. One row per recorded tick, instruction "
             + "and failure text. A recorded tick holds the one instruction each living organism "
             + "executed at it, so the rows are a sample of what fails.")
@@ -61,7 +61,7 @@ public class InstructionFailuresPlugin extends AbstractAnalyticsPlugin {
     private final Map<Failure, Integer> failuresInTick = new LinkedHashMap<>();
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

@@ -11,7 +11,7 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -60,10 +60,10 @@ public class PopulationMetricsPlugin extends AbstractAnalyticsPlugin {
     private static final List<String> ENTROPY_COLUMNS =
         List.of("entropy_p10", "entropy_p25", "entropy_p50", "entropy_p75", "entropy_p90");
 
-    private static final ParquetSchema SCHEMA = buildSchema();
+    private static final TableSchema SCHEMA = buildSchema();
 
-    private static ParquetSchema buildSchema() {
-        ParquetSchema.Builder builder = ParquetSchema.builder(
+    private static TableSchema buildSchema() {
+        TableSchema.Builder builder = TableSchema.builder(
                 "The living organisms at a recorded tick: how many there are, and how their energy "
                 + "and their entropy are spread among them. One row per recorded tick.")
             .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.")
@@ -116,7 +116,7 @@ public class PopulationMetricsPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

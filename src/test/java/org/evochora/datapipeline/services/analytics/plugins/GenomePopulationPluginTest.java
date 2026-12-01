@@ -9,7 +9,7 @@ import java.util.Map;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
@@ -40,7 +40,7 @@ class GenomePopulationPluginTest {
 
     @Test
     void schemaCarriesTheGenomeAndItsCarriers() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema.getColumnCount()).isEqualTo(3);
         assertThat(schema.getColumns().get(0).name()).isEqualTo("tick");

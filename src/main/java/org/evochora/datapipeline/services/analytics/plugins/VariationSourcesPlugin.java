@@ -10,7 +10,7 @@ import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -95,7 +95,7 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
      */
     private static final Map<String, String> CLASS_COLORS = classColors();
 
-    private static final ParquetSchema SCHEMA = buildSchema();
+    private static final TableSchema SCHEMA = buildSchema();
 
     /** Metric holding the single births the success of a mutation kind is counted over. */
     private String birthsMetricId = "births";
@@ -123,8 +123,8 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
         return Collections.unmodifiableMap(colors);
     }
 
-    private static ParquetSchema buildSchema() {
-        ParquetSchema.Builder builder = ParquetSchema.builder(
+    private static TableSchema buildSchema() {
+        TableSchema.Builder builder = TableSchema.builder(
                 "Births by how the newborn's genome came about. One row per recorded tick that "
                 + "reports births; every birth counts in exactly one column. A row that stands for a "
                 + "tick range adds up the births of the range, so the rows hold all births of the "
@@ -174,7 +174,7 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 

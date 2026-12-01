@@ -10,7 +10,7 @@ import com.typesafe.config.Config;
  * Handles common configuration and provides default implementations.
  * Subclasses only need to implement:
  * <ul>
- *   <li>{@link #getSchema()} - Define the Parquet schema</li>
+ *   <li>{@link #getSchema()} - Define the schema of the table</li>
  *   <li>{@link #extractRows(org.evochora.datapipeline.api.contracts.TickData)} - Extract data from ticks</li>
  *   <li>{@link #getManifestEntry()} - Describe the metric for frontend</li>
  * </ul>
@@ -21,8 +21,8 @@ import com.typesafe.config.Config;
  * <pre>{@code
  * public class MyMetricsPlugin extends AbstractAnalyticsPlugin {
  *     @Override
- *     public ParquetSchema getSchema() {
- *         return ParquetSchema.builder()
+ *     public TableSchema getSchema() {
+ *         return TableSchema.builder()
  *             .column("tick", ColumnType.BIGINT)
  *             .column("count", ColumnType.INTEGER)
  *             .build();

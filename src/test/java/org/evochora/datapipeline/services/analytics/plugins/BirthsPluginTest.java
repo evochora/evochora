@@ -11,7 +11,7 @@ import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -75,14 +75,14 @@ class BirthsPluginTest {
 
     @Test
     void schemaNamesTheNineValuesOfABirthInTheOrderARowCarriesThem() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema.getColumns())
-            .extracting(ParquetSchema.Column::name)
+            .extracting(TableSchema.Column::name)
             .containsExactly("tick", "birth_tick", "organism_id", "parent_id", "parent_birth_tick",
                 "generation", "genome_hash", "parent_genome_hash", "variation");
         assertThat(schema.getColumns())
-            .extracting(ParquetSchema.Column::type)
+            .extracting(TableSchema.Column::type)
             .containsExactly(ColumnType.BIGINT, ColumnType.BIGINT, ColumnType.INTEGER,
                 ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.INTEGER, ColumnType.BIGINT,
                 ColumnType.BIGINT, ColumnType.INTEGER);

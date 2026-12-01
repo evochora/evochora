@@ -7,7 +7,7 @@ import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -46,7 +46,7 @@ class GenomeLineagePluginTest {
 
     @Test
     void schemaCarriesTheEdgeAndWhenItFirstAppeared() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema.getColumnCount()).isEqualTo(4);
         assertThat(schema.getColumns().get(0).name()).isEqualTo("tick");

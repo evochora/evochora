@@ -50,9 +50,9 @@ public record TableDescription(String id, String description, TableKind kind, in
      * @return The description of its table
      */
     public static TableDescription of(IAnalyticsPlugin plugin) {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
         List<Column> columns = new ArrayList<>(schema.getColumnCount());
-        for (ParquetSchema.Column column : schema.getColumns()) {
+        for (TableSchema.Column column : schema.getColumns()) {
             columns.add(new Column(column.name(), column.type().getTypeName(),
                 column.aggregation() == Aggregation.SUM, column.description()));
         }
