@@ -21,6 +21,8 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsParquet;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.resources.analytics.wrappers.MonitoredAnalyticsDataWriter;
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -187,6 +189,20 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
         } finally {
             store.close();
         }
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Analytics store 'analytics-store' cannot open the database .*")
+    void aStoreThatCannotOpenItsDatabaseLeavesTheAnswersInItsTemporaryDirectory() throws Exception {
+        Path temp = Files.createDirectories(dir.resolve("tmp"));
+        Path answer = Files.writeString(temp.resolve("answer-of-the-store-that-runs.parquet"), "PAR1");
+        Path noDatabase = Files.writeString(dir.resolve("analytics.duckdb"), "no database");
+
+        assertThatThrownBy(() -> open(noDatabase, Map.of()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("cannot open the database");
+
+        assertThat(answer).exists();
     }
 
     @Test

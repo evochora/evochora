@@ -209,10 +209,17 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         this.readPermits = new Semaphore(maxConcurrentReads, true);
         this.tempDirectory = Path.of(requiredString(name, options, "tempDirectory")).toAbsolutePath().normalize();
         createDirectory(name, tempDirectory, "tempDirectory");
-        deleteAnswersLeftBehind(name, tempDirectory);
 
         this.database = database;
         this.engine = open(name, threads);
+        // The answers are cleared only once the database is open: a second process on the same
+        // database file fails to open it and leaves the answers of the process that holds it
+        try {
+            deleteAnswersLeftBehind(name, tempDirectory);
+        } catch (RuntimeException e) {
+            closeQuietly(engine);
+            throw e;
+        }
         this.writeLatency = new SlidingWindowPercentiles(windowSeconds);
         this.readLatency = new SlidingWindowPercentiles(windowSeconds);
         log.debug("Analytics store '{}' opened {} (memoryLimit={}, maxConcurrentReads={}, threads={}, tempDirectory={})",
