@@ -70,7 +70,8 @@ import com.typesafe.config.Config;
  * its second range leaves its first replaced. Two writers of the same chunk at the same time leave
  * one file, that of the writer that moved its file last. Before the first file is written, the
  * whole call is checked, including that no range begins at the first tick of a file written
- * before and ends elsewhere.
+ * before and ends elsewhere. A chunk written without rows leaves no file, so the store no longer
+ * knows its range, and a chunk that begins at the same tick and ends elsewhere is then accepted.
  * <p>
  * <strong>Reading while the table is written.</strong> Walks of the directories skip entries that
  * vanish while they are walked, such as the temporary file of a write that is moved into place.
