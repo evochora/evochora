@@ -20,12 +20,10 @@
   <a href="https://colab.research.google.com/github/evochora/evochora/blob/main/notebooks/data_analysis_guide.ipynb?flush_cache=true">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" height="28">
   </a>
-  <!-- After the first archived release, with the concept DOI in both places:
   &nbsp;&nbsp;
-  <a href="https://doi.org/10.5281/zenodo.0000000">
-    <img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.0000000-1682D4?style=flat&logo=zenodo&logoColor=white" height="28">
+  <a href="https://doi.org/10.5281/zenodo.24750793">
+    <img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24750793-1682D4?style=flat&logo=zenodo&logoColor=white" height="28">
   </a>
-  -->
 
 </div>
 

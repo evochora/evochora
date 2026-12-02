@@ -1,7 +1,7 @@
 # Releasing
 
-This describes how Evochora is released: the nightly build, a numbered release, what follows the
-first archived one, and what has to be set up once. Everything is done by the workflow
+This describes how Evochora is released: the nightly build, a numbered release, the DOI that stands
+for all versions, and what has to be set up once. Everything is done by the workflow
 `.github/workflows/build.yml`.
 
 ## The nightly
@@ -105,19 +105,18 @@ testing, and ends when the draft is prepared: it publishes nothing. The same hol
 another branch than `main`. The draft in GitHub then names a DOI of the sandbox, and its
 distributions are built with it; a later run without `zenodo=sandbox` replaces all of that.
 
-## After the first archived release
+## The DOI of all versions
 
 Zenodo gives the software a DOI that stands for all its versions, beside the DOI of each version.
-It is shown on the page of the record, under "Cite all versions". Enter it once, in a commit
-without a release:
+It is shown on the page of the record, under "Cite all versions", and stands in three places:
 
 - as the `doi` field of `CITATION.cff`,
-- as the badge in `README.md`, which waits there in a comment,
+- as the badge in `README.md`,
 - as `ZENODO_CONCEPT_RECORD` in `infrastructure/demo/site/js/model/Download.js`, by its number
   alone, so that the homepage shows it.
 
-From then on the workflow makes every release a new version of that record. It finds the record by
-the `doi` field of `CITATION.cff` and refuses a release while the software is archived and the
+The workflow makes every release a new version of the record this DOI names. It finds the record
+by the `doi` field of `CITATION.cff` and refuses a release while the software is archived and the
 field is empty.
 
 `CITATION.cff` names no version. It says how Evochora is cited; which version someone ran is said
