@@ -38,7 +38,7 @@ public class DummyWriterService extends AbstractService {
      * Constructs the writer, resolves the storage resource and reads its configuration.
      * <p>
      * Configuration keys read from {@code options}: {@code intervalMs} (pause between write
-     * cycles, default 1000), {@code messagesPerWrite} (chunks written per cycle, default 10),
+     * cycles, default 1000), {@code chunksPerWrite} (chunks written per cycle, default 10),
      * {@code ticksPerChunk} (ticks contained in one chunk, default 10), {@code maxWrites}
      * (number of write cycles after which the service stops, values below 1 mean unlimited,
      * default -1) and {@code keyPrefix} (prefix of the storage keys, default "test").
