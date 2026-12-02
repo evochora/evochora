@@ -8,6 +8,7 @@ import { clampCamera, zoomCamera } from './interaction/ViewportMath.js';
 import { ViewportInteraction } from './interaction/ViewportInteraction.js';
 import { isOverviewSize } from './interaction/ZoomLevels.js';
 import { circularDistance, splitRegion, wrap } from './interaction/TorusView.js';
+import { whenIdle } from './utils/Idle.js';
 
 /**
  * Writes a molecule in the short form of the cell tooltip: an instruction as its opcode name, a
@@ -739,8 +740,8 @@ export class EnvironmentGrid {
             return;
         }
 
-        // Use requestIdleCallback for low-priority prefetch
-        requestIdleCallback(async () => {
+        // The prefetch has low priority: it waits until the browser is idle
+        whenIdle(async () => {
             // Verify state hasn't changed
             if (!this.isZoomedOut) return;
             if (this.zoomedOutRenderer._loadedTick !== tick) return;
@@ -762,7 +763,7 @@ export class EnvironmentGrid {
                 }
 
                 // Render when browser is idle to avoid blocking user interactions
-                requestIdleCallback(() => {
+                whenIdle(() => {
                     if (!this.isZoomedOut || this.zoomedOutRenderer._loadedTick !== tick) return;
 
                     // IMPORTANT: Re-check if prefetch region would still expand coverage.
@@ -774,7 +775,7 @@ export class EnvironmentGrid {
 
                     // Pass viewport for centering when texture limits require clamping
                     this.zoomedOutRenderer.renderCells(data.cells, expandedRegion, viewport);
-                }, { timeout: 100 });
+                }, 100);
 
             } catch (error) {
                 if (error.name !== 'AbortError') {
@@ -783,7 +784,7 @@ export class EnvironmentGrid {
             } finally {
                 this._prefetchAbortController = null;
             }
-        }, { timeout: 100 }); // Short timeout - execute soon but yield to user interactions
+        }, 100); // Soon, but after what the user is doing
     }
 
     /**
@@ -819,8 +820,8 @@ export class EnvironmentGrid {
             return;
         }
 
-        // Use requestIdleCallback for low-priority prefetch
-        requestIdleCallback(async () => {
+        // The prefetch has low priority: it waits until the browser is idle
+        whenIdle(async () => {
             // Verify state hasn't changed
             if (this.isZoomedOut) return;
             if (this.detailedRenderer._loadedTick !== tick) return;
@@ -842,7 +843,7 @@ export class EnvironmentGrid {
                 }
 
                 // Render when browser is idle to avoid blocking user interactions
-                requestIdleCallback(() => {
+                whenIdle(() => {
                     if (this.isZoomedOut || this.detailedRenderer._loadedTick !== tick) return;
 
                     // IMPORTANT: Re-check if prefetch region would still expand coverage.
@@ -852,7 +853,7 @@ export class EnvironmentGrid {
                     }
 
                     this.detailedRenderer.renderCells(data.cells, expandedRegion);
-                }, { timeout: 100 });
+                }, 100);
 
             } catch (error) {
                 if (error.name !== 'AbortError') {
@@ -861,7 +862,7 @@ export class EnvironmentGrid {
             } finally {
                 this._prefetchAbortController = null;
             }
-        }, { timeout: 500 }); // Longer timeout for ring prefetch - less urgent
+        }, 500); // The ring prefetch is less urgent
     }
 
     /** Milliseconds a lost graphics context is waited for before the user is told it is gone. */
