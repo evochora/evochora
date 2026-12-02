@@ -1,0 +1,11 @@
+Evochora needs no installation: download the archive for your system from
+https://github.com/evochora/evochora/releases and unpack it.
+
+Start a simulation from the unpacked directory:
+
+    bin/evochora node run          (Windows: bin\evochora.bat node run)
+
+It prints the address to open in your browser. Ctrl+C stops it.
+
+The User Guide leads through an experiment: docs/USER_GUIDE.md
+To build Evochora from its sources: docs/dev/DEVELOPMENT.md

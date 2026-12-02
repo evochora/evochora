@@ -39,7 +39,14 @@ import picocli.CommandLine.Option;
 @Command(
     name = "evochora",
     mixinStandardHelpOptions = true,
-    description = "Evochora - Simulation Platform for Digital Evolution Research",
+    description = {
+        "Evochora - Simulation Platform for Digital Evolution Research",
+        "",
+        "Start a simulation with:",
+        "  bin/evochora node run          (Windows: bin\\evochora.bat node run)",
+        "It prints the address to open in your browser. Ctrl+C stops it.",
+        ""
+    },
     subcommands = {
         NodeCommand.class,
         CompileCommand.class,
@@ -54,7 +61,9 @@ import picocli.CommandLine.Option;
         "  Default heap size is 8 GB. To adjust, set the EVOCHORA_OPTS or JAVA_OPTS",
         "  environment variable before starting:",
         "",
-        "    EVOCHORA_OPTS=\"-Xmx16g\" bin/evochora node run"
+        "    EVOCHORA_OPTS=\"-Xmx16g\" bin/evochora node run",
+        "",
+        "The User Guide leads through an experiment: docs/USER_GUIDE.md"
     }
 )
 public class CommandLineInterface implements Callable<Integer> {

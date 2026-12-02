@@ -92,7 +92,6 @@ Evochora's development is driven by the desire to understand what an environment
 Download the archive for your system from the [GitHub Releases page](https://github.com/evochora/evochora/releases) and unpack it.<br>Start a simulation from the unpacked directory:
 
 ```bash
-cd evochora-<version>-<platform>
 bin/evochora node run          # Windows: bin\evochora.bat node run
 ```
 

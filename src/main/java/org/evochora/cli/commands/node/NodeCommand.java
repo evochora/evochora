@@ -15,7 +15,7 @@ import picocli.CommandLine.ParentCommand;
  */
 @Command(
     name = "node",
-    description = "Manages the Evochora Node server",
+    description = "Runs a simulation, continues one, or shows the recorded runs",
     mixinStandardHelpOptions = true,
     subcommands = {
         NodeRunCommand.class,
