@@ -64,6 +64,19 @@ kept by every run; what stands below is replaced. The record at Zenodo has the t
 the run prepared the release: if you change the text of the draft afterwards, start the workflow
 again, so that both say the same.
 
+Zenodo shows the text without its images. Put an image, together with its caption, between two
+comment lines, each on a line of its own:
+
+```
+<!-- github-only -->
+<p align="center"><img alt="Visualizer" src="..."><br><sub>The caption</sub></p>
+<!-- /github-only -->
+```
+
+GitHub shows what stands between them and hides the two lines; the record at Zenodo gets the text
+without it. The run stops while it prepares the release if an image stands outside such a pair, or
+if a pair is not closed.
+
 A version with a suffix, such as `v1.0.0-rc.1`, goes the same way, is published as a pre-release
 and is not archived on Zenodo: it has no DOI.
 
