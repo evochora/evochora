@@ -19,8 +19,9 @@ import com.typesafe.config.Config;
  *
  * <p>Security considerations:</p>
  * <ul>
- *   <li>By default, only localhost connections are allowed</li>
- *   <li>Set {@code allowOthers = true} to enable remote access (security risk!)</li>
+ *   <li>By default the console listens on this computer only ({@code database.reachableFromNetwork = false})</li>
+ *   <li>Set {@code database.reachableFromNetwork = true} to enable remote access (security risk!);
+ *       {@code allowOthers} follows it and can close the console alone</li>
  *   <li>Consider disabling this process in production environments</li>
  * </ul>
  *
@@ -104,6 +105,9 @@ public class H2ConsoleProcess extends AbstractProcess {
             args.add("-webAllowOthers");
             LOGGER.warn("H2 console allows remote connections - this is a security risk!");
         }
+        final boolean reachableFromNetwork = options.hasPath("database.reachableFromNetwork")
+            && options.getBoolean("database.reachableFromNetwork");
+        H2ServerNetwork.apply("H2 web console", reachableFromNetwork, allowOthers);
 
         // Enable SSL if configured
         final boolean useSsl = options.hasPath("useSSL") && options.getBoolean("useSSL");
