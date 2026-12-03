@@ -7,8 +7,6 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Asks the Windows console what the Java runtime does not know about it.
@@ -16,8 +14,9 @@ import java.util.List;
  * A standard stream ends in a console exactly when Windows reports a console mode for its handle.
  * Such a console interprets color codes once the processing of virtual terminal sequences is
  * switched on for it, which a program requests and Windows grants or refuses; this is the way
- * Microsoft documents for finding out whether a console supports them. A mode that was changed
- * here is set back by {@link #restore()}.
+ * Microsoft documents for finding out whether a console supports them. The processing stays
+ * switched on when the process ends: the lines it writes while it shuts down carry color codes
+ * too, and a console that interprets them is what every newer terminal of Windows is anyway.
  * <p>
  * Every question that cannot be asked, on another system or because a call fails, is answered
  * with no.
@@ -36,7 +35,6 @@ final class WindowsConsole {
     private final MethodHandle getStdHandle;
     private final MethodHandle getConsoleMode;
     private final MethodHandle setConsoleMode;
-    private final List<Runnable> restores = new ArrayList<>();
 
     private WindowsConsole(final MethodHandle getStdHandle, final MethodHandle getConsoleMode,
                            final MethodHandle setConsoleMode) {
@@ -88,22 +86,9 @@ final class WindowsConsole {
             if ((int) setConsoleMode.invoke(handle, before | ENABLE_VIRTUAL_TERMINAL_PROCESSING) == 0) {
                 return new Answer(true, false);
             }
-            restores.add(() -> {
-                try {
-                    final int ignored = (int) setConsoleMode.invoke(handle, before);
-                } catch (Throwable gone) {
-                    // The console is gone with the process that held it; nothing is left to set back
-                }
-            });
             return new Answer(true, true);
         } catch (Throwable failed) {
             return Answer.NO_CONSOLE;
         }
-    }
-
-    /** Sets every console mode back that was changed here. */
-    void restore() {
-        restores.forEach(Runnable::run);
-        restores.clear();
     }
 }

@@ -66,15 +66,11 @@ public final class Consoles {
 
     /**
      * Makes the process write to its standard streams by their profiles: {@code System.out} and
-     * {@code System.err} fit what is printed to them. The console modes changed for this are set
-     * back when the process ends.
+     * {@code System.err} fit what is printed to them.
      */
     public static void install() {
         System.setOut(new ConsolePrintStream(new FileOutputStream(FileDescriptor.out), out()));
         System.setErr(new ConsolePrintStream(new FileOutputStream(FileDescriptor.err), err()));
-        if (Holder.WINDOWS != null) {
-            Runtime.getRuntime().addShutdownHook(new Thread(Holder.WINDOWS::restore, "console-mode-restore"));
-        }
     }
 
     /**
