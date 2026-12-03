@@ -125,7 +125,7 @@ public record MemoryEstimate(
     
     @Override
     public String toString() {
-        return String.format("%s → %s: %s", 
+        return String.format("%s -> %s: %s", 
             componentName, 
             formattedBytes(), 
             explanation);

@@ -98,7 +98,7 @@ public class AnalyticsCleaner implements AutoCloseable {
             int deleteCount = 0;
             for (String runId : toKeep) {
                 if (runs.contains(runId)) {
-                    out.printf("  %s KEEP   %s%n", "✓", runId);
+                    out.printf("  %s KEEP   %s%n", "\u2713", runId);
                     keepCount++;
                 }
             }
@@ -109,15 +109,15 @@ public class AnalyticsCleaner implements AutoCloseable {
                 if (force) {
                     try {
                         resources.get(name).deleteRun(runId);
-                        out.printf("  %s DELETE %s (deleted)%n", "✗", runId);
+                        out.printf("  %s DELETE %s (deleted)%n", "\u2717", runId);
                         deleteCount++;
                     } catch (IOException | RuntimeException e) {
-                        out.printf("  %s DELETE %s (FAILED: %s)%n", "✗", runId, e.getMessage());
+                        out.printf("  %s DELETE %s (FAILED: %s)%n", "\u2717", runId, e.getMessage());
                         log.error("Failed to delete run {} from analytics resource '{}': {}", runId, name,
                             e.getMessage());
                     }
                 } else {
-                    out.printf("  %s DELETE %s%n", "✗", runId);
+                    out.printf("  %s DELETE %s%n", "\u2717", runId);
                     deleteCount++;
                 }
             }

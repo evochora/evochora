@@ -248,7 +248,7 @@ public final class OrganismStateSerializer {
      */
     private Object defaultForRegisterSlot(int slot, Organism o) {
         RegisterBank bank = RegisterBank.SLOT_TO_BANK[slot];
-        log.warn("Null register at slot {} ({}) for organism {} — substituting default for serialization",
+        log.warn("Null register at slot {} ({}) for organism {} - substituting default for serialization",
                 slot, bank != null ? bank.name() : "UNKNOWN", o.getId());
         return bank != null && bank.isLocation ? LocationValue.NONE : 0;
     }
@@ -269,7 +269,7 @@ public final class OrganismStateSerializer {
         } else if (rv instanceof int[]) {
             registerBuilder.setVector(convertVectorReuse((int[]) rv, vectorBuilder));
         } else {
-            log.warn("Unexpected register value type during serialization: {} — substituting scalar 0",
+            log.warn("Unexpected register value type during serialization: {} - substituting scalar 0",
                     rv == null ? "null" : rv.getClass().getName());
             registerBuilder.setScalar(0);
         }

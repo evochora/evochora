@@ -374,7 +374,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         // + 1 deserialized chunk during iteration/write
         long totalBytes = (long) maxBatchSize * serializedBytesPerChunk + deserializedBytesPerChunk;
 
-        String explanation = String.format("%d × %s/chunk (serialized) + 1 × %s/chunk (deserialized)",
+        String explanation = String.format("%d x %s/chunk (serialized) + 1 x %s/chunk (deserialized)",
             maxBatchSize,
             SimulationParameters.formatBytes(serializedBytesPerChunk),
             SimulationParameters.formatBytes(deserializedBytesPerChunk));

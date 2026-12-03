@@ -406,7 +406,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         long totalEstimate = connectionOverhead + messageBuffer;
         
         String description = String.format(
-            "%d conn × 5MB + 10MB buffer",
+            "%d conn x 5MB + 10MB buffer",
             poolSize);
         
         return List.of(new MemoryEstimate(

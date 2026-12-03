@@ -578,7 +578,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
         estimates.add(new MemoryEstimate(
             serviceName,
             bytesPerChunk,
-            String.format("1 parsed chunk ≤ %s (streaming, no buffering)",
+            String.format("1 parsed chunk <= %s (streaming, no buffering)",
                 SimulationParameters.formatBytes(bytesPerChunk)),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
@@ -604,7 +604,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
         estimates.add(new MemoryEstimate(
             serviceName + " (decompression)",
             mutableCellStateBytes,
-            String.format("MutableCellState: %d cells × 8 bytes (2 int[] arrays)", envTotalCells),
+            String.format("MutableCellState: %d cells x 8 bytes (2 int[] arrays)", envTotalCells),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
 

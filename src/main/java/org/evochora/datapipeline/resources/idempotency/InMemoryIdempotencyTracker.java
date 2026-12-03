@@ -270,7 +270,7 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
         long bytesPerKey = 32;
         long totalBytes = (long) maxKeys * bytesPerKey;
         
-        String explanation = String.format("%d maxKeys × ~32 bytes/key (ring buffer + HashSet)",
+        String explanation = String.format("%d maxKeys x ~32 bytes/key (ring buffer + HashSet)",
             maxKeys);
         
         return List.of(new MemoryEstimate(

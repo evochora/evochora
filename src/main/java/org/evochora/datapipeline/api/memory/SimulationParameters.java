@@ -113,9 +113,9 @@ public record SimulationParameters(
             Math.multiplyExact(Math.multiplyExact(Math.multiplyExact(samplingInterval, accumulatedDeltaInterval),
                     snapshotInterval), chunkInterval);
         } catch (ArithmeticException overflow) {
-            throw new IllegalArgumentException("samplingInterval × accumulatedDeltaInterval × snapshotInterval"
-                    + " × chunkInterval must not exceed " + Integer.MAX_VALUE + " ticks per chunk, got "
-                    + samplingInterval + " × " + accumulatedDeltaInterval + " × " + snapshotInterval + " × " + chunkInterval,
+            throw new IllegalArgumentException("samplingInterval x accumulatedDeltaInterval x snapshotInterval"
+                    + " x chunkInterval must not exceed " + Integer.MAX_VALUE + " ticks per chunk, got "
+                    + samplingInterval + " x " + accumulatedDeltaInterval + " x " + snapshotInterval + " x " + chunkInterval,
                     overflow);
         }
         if (!(estimatedDeltaRatio >= 0.0 && estimatedDeltaRatio <= 1.0)) {
@@ -601,7 +601,7 @@ public record SimulationParameters(
         StringBuilder sb = new StringBuilder();
         sb.append("SimulationParameters[shape=[");
         for (int i = 0; i < environmentShape.length; i++) {
-            if (i > 0) sb.append("×");
+            if (i > 0) sb.append("x");
             sb.append(environmentShape[i]);
         }
         sb.append("], totalCells=").append(totalCells);

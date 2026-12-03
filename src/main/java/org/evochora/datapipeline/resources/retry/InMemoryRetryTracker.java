@@ -235,7 +235,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         long bytesPerKey = 232;
         long totalBytes = (long) maxKeys * bytesPerKey;
         
-        String explanation = String.format("%d maxKeys × ~232 bytes/key (ring buffer + 3 ConcurrentHashMaps)",
+        String explanation = String.format("%d maxKeys x ~232 bytes/key (ring buffer + 3 ConcurrentHashMaps)",
             maxKeys);
         
         return List.of(new MemoryEstimate(

@@ -1265,7 +1265,7 @@ public class H2Database extends AbstractDatabaseResource
         long totalEstimate = connectionOverhead + mvStoreBase + cacheOnHeap + queryBuffer + blobBuffer;
         
         String description = String.format(
-            "%d conn × 5MB + 80MB MVStore + %.0fMB cache-heap (30%% of %dMB) + 50MB query + 100MB BLOB",
+            "%d conn x 5MB + 80MB MVStore + %.0fMB cache-heap (30%% of %dMB) + 50MB query + 100MB BLOB",
             poolSize, 
             (double) cacheOnHeap / (1024 * 1024),
             cacheSizeKb / 1024);

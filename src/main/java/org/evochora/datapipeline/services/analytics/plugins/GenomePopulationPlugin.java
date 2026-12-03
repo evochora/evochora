@@ -192,7 +192,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
         return Collections.singletonList(new MemoryEstimate(
             "Plugin: " + metricId,
             countBytes,
-            String.format("%d max organisms × %d bytes/genome count",
+            String.format("%d max organisms x %d bytes/genome count",
                 params.maxOrganisms(), BYTES_PER_COUNT_ENTRY),
             MemoryEstimate.Category.SERVICE_BATCH
         ));

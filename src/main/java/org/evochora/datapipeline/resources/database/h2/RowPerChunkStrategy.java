@@ -696,7 +696,7 @@ public class RowPerChunkStrategy extends AbstractH2EnvStorageStrategy {
                     new SQLException("Failed to create chunk metadata: " + metaFile, e));
         }
 
-        log.debug("Created chunk metadata: ticksPerSubdirectory={} (maxFiles={} × chunkTickStep={})",
+        log.debug("Created chunk metadata: ticksPerSubdirectory={} (maxFiles={} x chunkTickStep={})",
                 ticksPerSubdir, maxFilesPerDirectory, chunkTickStep);
         return ticksPerSubdir;
     }

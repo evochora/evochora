@@ -255,7 +255,7 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
         return Collections.singletonList(new MemoryEstimate(
             "Plugin: " + metricId,
             lookupBytes,
-            String.format("%d max organisms × ~64 bytes (birth tick lookup entry)", params.maxOrganisms()),
+            String.format("%d max organisms x ~64 bytes (birth tick lookup entry)", params.maxOrganisms()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
     }

@@ -1243,10 +1243,10 @@ public class ServiceManager implements IMonitorable {
         Map<MemoryEstimate.Category, Long> categoryTotals = new EnumMap<>(MemoryEstimate.Category.class);
         log.debug("Memory estimation breakdown (WORST-CASE: 100% environment, {} max organisms):", params.maxOrganisms());
         for (MemoryEstimate estimate : worstCaseEstimates) {
-            log.debug("  {} → {}: {}", estimate.componentName(), estimate.formattedBytes(), estimate.explanation());
+            log.debug("  {} -> {}: {}", estimate.componentName(), estimate.formattedBytes(), estimate.explanation());
             categoryTotals.merge(estimate.category(), estimate.estimatedBytes(), Long::sum);
         }
-        log.debug("  Node processes (fixed overhead) → {}", SimulationParameters.formatBytes(nodeProcessOverhead));
+        log.debug("  Node processes (fixed overhead) -> {}", SimulationParameters.formatBytes(nodeProcessOverhead));
 
         log.debug("Category totals:");
         for (Map.Entry<MemoryEstimate.Category, Long> entry : categoryTotals.entrySet()) {

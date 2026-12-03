@@ -166,7 +166,7 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
         long peakBytes = 2 * bytesPerRawChunk;
 
         String explanation = String.format(
-            "1 raw chunk ≤ %s + compression buffer ≤ %s (streaming, no parse)",
+            "1 raw chunk <= %s + compression buffer <= %s (streaming, no parse)",
             SimulationParameters.formatBytes(bytesPerRawChunk),
             SimulationParameters.formatBytes(bytesPerRawChunk));
 

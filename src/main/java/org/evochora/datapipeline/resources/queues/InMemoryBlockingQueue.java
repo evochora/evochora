@@ -442,7 +442,7 @@ public class InMemoryBlockingQueue<T> extends AbstractResource implements IConte
         totalBytes += wrapperOverhead;
 
         String itemType = estimatedBytesPerItem > 0 ? "item (custom)" : "chunk";
-        String explanation = String.format("%d capacity × %s/%s + %s wrapper overhead",
+        String explanation = String.format("%d capacity x %s/%s + %s wrapper overhead",
             capacity,
             SimulationParameters.formatBytes(bytesPerItem),
             itemType,

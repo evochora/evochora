@@ -739,11 +739,11 @@ public class Organism {
                 throw new InvalidRestoreState("Initial position must be set for restore");
             }
             if (er < 0 && !isDead) {
-                LOG.warn("Organism {} restored with negative energy {} — will be killed on first tick",
+                LOG.warn("Organism {} restored with negative energy {} - will be killed on first tick",
                         id, er);
             }
             if (sr < 0) {
-                LOG.warn("Organism {} restored with negative entropy {} — state may be corrupted",
+                LOG.warn("Organism {} restored with negative entropy {} - state may be corrupted",
                         id, sr);
             }
             validateStateInvariants();
