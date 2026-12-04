@@ -1061,14 +1061,13 @@ export class AppController {
         try {
             dismissClosableNotice();
 
-            // Request minimap only on tick change (not on panning)
-            const needMinimap = this.state.currentTick !== this.lastMinimapTick;
-
             // Fire both requests simultaneously — organisms are fast, environment is slow
-            const minimapRequest = needMinimap ? this._minimapRequest() : false;
+            const tick = this.state.currentTick;
+            const runId = this.state.runId;
+            const minimapRequest = this._minimapRequestForShownTick();
             const environmentPromise = this.renderer.loadViewport(
-                this.state.currentTick,
-                this.state.runId,
+                tick,
+                runId,
                 minimapRequest
             );
             // The environment is awaited only after the organisms. When the organisms fail or a
@@ -1129,11 +1128,7 @@ export class AppController {
             // Wait for the environment of the tick
             loadingManager.update('Loading environment', managedExternally ? 75 : 66);
             const result = await environmentPromise;
-            if (result?.minimap && this.state.worldShape) {
-                this.minimapView.update(result.minimap, this.state.worldShape);
-                this.lastMinimapTick = this.state.currentTick;
-                this._minimapShownRequest = minimapRequest;
-            }
+            this._showMinimap(result, tick, runId, minimapRequest);
             this.updateMinimapViewport();
 
             if (!managedExternally) {
@@ -1203,6 +1198,38 @@ export class AppController {
     }
 
     /**
+     * Returns how the minimap is asked for with an environment request of the shown tick: as
+     * {@link _minimapRequest} says while the minimap of that tick is not shown, otherwise not at
+     * all. Every environment load asks for a missing minimap, since a load that aborts another
+     * takes the place of its answer, the minimap included.
+     * @returns {boolean|number} A size in pixels of the longer edge, true for the server's default,
+     *          or false for no minimap.
+     * @private
+     */
+    _minimapRequestForShownTick() {
+        return this.state.currentTick !== this.lastMinimapTick ? this._minimapRequest() : false;
+    }
+
+    /**
+     * Shows the minimap an environment load brought, if any, while its tick and run are still the
+     * shown ones.
+     * @param {{minimap?: object}|undefined} result - The answer of the environment load.
+     * @param {number} tick - The tick the load asked for.
+     * @param {string} runId - The run the load asked for.
+     * @param {boolean|number} minimapRequest - How the load asked for the minimap.
+     * @private
+     */
+    _showMinimap(result, tick, runId, minimapRequest) {
+        if (!result?.minimap || !this.state.worldShape
+            || tick !== this.state.currentTick || runId !== this.state.runId) {
+            return;
+        }
+        this.minimapView.update(result.minimap, this.state.worldShape);
+        this.lastMinimapTick = tick;
+        this._minimapShownRequest = minimapRequest;
+    }
+
+    /**
      * Loads the minimap of the shown tick again, at the size the minimap panel now shows it; the
      * environment cells of the viewport come from the grid's cache.
      * @returns {Promise<void>} A promise that resolves when the minimap is drawn.
@@ -1219,11 +1246,8 @@ export class AppController {
         const minimapRequest = this._minimapRequest();
         try {
             const result = await this.renderer.loadViewport(tick, runId, minimapRequest);
-            if (result?.minimap && request === this._minimapReloadRequest
-                && tick === this.state.currentTick && runId === this.state.runId) {
-                this.minimapView.update(result.minimap, this.state.worldShape);
-                this.lastMinimapTick = tick;
-                this._minimapShownRequest = minimapRequest;
+            if (request === this._minimapReloadRequest) {
+                this._showMinimap(result, tick, runId, minimapRequest);
                 this.updateMinimapViewport();
             }
         } catch (error) {
@@ -1322,13 +1346,18 @@ export class AppController {
      */
     async loadEnvironmentForCurrentViewport() {
         // Skip if init hasn't completed yet — the resize observer can fire during init,
-        // which would trigger a concurrent viewport load without organism data or minimap.
+        // which would trigger a concurrent viewport load without organism data.
         if (!this.state.previousOrganisms) return;
 
         loadingManager.show('Fetching environment');
         try {
             dismissClosableNotice();
-            await this.renderer.loadViewport(this.state.currentTick, this.state.runId);
+            const tick = this.state.currentTick;
+            const runId = this.state.runId;
+            const minimapRequest = this._minimapRequestForShownTick();
+            const result = await this.renderer.loadViewport(tick, runId, minimapRequest);
+            this._showMinimap(result, tick, runId, minimapRequest);
+            this.updateMinimapViewport();
             // Re-render organism markers for the new viewport using cached data
             loadingManager.update('Rendering organisms', 90);
             this.renderer.renderOrganisms(this.renderer.currentOrganisms || []);
