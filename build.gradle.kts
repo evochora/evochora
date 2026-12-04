@@ -68,7 +68,7 @@ if (version.toString().endsWith("-SNAPSHOT")) {
 }
 
 // The Java runtime the platform distributions bring, as Adoptium names the Temurin release
-val temurinVersion = "25.0.5+8"
+val temurinVersion = "25.0.5.1+2"
 val temurinFeature = temurinVersion.substringBefore('.')
 
 repositories {
