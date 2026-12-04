@@ -374,7 +374,7 @@ sourceSets.main {
 // ./gradlew npmInstall -PnpmInstallCommand=install, then the checksums as described above.
 node {
     download = true
-    version = "24.22.1"
+    version = "26.14.0"
     npmInstallCommand = providers.gradleProperty("npmInstallCommand").orElse("ci")
 }
 
@@ -1060,7 +1060,7 @@ val coveredSourceSets = listOf(sourceSets.main.get(), launcher)
 val coveredClasses = files(coveredSourceSets.map { it.output.classesDirs }).asFileTree
 
 jacoco {
-    toolVersion = "0.8.15"
+    toolVersion = "0.8.16"
 }
 
 tasks.jacocoTestReport {
@@ -1184,7 +1184,7 @@ tasks.named("build") {
 // Code that is written but never reached: the compiler accepts it and the tests pass over it, so
 // nothing else in this build would ever report it.
 pmd {
-    toolVersion = "7.28.0"
+    toolVersion = "7.30.0"
     threads = 4
     // On by default, stated here because the CI workflow restores and saves the resulting
     // build/tmp/pmd*/incremental.cache between runs; without it that step would cache nothing.
