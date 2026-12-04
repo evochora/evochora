@@ -27,11 +27,11 @@ plugins {
     application
     jacoco
     `java-test-fixtures`
-    id("com.google.protobuf") version "0.10.0"
-    id("me.champeau.jmh") version "0.7.3"
+    id("com.google.protobuf") version "0.10.1"
+    id("me.champeau.jmh") version "0.7.4"
     id("pmd")
     id("com.github.node-gradle.node") version "7.1.0"
-    id("com.github.jk1.dependency-license-report") version "3.1.5"
+    id("com.github.jk1.dependency-license-report") version "3.1.6"
 }
 
 java {
