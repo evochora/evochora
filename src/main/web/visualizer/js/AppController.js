@@ -1094,7 +1094,7 @@ export class AppController {
             }
             const organisms = organismResult.organisms;
             this.state.totalOrganismCount = organismResult.totalOrganismCount;
-            this._showOrganisms(organisms, organismResult.descent, requestedRoot, isForwardStep);
+            this._showOrganisms(organisms, organismResult.descent, requestedRoot);
             // The markers are drawn as soon as the organisms arrive: they lie in a container of
             // their own above the cells and need nothing of the environment, and a viewport load
             // that aborts the environment load below redraws the list the grid holds
@@ -1265,12 +1265,11 @@ export class AppController {
      * @param {Array<object>} organisms - The organisms of the tick.
      * @param {object|null} descent - The `descent` object of the same answer.
      * @param {string} requestedRoot - The root as the request sent it.
-     * @param {boolean} isForwardStep - True if navigating forward, for change highlighting.
      * @private
      */
-    _showOrganisms(organisms, descent, requestedRoot, isForwardStep) {
+    _showOrganisms(organisms, descent, requestedRoot) {
         this._applyDescent(descent, requestedRoot);
-        this.updateOrganismPanel(organisms, isForwardStep);
+        this.updateOrganismPanel(organisms);
         this._renderDescentSection();
         this.minimapView?.setOwnershipColorResolver(this._minimapOwnershipColorResolver(organisms));
         this.minimapView?.updateOrganisms(organisms, this._minimapColorOf());
@@ -1327,7 +1326,7 @@ export class AppController {
                 return;
             }
             this.state.totalOrganismCount = result.totalOrganismCount;
-            this._showOrganisms(result.organisms, result.descent, requestedRoot, false);
+            this._showOrganisms(result.organisms, result.descent, requestedRoot);
             this.renderer.renderOrganisms(result.organisms);
             this.state.previousOrganisms = result.organisms;
         } catch (error) {
@@ -1526,10 +1525,9 @@ export class AppController {
      * It preserves the user's selection if the organism still exists and updates the summary counts.
      * 
      * @param {Array<object>} organisms - An array of organism summary objects for the current tick.
-     * @param {boolean} [isForwardStep=false] - True if navigating forward.
      * @private
      */
-    updateOrganismPanel(organisms, isForwardStep = false) {
+    updateOrganismPanel(organisms) {
         if (!Array.isArray(organisms)) {
             organisms = [];
         }
