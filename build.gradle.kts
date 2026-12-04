@@ -109,7 +109,7 @@ dependencies {
     testImplementation("org.assertj:assertj-core:3.27.7")
     testImplementation("org.awaitility:awaitility:4.3.0")
     testImplementation("io.rest-assured:rest-assured:6.3.0") // For API integration testing
-    testImplementation("io.javalin:javalin-testtools:7.2.3")
+    testImplementation("io.javalin:javalin-testtools:7.3.0")
     testImplementation("com.tngtech.archunit:archunit:1.5.1") // Package dependency rules
     testImplementation("com.tngtech.archunit:archunit-junit6:1.5.1") // Runs the rule classes, sharing one import
     testImplementation(launcher.output)
@@ -119,45 +119,45 @@ dependencies {
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     implementation("org.slf4j:slf4j-api:2.0.20")
-    implementation("ch.qos.logback:logback-classic:1.6.5")
+    implementation("ch.qos.logback:logback-classic:1.6.8")
     // REMOVED: sqlite-jdbc - not used, H2 is the primary database
     implementation("com.h2database:h2:2.5.252")
-    implementation("tools.jackson.core:jackson-databind:3.2.4")
+    implementation("tools.jackson.core:jackson-databind:3.3.0")
     implementation("com.google.code.gson:gson:2.15.0")
     implementation("info.picocli:picocli:4.7.7")
     annotationProcessor("info.picocli:picocli-codegen:4.7.7")
-    implementation("io.javalin:javalin:7.2.3")
+    implementation("io.javalin:javalin:7.3.0")
     // The OpenAPI annotations of the controllers; the annotation processor generates the specification from them
-    implementation("io.javalin.community.openapi:openapi-specification:7.2.3")
-    annotationProcessor("io.javalin.community.openapi:openapi-annotation-processor:7.2.3")
-    implementation("com.typesafe:config:1.4.9")
+    implementation("io.javalin.community.openapi:openapi-specification:7.3.0")
+    annotationProcessor("io.javalin.community.openapi:openapi-annotation-processor:7.3.0")
+    implementation("com.typesafe:config:1.4.10")
     implementation("net.logstash.logback:logstash-logback-encoder:9.0")
 
     // Apache Commons RNG for scientifically-validated RNG with state serialization
     implementation("org.apache.commons:commons-rng-simple:1.7")
 
     // Zstd compression library with bundled native binaries for cross-platform support
-    implementation("com.github.luben:zstd-jni:1.5.7-24")
+    implementation("com.github.luben:zstd-jni:1.6.0-1")
 
     // Caffeine high-performance cache for chunk caching in EnvironmentController
     implementation("com.github.ben-manes.caffeine:caffeine:3.3.1")
 
     // DuckDB JDBC driver for analytics
-    implementation("org.duckdb:duckdb_jdbc:2.0.0.0")
+    implementation("org.duckdb:duckdb_jdbc:2.0.1.0")
 
     // ActiveMQ Artemis for high-performance messaging (Topics/Queues)
     implementation("org.apache.artemis:artemis-jakarta-server:2.57.0")
     implementation("org.apache.artemis:artemis-jakarta-client:2.57.0")
 
     // JMS session pooling for producer sends (eliminates TCP session creation overhead)
-    implementation("org.messaginghub:pooled-jms:3.2.5")
+    implementation("org.messaginghub:pooled-jms:3.2.6")
 
     // Test fixtures: dependencies needed to compile the JUnit extension
     testFixturesImplementation(platform("org.junit:junit-bom:6.1.3"))
     testFixturesImplementation("org.junit.jupiter:junit-jupiter-api")
-    testFixturesImplementation("ch.qos.logback:logback-classic:1.6.5")
+    testFixturesImplementation("ch.qos.logback:logback-classic:1.6.8")
     testFixturesImplementation("com.google.protobuf:protobuf-java:4.36.2")
-    testFixturesImplementation("com.typesafe:config:1.4.9")
+    testFixturesImplementation("com.typesafe:config:1.4.10")
 
 }
 
