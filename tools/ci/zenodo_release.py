@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
-"""Archives a release of Evochora on Zenodo, in the three steps the release workflow takes.
+"""Archives a release of Evochora on Zenodo, in the steps the release workflow takes.
 
+``describe`` prints the text of a release as Zenodo gets it. The text of a release is written for
+             GitHub, and Zenodo shows a description without its images. What only GitHub can show
+             therefore stands between the comment lines ``<!-- github-only -->`` and
+             ``<!-- /github-only -->`` and is left out here, the two lines with it. An image that
+             stands outside of them is refused, since Zenodo would drop it and keep what was
+             written around it. Needs no token.
 ``reserve``  finds the draft of the record for a version, or creates it, and reserves its DOI. The
              DOI exists from then on and is written into the build and the text of the release; it
              resolves only once the record is published. A release that follows an archived one
@@ -45,6 +51,9 @@ USER_AGENT = "evochora-release-workflow (https://github.com/evochora/evochora)"
 RECORD_FORMAT = "application/vnd.inveniordm.v1+json"
 RESOURCE_TYPE = "software"
 CHUNK = 1 << 20
+# The comment lines around what only GitHub shows of the text of a release
+GITHUB_ONLY_OPEN = "<!-- github-only -->"
+GITHUB_ONLY_CLOSE = "<!-- /github-only -->"
 
 
 class ZenodoError(Exception):
@@ -91,6 +100,31 @@ class Zenodo:
             if len(found) >= hits["total"] or not hits["hits"]:
                 return found
             page += 1
+
+
+def describe(text: str) -> str:
+    """Returns the text of a release without the stretches marked as shown by GitHub alone."""
+    kept, marked_since = [], None
+    for number, line in enumerate(text.splitlines(keepends=True), start=1):
+        mark = line.strip()
+        if mark == GITHUB_ONLY_OPEN:
+            if marked_since is not None:
+                raise ZenodoError(f"line {number}: {GITHUB_ONLY_OPEN} stands inside the stretch opened in line {marked_since}")
+            marked_since = number
+        elif mark == GITHUB_ONLY_CLOSE:
+            if marked_since is None:
+                raise ZenodoError(f"line {number}: {GITHUB_ONLY_CLOSE} closes a stretch that was not opened")
+            marked_since = None
+        elif GITHUB_ONLY_OPEN in line or GITHUB_ONLY_CLOSE in line:
+            raise ZenodoError(f"line {number}: a github-only comment has to stand on a line of its own")
+        elif marked_since is None:
+            if re.search(r"<img\b|!\[", line, re.IGNORECASE):
+                raise ZenodoError(f"line {number} holds an image, which Zenodo does not show: put it and its "
+                                  f"caption between {GITHUB_ONLY_OPEN} and {GITHUB_ONLY_CLOSE}")
+            kept.append(line)
+    if marked_since is not None:
+        raise ZenodoError(f"line {marked_since}: {GITHUB_ONLY_OPEN} is never closed")
+    return "".join(kept)
 
 
 def metadata_of(citation: dict, version: str, description: str) -> dict:
@@ -245,7 +279,16 @@ def main() -> int:
     filling.add_argument("--preview", help="the name of the file Zenodo shows first")
     filling.add_argument("files", type=Path, nargs="+", help="the files of the record")
     commands.add_parser("publish").add_argument("--record", required=True, help="the id of the draft")
+    commands.add_parser("describe").add_argument("text", type=Path, help="the text of the release, as GitHub shows it")
     arguments = parser.parse_args()
+
+    if arguments.command == "describe":
+        try:
+            sys.stdout.write(describe(arguments.text.read_text(encoding="utf-8")))
+        except ZenodoError as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
 
     token = os.environ.get("ZENODO_TOKEN", "")
     if not token:

@@ -1202,6 +1202,14 @@ tasks.withType<Pmd>().configureEach {
     classpath = (classpath ?: files()) + files(pmdJdkTypes)
 }
 
+// What the program itself writes has to be writable on every console. The rules for that hold for
+// the code of the program alone: a test may state any character it expects.
+listOf("pmdMain", "pmdLauncher").forEach { programCode ->
+    tasks.named<Pmd>(programCode) {
+        ruleSetFiles = files("gradle/pmd/ruleset.xml", "gradle/pmd/console-text.xml")
+    }
+}
+
 // Javadoc that no longer resolves — a link to a method that was renamed, markup that does not
 // parse — compiles without complaint and is only noticed by whoever reads the generated
 // documentation. The javadocLint task below turns it into a build failure instead.

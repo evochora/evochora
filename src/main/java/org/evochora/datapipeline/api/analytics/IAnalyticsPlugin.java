@@ -15,16 +15,16 @@ import com.typesafe.config.Config;
 /**
  * Interface for Analytics Plugins.
  * <p>
- * Plugins define WHAT data to extract, while the indexer handles HOW to write it
- * (DuckDB, Parquet, LOD generation, storage). This separation keeps plugins simple
+ * Plugins define WHAT data to extract, while the indexer hands the rows to the analytics store,
+ * which decides how they are kept. This separation keeps plugins simple
  * and focuses them on domain logic.
  * <p>
  * <strong>Minimal Plugin Implementation:</strong>
  * <pre>{@code
  * public class MyMetricsPlugin extends AbstractAnalyticsPlugin {
  *     @Override
- *     public ParquetSchema getSchema() {
- *         return ParquetSchema.builder()
+ *     public TableSchema getSchema() {
+ *         return TableSchema.builder()
  *             .column("tick", ColumnType.BIGINT)
  *             .column("value", ColumnType.DOUBLE)
  *             .build();
@@ -67,27 +67,23 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
     void initialize(IAnalyticsContext context);
     
     /**
-     * Returns the Parquet schema for this plugin's output.
+     * Returns the schema of this plugin's table: its columns and their types.
      * <p>
-     * The indexer uses this schema to:
-     * <ol>
-     *   <li>Create the DuckDB table</li>
-     *   <li>Bind values from {@link #extractRows(TickData)}</li>
-     *   <li>Export to Parquet format</li>
-     * </ol>
+     * The indexer describes the table to the analytics store from this schema, and the store
+     * holds every row to it.
      * <p>
      * <strong>Important:</strong> The schema must match the row arrays returned by
      * {@link #extractRows(TickData)} in both column count and type order.
      *
-     * @return The Parquet schema definition
+     * @return The schema of the table
      */
-    ParquetSchema getSchema();
+    TableSchema getSchema();
     
     /**
      * Extracts row data from a single tick.
      * <p>
-     * The indexer calls this for each tick (after sampling), collects the rows,
-     * and handles all I/O (DuckDB insertion, Parquet export, storage upload).
+     * The indexer calls this for each tick (after sampling), collects the rows
+     * and hands them to the analytics store.
      * <p>
      * Each {@code Object[]} in the returned list represents one row. The array
      * elements must match the schema column types:
@@ -130,6 +126,9 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * <p>
      * The state belongs to the caller and is reused for the next tick, so a plugin must read what
      * it needs during the call and must not keep a reference.
+     * <p>
+     * The caller copies a returned row before the next call, so a plugin may hand out the same
+     * array for every recorded tick.
      *
      * @param tick  the tick's data; its cell columns are empty
      * @param cells the tick's environment
@@ -177,7 +176,7 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * <p>
      * Used by the indexer for:
      * <ul>
-     *   <li>Storage paths: {@code {runId}/analytics/{metricId}/...}</li>
+     *   <li>The id of the plugin's table in the analytics store</li>
      *   <li>Logging and error messages</li>
      *   <li>Manifest aggregation</li>
      * </ul>
@@ -193,8 +192,8 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * {@code recordingInterval}-th tick to storage, and those recorded ticks are all an analytics
      * plugin can ever see. This value selects among them - 1 means every recorded tick, 10 means
      * every tenth recorded tick. The resulting distance in simulation ticks is therefore
-     * {@code recordingInterval * samplingInterval}, which is what
-     * {@link #getEffectiveSamplingInterval(int)} returns.
+     * {@code recordingInterval * samplingInterval}, which is what {@link #getTickInterval()}
+     * returns.
      * <p>
      * Counting recorded ticks rather than simulation ticks keeps the configured value meaningful
      * across runs of differing recording density: it always means "one row per N recordings",
@@ -206,56 +205,19 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
     int getSamplingInterval();
 
     /**
-     * Returns the absolute tick interval at which this plugin produces rows for a LOD level.
+     * Returns the ticks between two rows of this plugin's table: the run's recording interval
+     * times {@link #getSamplingInterval()}.
      * <p>
-     * This is the value the indexer matches tick numbers against: a tick is processed for a level
-     * when {@code tickNumber % getEffectiveSamplingInterval(level) == 0}. Being a function of the
-     * tick number alone, it is independent of the order in which chunks arrive and of how many
+     * This is the value the indexer matches tick numbers against: a recorded tick is handed to
+     * the plugin when {@code tickNumber % getTickInterval() == 0}. Being a function of the tick
+     * number alone, it is independent of the order in which chunks arrive and of how many
      * indexer instances share the work.
-     * <p>
-     * <strong>Every level is an integer multiple of the finest one.</strong> A tick that level 0
-     * does not divide therefore divides no level at all, which is what lets a reader decide from
-     * level 0 alone whether a tick is of any interest - as the indexer does when it skips whole
-     * batches and when it states which recordings it materializes. An implementation whose levels
-     * do not stand in that relation would make it drop ticks a coarser level needed, and nothing
-     * would report the missing rows.
      *
-     * @param level LOD level (0 = finest)
-     * @return Absolute tick interval for this level
+     * @return The ticks between two rows of the table
      * @throws IllegalStateException if the plugin was initialized without simulation metadata, so
      *         that the run's recording interval is unknown
-     * @throws IllegalArgumentException if the level is outside the configured range
      */
-    int getEffectiveSamplingInterval(int level);
-    
-    /**
-     * Returns the LOD (Level of Detail) factor.
-     * <p>
-     * Each higher LOD level samples at {@code lodFactor^level} times the base interval.
-     * Example with lodFactor=10 and samplingInterval=1:
-     * <ul>
-     *   <li>lod0: every recorded tick</li>
-     *   <li>lod1: every 10th recorded tick</li>
-     *   <li>lod2: every 100th recorded tick</li>
-     * </ul>
-     *
-     * @return LOD factor (default: 10)
-     */
-    int getLodFactor();
-    
-    /**
-     * Returns the number of LOD levels to generate.
-     * <p>
-     * The indexer generates separate Parquet files for each LOD level:
-     * <ul>
-     *   <li>lodLevels=1: only lod0 (finest configured resolution)</li>
-     *   <li>lodLevels=2: lod0 + lod1 (10x downsampled)</li>
-     *   <li>lodLevels=3: lod0 + lod1 + lod2 (100x downsampled)</li>
-     * </ul>
-     *
-     * @return Number of LOD levels (default: 1)
-     */
-    int getLodLevels();
+    int getTickInterval();
 
     /**
      * Returns the query specification for query-time transformations.
@@ -305,6 +267,26 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      */
     default boolean needsEnvironmentData() {
         return false;
+    }
+
+    /**
+     * States the most rows this plugin returns for a span of consecutive simulation ticks.
+     * <p>
+     * It is for the indexer's estimate of the rows it holds until a commit hands them to the
+     * analytics store; nothing checks rows against it. A plugin that returns more rows than it
+     * stated makes the estimate too low, and its rows are still written.
+     * <p>
+     * The default is one row for every recorded tick of the span the plugin reads: the span
+     * divided by the simulation's {@code samplingInterval} times {@link #getSamplingInterval()},
+     * rounded up. A plugin with a row per organism, per genome or per event overrides it and
+     * derives the bound from the parameters of the simulation.
+     *
+     * @param params Parameters of the simulation
+     * @param ticks  The number of consecutive simulation ticks
+     * @return The most rows the plugin returns for them
+     */
+    default long maxRowsIn(SimulationParameters params, long ticks) {
+        return Math.ceilDiv(ticks, (long) params.samplingInterval() * getSamplingInterval());
     }
 
     /**

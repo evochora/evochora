@@ -10,13 +10,13 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.utils.MetadataConfigHelper;
 
 /**
  * The beginning of every life of a run: who came into it when, from whom, with which genome and
@@ -50,20 +50,20 @@ import org.evochora.datapipeline.utils.MetadataConfigHelper;
  * <strong>Why it must see every recording.</strong> A birth appears as a newborn in exactly one
  * recording. A plugin that skips it does not see that birth later - it never sees it.
  * <p>
- * <strong>Why there is only one level of detail.</strong> A coarser level selects rows, and a
- * selection from a table of individual births is not a coarser picture of the run's births but a
- * different set of them: the lines it keeps would be the ones whose births happened to fall on the
- * kept recordings, and every question about a line would be answered from an arbitrary part of it.
+ * <strong>Why it is a list of events.</strong> A selection from a table of individual births is
+ * not a coarser picture of the run's births but a different set of them: the lines it keeps would
+ * be the ones whose births happened to fall on the kept recordings, and every question about a
+ * line would be answered from an arbitrary part of it. The table is therefore read with all its
+ * rows.
  */
 public class BirthsPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "Every organism of the run, at the beginning of its life: the newborn, its parent, their "
             + "genomes and how the newborn's genome came about. One row per organism. An ancestor, "
             + "one of the organisms a run starts with, has a row whose parent_id, "
             + "parent_birth_tick, parent_genome_hash and variation are empty. Joined with the "
-            + "deaths table by organism_id it gives each organism's whole life. The table has one "
-            + "level of detail.")
+            + "deaths table by organism_id it gives each organism's whole life.")
         .column("tick", ColumnType.BIGINT,
             "The recorded tick that reported the birth, the first one after it; for an ancestor "
             + "the first recorded tick of the run.")
@@ -87,26 +87,17 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
         .column("variation", ColumnType.INTEGER,
             "How the newborn's genome came about, as a number. " + BirthVariation.numberedClasses()
             + " Empty for an ancestor.")
+        .kind(TableKind.EVENTS)
         .build();
 
-    /**
-     * How many simulation ticks lie between two recordings, which is the window a state's birth
-     * tick has to fall into for the state to get its row from this recording. Zero until a context
-     * carrying metadata has been supplied.
-     */
-    private int recordingInterval;
+    /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
+    private PreviousRecordedTick previousRecordedTick;
 
     @Override
     protected Fixed fixedSamplingInterval() {
         return new Fixed(1, "a birth is reported as a newborn in exactly one recording, so a "
             + "skipped recording loses its births for good - births are events, not a state that "
             + "can be sampled");
-    }
-
-    @Override
-    protected Fixed fixedLodLevels() {
-        return new Fixed(1, "a level of detail selects rows, and a selection from a table of "
-            + "individual births is not a coarser picture of them but a different set of them");
     }
 
     /**
@@ -119,12 +110,12 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
     public void initialize(IAnalyticsContext context) {
         super.initialize(context);
         if (context != null) {
-            this.recordingInterval = MetadataConfigHelper.getSamplingInterval(context.getMetadata());
+            this.previousRecordedTick = new PreviousRecordedTick(context.getMetadata());
         }
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 
@@ -141,14 +132,14 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
      */
     @Override
     public List<Object[]> extractRows(TickData tick) {
-        if (recordingInterval < 1) {
-            throw new IllegalStateException("Metric '" + metricId + "': the recording interval is "
-                + "unavailable because the plugin was initialized without an analytics context.");
+        if (previousRecordedTick == null) {
+            throw new IllegalStateException("Metric '" + metricId + "': the previous recorded tick is "
+                + "unknown because the plugin was initialized without an analytics context.");
         }
 
         List<Object[]> rows = null;
         Map<Integer, Long> birthTicks = null;
-        long previousRecording = tick.getTickNumber() - recordingInterval;
+        long previousRecording = previousRecordedTick.of(tick.getTickNumber());
         for (OrganismState org : tick.getOrganismsList()) {
             if (org.getBirthTick() <= previousRecording) {
                 continue;
@@ -214,9 +205,8 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
      * The card draws no series this table holds. Generation time is the distance from a birth to
      * the birth of the first child that reproduces in turn, which exists only across rows and over
      * the whole run, so the browser derives the bands and the share from the table itself, read
-     * column by column and over all its ticks. The entry therefore names neither a query nor a level of
-     * detail of its own: there is nothing of this table for the card to read twice, and a level
-     * would offer a choice that changes nothing it draws.
+     * column by column and over all its ticks. The entry therefore names no query of its own: there
+     * is nothing of this table for the card to read twice.
      * <p>
      * The companion carries the five columns the derivation reads and leaves the genome hashes
      * where they are: a hash uses all 64 bits, which a JavaScript number cannot hold, and a query
@@ -259,16 +249,24 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
 
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // The rows of one recording, held until the indexer has written them, and the lookup from
-        // organism id to birth tick they are built with. Every organism the recording could report
-        // is counted as a newborn, 200 bytes for one row's object array with its nine boxed
-        // numbers, and 64 bytes for one entry of the lookup.
-        long rowBytes = params.maxOrganisms() * (200L + 64L);
+        // The lookup from organism id to birth tick the rows of one recording are built with, one
+        // entry per organism. The rows it returns are held by the indexer and counted there.
+        long lookupBytes = params.maxOrganisms() * 64L;
         return Collections.singletonList(new MemoryEstimate(
             "Plugin: " + metricId,
-            rowBytes,
-            String.format("%d max organisms × ~264 bytes (row + lookup entry)", params.maxOrganisms()),
+            lookupBytes,
+            String.format("%d max organisms x ~64 bytes (birth tick lookup entry)", params.maxOrganisms()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Bounded by the organisms that come into being in the span, since each of them gets one row as a newborn.
+     */
+    @Override
+    public long maxRowsIn(SimulationParameters params, long ticks) {
+        return params.maxOrganismsBornIn(ticks);
     }
 }

@@ -10,6 +10,9 @@
 }
 handle @site {
     root * /srv/site
+    # The files keep their names from one deployment to the next, so a browser asks whether its
+    # copy is still current before it uses it; otherwise it would go on showing the old homepage
+    header Cache-Control no-cache
     file_server
 }
 

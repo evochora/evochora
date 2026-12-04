@@ -169,7 +169,7 @@ public final class OperationRegistry {
     private static String describe(Signature signature) {
         List<String> kinds = new ArrayList<>();
         signature.parameters().forEach(kind -> kinds.add(kind.name().toLowerCase(Locale.ROOT)));
-        return "(" + String.join(", ", kinds) + (signature.lastRepeated() ? "…" : "") + ")";
+        return "(" + String.join(", ", kinds) + (signature.lastRepeated() ? "..." : "") + ")";
     }
 
     private static String normalize(String name) {

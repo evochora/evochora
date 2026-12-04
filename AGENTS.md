@@ -189,6 +189,7 @@ util         →  (nothing)
 - **`compiler → runtime` is intended**: the instruction set is what the compiler targets. The compiler sees it through `IInstructionSet`; only the adapter in `compiler.isa` reads the runtime's declarations, and `EnvironmentProperties`, the world a program is laid out for, is the one other runtime type the compiler takes.
 - **Process wrappers belong to `node`, domain logic to `datapipeline`**: node owns process lifecycles, not what runs inside them. An adapter joining the two lives on node's side, which is the permitted direction.
 - **Adding an edge**: a new dependency the graph does not permit fails the test, which names the classes involved. Withdraw the import, or change the rule and let the change be reviewed. Editing the rule is legitimate — doing it by reflex is what destroys its value.
+- **Inside `datapipeline`**, the same test keeps a service apart from the resource it uses: `datapipeline.api` references neither `datapipeline.resources` nor `datapipeline.services`; a resource references no service; a service and the HTTP process of the node reference no class under `datapipeline.resources`, only the interfaces under `datapipeline.api`. A resource that stores what analytics plugins compute takes the description of a table as data and references no plugin.
 
 ## Compiler (`src/main/java/org/evochora/compiler/`)
 

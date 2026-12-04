@@ -21,7 +21,7 @@ const ofRun = runId => '?runId=' + encodeURIComponent(runId);
 /** @returns {Promise<object|null>} The state of the pipeline with its services */
 export const readPipelineStatus = fetchPipelineStatus;
 
-/** @returns {Promise<Array<{runId: string, startTime: number}>|null>} The runs the node has indexed */
+/** @returns {Promise<Array<{runId: string, label: string}>|null>} The runs the node has indexed, the newest first */
 export const readRuns = () => read('/analyzer/api/runs');
 
 /**

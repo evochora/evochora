@@ -27,7 +27,7 @@ function element(tag, { className, title, text } = {}, children = []) {
 function headRow(named) {
     const sampling = element('th', { className: 'num', title: 'A run records every n-th tick', text: 'Sampling' });
     return element('tr', {}, [
-        element('th', { className: named ? undefined : 'fill', text: 'Started' }),
+        element('th', { className: named ? undefined : 'fill', text: 'Run' }),
         ...(named ? [element('th', { className: 'fill', text: 'Name' })] : []),
         element('th', { text: 'Environment' }),
         sampling,
@@ -50,8 +50,8 @@ function toggleButton(toggle, onToggle) {
 }
 
 function bodyRow(row, named, onToggle) {
-    const started = element('td', { className: named ? undefined : 'fill' }, [row.started, copyButton(row.runId, 'run ID')]);
-    if (row.mark) started.append(element('span', { className: 'chip ' + row.mark.state, title: row.mark.hint }, [element('i'), row.mark.state]));
+    const run = element('td', { className: named ? undefined : 'fill' }, [row.label, copyButton(row.runId, 'run ID')]);
+    if (row.mark) run.append(element('span', { className: 'chip ' + row.mark.state, title: row.mark.hint }, [element('i'), row.mark.state]));
 
     const environment = row.environment
         ? element('td', {}, [row.environment.size, element('span', { className: 'topology', text: row.environment.topology })])
@@ -66,7 +66,7 @@ function bodyRow(row, named, onToggle) {
     }
 
     return element('tr', { className: row.live ? 'live ' + row.state : '' }, [
-        started,
+        run,
         ...(named ? [element('td', { className: 'name fill', title: row.name, text: row.name })] : []),
         environment,
         element('td', { className: 'num', text: row.sampling }),

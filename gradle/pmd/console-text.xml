@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<ruleset name="evochora-console-text"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>Texts of the program that a console may be unable to show.</description>
+
+    <!-- A text of the program can end on a console that represents little more than ASCII. A
+         character outside ASCII is written there in its plain form only where
+         org.evochora.cli.console.ConsoleSymbols lists it; any other would arrive as a question
+         mark. The characters excepted here are the ones that class lists. -->
+    <rule name="ProgramTextOutsideAscii"
+          language="java"
+          message="A text of the program holds a character outside ASCII that ConsoleSymbols does not list"
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <priority>1</priority>
+        <properties>
+            <property name="xpath">
+                <value>
+//StringLiteral[matches(@ConstValue, '[^\p{IsBasicLatin}&#x2713;&#x2717;&#x25A0;&#x25B6;]')]
+| //CharLiteral[matches(@Image, '[^\p{IsBasicLatin}&#x2713;&#x2717;&#x25A0;&#x25B6;]')]
+                </value>
+            </property>
+        </properties>
+    </rule>
+</ruleset>

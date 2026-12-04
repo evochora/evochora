@@ -17,14 +17,15 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * CLI command to clean up simulation runs from storage, database, and topics.
+ * CLI command to clean up simulation runs from storage, database, topics and analytics.
  * <p>
  * Supports glob patterns to specify which runs to keep or delete.
  * Default mode is dry-run (preview only), use --force to execute deletion.
  */
 @Command(
     name = "cleanup",
-    description = "Clean up simulation runs from storage, database, and topics (all three unless --storage, --database or --topics is given)",
+    description = "Clean up simulation runs from storage, database, topics and analytics (all four unless --storage, "
+        + "--database, --topics or --analytics is given)",
     mixinStandardHelpOptions = true
 )
 public class CleanupCommand implements Callable<Integer> {
@@ -70,6 +71,12 @@ public class CleanupCommand implements Callable<Integer> {
     private boolean targetTopics;
 
     @Option(
+        names = {"--analytics"},
+        description = "Target analytics data"
+    )
+    private boolean targetAnalytics;
+
+    @Option(
         names = {"--force"},
         description = "Execute deletion and compaction (default: dry-run preview only)"
     )
@@ -106,10 +113,11 @@ public class CleanupCommand implements Callable<Integer> {
             }
 
             // Determine targets (default: all if none specified)
-            boolean allTargets = !targetStorage && !targetDatabase && !targetTopics;
+            boolean allTargets = !targetStorage && !targetDatabase && !targetTopics && !targetAnalytics;
             boolean doStorage = allTargets || targetStorage;
             boolean doDatabase = allTargets || targetDatabase;
             boolean doTopics = allTargets || targetTopics;
+            boolean doAnalytics = allTargets || targetAnalytics;
 
             // Determine pattern mode
             boolean keepMode = patternOptions.keepPattern != null;
@@ -129,6 +137,7 @@ public class CleanupCommand implements Callable<Integer> {
                 doStorage,
                 doDatabase,
                 doTopics,
+                doAnalytics,
                 force,
                 out
             );
@@ -139,25 +148,40 @@ public class CleanupCommand implements Callable<Integer> {
             int totalToDelete = 0;
 
             if (result.storage() != null) {
-                out.printf("Storage:  %d kept, %d %s%n",
+                out.printf("Storage:   %d kept, %d %s%n",
                     result.storage().kept(),
                     result.storage().deleted(),
                     force ? "deleted" : "to delete");
                 totalToDelete += result.storage().deleted();
             }
             if (result.database() != null) {
-                out.printf("Database: %d kept, %d %s%n",
+                out.printf("Database:  %d kept, %d %s%n",
                     result.database().kept(),
                     result.database().deleted(),
                     force ? "deleted" : "to delete");
                 totalToDelete += result.database().deleted();
             }
             if (result.topics() != null) {
-                out.printf("Topics:   %d kept, %d %s%n",
+                out.printf("Topics:    %d kept, %d %s%n",
                     result.topics().kept(),
                     result.topics().deleted(),
                     force ? "deleted" : "to delete");
                 totalToDelete += result.topics().deleted();
+            }
+            if (result.analytics() != null) {
+                if (result.analytics().isEmpty()) {
+                    out.printf("Analytics: 0 kept, 0 %s%n", force ? "deleted" : "to delete");
+                }
+                // One analytics resource is the normal case; several are told apart by their names
+                boolean several = result.analytics().size() > 1;
+                for (var resource : result.analytics().entrySet()) {
+                    out.printf("%s %d kept, %d %s%n",
+                        several ? "Analytics (" + resource.getKey() + "):" : "Analytics:",
+                        resource.getValue().kept(),
+                        resource.getValue().deleted(),
+                        force ? "deleted" : "to delete");
+                    totalToDelete += resource.getValue().deleted();
+                }
             }
 
             if (!force && totalToDelete > 0) {

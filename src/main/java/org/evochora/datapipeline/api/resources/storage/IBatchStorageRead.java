@@ -85,7 +85,8 @@ public interface IBatchStorageRead extends IResource {
      *   <li>Never blocks - returns immediately</li>
      *   <li>Run timestamp can be determined from:
      *     <ul>
-     *       <li>Parsing runId format (YYYYMMDD-HHmmssSS-UUID)</li>
+     *       <li>The start its run id states, as
+     *           {@link org.evochora.datapipeline.utils.RunIds#startTime(String)} reads it</li>
      *       <li>Directory creation time (filesystem)</li>
      *       <li>Object metadata (S3/Azure)</li>
      *     </ul>

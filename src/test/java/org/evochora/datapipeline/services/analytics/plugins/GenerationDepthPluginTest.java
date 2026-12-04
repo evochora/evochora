@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -40,7 +41,7 @@ class GenerationDepthPluginTest {
     void reportsMaximumAndAverageOfTheLivingOrganisms() {
         TickData tick = createTick(100, organism(1, 0), organism(2, 1), organism(3, 2));
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[0]).isEqualTo(100L);
         assertThat(row[1]).isEqualTo(2);              // max_depth
@@ -51,7 +52,7 @@ class GenerationDepthPluginTest {
     void deadOrganismsDoNotCount() {
         TickData tick = createTick(100, organism(1, 0), dead(2, 9));
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[1]).isEqualTo(0);
         assertThat(row[2]).isEqualTo(0.0);
@@ -59,7 +60,7 @@ class GenerationDepthPluginTest {
 
     @Test
     void anEmptyPopulationReportsZero() {
-        Object[] row = plugin.extractRows(createTick(100)).get(0);
+        Object[] row = rowsOf(createTick(100)).get(0);
 
         assertThat(row[1]).isEqualTo(0);
         assertThat(row[2]).isEqualTo(0.0);
@@ -71,7 +72,7 @@ class GenerationDepthPluginTest {
         // saw its ancestors - after a restart, or because another instance processed them
         TickData tick = createTick(5_000_000, organism(42, 137));
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[1]).isEqualTo(137);
         assertThat(row[2]).isEqualTo(137.0);
@@ -82,9 +83,9 @@ class GenerationDepthPluginTest {
         TickData earlier = createTick(100, organism(1, 0), organism(2, 1));
         TickData target = createTick(200, organism(3, 7), organism(4, 9));
 
-        Object[] withHistory = plugin.extractRows(target).get(0);
-        plugin.extractRows(earlier);
-        Object[] afterOtherTicks = plugin.extractRows(target).get(0);
+        Object[] withHistory = rowsOf(target).get(0);
+        rowsOf(earlier);
+        Object[] afterOtherTicks = rowsOf(target).get(0);
 
         assertThat(afterOtherTicks).isEqualTo(withHistory);
     }
@@ -115,7 +116,7 @@ class GenerationDepthPluginTest {
     /** Kept so the plugin's row shape stays pinned. */
     @Test
     void everyRowCarriesTickMaximumAndAverage() {
-        List<Object[]> rows = plugin.extractRows(createTick(1, organism(1, 3)));
+        List<Object[]> rows = rowsOf(createTick(1, organism(1, 3)));
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)).hasSize(3);
@@ -128,10 +129,10 @@ class GenerationDepthPluginTest {
         assertThat(entry.companions).hasSize(2);
         ManifestEntry.Companion population = entry.companions.get(0);
         ManifestEntry.Companion lineage = entry.companions.get(1);
-        assertThat(population.metricId()).isEqualTo("genome_population");
-        assertThat(population.followsLevel()).isTrue();
-        assertThat(lineage.metricId()).isEqualTo("genome_lineage");
-        assertThat(lineage.followsLevel()).isFalse();
+        assertThat(population.tableId()).isEqualTo("genome_population");
+        assertThat(population.followsResolution()).isTrue();
+        assertThat(lineage.tableId()).isEqualTo("genome_lineage");
+        assertThat(lineage.followsResolution()).isFalse();
         // 64-bit hashes do not survive a JavaScript number
         assertThat(population.query()).contains("genome_hash::VARCHAR");
         assertThat(lineage.query()).contains("genome_hash::VARCHAR", "parent_genome_hash::VARCHAR");
@@ -149,7 +150,7 @@ class GenerationDepthPluginTest {
 
         ManifestEntry entry = renamed.getManifestEntry();
 
-        assertThat(entry.companions).extracting(ManifestEntry.Companion::metricId)
+        assertThat(entry.companions).extracting(ManifestEntry.Companion::tableId)
             .containsExactly("pop", "lin");
         assertThat(entry.visualization.config)
             .containsEntry("populationMetric", "pop")
@@ -164,5 +165,12 @@ class GenerationDepthPluginTest {
                 Map.of("metricId", "depth", "lineageMetricId", " "))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("lineageMetricId");
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

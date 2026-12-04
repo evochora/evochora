@@ -231,7 +231,7 @@ public class InMemoryDeadLetterQueue<T> extends AbstractResource implements IDea
         long bytesPerMessage = 3 * 1024;
         long totalBytes = capacityLimit * bytesPerMessage;
 
-        String explanation = String.format("%d capacity × ~3 KB/message (DeadLetterMessage wrapper)",
+        String explanation = String.format("%d capacity x ~3 KB/message (DeadLetterMessage wrapper)",
             capacityLimit);
         
         return List.of(new MemoryEstimate(

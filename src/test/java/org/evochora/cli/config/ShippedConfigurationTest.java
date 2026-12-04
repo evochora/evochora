@@ -95,6 +95,28 @@ class ShippedConfigurationTest {
         assertThat(built).as("insertion and substitution are configured").isEqualTo(2);
     }
 
+    /**
+     * The database of a node started from the shipped configuration cannot be reached from other
+     * computers, and the one setting that opens it reaches the H2 console and the H2 TCP server:
+     * both read it with the database options they are given, and their own options follow it.
+     */
+    @Test
+    void theShippedConfigurationKeepsTheDatabaseOnThisComputerUntilOneSettingOpensIt() {
+        assertThat(h2ServerSettings(shippedConfig())).containsOnly(false);
+
+        Config opened = ConfigLoader.resolve(new File("config/evochora.conf"),
+                ConfigFactory.parseString("pipeline.database.reachableFromNetwork = true"), (level, message) -> { });
+        assertThat(h2ServerSettings(opened)).containsOnly(true);
+    }
+
+    private static List<Boolean> h2ServerSettings(Config config) {
+        Config console = config.getConfig("node.processes.h2-console.options");
+        Config tcpServer = config.getConfig("node.processes.h2-tcp-server.options");
+        return List.of(
+                console.getBoolean("database.reachableFromNetwork"), console.getBoolean("allowOthers"),
+                tcpServer.getBoolean("database.reachableFromNetwork"), tcpServer.getBoolean("tcpAllowOthers"));
+    }
+
     /** The shipped configuration, resolved through the loader a node uses. */
     private static Config shippedConfig() {
         return ConfigLoader.resolve(new File("config/evochora.conf"), (level, message) -> { });

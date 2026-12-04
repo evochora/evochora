@@ -20,12 +20,10 @@
   <a href="https://colab.research.google.com/github/evochora/evochora/blob/main/notebooks/data_analysis_guide.ipynb?flush_cache=true">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" height="28">
   </a>
-  <!-- After the first archived release, with the concept DOI in both places:
   &nbsp;&nbsp;
-  <a href="https://doi.org/10.5281/zenodo.0000000">
-    <img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.0000000-1682D4?style=flat&logo=zenodo&logoColor=white" height="28">
+  <a href="https://doi.org/10.5281/zenodo.24750793">
+    <img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24750793-1682D4?style=flat&logo=zenodo&logoColor=white" height="28">
   </a>
-  -->
 
 </div>
 
@@ -81,7 +79,7 @@ Out of the box, a run starts with a default ancestor in a default environment. T
 
 Beyond that, you can write new behaviors in EvoASM, an assembly language with a compiler, modules and procedures. And you can write plugins to replace any part of the physics or to act on the environment and all its organisms at every tick.<br>→ [assembly language](docs/EVOASM_SPEC.md) · [plugin interfaces](docs/USER_GUIDE.md#10-extend-evochora-with-plugins)
 
-The web frontend lets you inspect a run even while it is being recorded. Its visualizer shows the environment at any recorded tick and any organism in it, down to the single instruction it is executing and the mutations its lineage carries. Its analyzer plots metrics over the whole run and can be extended with additional ones. All metrics are stored as Parquet files for analysis in Python or R.<br>→ [visualizer and analyzer](docs/USER_GUIDE.md#5-observe-a-run) · [parquet data](docs/USER_GUIDE.md#7-analyze-the-data)
+The web frontend lets you inspect a run even while it is being recorded. Its visualizer shows the environment at any recorded tick and any organism in it, down to the single instruction it is executing and the mutations its lineage carries. Its analyzer plots metrics over the whole run and can be extended with additional ones. All metrics are provided as Parquet files for analysis in Python or R.<br>→ [visualizer and analyzer](docs/USER_GUIDE.md#5-observe-a-run) · [parquet data](docs/USER_GUIDE.md#7-analyze-the-data)
 
 Runs are deterministic: the same version and configuration give the same run on any machine (Linux, macOS and Windows). A run of billions of ticks can therefore be recorded sparsely, and any stretch of it re-recorded tick by tick. In this way, a change that spread through a population can be traced back to the mutation behind it.<br>→ [deterministic runs](docs/USER_GUIDE.md#8-reproduce-a-run) · [re-recording a stretch](docs/USER_GUIDE.md#6-record-a-stretch-in-full)
 
@@ -94,7 +92,6 @@ Evochora's development is driven by the desire to understand what an environment
 Download the archive for your system from the [GitHub Releases page](https://github.com/evochora/evochora/releases) and unpack it.<br>Start a simulation from the unpacked directory:
 
 ```bash
-cd evochora-<version>-<platform>
 bin/evochora node run          # Windows: bin\evochora.bat node run
 ```
 

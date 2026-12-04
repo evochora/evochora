@@ -70,7 +70,7 @@ public class CallSiteBindingRule implements ILinkingRule {
     private int resolveReg(IInstructionSet isa, String regName) {
         return isa.resolveRegisterToken(regName).orElseThrow(() ->
                 new IllegalStateException("Cannot resolve register '" + regName
-                        + "' — should have been validated in semantic analysis"));
+                        + "' - should have been validated in semantic analysis"));
     }
 
     /**

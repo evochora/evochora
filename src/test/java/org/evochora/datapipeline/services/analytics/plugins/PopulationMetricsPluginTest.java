@@ -3,18 +3,17 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.Aggregation;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -28,8 +27,8 @@ import com.typesafe.config.ConfigFactory;
 /**
  * Unit tests for PopulationMetricsPlugin.
  * <p>
- * Tests the simplified plugin API: schema definition and row extraction.
- * DuckDB/Parquet generation is tested at the indexer level.
+ * Tests the simplified plugin API: schema definition and row extraction. Writing the rows is
+ * tested with the indexer and the analytics store.
  * <p>
  * Test metadata uses max-energy=32767 and max-entropy=8191 from TestMetadataHelper.
  */
@@ -64,13 +63,18 @@ class PopulationMetricsPluginTest {
     }
 
     @Test
+    void theTableIsATimeSeries() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.TIME_SERIES);
+    }
+
+    @Test
     void testGetSchema_ReturnsCorrectColumns() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema).isNotNull();
         assertThat(schema.getColumnCount()).isEqualTo(13);
 
-        List<ParquetSchema.Column> columns = schema.getColumns();
+        List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
 
@@ -81,7 +85,7 @@ class PopulationMetricsPluginTest {
         assertThat(columns.get(2).type()).isEqualTo(ColumnType.INTEGER);
 
         assertThat(columns.subList(3, 13))
-            .extracting(ParquetSchema.Column::name)
+            .extracting(TableSchema.Column::name)
             .containsExactly(
                 "energy_p10", "energy_p25", "energy_p50", "energy_p75", "energy_p90",
                 "entropy_p10", "entropy_p25", "entropy_p50", "entropy_p75", "entropy_p90");
@@ -97,7 +101,7 @@ class PopulationMetricsPluginTest {
         // Setup: 2 organisms, each with 500 energy and 100 entropy
         TickData tick = createTick(100, 10, 2, 500, 100);
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -124,7 +128,7 @@ class PopulationMetricsPluginTest {
         // Setup: 0 organisms
         TickData tick = createTick(50, 5, 0, 0, 0);
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -152,7 +156,7 @@ class PopulationMetricsPluginTest {
                 .setOrganismId(i).setEnergy(i * 100).setEntropyRegister(i * 10).build());
         }
 
-        Object[] row = plugin.extractRows(builder.build()).get(0);
+        Object[] row = rowsOf(builder.build()).get(0);
 
         assertEnergyPercentiles(row, 100, 300, 500, 800, 900);
         assertEntropyPercentiles(row, 10, 30, 50, 80, 90);
@@ -171,7 +175,7 @@ class PopulationMetricsPluginTest {
                 .setEntropyRegister(MAX_ENTROPY).setIsDead(true).build())
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[1]).isEqualTo(3);  // alive_count
         // With three values the percentile index is round(2 * P / 100): p10 the 1st value,
@@ -185,7 +189,7 @@ class PopulationMetricsPluginTest {
         // Organisms at maximum energy and entropy should yield 100%
         TickData tick = createTick(1, 1, 1, MAX_ENERGY, MAX_ENTROPY);
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat((double) row[ENERGY_P50]).isCloseTo(100.0, within(0.001));
         assertThat((double) row[ENTROPY_P50]).isCloseTo(100.0, within(0.001));
@@ -201,7 +205,7 @@ class PopulationMetricsPluginTest {
             builder.addOrganisms(OrganismState.newBuilder().setOrganismId(i).setGenomeHash(0L).build());
         }
 
-        Object[] row = plugin.extractRows(builder.build()).get(0);
+        Object[] row = rowsOf(builder.build()).get(0);
 
         assertThat(row[1]).isEqualTo(3);  // alive_count
         assertThat(row[2]).isEqualTo(0);  // bodied_count
@@ -216,7 +220,7 @@ class PopulationMetricsPluginTest {
             .addOrganisms(OrganismState.newBuilder().setOrganismId(2).setGenomeHash(GENOME_HASH).setIsDead(true).build())
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[1]).isEqualTo(1);  // alive_count
         assertThat(row[2]).isEqualTo(1);  // bodied_count
@@ -235,7 +239,7 @@ class PopulationMetricsPluginTest {
             builder.addOrganisms(OrganismState.newBuilder().setOrganismId(i).setGenomeHash(0L).build());
         }
 
-        Object[] row = plugin.extractRows(builder.build()).get(0);
+        Object[] row = rowsOf(builder.build()).get(0);
 
         assertThat(row[1]).isEqualTo(5);  // alive_count
         assertThat(row[2]).isEqualTo(3);  // bodied_count
@@ -249,10 +253,6 @@ class PopulationMetricsPluginTest {
         assertThat(entry.id).isEqualTo("population");
         assertThat(entry.name).isEqualTo("Population Overview");
         assertThat(entry.description).contains("Living organisms");
-
-        // Data sources should reference lod0 with hierarchical glob pattern
-        assertThat(entry.dataSources).containsKey("lod0");
-        assertThat(entry.dataSources.get("lod0")).contains("population/lod0/**/*.parquet");
 
         // Visualization hints
         assertThat(entry.visualization.type).isEqualTo("band-chart");
@@ -336,16 +336,6 @@ class PopulationMetricsPluginTest {
             public String getRunId() {
                 return "test-run";
             }
-
-            @Override
-            public PublishedOutputStream openArtifactStream(String metricId, String lodLevel, String filename) throws IOException {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public Path getTempDirectory() {
-                throw new UnsupportedOperationException();
-            }
         };
     }
 
@@ -363,5 +353,12 @@ class PopulationMetricsPluginTest {
                 .build());
         }
         return builder.build();
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

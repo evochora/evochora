@@ -13,7 +13,7 @@
 import { readLatestRelease } from './api/GitHubApi.js';
 import { readMetadata, readOrganisms, readRuns, readTickRange } from './api/NodeApi.js';
 import { readCommunityRecords, readVersionRecords } from './api/ZenodoApi.js';
-import { describeEntry, hasTicks, orderRunIds } from './model/Demo.js';
+import { describeEntry, hasTicks } from './model/Demo.js';
 import { ZENODO_CONCEPT_RECORD, conceptDoi, describeDownload, systemOf, versionDoi } from './model/Download.js';
 import { describeExperiments } from './model/Experiments.js';
 import { sectionInView } from './model/JumpBar.js';
@@ -37,14 +37,14 @@ Promise.all([
 }).catch(e => console.error('Failed to initialize AppSwitcher:', e));
 
 // ── Live Demo ──
-async function readEntry(runId) {
-    const [metadata, tickRange] = await Promise.all([readMetadata(runId), readTickRange(runId)]);
-    const organisms = hasTicks(tickRange) ? await readOrganisms(runId, tickRange.maxTick) : null;
-    return describeEntry(runId, metadata, tickRange, organisms);
+async function readEntry(run) {
+    const [metadata, tickRange] = await Promise.all([readMetadata(run.runId), readTickRange(run.runId)]);
+    const organisms = hasTicks(tickRange) ? await readOrganisms(run.runId, tickRange.maxTick) : null;
+    return describeEntry(run, metadata, tickRange, organisms);
 }
 
 readRuns().then(async listed => {
-    drawDemo(byId('demo-runs'), listed && listed.length ? await Promise.all(orderRunIds(listed).map(readEntry)) : null);
+    drawDemo(byId('demo-runs'), listed && listed.length ? await Promise.all(listed.map(readEntry)) : null);
 });
 
 // ── Published experiments ──

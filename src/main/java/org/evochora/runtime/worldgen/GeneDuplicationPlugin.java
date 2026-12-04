@@ -239,7 +239,7 @@ public class GeneDuplicationPlugin implements IBirthHandler {
         }
         if (labelCount == 0) {
             if (LOG.isDebugEnabled()) {
-                LOG.debug("tick={} Organism {} selected for duplication: {} owned cells, {} lines, 0 labels — skipping",
+                LOG.debug("tick={} Organism {} selected for duplication: {} owned cells, {} lines, 0 labels - skipping",
                         child.getBirthTick(), childId, env.countCellsOwnedBy(childId), scanLines.scanLineCount());
             }
             return; // no labels found
@@ -262,7 +262,7 @@ public class GeneDuplicationPlugin implements IBirthHandler {
         }
 
         if (candidateCount == 0) {
-            LOG.debug("tick={} Organism {} selected for duplication: {} labels, no line with a NOP run >= {} away from execution — skipping",
+            LOG.debug("tick={} Organism {} selected for duplication: {} labels, no line with a NOP run >= {} away from execution - skipping",
                     child.getBirthTick(), childId, labelCount, minNopSize);
             return;
         }
@@ -300,7 +300,7 @@ public class GeneDuplicationPlugin implements IBirthHandler {
                 : withoutTrailingEmptyCells(env, availableSource, dvStep, dvDim);
         sourcePos[dvDim] = selectedLabelDvCoord;
         if (copyLength == 0) {
-            LOG.debug("tick={} Organism {} selected for duplication: NOP run of {} cells holds no code of the source — skipping",
+            LOG.debug("tick={} Organism {} selected for duplication: NOP run of {} cells holds no code of the source - skipping",
                     child.getBirthTick(), childId, room);
             return;
         }

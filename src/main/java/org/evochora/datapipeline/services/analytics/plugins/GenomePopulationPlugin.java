@@ -2,14 +2,13 @@ package org.evochora.datapipeline.services.analytics.plugins;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 
 import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -39,7 +38,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
  */
 public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "The living organisms by genome. One row per recorded tick and genome that has at least "
             + "one living carrier. Living organisms without a genome are left out.")
         .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.")
@@ -84,7 +83,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 
@@ -142,16 +141,10 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     public ManifestEntry getManifestEntry() {
         ManifestEntry entry = new ManifestEntry();
         entry.id = "genome_clades";
-        entry.storageMetricId = metricId;
         entry.name = "Clade Shares";
         entry.description = "How the living population divides between the branches of the genome "
             + "lineage. Click a band to open it into its child clades.";
 
-        entry.dataSources = new HashMap<>();
-        for (int level = 0; level < lodLevels; level++) {
-            String lodName = lodLevelName(level);
-            entry.dataSources.put(lodName, metricId + "/" + lodName + "/**/*.parquet");
-        }
 
         entry.generatedQuery = "SELECT tick, genome_hash::VARCHAR AS genome_hash, count "
             + "FROM {table} ORDER BY tick";
@@ -199,9 +192,22 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
         return Collections.singletonList(new MemoryEstimate(
             "Plugin: " + metricId,
             countBytes,
-            String.format("%d max organisms × %d bytes/genome count",
+            String.format("%d max organisms x %d bytes/genome count",
                 params.maxOrganisms(), BYTES_PER_COUNT_ENTRY),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * One row per genome, which counts at least one living organism, for every recorded tick of the span the plugin reads, bounded by the organisms one
+     * recording reports.
+     */
+    @Override
+    public long maxRowsIn(SimulationParameters params, long ticks) {
+        return Math.multiplyExact(
+            Math.ceilDiv(ticks, (long) params.samplingInterval() * getSamplingInterval()),
+            (long) params.worstCaseOrganismsPerTick());
     }
 }

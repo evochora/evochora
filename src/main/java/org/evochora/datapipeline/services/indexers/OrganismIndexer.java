@@ -271,7 +271,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
         long batchBufferBytes = (long) batchSize * params.samplesPerChunk() * estimatedBlobBytesPerTick;
 
         String batchExplanation = String.format(
-            "%d insertBatchSize × %d samples/chunk × %s/tick BLOB (JDBC batch buffers)",
+            "%d insertBatchSize x %d samples/chunk x %s/tick BLOB (JDBC batch buffers)",
             batchSize,
             params.samplesPerChunk(),
             SimulationParameters.formatBytes(estimatedBlobBytesPerTick));
@@ -281,7 +281,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
         long transientChunkBytes = (long) params.samplesPerChunk() * bytesPerSample;
 
         String transientExplanation = String.format(
-            "One parsed chunk transient: %d samples/chunk × %s/sample (organisms-only, SKIP_CELLS)",
+            "One parsed chunk transient: %d samples/chunk x %s/sample (organisms-only, SKIP_CELLS)",
             params.samplesPerChunk(),
             SimulationParameters.formatBytes(bytesPerSample));
 

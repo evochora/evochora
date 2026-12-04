@@ -279,7 +279,7 @@ class SimulationEngineTest {
         MemoryEstimate tracking = engine.estimateWorstCaseMemory(params).stream()
                 .filter(e -> e.componentName().endsWith("(Environment tracking)"))
                 .findFirst().orElseThrow();
-        assertTrue(tracking.explanation().contains("owned-cell visit buffers (50000 cells per organism × 24 bytes)"),
+        assertTrue(tracking.explanation().contains("owned-cell visit buffers (50000 cells per organism x 24 bytes)"),
                 tracking.explanation());
         assertTrue(tracking.estimatedBytes() >= 50_000L * 24, "the buffers are part of the total");
     }
@@ -322,7 +322,7 @@ class SimulationEngineTest {
                 .withValue("snapshotInterval", ConfigValueFactory.fromAnyRef(2));
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> new SimulationEngine("test-engine", overflowing, resources));
-        assertTrue(exception.getMessage().startsWith("samplingInterval × accumulatedDeltaInterval"), exception.getMessage());
+        assertTrue(exception.getMessage().startsWith("samplingInterval x accumulatedDeltaInterval"), exception.getMessage());
     }
 
     private void assertRejected(String option, Object value, String expectedMessage) {
@@ -337,8 +337,8 @@ class SimulationEngineTest {
     @Test
     void memoryEstimate_failsInsteadOfWrappingForAnAbsurdlyLongChunk() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
-        SimulationParameters absurd = new SimulationParameters(
-                new int[]{32768, 65504}, 32768L * 65504L, 32768L * 65504L, 10, 1, 1, 1, Integer.MAX_VALUE, 0.1);
+        SimulationParameters absurd = SimulationParameters.of(
+                new int[]{32768, 65504}, 10, 1, 1, 1, Integer.MAX_VALUE, 0.1);
         assertThrows(ArithmeticException.class, () -> engine.estimateWorstCaseMemory(absurd));
     }
 

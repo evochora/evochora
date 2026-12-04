@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -57,7 +58,7 @@ class InstructionUsagePluginTest {
             .addOrganisms(OrganismState.newBuilder()) // 1 with no instruction (not counted)
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
         assertThat(rows).hasSize(1);
 
         Object[] row = rows.get(0);
@@ -77,13 +78,13 @@ class InstructionUsagePluginTest {
     }
 
     @Test
-    void theFailuresBelowTheSharesComeFromTheirOwnTableAtTheChartsLevel() {
+    void theFailuresBelowTheSharesComeFromTheirOwnTableAtTheChartsResolution() {
         ManifestEntry entry = plugin.getManifestEntry();
 
         assertThat(entry.companions).hasSize(1);
         ManifestEntry.Companion failures = entry.companions.get(0);
-        assertThat(failures.metricId()).isEqualTo("instruction_failures");
-        assertThat(failures.followsLevel()).isTrue();
+        assertThat(failures.tableId()).isEqualTo("instruction_failures");
+        assertThat(failures.followsResolution()).isTrue();
         // Grouping by text is left to the chart: the browser's DuckDB does not survive it
         assertThat(failures.query()).doesNotContainIgnoringCase("group by");
         assertThat(entry.outputColumns).contains("bucket_size");
@@ -109,7 +110,14 @@ class InstructionUsagePluginTest {
 
         @SuppressWarnings("unchecked")
         Map<String, Object> lower = (Map<String, Object>) entry.visualization.config.get("lower");
-        assertThat(entry.companions.get(0).metricId()).isEqualTo("fails");
+        assertThat(entry.companions.get(0).tableId()).isEqualTo("fails");
         assertThat(lower).containsEntry("metric", "fails");
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

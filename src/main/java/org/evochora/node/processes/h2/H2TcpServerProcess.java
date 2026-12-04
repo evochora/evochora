@@ -22,8 +22,9 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Security considerations:</strong>
  * <ul>
- *   <li>By default, only localhost connections are allowed ({@code tcpAllowOthers = false})</li>
- *   <li>Set {@code tcpAllowOthers = true} to enable remote access (security risk!)</li>
+ *   <li>By default the server listens on this computer only ({@code database.reachableFromNetwork = false})</li>
+ *   <li>Set {@code database.reachableFromNetwork = true} to enable remote access (security risk!);
+ *       {@code tcpAllowOthers} follows it and can close this server alone</li>
  *   <li>Consider disabling this process in production environments</li>
  * </ul>
  * <p>
@@ -121,6 +122,9 @@ public class H2TcpServerProcess extends AbstractProcess {
         if (tcpAllowOthers) {
             args.add("-tcpAllowOthers");
         }
+        final boolean reachableFromNetwork = options.hasPath("database.reachableFromNetwork")
+            && options.getBoolean("database.reachableFromNetwork");
+        H2ServerNetwork.apply("H2 TCP server", reachableFromNetwork, tcpAllowOthers);
 
         try {
             tcpServer = Server.createTcpServer(args.toArray(new String[0]));

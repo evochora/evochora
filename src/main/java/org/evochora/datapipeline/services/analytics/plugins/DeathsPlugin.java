@@ -8,11 +8,11 @@ import org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
+import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
-import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 
 import com.typesafe.config.Config;
@@ -36,13 +36,13 @@ import com.typesafe.config.Config;
  * <strong>Why it must see every recording.</strong> A plugin that skips the recording a death is
  * reported in does not see that death later - it never sees it.
  * <p>
- * <strong>Why there is only one level of detail.</strong> A coarser level selects rows, and a
- * selection from a table of individual deaths is not a coarser picture of the run's deaths but a
- * different set of them: the organisms it leaves out would read as still alive.
+ * <strong>Why it is a list of events.</strong> A selection from a table of individual deaths is
+ * not a coarser picture of the run's deaths but a different set of them: the organisms it leaves
+ * out would read as still alive. The table is therefore read with all its rows.
  */
 public class DeathsPlugin extends AbstractAnalyticsPlugin {
 
-    private static final ParquetSchema SCHEMA = ParquetSchema.builder(
+    private static final TableSchema SCHEMA = TableSchema.builder(
             "Every death of the run. One row per organism that died. Joined with the births table "
             + "by organism_id it gives each organism's whole life; an organism without a row here "
             + "was alive at the last recorded tick.")
@@ -53,10 +53,8 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
             "The tick the organism died at, which lies before the recorded tick that reported it.")
         .column("cause", ColumnType.INTEGER,
             "What the organism died of, as a number. " + DeathCause.numberedCauses())
+        .kind(TableKind.EVENTS)
         .build();
-
-    /** Bytes one row takes while it is held: its object array with a boxed number per column. */
-    private static final int BYTES_PER_ROW = 120;
 
     /** Reads the cause of a death; {@code null} until a run has been supplied. */
     private DeathCause deathCause;
@@ -84,12 +82,6 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
             + "not a state that can be sampled");
     }
 
-    @Override
-    protected Fixed fixedLodLevels() {
-        return new Fixed(1, "a level of detail selects rows, and a selection from a table of "
-            + "individual deaths is not a coarser picture of them but a different set of them");
-    }
-
     /**
      * {@inheritDoc}
      * <p>
@@ -104,7 +96,7 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    public ParquetSchema getSchema() {
+    public TableSchema getSchema() {
         return SCHEMA;
     }
 
@@ -152,10 +144,9 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
      * <p>
      * The card draws no series this table holds. A lifetime is the distance from a birth to a
      * death, which stand in two tables, and its percentiles belong to all the deaths of a window
-     * and not to those of one recording - percentiles cannot be added up into a coarser level the
+     * and not to those of one recording - percentiles cannot be added up over a tick range the
      * way counts can. So the browser derives the bands from the two tables themselves, read column
-     * by column and over all their ticks, and the entry names neither a query nor a level of
-     * detail.
+     * by column and over all their ticks, and the entry names no query.
      * <p>
      * The rows arrive in no particular order, since the derivation reads them as a set. The columns
      * named under {@code y} and {@code y2} are the ones the derivation produces, not columns of
@@ -192,16 +183,13 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
         return entry;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Bounded by the organisms that come into being in the span, since no more organisms can die than came into being.
+     */
     @Override
-    public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // The rows of one recording, held until the indexer has written them. Every organism the
-        // recording could report is counted as dead.
-        long rowBytes = params.maxOrganisms() * (long) BYTES_PER_ROW;
-        return Collections.singletonList(new MemoryEstimate(
-            "Plugin: " + metricId,
-            rowBytes,
-            String.format("%d max organisms × ~%d bytes/row", params.maxOrganisms(), BYTES_PER_ROW),
-            MemoryEstimate.Category.SERVICE_BATCH
-        ));
+    public long maxRowsIn(SimulationParameters params, long ticks) {
+        return params.maxOrganismsBornIn(ticks);
     }
 }

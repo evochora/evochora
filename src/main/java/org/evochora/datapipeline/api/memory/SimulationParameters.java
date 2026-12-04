@@ -47,6 +47,9 @@ package org.evochora.datapipeline.api.memory;
  * @param snapshotInterval Accumulated deltas between snapshots.
  * @param chunkInterval Snapshots per chunk.
  * @param estimatedDeltaRatio Expected change rate per tick (0.0-1.0).
+ * @param estimatedGenerationTicks The fewest ticks in which a population is assumed to replace
+ *                                 itself; an assumption for estimation, not a limit of the
+ *                                 simulation.
  */
 public record SimulationParameters(
     int[] environmentShape,
@@ -57,7 +60,8 @@ public record SimulationParameters(
     int accumulatedDeltaInterval,
     int snapshotInterval,
     int chunkInterval,
-    double estimatedDeltaRatio
+    double estimatedDeltaRatio,
+    long estimatedGenerationTicks
 ) {
 
     /**
@@ -109,13 +113,16 @@ public record SimulationParameters(
             Math.multiplyExact(Math.multiplyExact(Math.multiplyExact(samplingInterval, accumulatedDeltaInterval),
                     snapshotInterval), chunkInterval);
         } catch (ArithmeticException overflow) {
-            throw new IllegalArgumentException("samplingInterval × accumulatedDeltaInterval × snapshotInterval"
-                    + " × chunkInterval must not exceed " + Integer.MAX_VALUE + " ticks per chunk, got "
-                    + samplingInterval + " × " + accumulatedDeltaInterval + " × " + snapshotInterval + " × " + chunkInterval,
+            throw new IllegalArgumentException("samplingInterval x accumulatedDeltaInterval x snapshotInterval"
+                    + " x chunkInterval must not exceed " + Integer.MAX_VALUE + " ticks per chunk, got "
+                    + samplingInterval + " x " + accumulatedDeltaInterval + " x " + snapshotInterval + " x " + chunkInterval,
                     overflow);
         }
         if (!(estimatedDeltaRatio >= 0.0 && estimatedDeltaRatio <= 1.0)) {
             throw new IllegalArgumentException("estimatedDeltaRatio must lie between 0.0 and 1.0, got " + estimatedDeltaRatio);
+        }
+        if (estimatedGenerationTicks < 1) {
+            throw new IllegalArgumentException("estimatedGenerationTicks must be >= 1, got " + estimatedGenerationTicks);
         }
     }
 
@@ -226,6 +233,9 @@ public record SimulationParameters(
      */
     public static final double DEFAULT_ORGANISM_DENSITY_FACTOR = 0.0005;
 
+    /** Default fewest ticks in which a population is assumed to replace itself. */
+    public static final long DEFAULT_ESTIMATED_GENERATION_TICKS = 10_000;
+
     /**
      * Default upper bound on the cells one organism owns, for pricing the buffers the environment
      * keeps per visited organism. An assumption, not a limit of the simulation: the ancestor
@@ -255,7 +265,8 @@ public record SimulationParameters(
      *
      * @param environmentShape The environment dimensions (e.g., [800, 600]).
      * @param maxOrganisms Maximum expected organisms.
-     * @return SimulationParameters with calculated totalCells and default delta settings.
+     * @return SimulationParameters with calculated totalCells, default delta settings and the
+     *         default generation time.
      */
     public static SimulationParameters of(int[] environmentShape, int maxOrganisms) {
         long totalCells = 1L;
@@ -265,7 +276,8 @@ public record SimulationParameters(
         return new SimulationParameters(
             environmentShape, totalCells, totalCells, maxOrganisms,
             DEFAULT_SAMPLING_INTERVAL, DEFAULT_ACCUMULATED_DELTA_INTERVAL,
-            DEFAULT_SNAPSHOT_INTERVAL, DEFAULT_CHUNK_INTERVAL, DEFAULT_ESTIMATED_DELTA_RATIO
+            DEFAULT_SNAPSHOT_INTERVAL, DEFAULT_CHUNK_INTERVAL, DEFAULT_ESTIMATED_DELTA_RATIO,
+            DEFAULT_ESTIMATED_GENERATION_TICKS
         );
     }
     
@@ -279,7 +291,7 @@ public record SimulationParameters(
      * @param snapshotInterval Accumulated deltas between snapshots.
      * @param chunkInterval Snapshots per chunk.
      * @param estimatedDeltaRatio Expected change rate per tick.
-     * @return SimulationParameters with all values.
+     * @return SimulationParameters with these values and the default generation time.
      */
     public static SimulationParameters of(
             int[] environmentShape, int maxOrganisms,
@@ -292,7 +304,7 @@ public record SimulationParameters(
         return new SimulationParameters(
             environmentShape, totalCells, totalCells, maxOrganisms,
             samplingInterval, accumulatedDeltaInterval,
-            snapshotInterval, chunkInterval, estimatedDeltaRatio
+            snapshotInterval, chunkInterval, estimatedDeltaRatio, DEFAULT_ESTIMATED_GENERATION_TICKS
         );
     }
     
@@ -316,7 +328,7 @@ public record SimulationParameters(
         return new SimulationParameters(
             environmentShape, totalCells, occupied, maxOrganisms,
             samplingInterval, accumulatedDeltaInterval,
-            snapshotInterval, chunkInterval, estimatedDeltaRatio
+            snapshotInterval, chunkInterval, estimatedDeltaRatio, estimatedGenerationTicks
         );
     }
 
@@ -343,6 +355,22 @@ public record SimulationParameters(
      */
     public int worstCaseOrganismsPerTick() {
         return maxOrganisms;
+    }
+
+    /**
+     * Returns the most organisms that come into being in a span of ticks.
+     * <p>
+     * A population of {@link #maxOrganisms()} is assumed to replace itself at most once in
+     * {@link #estimatedGenerationTicks()}, so the span holds one population for every replacement
+     * it allows, and at least one.
+     *
+     * @param ticks Consecutive simulation ticks
+     * @return {@code maxOrganisms × max(1, ceil(ticks / estimatedGenerationTicks))}
+     * @throws ArithmeticException if the product exceeds a long
+     */
+    public long maxOrganismsBornIn(long ticks) {
+        long replacements = Math.max(1, Math.ceilDiv(ticks, estimatedGenerationTicks));
+        return Math.multiplyExact((long) maxOrganisms, replacements);
     }
     
     /**
@@ -573,7 +601,7 @@ public record SimulationParameters(
         StringBuilder sb = new StringBuilder();
         sb.append("SimulationParameters[shape=[");
         for (int i = 0; i < environmentShape.length; i++) {
-            if (i > 0) sb.append("×");
+            if (i > 0) sb.append("x");
             sb.append(environmentShape[i]);
         }
         sb.append("], totalCells=").append(totalCells);

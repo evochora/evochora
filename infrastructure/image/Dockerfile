@@ -79,9 +79,9 @@ RUN { echo "Operating system packages: Ubuntu, from the archive snapshot $UBUNTU
       echo "  sources:  the source packages of the Ubuntu archive, as of the snapshot at https://snapshot.ubuntu.com/ubuntu/$UBUNTU_SNAPSHOT/"; \
     } > licenses/docker-image.txt
 
-# Create directories for data volumes that will be mounted. They, the application directory
-# itself and the file written above are owned by the non-root user like the copied files.
-RUN mkdir -p data/storage data/database config && \
+# Create the directories that are mounted: the data and the configuration. They, the application
+# directory itself and the file written above are owned by the non-root user like the copied files.
+RUN mkdir -p data config && \
     chown appuser:appuser . licenses/docker-image.txt && \
     chown -R appuser:appuser data config
 

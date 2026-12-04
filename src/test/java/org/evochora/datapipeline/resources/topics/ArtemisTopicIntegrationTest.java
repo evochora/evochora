@@ -299,6 +299,51 @@ class ArtemisTopicIntegrationTest {
     }
 
     @Test
+    @DisplayName("Competing consumers without a consumer window share a backlog")
+    void competingConsumersWithoutAConsumerWindowShareABacklog() throws Exception {
+        this.topic = new ArtemisTopicResource<>("backlog-test-topic",
+            ConfigFactory.parseString("consumerWindowSize = 0").withFallback(sharedConfig));
+
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "writer", "topic-write", "test", Map.of()));
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> reader1 = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+            new ResourceContext("r1", "p1", "topic-read", "test", Map.of("consumerGroup", "backlog-workers")));
+        this.topic.setSimulationRun("RUN-BACKLOG");
+
+        // The backlog stands before either consumer reads, and the second consumer comes after it
+        int messageCount = 10;
+        for (int i = 0; i < messageCount; i++) {
+            writer.send(BatchInfo.newBuilder().setTickStart(i).build());
+        }
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> reader2 = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+            new ResourceContext("r2", "p2", "topic-read", "test", Map.of("consumerGroup", "backlog-workers")));
+
+        // A consumer that fetched ahead would hold the whole backlog before the second one came
+        int consumed1 = 0;
+        int consumed2 = 0;
+        long deadline = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < deadline && (consumed1 + consumed2) < messageCount) {
+            TopicMessage<BatchInfo, jakarta.jms.Message> first = reader1.poll(10, TimeUnit.MILLISECONDS);
+            if (first != null) {
+                reader1.ack(first);
+                consumed1++;
+            }
+            TopicMessage<BatchInfo, jakarta.jms.Message> second = reader2.poll(10, TimeUnit.MILLISECONDS);
+            if (second != null) {
+                reader2.ack(second);
+                consumed2++;
+            }
+        }
+
+        assertThat(consumed1 + consumed2).isEqualTo(messageCount);
+        assertThat(consumed1).isPositive();
+        assertThat(consumed2).isPositive();
+    }
+
+    @Test
     @DisplayName("Should support pub/sub (multiple consumer groups)")
 
     void shouldSupportPubSub() throws Exception {

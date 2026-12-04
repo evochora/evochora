@@ -19,6 +19,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 import org.evochora.cli.config.ConfigLoader;
+import org.evochora.cli.console.Consoles;
 
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -39,7 +40,14 @@ import picocli.CommandLine.Option;
 @Command(
     name = "evochora",
     mixinStandardHelpOptions = true,
-    description = "Evochora - Simulation Platform for Digital Evolution Research",
+    description = {
+        "Evochora - Simulation Platform for Digital Evolution Research",
+        "",
+        "Start a simulation with:",
+        "  bin/evochora node run          (Windows: bin\\evochora.bat node run)",
+        "It prints the address to open in your browser. Ctrl+C stops it.",
+        ""
+    },
     subcommands = {
         NodeCommand.class,
         CompileCommand.class,
@@ -54,7 +62,9 @@ import picocli.CommandLine.Option;
         "  Default heap size is 8 GB. To adjust, set the EVOCHORA_OPTS or JAVA_OPTS",
         "  environment variable before starting:",
         "",
-        "    EVOCHORA_OPTS=\"-Xmx16g\" bin/evochora node run"
+        "    EVOCHORA_OPTS=\"-Xmx16g\" bin/evochora node run",
+        "",
+        "The User Guide leads through an experiment: docs/USER_GUIDE.md"
     }
 )
 public class CommandLineInterface implements Callable<Integer> {
@@ -83,7 +93,10 @@ public class CommandLineInterface implements Callable<Integer> {
      * @param args the command line arguments in picocli syntax; an empty array prints the usage text
      */
     public static void main(final String[] args) {
+        Consoles.install();
         final CommandLine commandLine = createCommandLine();
+        commandLine.setOut(Consoles.writerTo(System.out));
+        commandLine.setErr(Consoles.writerTo(System.err));
         final int exitCode = commandLine.execute(args);
         System.exit(exitCode);
     }

@@ -45,8 +45,7 @@ const CONTROL_CLASSES = ['unchanged', 'no_event'];
 const KINDS = ['duplication', 'deletion', 'instruction_insertion', 'label_insertion',
     'substitution'];
 
-/** The narrowest and the widest the run may be cut, however rare or common the kinds are. */
-/** How many windows the card is cut into where the config names no levels. */
+/** How many windows the card is cut into where it is given no number of points. */
 const DEFAULT_WINDOWS = 40;
 
 /**
@@ -203,8 +202,9 @@ export function derive(companion, config, window, points) {
         return [];
     }
 
-    // The level says how fine the card is cut. A window carrying too few births is drawn empty
-    // rather than made wider: which level fits the card is the card's business, not the data's
+    // The resolution says how fine the card is cut. A window carrying too few births is drawn
+    // empty rather than made wider: which resolution fits the card is the card's business, not
+    // the data's
     const windows = Math.max(2, Math.round(points || DEFAULT_WINDOWS));
     const classCount = config.variationClasses.length;
     const width = (to - from) / windows;

@@ -18,11 +18,8 @@ services:
     # one of the configurations in config; README.md beside this file says how.
     command: ["bin/evochora", "node", "show"]
     volumes:
-      # Mount host directories into the container for persistent data
-      - ./evochora-data/storage:/home/appuser/app/data/storage
-      - ./evochora-data/database:/home/appuser/app/data/database
-      - ./evochora-data/topic:/home/appuser/app/data/topic
-      - ./evochora-data/queue:/home/appuser/app/data/queue
+      # The data directory of the node, which lies on the host and so outlasts the container
+      - ./evochora-data:/home/appuser/app/data
       # The configuration directory (read-only): evochora.conf, which the node runs on, and
       # beside it the configurations the demo's runs are recorded with
       - ./config:/home/appuser/app/config:ro

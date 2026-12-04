@@ -9,7 +9,6 @@ import java.util.Objects;
 
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.evochora.datapipeline.ServiceManager;
-import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IController;
 import org.evochora.node.spi.ServiceRegistry;
@@ -37,8 +36,8 @@ import io.javalin.http.HttpStatus;
  * by parsing a 'routes' block in its configuration, loading controllers and static file handlers
  * as specified.
  *
- * <p>This process creates an internal ServiceRegistry for controllers to maintain backward
- * compatibility with the existing controller architecture.</p>
+ * <p>The controllers get what they work with from a {@link ServiceRegistry} this process fills:
+ * the service manager and the resources its {@code resourceBindings} name.</p>
  */
 public class HttpServerProcess extends AbstractProcess {
     private static final Logger LOGGER = LoggerFactory.getLogger(HttpServerProcess.class);
@@ -75,7 +74,7 @@ public class HttpServerProcess extends AbstractProcess {
         // Extract ServiceManager dependency
         final ServiceManager serviceManager = getDependency("serviceManager", ServiceManager.class);
 
-        // Create internal ServiceRegistry for controllers (backward compatibility)
+        // The registry the controllers take the service manager and their resources from
         this.controllerRegistry = new ServiceRegistry();
         this.controllerRegistry.register(ServiceManager.class, serviceManager);
         
@@ -92,7 +91,7 @@ public class HttpServerProcess extends AbstractProcess {
                     // Get resource and cast to interface
                     // Note: This retrieves the RAW resource instance (singleton).
                     // If contextual wrappers are needed, this logic would need to parse usage types.
-                    // For Analytics (IAnalyticsStorageRead), we agreed to use the raw resource (no wrapper).
+                    // The analytics store (IAnalyticsDataReader) is bound as the raw resource, without a wrapper.
                     Object resource = serviceManager.getResource(resourceName, interfaceClass);
                     
                     // Register for Controllers
@@ -107,18 +106,6 @@ public class HttpServerProcess extends AbstractProcess {
             }
         }
         
-        // Legacy: Register IDatabaseReaderProvider if configured (keep for backward compatibility)
-        if (options.hasPath("databaseProviderResourceName")) {
-            final String dbProviderName = options.getString("databaseProviderResourceName");
-            try {
-                final IDatabaseReaderProvider dbProvider = serviceManager.getResource(dbProviderName, IDatabaseReaderProvider.class);
-                this.controllerRegistry.register(IDatabaseReaderProvider.class, dbProvider);
-                LOGGER.debug("Registered database provider '{}' for controllers", dbProviderName);
-            } catch (final Exception e) {
-                LOGGER.warn("Failed to register database provider '{}': {}", dbProviderName, e.getMessage());
-            }
-        }
-
         parseRoutes();
         LOGGER.debug("HttpServerProcess '{}' initialized with ServiceManager dependency.", processName);
     }

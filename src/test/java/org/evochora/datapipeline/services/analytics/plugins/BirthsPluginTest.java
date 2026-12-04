@@ -3,21 +3,21 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -69,15 +69,20 @@ class BirthsPluginTest {
     }
 
     @Test
+    void theTableIsAListOfEvents() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.EVENTS);
+    }
+
+    @Test
     void schemaNamesTheNineValuesOfABirthInTheOrderARowCarriesThem() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema.getColumns())
-            .extracting(ParquetSchema.Column::name)
+            .extracting(TableSchema.Column::name)
             .containsExactly("tick", "birth_tick", "organism_id", "parent_id", "parent_birth_tick",
                 "generation", "genome_hash", "parent_genome_hash", "variation");
         assertThat(schema.getColumns())
-            .extracting(ParquetSchema.Column::type)
+            .extracting(TableSchema.Column::type)
             .containsExactly(ColumnType.BIGINT, ColumnType.BIGINT, ColumnType.INTEGER,
                 ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.INTEGER, ColumnType.BIGINT,
                 ColumnType.BIGINT, ColumnType.INTEGER);
@@ -85,7 +90,7 @@ class BirthsPluginTest {
 
     @Test
     void aRowCarriesEveryValueOfOneBirth() {
-        List<Object[]> rows = plugin.extractRows(recordingOf(newborn(7)
+        List<Object[]> rows = rowsOf(recordingOf(newborn(7)
             .setGenomeHash(0x1234L)
             .addBirthMutations(event("substitution", 1))));
 
@@ -111,7 +116,7 @@ class BirthsPluginTest {
             .addOrganisms(newborn(8).setGenomeHash(0x1234L))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)[2]).isEqualTo(7);
@@ -146,7 +151,7 @@ class BirthsPluginTest {
                 .setGenomeHash(PARENT_GENOME))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)).containsExactly(
@@ -160,7 +165,7 @@ class BirthsPluginTest {
             .addOrganisms(parent())
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -181,7 +186,7 @@ class BirthsPluginTest {
                 .setGeneration(1))
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)[3]).as("the founder's parent").isNull();
@@ -197,7 +202,7 @@ class BirthsPluginTest {
             .setBirthTick(RECORDING - RECORDING_INTERVAL)
             .setGenomeHash(0x1234L));
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -208,7 +213,7 @@ class BirthsPluginTest {
             .setIsDead(true)
             .setDeathTick(RECORDING - 2));
 
-        assertThat(plugin.extractRows(tick))
+        assertThat(rowsOf(tick))
             .singleElement()
             .satisfies(row -> assertThat(row[1]).isEqualTo(RECORDING - 2));
     }
@@ -221,7 +226,7 @@ class BirthsPluginTest {
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("recording interval");
+            .hasMessageContaining("previous recorded tick");
     }
 
     @Test
@@ -231,8 +236,7 @@ class BirthsPluginTest {
         assertThat(entry.id).isEqualTo("births");
         assertThat(entry.name).isEqualTo("Generation Time");
         assertThat(entry.visualization.type).isEqualTo("band-chart");
-        // Everything drawn is derived, so the card reads none of its own files and offers no level
-        assertThat(entry.dataSources).isNull();
+        // Everything drawn is derived, so the card names no query of its own
         assertThat(entry.generatedQuery).isNull();
         // The columns the card draws are the ones the derivation produces, over the births table it
         // names, whose classes it resolves through the list given here
@@ -247,9 +251,9 @@ class BirthsPluginTest {
             .containsEntry("y2Format", "percent")
             .containsEntry("y2Label", "Share of newborns that found a line");
         assertThat(entry.companions).singleElement().satisfies(companion -> {
-            assertThat(companion.metricId()).isEqualTo("births");
+            assertThat(companion.tableId()).isEqualTo("births");
             assertThat(companion.columnar()).isTrue();
-            assertThat(companion.followsLevel()).isFalse();
+            assertThat(companion.followsResolution()).isFalse();
             // Only what the derivation reads: a genome hash needs all 64 bits, and a query that
             // sorts a result carrying one fails in the browser's DuckDB
             assertThat(companion.query())
@@ -266,7 +270,7 @@ class BirthsPluginTest {
      * The name of the class the one newborn of a recording is sorted into.
      */
     private String variationOf(OrganismState.Builder newborn) {
-        List<Object[]> rows = plugin.extractRows(recordingOf(newborn));
+        List<Object[]> rows = rowsOf(recordingOf(newborn));
         assertThat(rows).hasSize(1);
         return VARIATION_CLASSES.get((Integer) rows.get(0)[VARIATION]);
     }
@@ -328,11 +332,22 @@ class BirthsPluginTest {
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }
             @Override public String getRunId() { return "test-run"; }
-            @Override public PublishedOutputStream openArtifactStream(String m, String l, String f)
-                    throws IOException {
-                throw new UnsupportedOperationException();
-            }
-            @Override public Path getTempDirectory() { throw new UnsupportedOperationException(); }
         };
+    }
+
+    @Test
+    void everyOrganismOfAGenerationCanBeANewbornOfIt() {
+        // Within one generation at most every organism comes into being once, over two at most twice
+        SimulationParameters params = SimulationParameters.of(new int[] {32, 32}, 50);
+        long generation = params.estimatedGenerationTicks();
+        assertThat(plugin.maxRowsIn(params, generation)).isEqualTo(50L);
+        assertThat(plugin.maxRowsIn(params, generation + 1)).isEqualTo(2 * 50L);
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

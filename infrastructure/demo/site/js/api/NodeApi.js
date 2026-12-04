@@ -8,7 +8,7 @@ import { readJson } from './Http.js';
 
 const ofRun = runId => '?runId=' + encodeURIComponent(runId);
 
-/** @returns {Promise<Array<{runId: string, startTime: number}>|null>} The runs the node has indexed */
+/** @returns {Promise<Array<{runId: string, label: string}>|null>} The runs the node has indexed, the newest first */
 export const readRuns = () => readJson('/analyzer/api/runs');
 
 /**

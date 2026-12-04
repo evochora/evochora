@@ -9,7 +9,7 @@
  * The number of Evochora's concept record on Zenodo. It exists from the first archived release on
  * and never changes; while it is empty, no DOI is shown.
  */
-export const ZENODO_CONCEPT_RECORD = '';
+export const ZENODO_CONCEPT_RECORD = '24750793';
 
 const DOI_PREFIX = '10.5281/zenodo.';
 

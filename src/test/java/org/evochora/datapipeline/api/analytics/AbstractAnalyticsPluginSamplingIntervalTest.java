@@ -3,12 +3,9 @@ package org.evochora.datapipeline.api.analytics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -19,44 +16,37 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests how the configured sampling interval is turned into absolute tick intervals.
+ * Tests how the configured sampling interval is turned into the tick interval of a table.
  * <p>
  * The configured value counts recorded ticks, so the interval a plugin is matched against is the
- * product of the run's recording interval, the configured value and the LOD factor raised to the
- * level. These tests pin that product and the failure modes that must not degrade into a guess.
+ * product of the run's recording interval and the configured value. These tests pin that product
+ * and the failure modes that must not degrade into a guess.
  */
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)
 class AbstractAnalyticsPluginSamplingIntervalTest {
 
     @Test
-    void effectiveInterval_multipliesRecordingIntervalWithConfiguredValue() {
+    void tickInterval_multipliesRecordingIntervalWithConfiguredValue() {
         // Run records every 100th tick, plugin takes every 10th recording -> every 1000th tick
-        TestPlugin plugin = initializedPlugin(Map.of(
-            "metricId", "test", "samplingInterval", 10, "lodFactor", 10, "lodLevels", 3), 100);
+        TestPlugin plugin = initializedPlugin(Map.of("metricId", "test", "samplingInterval", 10), 100);
 
-        assertThat(plugin.getEffectiveSamplingInterval(0)).isEqualTo(1_000);
-        assertThat(plugin.getEffectiveSamplingInterval(1)).isEqualTo(10_000);
-        assertThat(plugin.getEffectiveSamplingInterval(2)).isEqualTo(100_000);
+        assertThat(plugin.getTickInterval()).isEqualTo(1_000);
     }
 
     @Test
-    void effectiveInterval_everyRecordedTickWhenConfiguredValueIsOne() {
+    void tickInterval_everyRecordedTickWhenConfiguredValueIsOne() {
         // Run records every 10000th tick, plugin takes every recording
-        TestPlugin plugin = initializedPlugin(Map.of(
-            "metricId", "test", "samplingInterval", 1, "lodFactor", 10, "lodLevels", 2), 10_000);
+        TestPlugin plugin = initializedPlugin(Map.of("metricId", "test", "samplingInterval", 1), 10_000);
 
-        assertThat(plugin.getEffectiveSamplingInterval(0)).isEqualTo(10_000);
-        assertThat(plugin.getEffectiveSamplingInterval(1)).isEqualTo(100_000);
+        assertThat(plugin.getTickInterval()).isEqualTo(10_000);
     }
 
     @Test
-    void effectiveInterval_recordingEveryTickLeavesConfiguredValueUnchanged() {
-        TestPlugin plugin = initializedPlugin(Map.of(
-            "metricId", "test", "samplingInterval", 100, "lodFactor", 10, "lodLevels", 2), 1);
+    void tickInterval_recordingEveryTickLeavesConfiguredValueUnchanged() {
+        TestPlugin plugin = initializedPlugin(Map.of("metricId", "test", "samplingInterval", 100), 1);
 
-        assertThat(plugin.getEffectiveSamplingInterval(0)).isEqualTo(100);
-        assertThat(plugin.getEffectiveSamplingInterval(1)).isEqualTo(1_000);
+        assertThat(plugin.getTickInterval()).isEqualTo(100);
     }
 
     @Test
@@ -80,12 +70,12 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     }
 
     @Test
-    void effectiveInterval_failsWhenPluginWasInitializedWithoutContext() {
+    void tickInterval_failsWhenPluginWasInitializedWithoutContext() {
         TestPlugin plugin = new TestPlugin();
         plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
         plugin.initialize(null);
 
-        assertThatThrownBy(() -> plugin.getEffectiveSamplingInterval(0))
+        assertThatThrownBy(() -> plugin.getTickInterval())
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("without an analytics context");
     }
@@ -103,38 +93,17 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     }
 
     @Test
-    void configure_rejectsIntervalsBelowOne() {
+    void configure_rejectsAnIntervalBelowOne() {
         assertThatThrownBy(() -> new TestPlugin().configure(ConfigFactory.parseMap(
                 Map.of("metricId", "test", "samplingInterval", 0))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("samplingInterval must be at least 1");
-
-        assertThatThrownBy(() -> new TestPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "test", "lodFactor", 0))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("lodFactor must be at least 1");
-
-        assertThatThrownBy(() -> new TestPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "test", "lodLevels", 0))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("lodLevels must be at least 1");
-    }
-
-    @Test
-    void effectiveInterval_failsForLevelOutsideConfiguredRange() {
-        TestPlugin plugin = initializedPlugin(Map.of(
-            "metricId", "test", "samplingInterval", 1, "lodLevels", 2), 1);
-
-        assertThatThrownBy(() -> plugin.getEffectiveSamplingInterval(2))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("outside the configured range");
     }
 
     @Test
     void initialize_failsWhenIntervalExceedsIntRange() {
         TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of(
-            "metricId", "test", "samplingInterval", 1000, "lodFactor", 10, "lodLevels", 8)));
+        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test", "samplingInterval", 1_000_000)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"samplingInterval\": 10000 }")))
             .isInstanceOf(IllegalStateException.class)
@@ -167,17 +136,6 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
             @Override
             public String getRunId() {
                 return "test-run";
-            }
-
-            @Override
-            public PublishedOutputStream openArtifactStream(String metricId, String lodLevel, String filename)
-                    throws IOException {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public Path getTempDirectory() {
-                throw new UnsupportedOperationException();
             }
         };
     }
@@ -222,8 +180,8 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     /** Minimal concrete plugin for testing AbstractAnalyticsPlugin. */
     private static class TestPlugin extends AbstractAnalyticsPlugin {
         @Override
-        public ParquetSchema getSchema() {
-            return ParquetSchema.builder("A table of a test.")
+        public TableSchema getSchema() {
+            return TableSchema.builder("A table of a test.")
                 .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.").build();
         }
 

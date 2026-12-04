@@ -113,7 +113,7 @@ public record CompilerOptions(List<SourceRoot> sourceRoots, Map<String, FlagSett
             if (root.prefix() != null && !root.prefix().isEmpty()) {
                 if (!PREFIX_PATTERN.matcher(root.prefix()).matches()) {
                     throw new IllegalArgumentException(
-                            "Source root prefix '" + root.prefix() + "' is invalid — "
+                            "Source root prefix '" + root.prefix() + "' is invalid - "
                             + "prefixes must be at least 2 uppercase characters ([A-Z][A-Z0-9_]+) "
                             + "to avoid collision with Windows drive letters.");
                 }

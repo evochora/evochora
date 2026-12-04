@@ -3,23 +3,21 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
-import org.evochora.datapipeline.api.analytics.ParquetSchema;
+import org.evochora.datapipeline.api.analytics.TableSchema;
+import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
-import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.storage.PublishedOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,11 +47,16 @@ class MutationSummaryPluginTest {
     }
 
     @Test
+    void theTableIsAListOfEvents() {
+        assertThat(plugin.getSchema().getKind()).isEqualTo(TableKind.EVENTS);
+    }
+
+    @Test
     void schemaCarriesTheBirthTheEventAndWhereItWrote() {
-        ParquetSchema schema = plugin.getSchema();
+        TableSchema schema = plugin.getSchema();
 
         assertThat(schema.getColumnCount()).isEqualTo(12);
-        List<ParquetSchema.Column> columns = schema.getColumns();
+        List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(columns.get(1).name()).isEqualTo("birth_tick");
@@ -96,7 +99,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         Object[] row = rows.get(0);
@@ -123,7 +126,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[3]).isEqualTo(0x1234L);
         assertThat(row[4]).isEqualTo(0x5678L);
@@ -138,7 +141,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        assertThat(plugin.extractRows(tick).get(0)[4]).isNull();
+        assertThat(rowsOf(tick).get(0)[4]).isNull();
     }
 
     @Test
@@ -156,7 +159,7 @@ class MutationSummaryPluginTest {
             .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(walked).build())
             .build();
 
-        assertThat(plugin.extractRows(tick).get(0)[9]).isEqualTo("[13,4]");
+        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[13,4]");
     }
 
     @Test
@@ -174,7 +177,7 @@ class MutationSummaryPluginTest {
             .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(event).build())
             .build();
 
-        assertThat(plugin.extractRows(tick).get(0)[9]).isEqualTo("[12,8]");
+        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[12,8]");
     }
 
     @Test
@@ -186,7 +189,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        assertThat(plugin.extractRows(tick).get(0)[9]).isEqualTo("[13,4]");
+        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[13,4]");
     }
 
     @Test
@@ -199,7 +202,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        assertThat(plugin.extractRows(tick).get(0)[9]).isEqualTo("[-3,0]");
+        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[-3,0]");
     }
 
     @Test
@@ -216,7 +219,7 @@ class MutationSummaryPluginTest {
             .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(mask).build())
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)[7]).isEqualTo("label-rewrite");
@@ -234,7 +237,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        Object[] row = plugin.extractRows(tick).get(0);
+        Object[] row = rowsOf(tick).get(0);
 
         assertThat(row[10]).isEqualTo("[1,0]");
         assertThat(row[11]).isEqualTo("[]");
@@ -250,7 +253,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        List<Object[]> rows = plugin.extractRows(tick);
+        List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)[5]).isEqualTo(0);
@@ -264,7 +267,7 @@ class MutationSummaryPluginTest {
             .addOrganisms(newborn(7, 990, 0, 0))
             .build();
 
-        assertThat(plugin.extractRows(tick)).isEmpty();
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -285,28 +288,17 @@ class MutationSummaryPluginTest {
     }
 
     @Test
-    void lodLevelsCannotBeConfigured() {
-        assertThatThrownBy(() -> new MutationSummaryPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "m", "lodLevels", 5))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("lodLevels");
-    }
-
-    @Test
     void everyRecordedTickIsRead() {
         assertThat(plugin.getSamplingInterval()).isEqualTo(1);
-        assertThat(plugin.getLodLevels()).isEqualTo(1);
     }
 
     @Test
-    void memoryIsBoundedByTheOrganismLimit() {
-        SimulationParameters params = new SimulationParameters(
-            new int[]{100, 100}, 10_000L, 10_000L, 1000, 1, 10, 50, 50, 0.1);
+    void theRowsOfARecordingAreBoundedByTheOrganismLimitAndHeldByTheIndexer() {
+        SimulationParameters params = SimulationParameters.of(new int[]{100, 100}, 1000, 1, 10, 50, 50, 0.1);
 
-        List<MemoryEstimate> estimates = plugin.estimateWorstCaseMemory(params);
-
-        assertThat(estimates).hasSize(1);
-        assertThat(estimates.get(0).estimatedBytes()).isEqualTo(1000L * 2 * 200);
+        // The indexer counts the rows it holds from this bound; the plugin keeps nothing of its own
+        assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(1000L * 2);
+        assertThat(plugin.estimateWorstCaseMemory(params)).isEmpty();
     }
 
     /**
@@ -343,11 +335,19 @@ class MutationSummaryPluginTest {
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }
             @Override public String getRunId() { return "test-run"; }
-            @Override public PublishedOutputStream openArtifactStream(String m, String l, String f)
-                    throws IOException {
-                throw new UnsupportedOperationException();
-            }
-            @Override public Path getTempDirectory() { throw new UnsupportedOperationException(); }
         };
+    }
+
+    @Test
+    void aGenerationIsBoundedByTwoEventsOnEveryOrganism() {
+        SimulationParameters params = SimulationParameters.of(new int[] {32, 32}, 50);
+        assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(50L * 2);
+    }
+
+    /** Extracts the rows of a recording and holds them against the plugin's schema. */
+    private List<Object[]> rowsOf(TickData tick) {
+        List<Object[]> rows = plugin.extractRows(tick);
+        SchemaRows.assertRowsMatch(plugin.getSchema(), rows);
+        return rows;
     }
 }

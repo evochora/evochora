@@ -334,7 +334,7 @@ public class Compiler implements ICompiler {
             Path workingDirectory = programFile.getParent() != null ? programFile.getParent() : Path.of("").toAbsolutePath();
             return new MainFile(programFile.toString().replace('\\', '/'), workingDirectory, rootAliasChain);
         } catch (java.nio.file.InvalidPathException e) {
-            throw new CompilationException("Invalid program path: " + programName + " — " + e.getMessage());
+            throw new CompilationException("Invalid program path: " + programName + " - " + e.getMessage());
         }
     }
 

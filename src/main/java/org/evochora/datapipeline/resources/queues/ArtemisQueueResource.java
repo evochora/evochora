@@ -278,7 +278,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     private void configureQueueAddressSettings() {
         ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
         if (server == null) {
-            log.debug("No embedded server available for address settings — using broker defaults");
+            log.debug("No embedded server available for address settings - using broker defaults");
             return;
         }
 
@@ -788,7 +788,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
                 return;
             } catch (JMSException e) {
                 if (isSessionClosing(e)) {
-                    log.debug("Token release skipped on queue '{}' — session closing", queueName);
+                    log.debug("Token release skipped on queue '{}' - session closing", queueName);
                     return;
                 }
                 lastException = e;
@@ -806,8 +806,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         }
         recordError("TOKEN_RELEASE_FAILED", "Failed to release drain token after 3 attempts",
             lastException != null ? lastException.getMessage() : "unknown");
-        log.error("Failed to release drain token on queue '{}' after 3 attempts — drain lock is now STUCK", queueName);
-        throw new RuntimeException("Failed to release drain token — lock stuck on queue: " + queueName, lastException);
+        log.error("Failed to release drain token on queue '{}' after 3 attempts - drain lock is now STUCK", queueName);
+        throw new RuntimeException("Failed to release drain token - lock stuck on queue: " + queueName, lastException);
     }
 
     /**
@@ -984,7 +984,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
         long totalBytes = inFlightBytes + sessionOverhead;
 
-        String explanation = String.format("2 × %s/item (in-flight) + 64 KB sessions (queue contents off-heap in Artemis)",
+        String explanation = String.format("2 x %s/item (in-flight) + 64 KB sessions (queue contents off-heap in Artemis)",
             SimulationParameters.formatBytes(bytesPerItem));
 
         return List.of(new MemoryEstimate(

@@ -2,8 +2,6 @@ package org.evochora.datapipeline.services;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -13,7 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.compiler.Compiler;
@@ -53,6 +50,7 @@ import org.evochora.datapipeline.resume.SimulationRestorer;
 import org.evochora.datapipeline.resume.SnapshotLoader;
 import org.evochora.BuildInfo;
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
+import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
@@ -227,9 +225,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             Math.multiplyExact(Math.multiplyExact(Math.multiplyExact(samplingInterval, accumulatedDeltaInterval),
                     snapshotInterval), chunkInterval);
         } catch (ArithmeticException overflow) {
-            throw new IllegalArgumentException("samplingInterval × accumulatedDeltaInterval × snapshotInterval"
-                    + " × chunkInterval must not exceed " + Integer.MAX_VALUE + " ticks per chunk, got "
-                    + samplingInterval + " × " + accumulatedDeltaInterval + " × " + snapshotInterval + " × " + chunkInterval,
+            throw new IllegalArgumentException("samplingInterval x accumulatedDeltaInterval x snapshotInterval"
+                    + " x chunkInterval must not exceed " + Integer.MAX_VALUE + " ticks per chunk, got "
+                    + samplingInterval + " x " + accumulatedDeltaInterval + " x " + snapshotInterval + " x " + chunkInterval,
                     overflow);
         }
         return new RunOptions(
@@ -519,7 +517,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             // when its chunk grid begins there; then the parent's snapshot becomes that tick and
             // must name the fork, as the chunk around it does. Otherwise the fork simulates its
             // way to the first tick of its grid and captures it itself.
-            String runId = forkOrigin == null ? parentRunId : newRunId();
+            String runId = forkOrigin == null ? parentRunId : RunIds.create();
             TickData encoderSnapshot;
             if (forkOrigin == null) {
                 encoderSnapshot = checkpoint.snapshot();
@@ -601,7 +599,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         if (parentTicksPerChunk % forkTicksPerChunk != 0) {
             throw new IllegalArgumentException(String.format(
                 "A fork's chunks must divide the parent's: the fork records %d ticks per chunk "
-                    + "(samplingInterval %d × accumulatedDeltaInterval %d × snapshotInterval %d × chunkInterval %d), "
+                    + "(samplingInterval %d x accumulatedDeltaInterval %d x snapshotInterval %d x chunkInterval %d), "
                     + "the parent run %s records %d",
                 forkTicksPerChunk, fork.samplingInterval(), fork.accumulatedDeltaInterval(),
                 fork.snapshotInterval(), fork.chunkInterval(), parentRunId, parentTicksPerChunk));
@@ -775,11 +773,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         return values;
     }
 
-    private static String newRunId() {
-        return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmssSS"))
-            + "-" + UUID.randomUUID().toString();
-    }
-
     /**
      * Initializes a new simulation from configuration.
      */
@@ -929,7 +922,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         return new InitializedState(
-            simulation, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList, compiledPrograms, newRunId(), seed, startTimeMs, -1,
+            simulation, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList, compiledPrograms, RunIds.create(), seed, startTimeMs, -1,
             runOptions.samplingInterval(),
             runOptions.accumulatedDeltaInterval(),
             runOptions.snapshotInterval(),
@@ -946,7 +939,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     @Override
     protected void logStarted() {
         EnvironmentProperties envProps = simulation.getEnvironment().getProperties();
-        String worldDims = String.join("×", Arrays.stream(envProps.getWorldShape()).mapToObj(String::valueOf).toArray(String[]::new));
+        String worldDims = String.join("x", Arrays.stream(envProps.getWorldShape()).mapToObj(String::valueOf).toArray(String[]::new));
         String topology = Topology.of(envProps.isToroidal()).name();
         String pluginNames = tickPlugins.stream()
                 .map(p -> p.plugin().getClass().getSimpleName())
@@ -1598,7 +1591,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         estimates.add(new MemoryEstimate(
             serviceName + " (Environment arrays)",
             coreArrayBytes,
-            String.format("%d cells × 8 bytes (grid + ownerGrid)", params.totalCells()),
+            String.format("%d cells x 8 bytes (grid + ownerGrid)", params.totalCells()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
         
@@ -1625,7 +1618,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         estimates.add(new MemoryEstimate(
             serviceName + " (Environment tracking)",
             trackingBytes,
-            String.format("3 BitSets (%d cells) + cellsByOwner (%d occupied cells × 12 bytes + %d orgs × 100 bytes) + flat-index order buffers (%d occupied cells × 24 bytes, doubling capacity) + owned-cell visit buffers (%d cells per organism × 24 bytes)",
+            String.format("3 BitSets (%d cells) + cellsByOwner (%d occupied cells x 12 bytes + %d orgs x 100 bytes) + flat-index order buffers (%d occupied cells x 24 bytes, doubling capacity) + owned-cell visit buffers (%d cells per organism x 24 bytes)",
                 params.totalCells(), params.occupiedCells(), params.maxOrganisms(), params.occupiedCells(), maxCellsPerOrganism),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
@@ -1656,7 +1649,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         estimates.add(new MemoryEstimate(
             serviceName + " (Organisms)",
             organismsBytes,
-            String.format("%d max organisms × ~24 KB (48 registers, stacks, ~20 call frames, ~5 persistent entries)", params.maxOrganisms()),
+            String.format("%d max organisms x ~24 KB (48 registers, stacks, ~20 call frames, ~5 persistent entries)", params.maxOrganisms()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
         
@@ -1675,7 +1668,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         estimates.add(new MemoryEstimate(
             serviceName + " (Birth mutation records)",
             mutationRecordBytes,
-            String.format("%d max organisms × ~500 bytes (one median duplication per organism born in the window)",
+            String.format("%d max organisms x ~500 bytes (one median duplication per organism born in the window)",
                 params.maxOrganisms()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
@@ -1686,7 +1679,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             estimates.add(new MemoryEstimate(
                 serviceName + " (Compiled Programs)",
                 compiledProgramsBytes,
-                String.format("%d programs × ~100 KB", programArtifactsById.size()),
+                String.format("%d programs x ~100 KB", programArtifactsById.size()),
                 MemoryEstimate.Category.SERVICE_BATCH
             ));
         }
@@ -1715,7 +1708,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         estimates.add(new MemoryEstimate(
             serviceName + " (Encoder)",
             chunkBuilderBytes,
-            String.format("1 snapshot + %d deltas + column lists (%d occupied cells × 12 bytes), %d samples/chunk (%d ticks)",
+            String.format("1 snapshot + %d deltas + column lists (%d occupied cells x 12 bytes), %d samples/chunk (%d ticks)",
                 maxDeltas, params.occupiedCells(), params.samplesPerChunk(), params.simulationTicksPerChunk()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));

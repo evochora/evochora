@@ -19,16 +19,6 @@ const groupDigits = value => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const UNNAMED = 'unnamed';
 
 /**
- * The runs in the order the demo lists them: the newest first.
- *
- * @param {Array<{runId: string, startTime: number}>} listed - The runs the node has indexed
- * @returns {string[]}
- */
-export function orderRunIds(listed) {
-    return [...listed].sort((a, b) => b.startTime - a.startTime).map(run => run.runId);
-}
-
-/**
  * Tells whether a run has recorded ticks.
  *
  * @param {{maxTick?: number|null}|null} tickRange
@@ -36,17 +26,6 @@ export function orderRunIds(listed) {
  */
 export function hasTicks(tickRange) {
     return !!tickRange && tickRange.maxTick !== null && tickRange.maxTick !== undefined;
-}
-
-/**
- * The day a run was started, read from its ID, which begins with the date.
- *
- * @param {string} runId
- * @returns {string} "2026-11-20", or the ID itself where it does not begin with a date
- */
-export function startedOn(runId) {
-    const m = runId.match(/^(\d{4})(\d{2})(\d{2})/);
-    return m ? m[1] + '-' + m[2] + '-' + m[3] : runId;
 }
 
 /**
@@ -115,21 +94,21 @@ function factsOf(metadata, tickRange, organisms) {
 /**
  * Describes the entry of a run.
  *
- * @param {string} runId
+ * @param {{runId: string, label: string}} run - The run as the node lists it
  * @param {object|null} metadata - What the run recorded about itself, or null where the node has none
  * @param {{minTick: number|null, maxTick: number|null}|null} tickRange - What the node answers
  *     for the recorded ticks
  * @param {{totalOrganismCount: number}|null} [organisms] - The organisms of the last recorded tick
  * @returns {{title: string, description: string, facts: Array<Array<{text: string, strong: boolean}>>,
- *     links: Array<{label: string, url: string}>}} A run without a name is titled by the day it was
- *     started; the description is HTML as the configuration of the run holds it, and empty
+ *     links: Array<{label: string, url: string}>}} A run without a name is titled by the label the
+ *     node gives it; the description is HTML as the configuration of the run holds it, and empty
  *     where there is none
  */
-export function describeEntry(runId, metadata, tickRange, organisms = null) {
+export function describeEntry(run, metadata, tickRange, organisms = null) {
     const { name, description } = metadata ? namingOf(metadata.resolvedConfigJson) : { name: '', description: '' };
-    const query = '?runId=' + encodeURIComponent(runId);
+    const query = '?runId=' + encodeURIComponent(run.runId);
     return {
-        title: name || 'Run of ' + startedOn(runId),
+        title: name || 'Run ' + run.label,
         description,
         facts: factsOf(metadata, hasTicks(tickRange) ? tickRange : null, hasTicks(tickRange) ? organisms : null),
         links: [{ label: 'Open in Visualizer', url: '/visualizer/' + query }, { label: 'Open in Analyzer', url: '/analyzer/' + query }]

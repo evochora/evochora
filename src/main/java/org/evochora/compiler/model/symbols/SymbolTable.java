@@ -160,7 +160,7 @@ public class SymbolTable {
 
     private void guardFrozen() {
         if (frozen) {
-            throw new IllegalStateException("SymbolTable is frozen — no structural modifications allowed after Phase 4");
+            throw new IllegalStateException("SymbolTable is frozen - no structural modifications allowed after Phase 4");
         }
     }
 
