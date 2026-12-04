@@ -736,14 +736,16 @@ val distributionContents = copySpec {
 }
 
 // What a published distribution leaves out of the commit it carries: the files that only building,
-// testing and hosting the project need. Everything else goes in, a file added to the repository
+// testing and hosting the project need, and the texts that do not document the program: proposals,
+// announcements and the paper about it. Everything else goes in, a file added to the repository
 // later included, so that no document links to a file its distribution lacks.
 val notInPublishedDistribution = listOf(
     ".github/**", ".gitattributes", ".gitignore", ".coderabbit.yaml",
     ".claude/**", ".agents/**", "AGENTS.md", "CLAUDE.md",
     "build.gradle.kts", "settings.gradle.kts", "gradle.properties", "gradle/**", "gradlew", "gradlew.bat",
     "package.json", "package-lock.json", "vitest.config.mjs", ".npmrc",
-    "tools/**", "infrastructure/**", "docs/proposals/**",
+    "tools/**", "infrastructure/**",
+    "docs/proposals/**", "docs/announcements/**", "docs/joss/**",
 )
 
 distributions {
