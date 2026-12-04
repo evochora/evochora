@@ -104,11 +104,13 @@ dependencies {
     implementation("it.unimi.dsi:fastutil:8.5.19") // High-performance primitive collections
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("org.mockito:mockito-core:5.24.0")
-    testImplementation("org.mockito:mockito-junit-jupiter:5.24.0")
+    testImplementation("org.mockito:mockito-core:5.25.0")
+    testImplementation("org.mockito:mockito-junit-jupiter:5.25.0")
     testImplementation("org.assertj:assertj-core:3.27.7")
-    testImplementation("org.awaitility:awaitility:4.3.0")
-    testImplementation("io.rest-assured:rest-assured:6.3.0") // For API integration testing
+    testImplementation("org.awaitility:awaitility:4.4.0")
+    testImplementation("io.rest-assured:rest-assured:7.0.0") // For API integration testing
+    // The JSON paths the API tests read answers with, which rest-assured no longer brings along
+    testImplementation("io.rest-assured:json-path-gpath:7.0.0")
     testImplementation("io.javalin:javalin-testtools:7.3.0")
     testImplementation("com.tngtech.archunit:archunit:1.5.1") // Package dependency rules
     testImplementation("com.tngtech.archunit:archunit-junit6:1.5.1") // Runs the rule classes, sharing one import
