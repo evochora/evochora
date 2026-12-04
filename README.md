@@ -53,15 +53,15 @@ https://github.com/user-attachments/assets/69b33e5b-074b-46d6-917c-9b9cf06e10ef
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="https://github.com/user-attachments/assets/3bf0aa8e-f2bd-4b98-a03f-dd33d449ed93">
-        <img alt="Web Visualizer" src="https://github.com/user-attachments/assets/3bf0aa8e-f2bd-4b98-a03f-dd33d449ed93" width="100%">
+      <a href="https://raw.githubusercontent.com/evochora/media/main/readme/visualizer.jpg">
+        <img alt="Web Visualizer" src="https://raw.githubusercontent.com/evochora/media/main/readme/visualizer.jpg" width="100%">
       </a>
       <br><strong>Web Visualizer</strong>
       <br><sub>Inspect any recorded tick: the environment and every organism with its internal state and the code it executes</sub>
     </td>
     <td align="center" width="50%">
-      <a href="https://github.com/user-attachments/assets/eb83082c-0a04-4572-aaa3-2e601a1322c3">
-        <img alt="Web Analyzer" src="https://github.com/user-attachments/assets/eb83082c-0a04-4572-aaa3-2e601a1322c3" width="100%">
+      <a href="https://raw.githubusercontent.com/evochora/media/main/readme/analyzer.jpg">
+        <img alt="Web Analyzer" src="https://raw.githubusercontent.com/evochora/media/main/readme/analyzer.jpg" width="100%">
       </a>
       <br><strong>Web Analyzer</strong>
       <br><sub>Follow the whole run: charts on its population, evolution and ecology</sub>
