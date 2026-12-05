@@ -10,7 +10,7 @@ In test runs, I observed things emerge that I neither designed nor rewarded, and
 - another switched the shell it builds around each child to a cheaper material
 - a switch in the reproduction logic settled in opposite directions under different energy regimes
 
-I could trace each one back to the exact changes in the code behind it (no knockout to confirm it yet). All are on Zenodo as reproducible records.
+I could trace each one back to the exact changes in the code behind it (no knockout to confirm it yet). Reproducible records on Zenodo.
 
 I don't come from academia and am not aiming for a career in it, but digital evolution has kept me at this for over a year now. A paper up to this community's standards is probably still beyond me, though.
 
