@@ -14,6 +14,7 @@ affiliations:
  - name: Independent Researcher, Germany
    index: 1
 date: 30 November 2026 # the day of the submission goes here
+# before submission: point the link to the Scientific Overview at the tag of the submitted version
 bibliography: paper.bib
 ---
 
@@ -25,9 +26,9 @@ A researcher sets the conditions of a simulation run. The run starts from ancest
 
 # Statement of need
 
-Digital evolution has reproduced the early part of the history of life. In Tierra, self-replicating programs gave rise to parasites and to defenses against them [@ray1991], and in Avida complex functions evolve when the environment rewards them [@ofria2004]. Whether the later part, in which complexity keeps arising, can be reproduced is an open question. In the systems Bedau and colleagues measured, the rate at which new adaptations appear levelled off after an initial burst [@bedau1998], and what is missing has been debated for three decades under the name of open-ended evolution [@taylor2016]. Several of the conditions proposed concern the body of the organism: that it consists of the same material as its environment, that it has to collect its energy, and that it has to maintain itself against entropy [@taylor2014; @taylor2015].
+What an experiment in digital evolution can show depends on what is exposed to mutation and selection. Taylor argues that this depends on how far an organism is embodied in its environment. What is embodied has to be built by the organism itself and can evolve. Everything else is fixed by the system [@taylor2014]. Among the conditions proposed for open-ended evolution are three that concern the body: it consists of the same material as its environment, it has to collect its energy, and it has to maintain itself against entropy [@taylor2014; @taylor2015].
 
-Evochora is built for researchers in artificial life who want to study such conditions in experiments. Its organisms have a body that meets the three conditions named above. Energy sources, thermodynamic rules, mutation operators and the handling of dead organisms can each be exchanged, so that the question of what an environment has to provide can be asked one condition at a time. The rise of complexity has not been shown in Evochora yet. The platform is built to look for it. The [Scientific Overview](https://github.com/evochora/evochora/blob/main/docs/SCIENTIFIC_OVERVIEW.md) in the repository describes the rules of the environment and the research directions in full.
+Evochora's organisms meet these three conditions. They find their own energy, and they build and place their own offspring. Evochora is built for researchers in artificial life who study by experiment what evolves when such organisms share an environment, and how this changes as their behavior and the environment are made richer. A new behavior can be written into an ancestor, where it stays exposed to selection. A new energy source, thermodynamic rule or mutation operator can be added to the rules of the environment. Each can also be exchanged, so that an experiment can change one condition at a time. Whether complexity keeps arising under such conditions is the question of the debate on open-ended evolution [@bedau1998; @taylor2016]. It has not been shown in Evochora yet and remains the long-term aim. The [Scientific Overview](https://github.com/evochora/evochora/blob/main/docs/SCIENTIFIC_OVERVIEW.md) describes the rules of the environment and the research directions in full.
 
 # State of the field
 

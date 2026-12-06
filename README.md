@@ -83,7 +83,7 @@ The web frontend lets you inspect a run even while it is being recorded. Its vis
 
 Runs are deterministic: the same version and configuration give the same run on any machine (Linux, macOS and Windows). A run of billions of ticks can therefore be recorded sparsely, and any stretch of it re-recorded tick by tick. In this way, a change that spread through a population can be traced back to the mutation behind it.<br>→ [deterministic runs](docs/USER_GUIDE.md#8-reproduce-a-run) · [re-recording a stretch](docs/USER_GUIDE.md#6-record-a-stretch-in-full)
 
-Evochora's development is driven by the desire to understand what an environment must provide for complexity to keep arising. The [Scientific Overview](docs/SCIENTIFIC_OVERVIEW.md) describes the physics and the research directions in depth, the [Published Experiments](docs/PUBLISHED_EXPERIMENTS.md) document what has evolved so far, and the [Origin Story](docs/ORIGIN_STORY.md) tells how the project came about.
+Evochora's development is driven by the desire to understand what evolves when organisms share an environment, and how this changes as their behavior and the environment are made richer. The [Scientific Overview](docs/SCIENTIFIC_OVERVIEW.md) describes the physics and the research directions in depth, the [Published Experiments](docs/PUBLISHED_EXPERIMENTS.md) document what has evolved so far, and the [Origin Story](docs/ORIGIN_STORY.md) tells how the project came about.
 
 <br>
 
