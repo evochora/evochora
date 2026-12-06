@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/evochora/evochora/build.yml?branch=main&style=flat&logo=github&logoColor=white&label=Build" height="28">
   </a>
   &nbsp;&nbsp;
-  <a href="https://colab.research.google.com/github/evochora/evochora/blob/main/notebooks/data_analysis_guide.ipynb?flush_cache=true">
+  <a href="https://colab.research.google.com/github/evochora/media/blob/main/notebooks/data_analysis_guide.ipynb?flush_cache=true">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" height="28">
   </a>
   &nbsp;&nbsp;
