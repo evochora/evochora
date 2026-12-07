@@ -31,8 +31,8 @@ For an experiment, you can change the physics of the environment or what the org
 
 **Docs, releases and code**
 - [Scientific overview](<https://github.com/evochora/evochora/blob/main/docs/SCIENTIFIC_OVERVIEW.md>)
-- [Origin story](<https://github.com/evochora/evochora/blob/main/docs/ORIGIN_STORY.md>)
 - [Experiment records on Zenodo](<https://zenodo.org/communities/evochora>)
 - [Example analysis](<https://colab.research.google.com/github/evochora/media/blob/main/notebooks/data_analysis_guide.ipynb>)
 - [Release v0.5.1, citable](<https://doi.org/10.5281/zenodo.24750793>)
 - [GitHub repository (MIT)](<https://github.com/evochora/evochora>)
+- [Origin story](<https://github.com/evochora/evochora/blob/main/docs/ORIGIN_STORY.md>)
