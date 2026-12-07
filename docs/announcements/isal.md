@@ -1,6 +1,6 @@
 Hi all, I'm Rainer, a software guy who wandered into ALife. As a CS student in the 90s I read about Tierra and was sure I'd build something like it one day. Thirty years later, I finally did: Evochora. A few may have seen an early stage of it at the ERA Journal Club in February.
 
-In test runs, evolution rewrote how its organisms build their offspring: when, where and from what. None of it was designed or rewarded. The runs are published as reproducible records on Zenodo. More details in the [thread](THREAD-LINK) below.
+In test runs, evolution changed where offspring are built, what they are made of and when a parent reproduces. None of it was designed or rewarded. The runs are published as reproducible records on Zenodo. More details in the [thread](THREAD-LINK) below.
 
 I don't come from academia. My hope is that Evochora can help researchers with their questions, and I believe it is ready to be tried. So I'm looking for people who want to take a closer look or try it out for their research. I'm happy to help with setup, experiment design or analysis.
 
