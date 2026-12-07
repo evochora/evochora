@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { describeEntry, hasTicks, namingOf, samplingText } from '../../../../../../infrastructure/demo/site/js/model/Demo.js';
+import { describeEntry, hasTicks, longestEntry, namingOf, samplingText } from '../../../../../../infrastructure/demo/site/js/model/Demo.js';
 
 const RUN_ID = '20261120-20342916-f039496a-f0ca-48c9-a876-627026137174';
 
@@ -74,9 +74,10 @@ describe('the entry of a run', () => {
                 [strong('61,600'), plain(' organisms born')]
             ],
             links: [
-                { label: 'Open in Visualizer', url: '/visualizer/?runId=' + RUN_ID },
-                { label: 'Open in Analyzer', url: '/analyzer/?runId=' + RUN_ID }
-            ]
+                { app: 'visualizer', label: 'Open in Visualizer', url: '/visualizer/?runId=' + RUN_ID + '&tick=1000000' },
+                { app: 'analyzer', label: 'Open in Analyzer', url: '/analyzer/?runId=' + RUN_ID }
+            ],
+            recordedTicks: 2490000
         });
     });
 
@@ -117,5 +118,56 @@ describe('the entry of a run', () => {
 
     test('opens the run by its encoded ID', () => {
         expect(describeEntry({ runId: 'a b&c', label: 'a b&c' }, null, null).links[0].url).toBe('/visualizer/?runId=a%20b%26c');
+    });
+});
+
+describe('the links of an entry', () => {
+    const ticks = { minTick: 0, maxTick: 2490000 };
+    const born = totalOrganismCount => ({ organisms: [], totalOrganismCount });
+    const urls = entry => entry.links.map(link => link.url);
+
+    test('open a run that holds a population where it is under way, and in the analyzer', () => {
+        expect(urls(describeEntry(RUN, metadata(), ticks, born(100)))).toEqual(['/visualizer/?runId=' + RUN_ID + '&tick=1000000', '/analyzer/?runId=' + RUN_ID]);
+    });
+
+    test('open a run that holds no population at its start, and not in the analyzer', () => {
+        expect(urls(describeEntry(RUN, metadata(), ticks, born(99)))).toEqual(['/visualizer/?runId=' + RUN_ID]);
+        expect(urls(describeEntry(RUN, metadata(), ticks, born(0)))).toEqual(['/visualizer/?runId=' + RUN_ID]);
+    });
+
+    test('open a run whose births are not known at its start, and in the analyzer', () => {
+        const both = ['/visualizer/?runId=' + RUN_ID, '/analyzer/?runId=' + RUN_ID];
+        expect(urls(describeEntry(RUN, metadata(), ticks, null))).toEqual(both);
+        expect(urls(describeEntry(RUN, metadata(), null, born(61600)))).toEqual(both);
+    });
+
+    test('leave it to the visualizer to find the recorded tick nearest to the one a population is opened at', () => {
+        const population = ['/visualizer/?runId=' + RUN_ID + '&tick=1000000', '/analyzer/?runId=' + RUN_ID];
+        expect(urls(describeEntry(RUN, metadata(), { minTick: 0, maxTick: 990000 }, born(500)))).toEqual(population);
+        expect(urls(describeEntry(RUN, metadata(), { minTick: 2000000, maxTick: 2100000 }, born(500)))).toEqual(population);
+        expect(urls(describeEntry(RUN, null, ticks, born(500)))).toEqual(population);
+    });
+});
+
+describe('the run the cards open', () => {
+    const entry = (title, recordedTicks) => ({ title, recordedTicks });
+
+    test('is the one that holds the longest stretch of ticks', () => {
+        expect(longestEntry([entry('short', 249999), entry('long', 1083450000), entry('fork', 650000)]).title).toBe('long');
+    });
+
+    test('is the newest of several that hold the same stretch', () => {
+        expect(longestEntry([entry('newer', 5000), entry('older', 5000)]).title).toBe('newer');
+    });
+
+    test('is none where no run has ticks or the node lists no run', () => {
+        expect(longestEntry([entry('starting', null)])).toBeNull();
+        expect(longestEntry([])).toBeNull();
+        expect(longestEntry(null)).toBeNull();
+    });
+
+    test('holds the stretch a fork covers, not its last tick', () => {
+        expect(describeEntry(RUN, metadata(), { minTick: 1000000, maxTick: 1200000 }, null).recordedTicks).toBe(200000);
+        expect(describeEntry(RUN, metadata(), null, null).recordedTicks).toBeNull();
     });
 });

@@ -13,11 +13,11 @@
 import { readLatestRelease } from './api/GitHubApi.js';
 import { readMetadata, readOrganisms, readRuns, readTickRange } from './api/NodeApi.js';
 import { readCommunityRecords, readVersionRecords } from './api/ZenodoApi.js';
-import { describeEntry, hasTicks } from './model/Demo.js';
+import { describeEntry, hasTicks, longestEntry } from './model/Demo.js';
 import { ZENODO_CONCEPT_RECORD, conceptDoi, describeDownload, systemOf, versionDoi } from './model/Download.js';
 import { describeExperiments } from './model/Experiments.js';
 import { sectionInView } from './model/JumpBar.js';
-import { drawDemo } from './ui/DemoView.js';
+import { drawCards, drawDemo, keepCardClicks } from './ui/DemoView.js';
 import { drawConceptDoi, drawDownload, drawVersionDoi } from './ui/DownloadView.js';
 import { drawExperiments } from './ui/ExperimentsView.js';
 
@@ -43,8 +43,16 @@ async function readEntry(run) {
     return describeEntry(run, metadata, tickRange, organisms);
 }
 
+// The cards of the two apps carry no link in the page, since an app opened without a run opens the
+// newest one. They get their links once the node has answered: those of the longest run, which is
+// the one to explore. A click before that is kept and followed then. Where the node does not
+// answer or holds no run with ticks, the cards open nothing.
+keepCardClicks(document);
 readRuns().then(async listed => {
-    drawDemo(byId('demo-runs'), listed && listed.length ? await Promise.all(listed.map(readEntry)) : null);
+    const entries = listed && listed.length ? await Promise.all(listed.map(readEntry)) : null;
+    drawDemo(byId('demo-runs'), entries);
+    const longest = longestEntry(entries);
+    drawCards(document, longest ? longest.links : []);
 });
 
 // ── Published experiments ──

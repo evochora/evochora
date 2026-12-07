@@ -36,3 +36,38 @@ export function drawDemo(box, entries) {
     }
     box.replaceChildren(...entries.map(entry));
 }
+
+/** The links of the cards of the two apps, which the page writes without a target */
+const CARD_LINKS = 'a[data-opens]';
+
+/**
+ * Keeps a click on a card that has no target yet: the links of its app are marked as awaited, so
+ * that the card shows it is waiting, until {@link drawCards} follows the click or lets it go. Of
+ * several such clicks the last one counts.
+ *
+ * @param {ParentNode} page
+ */
+export function keepCardClicks(page) {
+    const cards = [...page.querySelectorAll(CARD_LINKS)];
+    cards.forEach(card => card.addEventListener('click', () => {
+        if (card.hasAttribute('href')) return;
+        cards.forEach(other => other.classList.toggle('awaited', other.dataset.opens === card.dataset.opens));
+    }));
+}
+
+/**
+ * Points the cards of the two apps at a run: every link of the page that opens an app opens it as
+ * the entry of that run does, and a link whose app the entry does not open stays without a target.
+ * A click that was kept for a card is followed where the card has a target now, and let go where
+ * it has none.
+ *
+ * @param {ParentNode} page
+ * @param {Array<{app: string, url: string}>} links - The links of the entry, none where there is
+ *     no run to open
+ */
+export function drawCards(page, links) {
+    links.forEach(target => page.querySelectorAll('a[data-opens="' + target.app + '"]').forEach(card => { card.href = target.url; }));
+    const awaited = [...page.querySelectorAll(CARD_LINKS + '.awaited')];
+    awaited.forEach(card => card.classList.remove('awaited'));
+    if (awaited.length && awaited[0].hasAttribute('href')) awaited[0].click();
+}

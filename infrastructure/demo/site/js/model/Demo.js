@@ -18,6 +18,17 @@ const groupDigits = value => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 /** The name a run carries when its configuration gives it none */
 const UNNAMED = 'unnamed';
 
+/** The births from which a run is taken to hold a population, one the charts of the analyzer have something to show of */
+const POPULATION_BIRTHS = 100;
+
+/**
+ * The tick at which the visualizer is asked to open a run that holds a population. In the long run
+ * of the Live Demo the population is still spreading at this tick, and the lineages of all its
+ * ancestors are alive. Where a run did not record the tick, the visualizer opens the recorded tick
+ * nearest to it.
+ */
+const POPULATION_TICK = 1000000;
+
 /**
  * Tells whether a run has recorded ticks.
  *
@@ -92,7 +103,23 @@ function factsOf(metadata, tickRange, organisms) {
 }
 
 /**
+ * Tells whether a run holds a population.
+ *
+ * @param {{totalOrganismCount: number}|null} organisms - The organisms of the last recorded tick
+ * @returns {boolean|null} Null where the births of the run are not known
+ */
+function holdsPopulation(organisms) {
+    const births = organisms ? organisms.totalOrganismCount : null;
+    return births === null || births === undefined ? null : births >= POPULATION_BIRTHS;
+}
+
+/**
  * Describes the entry of a run.
+ *
+ * A run that holds a population is one to explore: the visualizer opens it where the population
+ * is under way, and the analyzer has charts of it. A run that holds none is one to step through:
+ * the visualizer opens it at its start, and the entry does not open it in the analyzer. Where the
+ * births of a run are not known, the entry opens it in both, the visualizer at its start.
  *
  * @param {{runId: string, label: string}} run - The run as the node lists it
  * @param {object|null} metadata - What the run recorded about itself, or null where the node has none
@@ -100,17 +127,35 @@ function factsOf(metadata, tickRange, organisms) {
  *     for the recorded ticks
  * @param {{totalOrganismCount: number}|null} [organisms] - The organisms of the last recorded tick
  * @returns {{title: string, description: string, facts: Array<Array<{text: string, strong: boolean}>>,
- *     links: Array<{label: string, url: string}>}} A run without a name is titled by the label the
- *     node gives it; the description is HTML as the configuration of the run holds it, and empty
- *     where there is none
+ *     links: Array<{app: string, label: string, url: string}>, recordedTicks: number|null}} A run
+ *     without a name is titled by the label the node gives it; the description is HTML as the
+ *     configuration of the run holds it, and empty where there is none; recordedTicks is the
+ *     stretch of ticks the run holds, and null for a run without ticks
  */
 export function describeEntry(run, metadata, tickRange, organisms = null) {
     const { name, description } = metadata ? namingOf(metadata.resolvedConfigJson) : { name: '', description: '' };
+    const ticks = hasTicks(tickRange) ? tickRange : null;
+    const population = ticks ? holdsPopulation(organisms) : null;
     const query = '?runId=' + encodeURIComponent(run.runId);
+    const links = [{ app: 'visualizer', label: 'Open in Visualizer', url: '/visualizer/' + query + (population ? '&tick=' + POPULATION_TICK : '') }];
+    if (population !== false) links.push({ app: 'analyzer', label: 'Open in Analyzer', url: '/analyzer/' + query });
     return {
         title: name || 'Run ' + run.label,
         description,
-        facts: factsOf(metadata, hasTicks(tickRange) ? tickRange : null, hasTicks(tickRange) ? organisms : null),
-        links: [{ label: 'Open in Visualizer', url: '/visualizer/' + query }, { label: 'Open in Analyzer', url: '/analyzer/' + query }]
+        facts: factsOf(metadata, ticks, ticks ? organisms : null),
+        links,
+        recordedTicks: ticks ? ticks.maxTick - ticks.minTick : null
     };
+}
+
+/**
+ * Chooses the run the cards of the two apps open: the one that holds the longest stretch of ticks.
+ *
+ * @param {Array<{recordedTicks: number|null}>|null} entries - The entries of the runs, the newest first
+ * @returns {object|null} The entry of that run, the newest of several that hold the same stretch,
+ *     or null where no run has ticks
+ */
+export function longestEntry(entries) {
+    return (entries || []).reduce((longest, entry) =>
+        entry.recordedTicks !== null && (!longest || entry.recordedTicks > longest.recordedTicks) ? entry : longest, null);
 }

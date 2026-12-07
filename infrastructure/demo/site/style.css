@@ -331,6 +331,7 @@ body {
     border-radius: 6px;
     overflow: hidden;
     border: 1px solid var(--border);
+    cursor: pointer;
     transition: border-color 0.2s ease, transform 0.2s ease;
 }
 .action-card-img-link:hover {
@@ -373,12 +374,17 @@ body {
     border: 1px solid var(--accent-dim);
     border-radius: 4px;
     text-decoration: none;
+    cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease;
     align-self: flex-start;
 }
-.action-card-cta:hover {
+.action-card-cta:hover,
+.action-card-cta.awaited {
     background: var(--accent-dim);
     border-color: var(--accent);
+}
+.action-card a.awaited {
+    cursor: progress;
 }
 .action-card-links {
     margin-top: 0.75rem;
