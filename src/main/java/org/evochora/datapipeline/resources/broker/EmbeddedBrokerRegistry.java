@@ -285,12 +285,15 @@ public final class EmbeddedBrokerRegistry {
             artemisConfig.setLargeMessagesDirectory(dataDir + "/largemessages");
             artemisConfig.setPagingDirectory(dataDir + "/paging");
 
-            // Large messages are synced to disk only where their durability is load-bearing.
-            // With journal retention the broker is the archive a later consumer group replays
-            // from, so an unclean shutdown must not leave a large message body truncated. Without
-            // retention the queue purges stale messages on startup, so the sync would only block
-            // producers for data that is discarded anyway.
-            artemisConfig.setLargeMessageSync(options.journalRetention() != null);
+            // Forcing a write means that the sender or consumer waits until the journal record,
+            // or the body of a large message, is on the disk. A broker that does not force them
+            // still writes to disk rather than to memory; a failure of the machine can then
+            // leave the newest records missing or the body of a large message truncated.
+            boolean force = options.forceWritesToDisk();
+            artemisConfig.setJournalSyncNonTransactional(force);
+            artemisConfig.setJournalSyncTransactional(force);
+            artemisConfig.setJournalDatasync(force);
+            artemisConfig.setLargeMessageSync(force);
         }
     }
 

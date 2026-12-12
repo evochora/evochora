@@ -14,7 +14,8 @@ import com.typesafe.config.ConfigFactory;
 /**
  * The options of an embedded broker as {@link EmbeddedBrokerOptions#fromConfig(Config)} reads
  * them: every option is required, except those that only a persistent broker or only a broker
- * with journal retention uses, and journal retention is rejected for a broker without persistence.
+ * with journal retention uses, and journal retention is rejected for a broker without persistence
+ * and for one that does not force its writes to disk.
  */
 @Tag("unit")
 class EmbeddedBrokerOptionsTest {
@@ -24,6 +25,7 @@ class EmbeddedBrokerOptionsTest {
         serverId = 4
         persistenceEnabled = true
         dataDirectory = "/data/topic"
+        forceWritesToDisk = true
         maxDiskUsage = 90
         journalRetention {
             enabled = true
@@ -48,6 +50,7 @@ class EmbeddedBrokerOptionsTest {
         assertThat(options.serverId()).isEqualTo(4);
         assertThat(options.persistenceEnabled()).isTrue();
         assertThat(options.dataDirectory()).isEqualTo("/data/topic");
+        assertThat(options.forceWritesToDisk()).isTrue();
         assertThat(options.maxDiskUsage()).isEqualTo(90);
         assertThat(options.journalRetention())
             .isEqualTo(new EmbeddedBrokerOptions.JournalRetention("/data/topic/history", 7, 5_000_000_000L));
@@ -57,7 +60,7 @@ class EmbeddedBrokerOptionsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "persistenceEnabled", "dataDirectory", "maxDiskUsage",
+        "persistenceEnabled", "dataDirectory", "forceWritesToDisk", "maxDiskUsage",
         "journalRetention.enabled", "journalRetention.directory", "journalRetention.periodDays",
         "journalRetention.maxBytes",
         "addressSettings.redeliveryDelayMs", "addressSettings.redeliveryMultiplier",
@@ -85,8 +88,29 @@ class EmbeddedBrokerOptionsTest {
     }
 
     @Test
-    void aBrokerWithoutPersistenceNeedsNoDataDirectory() {
-        Config inMemory = COMPLETE.withoutPath("dataDirectory").withoutPath("journalRetention")
+    void aBrokerWithoutJournalRetentionNeedNotForceItsWritesToDisk() {
+        Config notForcing = COMPLETE.withoutPath("journalRetention")
+            .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }"))
+            .withValue("forceWritesToDisk", ConfigFactory.parseString("v = false").getValue("v"));
+
+        assertThat(EmbeddedBrokerOptions.fromConfig(notForcing).forceWritesToDisk()).isFalse();
+    }
+
+    @Test
+    void journalRetentionIsRejectedForABrokerThatDoesNotForceItsWritesToDisk() {
+        Config contradictory = COMPLETE
+            .withValue("forceWritesToDisk", ConfigFactory.parseString("v = false").getValue("v"));
+
+        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(contradictory))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("journalRetention.enabled=true requires forceWritesToDisk=true")
+            .hasMessageContaining("serverId=4");
+    }
+
+    @Test
+    void aBrokerWithoutPersistenceNeedsNoDataDirectoryAndForcesNothing() {
+        Config inMemory = COMPLETE.withoutPath("dataDirectory").withoutPath("forceWritesToDisk")
+            .withoutPath("journalRetention")
             .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }"))
             .withValue("persistenceEnabled", ConfigFactory.parseString("v = false").getValue("v"));
 
@@ -94,6 +118,7 @@ class EmbeddedBrokerOptionsTest {
 
         assertThat(options.persistenceEnabled()).isFalse();
         assertThat(options.dataDirectory()).isNull();
+        assertThat(options.forceWritesToDisk()).isFalse();
     }
 
     @Test

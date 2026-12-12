@@ -18,18 +18,23 @@ import com.typesafe.config.Config;
  * @param persistenceEnabled whether the broker keeps its messages in journal files
  * @param dataDirectory the directory of the journal files; null exactly when
  *                      {@code persistenceEnabled} is false
+ * @param forceWritesToDisk whether the broker waits until a message is on the disk before it
+ *                          confirms it; false when {@code persistenceEnabled} is false, where
+ *                          nothing is written
  * @param maxDiskUsage the share of the disk, in percent, at which the broker stops accepting
  *                     messages; -1 for no limit
  * @param journalRetention how the broker keeps messages after they were acknowledged; null when it
  *                         keeps none
  * @param addressSettings the settings every address of the broker starts with
  */
-record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String dataDirectory, int maxDiskUsage,
+record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String dataDirectory,
+                             boolean forceWritesToDisk, int maxDiskUsage,
                              JournalRetention journalRetention, AddressSettings addressSettings) {
 
     private static final String SERVER_ID = "serverId";
     private static final String PERSISTENCE_ENABLED = "persistenceEnabled";
     private static final String DATA_DIRECTORY = "dataDirectory";
+    private static final String FORCE_WRITES_TO_DISK = "forceWritesToDisk";
     private static final String MAX_DISK_USAGE = "maxDiskUsage";
 
     /**
@@ -38,8 +43,8 @@ record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String da
      * @param config the broker's options
      * @return the options as read
      * @throws IllegalArgumentException if an option is missing, or journal retention is enabled
-     *                                  for a broker without persistence; the message names the
-     *                                  option
+     *                                  for a broker without persistence or for one that does not
+     *                                  force its writes to disk; the message names the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static EmbeddedBrokerOptions fromConfig(Config config) {
@@ -48,6 +53,7 @@ record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String da
 
         boolean persistenceEnabled = reader.requiredBoolean(PERSISTENCE_ENABLED);
         String dataDirectory = persistenceEnabled ? reader.requiredString(DATA_DIRECTORY) : null;
+        boolean forceWritesToDisk = persistenceEnabled && reader.requiredBoolean(FORCE_WRITES_TO_DISK);
         JournalRetention journalRetention = JournalRetention.read(reader);
         if (journalRetention != null && !persistenceEnabled) {
             // Starting without retention instead would lose data silently and late: only much
@@ -59,7 +65,14 @@ record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String da
                 + "that new consumer groups replay; without persistence there is none.");
         }
 
-        return new EmbeddedBrokerOptions(serverId, persistenceEnabled, dataDirectory,
+        if (journalRetention != null && !forceWritesToDisk) {
+            throw new IllegalArgumentException(
+                JournalRetention.ENABLED + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
+                + "(broker serverId=" + serverId + "). A consumer group that joins later replays the "
+                + "kept messages; a message lost when the machine fails would be missing from them.");
+        }
+
+        return new EmbeddedBrokerOptions(serverId, persistenceEnabled, dataDirectory, forceWritesToDisk,
             reader.requiredInt(MAX_DISK_USAGE), journalRetention, AddressSettings.read(reader));
     }
 

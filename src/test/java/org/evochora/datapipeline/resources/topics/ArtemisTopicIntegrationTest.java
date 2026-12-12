@@ -83,6 +83,7 @@ class ArtemisTopicIntegrationTest {
             serverId = 0
             dataDirectory = "%s"
             persistenceEnabled = true
+            forceWritesToDisk = true
             journalRetention {
                 enabled = true
                 directory = "%s/history"

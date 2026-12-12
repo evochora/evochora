@@ -138,12 +138,44 @@ class EmbeddedBrokerProcessTest {
     }
 
     /**
+     * A broker waits for the disk exactly when its options say so: the journal records and the
+     * bodies of large messages are forced together.
+     */
+    @Test
+    @DisplayName("Should force writes to disk only on the broker whose options ask for it")
+    @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
+    void shouldForceWritesToDiskOnlyWhereTheOptionsAskForIt() {
+        EmbeddedBrokerProcess forcingBroker = new EmbeddedBrokerProcess("forcing-broker", Map.of(),
+            brokerOptions(0, "forcing", true));
+        EmbeddedBrokerProcess notForcingBroker = new EmbeddedBrokerProcess("not-forcing-broker", Map.of(),
+            brokerOptions(1, "not-forcing", false));
+        forcingBroker.start();
+        notForcingBroker.start();
+
+        var forcing = EmbeddedBrokerRegistry.getServer(0).getConfiguration();
+        assertThat(forcing.isJournalSyncNonTransactional()).isTrue();
+        assertThat(forcing.isJournalSyncTransactional()).isTrue();
+        assertThat(forcing.isJournalDatasync()).isTrue();
+        assertThat(forcing.isLargeMessageSync()).isTrue();
+
+        var notForcing = EmbeddedBrokerRegistry.getServer(1).getConfiguration();
+        assertThat(notForcing.isJournalSyncNonTransactional()).isFalse();
+        assertThat(notForcing.isJournalSyncTransactional()).isFalse();
+        assertThat(notForcing.isJournalDatasync()).isFalse();
+        assertThat(notForcing.isLargeMessageSync()).isFalse();
+
+        notForcingBroker.stop();
+        forcingBroker.stop();
+    }
+
+    /**
      * The complete options of an enabled, persistent broker whose files lie in a directory of its
      * own below the test directory.
      *
      * @param serverId the InVM server-ID of the broker
      * @param directory the name of the broker's directory below the test directory
-     * @param journalRetention whether the broker keeps its messages for replay
+     * @param journalRetention whether the broker keeps its messages for replay, and with that
+     *                         whether it forces its writes to disk
      * @return the options block of the broker process
      */
     private Config brokerOptions(int serverId, String directory, boolean journalRetention) {
@@ -153,6 +185,7 @@ class EmbeddedBrokerProcessTest {
             serverId = %d
             dataDirectory = "%s"
             persistenceEnabled = true
+            forceWritesToDisk = %b
             maxDiskUsage = -1
             journalRetention {
                 enabled = %b
@@ -168,7 +201,7 @@ class EmbeddedBrokerProcessTest {
                 maxSizeBytes = 20971520
                 pageSizeBytes = 104857600
             }
-            """.formatted(serverId, dataDirectory, journalRetention, dataDirectory));
+            """.formatted(serverId, dataDirectory, journalRetention, journalRetention, dataDirectory));
     }
 
     /** Removes the directory with everything in it; a path that cannot be deleted fails the caller. */

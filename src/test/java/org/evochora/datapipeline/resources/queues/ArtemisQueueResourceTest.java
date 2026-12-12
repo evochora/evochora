@@ -88,6 +88,7 @@ class ArtemisQueueResourceTest {
             serverId = 1
             dataDirectory = "%s"
             persistenceEnabled = true
+            forceWritesToDisk = false
             journalRetention {
                 enabled = false
             }
