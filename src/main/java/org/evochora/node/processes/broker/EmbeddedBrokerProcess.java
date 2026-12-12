@@ -5,6 +5,7 @@ import java.util.Map;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IServiceProvider;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,36 +32,22 @@ import com.typesafe.config.Config;
  * ({@code brokerUrl = "tcp://..."}), set {@code enabled = false} to skip embedded
  * broker startup.
  * <p>
- * <strong>Configuration:</strong>
- * <pre>
- * topic-broker {
- *   className = "org.evochora.node.processes.broker.EmbeddedBrokerProcess"
- *   options {
- *     enabled = true
- *     serverId = 0
- *     dataDirectory = ${pipeline.dataBaseDir}/topic-broker
- *     persistenceEnabled = true
- *     journalRetention { enabled = true, periodDays = 7, maxBytes = 0 }
- *   }
- * }
- * queue-broker {
- *   className = "org.evochora.node.processes.broker.EmbeddedBrokerProcess"
- *   options {
- *     enabled = true
- *     serverId = 1
- *     dataDirectory = ${pipeline.dataBaseDir}/queue-broker
- *     persistenceEnabled = true
- *     journalRetention { enabled = false }
- *   }
- * }
- * </pre>
+ * <strong>Configuration:</strong> the process itself reads only {@code enabled}. Every other
+ * option of its {@code options} block belongs to the broker and is read by
+ * {@link EmbeddedBrokerRegistry#ensureStarted(Config)}; {@code reference.conf} holds the blocks of
+ * the two brokers a node starts.
  */
 public class EmbeddedBrokerProcess extends AbstractProcess implements IServiceProvider {
 
     private static final Logger log = LoggerFactory.getLogger(EmbeddedBrokerProcess.class);
 
-    /** The InVM server-ID for this broker instance. */
-    private final int serverId;
+    private static final String ENABLED = "enabled";
+
+    /** Whether this process starts a broker; false when the node uses a broker outside this JVM. */
+    private final boolean enabled;
+
+    /** The InVM server-ID of the broker this process started; null as long as it has started none. */
+    private volatile Integer serverId;
 
     /**
      * Constructs a new EmbeddedBrokerProcess.
@@ -68,11 +55,13 @@ public class EmbeddedBrokerProcess extends AbstractProcess implements IServicePr
      * @param processName  The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param options      The configuration for the embedded broker.
+     * @throws IllegalArgumentException if {@code enabled} is missing
      */
     public EmbeddedBrokerProcess(final String processName, final Map<String, Object> dependencies,
                                  final Config options) {
         super(processName, dependencies, options);
-        this.serverId = options.hasPath("serverId") ? options.getInt("serverId") : 0;
+        this.enabled = new ConfigReader("Embedded broker process '" + processName + "'", options)
+            .requiredBoolean(ENABLED);
     }
 
     /**
@@ -92,25 +81,26 @@ public class EmbeddedBrokerProcess extends AbstractProcess implements IServicePr
 
     @Override
     public void start() {
-        if (!options.hasPath("enabled") || !options.getBoolean("enabled")) {
-            log.debug("Embedded broker (serverId={}) is disabled in configuration. Skipping startup.", serverId);
+        if (!enabled) {
+            log.debug("Embedded broker process '{}' is disabled in configuration. Skipping startup.", processName);
             return;
         }
 
-        EmbeddedBrokerRegistry.ensureStarted(options);
+        serverId = EmbeddedBrokerRegistry.ensureStarted(options);
     }
 
     @Override
     public void stop() {
-        if (!EmbeddedBrokerRegistry.isBrokerStarted(serverId)) {
+        Integer startedServerId = serverId;
+        if (startedServerId == null || !EmbeddedBrokerRegistry.isBrokerStarted(startedServerId)) {
             return;
         }
 
         try {
-            EmbeddedBrokerRegistry.stopBroker(serverId);
+            EmbeddedBrokerRegistry.stopBroker(startedServerId);
         } catch (Exception e) {
-            log.error("Failed to stop embedded broker (serverId={})", serverId);
-            throw new RuntimeException("Failed to stop embedded broker (serverId=" + serverId + ")", e);
+            log.error("Failed to stop embedded broker (serverId={})", startedServerId);
+            throw new RuntimeException("Failed to stop embedded broker (serverId=" + startedServerId + ")", e);
         }
     }
 }

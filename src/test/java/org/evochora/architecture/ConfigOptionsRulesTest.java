@@ -1,0 +1,116 @@
+package org.evochora.architecture;
+
+import static com.tngtech.archunit.lang.SimpleConditionEvent.violated;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+
+import org.evochora.util.ConfigReader;
+
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTag;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.typesafe.config.Config;
+
+/**
+ * Keeps the classes that hold a component's options in one form.
+ * <p>
+ * A component reads its options through a class of its own, named after it and ending in
+ * {@code Options}, which is built once at startup and fails there for an option that is missing.
+ * Such a class is recognised here by its name and by taking a {@link Config}. Each of them
+ * <ul>
+ *   <li>is not public: it belongs to the one component beside it,</li>
+ *   <li>is built by a static method {@code fromConfig},</li>
+ *   <li>reads the configuration only through {@link ConfigReader}, so that a missing option fails
+ *       in the same way and with the same message everywhere. This holds for the types nested in
+ *       it as well.</li>
+ * </ul>
+ * A class that reads its configuration without such a class is not checked here.
+ * <p>
+ * The import options are those of {@link PackageDependencyRulesTest}, so that the classes are
+ * imported once for both.
+ */
+@AnalyzeClasses(packages = "org.evochora", importOptions = {ImportOption.DoNotIncludeTests.class, ExcludeTestFixturesAndJmh.class})
+@ArchTag("integration")
+class ConfigOptionsRulesTest {
+
+    private static final String FACTORY = "fromConfig";
+
+    @ArchTest
+    static void anOptionsClassBelongsToItsComponentAndIsBuiltByFromConfig(JavaClasses classes) {
+        classes().that(areOptionsClasses())
+                .should().notBePublic()
+                .andShould(haveTheStaticFactory())
+                .because("every options class is built the same way, by the component beside it")
+                .check(classes);
+    }
+
+    @ArchTest
+    static void anOptionsClassReadsTheConfigurationThroughTheConfigReader(JavaClasses classes) {
+        classes().that(areOptionsClassesOrNestedInOne())
+                .should(notCallTheConfigurationDirectly())
+                .because("ConfigReader fails for a missing option in the same way everywhere")
+                .check(classes);
+    }
+
+    private static DescribedPredicate<JavaClass> areOptionsClasses() {
+        return new DescribedPredicate<>("are options classes read from the configuration") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                return javaClass.isTopLevelClass() && isOptionsClass(javaClass);
+            }
+        };
+    }
+
+    private static DescribedPredicate<JavaClass> areOptionsClassesOrNestedInOne() {
+        return new DescribedPredicate<>("are options classes read from the configuration, or nested in one") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                JavaClass outermost = javaClass;
+                while (outermost.getEnclosingClass().isPresent()) {
+                    outermost = outermost.getEnclosingClass().get();
+                }
+                return isOptionsClass(outermost);
+            }
+        };
+    }
+
+    private static boolean isOptionsClass(JavaClass topLevelClass) {
+        return topLevelClass.getSimpleName().endsWith("Options")
+            && topLevelClass.getDirectDependenciesFromSelf().stream()
+                .anyMatch(dependency -> dependency.getTargetClass().isEquivalentTo(Config.class));
+    }
+
+    private static ArchCondition<JavaClass> haveTheStaticFactory() {
+        return new ArchCondition<>("have a static method " + FACTORY) {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                boolean hasFactory = javaClass.getMethods().stream()
+                    .anyMatch(method -> method.getName().equals(FACTORY)
+                        && method.getModifiers().contains(JavaModifier.STATIC));
+                if (!hasFactory) {
+                    events.add(violated(javaClass, javaClass.getName() + " has no static method " + FACTORY));
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> notCallTheConfigurationDirectly() {
+        return new ArchCondition<>("not call a method of Config") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                for (JavaMethodCall call : javaClass.getMethodCallsFromSelf()) {
+                    if (call.getTargetOwner().isEquivalentTo(Config.class)) {
+                        events.add(violated(javaClass, call.getDescription()));
+                    }
+                }
+            }
+        };
+    }
+}

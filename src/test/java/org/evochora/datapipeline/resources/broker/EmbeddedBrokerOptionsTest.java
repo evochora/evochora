@@ -1,0 +1,109 @@
+package org.evochora.datapipeline.resources.broker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
+
+/**
+ * The options of an embedded broker as {@link EmbeddedBrokerOptions#fromConfig(Config)} reads
+ * them: every option is required, except those that only a persistent broker or only a broker
+ * with journal retention uses, and journal retention is rejected for a broker without persistence.
+ */
+@Tag("unit")
+class EmbeddedBrokerOptionsTest {
+
+    /** The complete options of a persistent broker with journal retention. */
+    private static final Config COMPLETE = ConfigFactory.parseString("""
+        serverId = 4
+        persistenceEnabled = true
+        dataDirectory = "/data/topic"
+        maxDiskUsage = 90
+        journalRetention {
+            enabled = true
+            directory = "/data/topic/history"
+            periodDays = 7
+            maxBytes = 5000000000
+        }
+        addressSettings {
+            redeliveryDelayMs = 5000
+            redeliveryMultiplier = 2.0
+            maxRedeliveryDelayMs = 300000
+            maxDeliveryAttempts = 3
+            maxSizeBytes = 20971520
+            pageSizeBytes = 104857600
+        }
+        """);
+
+    @Test
+    void readsEveryOption() {
+        EmbeddedBrokerOptions options = EmbeddedBrokerOptions.fromConfig(COMPLETE);
+
+        assertThat(options.serverId()).isEqualTo(4);
+        assertThat(options.persistenceEnabled()).isTrue();
+        assertThat(options.dataDirectory()).isEqualTo("/data/topic");
+        assertThat(options.maxDiskUsage()).isEqualTo(90);
+        assertThat(options.journalRetention())
+            .isEqualTo(new EmbeddedBrokerOptions.JournalRetention("/data/topic/history", 7, 5_000_000_000L));
+        assertThat(options.addressSettings())
+            .isEqualTo(new EmbeddedBrokerOptions.AddressSettings(5000, 2.0, 300000, 3, 20971520, 104857600));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "persistenceEnabled", "dataDirectory", "maxDiskUsage",
+        "journalRetention.enabled", "journalRetention.directory", "journalRetention.periodDays",
+        "journalRetention.maxBytes",
+        "addressSettings.redeliveryDelayMs", "addressSettings.redeliveryMultiplier",
+        "addressSettings.maxRedeliveryDelayMs", "addressSettings.maxDeliveryAttempts",
+        "addressSettings.maxSizeBytes", "addressSettings.pageSizeBytes"})
+    void aMissingOptionFailsNamingTheBrokerAndTheOption(String option) {
+        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(COMPLETE.withoutPath(option)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Embedded broker (serverId=4): setting '" + option + "' is missing");
+    }
+
+    @Test
+    void aMissingServerIdFailsNamingIt() {
+        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(COMPLETE.withoutPath("serverId")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Embedded broker: setting 'serverId' is missing");
+    }
+
+    @Test
+    void aBrokerWithoutJournalRetentionNeedsNoneOfItsOptions() {
+        Config withoutRetention = COMPLETE.withoutPath("journalRetention")
+            .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }"));
+
+        assertThat(EmbeddedBrokerOptions.fromConfig(withoutRetention).journalRetention()).isNull();
+    }
+
+    @Test
+    void aBrokerWithoutPersistenceNeedsNoDataDirectory() {
+        Config inMemory = COMPLETE.withoutPath("dataDirectory").withoutPath("journalRetention")
+            .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }"))
+            .withValue("persistenceEnabled", ConfigFactory.parseString("v = false").getValue("v"));
+
+        EmbeddedBrokerOptions options = EmbeddedBrokerOptions.fromConfig(inMemory);
+
+        assertThat(options.persistenceEnabled()).isFalse();
+        assertThat(options.dataDirectory()).isNull();
+    }
+
+    @Test
+    void journalRetentionIsRejectedForABrokerWithoutPersistence() {
+        Config contradictory = COMPLETE
+            .withValue("persistenceEnabled", ConfigFactory.parseString("v = false").getValue("v"));
+
+        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(contradictory))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("journalRetention.enabled=true requires persistenceEnabled=true")
+            .hasMessageContaining("serverId=4");
+    }
+}

@@ -91,6 +91,15 @@ class ArtemisQueueResourceTest {
             journalRetention {
                 enabled = false
             }
+            maxDiskUsage = -1
+            addressSettings {
+                redeliveryDelayMs = 5000
+                redeliveryMultiplier = 2.0
+                maxRedeliveryDelayMs = 300000
+                maxDeliveryAttempts = 0
+                maxSizeBytes = 20971520
+                pageSizeBytes = 104857600
+            }
             """.formatted(configPath));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
 

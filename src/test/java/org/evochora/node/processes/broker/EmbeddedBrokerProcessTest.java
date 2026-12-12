@@ -1,6 +1,7 @@
 package org.evochora.node.processes.broker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
 import java.util.Comparator;
@@ -56,15 +57,7 @@ class EmbeddedBrokerProcessTest {
     @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
 
     void shouldStartBrokerWhenEnabled() {
-        String configPath = testDir.getAbsolutePath().replace("\\", "/");
-
-        Config options = ConfigFactory.parseString("""
-            enabled = true
-            serverId = 0
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            journalRetention { enabled = false }
-            """.formatted(configPath));
+        Config options = brokerOptions(0, "broker", false);
 
         EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), options);
 
@@ -92,6 +85,14 @@ class EmbeddedBrokerProcessTest {
     }
 
     @Test
+    @DisplayName("Should reject options that do not say whether the broker is enabled")
+    void shouldRejectMissingEnabled() {
+        assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), ConfigFactory.empty()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Embedded broker process 'test-broker': setting 'enabled' is missing");
+    }
+
+    @Test
     @DisplayName("Should handle stop when broker not started")
     void shouldHandleStopWhenNotStarted() {
         Config options = ConfigFactory.parseString("enabled = false");
@@ -106,23 +107,8 @@ class EmbeddedBrokerProcessTest {
     @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
 
     void shouldRunTwoBrokersIndependently() {
-        String configPath = testDir.getAbsolutePath().replace("\\", "/");
-
-        Config topicBrokerConfig = ConfigFactory.parseString("""
-            enabled = true
-            serverId = 0
-            dataDirectory = "%s/topic"
-            persistenceEnabled = true
-            journalRetention { enabled = true }
-            """.formatted(configPath));
-
-        Config queueBrokerConfig = ConfigFactory.parseString("""
-            enabled = true
-            serverId = 1
-            dataDirectory = "%s/queue"
-            persistenceEnabled = true
-            journalRetention { enabled = false }
-            """.formatted(configPath));
+        Config topicBrokerConfig = brokerOptions(0, "topic", true);
+        Config queueBrokerConfig = brokerOptions(1, "queue", false);
 
         EmbeddedBrokerProcess topicBroker = new EmbeddedBrokerProcess("topic-broker", Map.of(), topicBrokerConfig);
         EmbeddedBrokerProcess queueBroker = new EmbeddedBrokerProcess("queue-broker", Map.of(), queueBrokerConfig);
@@ -149,6 +135,40 @@ class EmbeddedBrokerProcessTest {
 
         topicBroker.stop();
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
+    }
+
+    /**
+     * The complete options of an enabled, persistent broker whose files lie in a directory of its
+     * own below the test directory.
+     *
+     * @param serverId the InVM server-ID of the broker
+     * @param directory the name of the broker's directory below the test directory
+     * @param journalRetention whether the broker keeps its messages for replay
+     * @return the options block of the broker process
+     */
+    private Config brokerOptions(int serverId, String directory, boolean journalRetention) {
+        String dataDirectory = testDir.getAbsolutePath().replace("\\", "/") + "/" + directory;
+        return ConfigFactory.parseString("""
+            enabled = true
+            serverId = %d
+            dataDirectory = "%s"
+            persistenceEnabled = true
+            maxDiskUsage = -1
+            journalRetention {
+                enabled = %b
+                directory = "%s/history"
+                periodDays = 0
+                maxBytes = 0
+            }
+            addressSettings {
+                redeliveryDelayMs = 5000
+                redeliveryMultiplier = 2.0
+                maxRedeliveryDelayMs = 300000
+                maxDeliveryAttempts = 0
+                maxSizeBytes = 20971520
+                pageSizeBytes = 104857600
+            }
+            """.formatted(serverId, dataDirectory, journalRetention, dataDirectory));
     }
 
     /** Removes the directory with everything in it; a path that cannot be deleted fails the caller. */
