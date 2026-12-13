@@ -43,7 +43,6 @@ import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * Artemis JMS-backed queue that stores messages off-heap (journal/memory-mapped files),
@@ -96,6 +95,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
     private final String brokerUrl;
+    private final String username;
+    private final String password;
     private final int serverId;
     private final String queueName;
     private final long maxSizeBytes;
@@ -127,53 +128,31 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     /**
      * Creates a new Artemis-backed queue resource.
      *
-     * @param name    Resource name (used as default queue name if not specified)
-     * @param options Configuration options:
-     *                <ul>
-     *                  <li>{@code brokerUrl} - Artemis broker URL (default: "vm://0")</li>
-     *                  <li>{@code queueName} - JMS queue name (default: resource name)</li>
-     *                  <li>{@code maxSizeBytes} - Maximum address size in bytes before BLOCK (default: 1 GB)</li>
-     *                  <li>{@code producerWindowSize} - Producer credit window in bytes (default: 0 = Artemis default 64 KB)</li>
-     *                  <li>{@code coalescingDelayMs} - Delay for batch coalescing (default: 0)</li>
-     *                  <li>{@code metricsWindowSeconds} - Throughput calculation window (default: 30)</li>
-     *                  <li>{@code estimatedBytesPerItem} - Override for memory estimation (default: 0 = auto)</li>
-     *                </ul>
+     * @param name    the resource's name
+     * @param options the resource's options, as {@link ArtemisQueueOptions} reads them
+     * @throws IllegalArgumentException if an option is missing or out of its range
      */
     public ArtemisQueueResource(String name, Config options) {
         super(name, options);
-        Config defaults = ConfigFactory.parseMap(Map.of(
-            "maxSizeBytes", 1073741824L, // 1 GB — off-heap journal storage, not Java heap
-            "coalescingDelayMs", 0,
-            "metricsWindowSeconds", 30
-        ));
-        Config finalConfig = options.withFallback(defaults);
-
-        this.brokerUrl = finalConfig.hasPath("brokerUrl") ? finalConfig.getString("brokerUrl") : "vm://0";
+        ArtemisQueueOptions queueOptions = ArtemisQueueOptions.fromConfig(name, options);
+        this.brokerUrl = queueOptions.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.queueName = finalConfig.hasPath("queueName") ? finalConfig.getString("queueName") : name;
-        this.maxSizeBytes = finalConfig.getLong("maxSizeBytes");
-        this.producerWindowSize = finalConfig.hasPath("producerWindowSize")
-            ? finalConfig.getInt("producerWindowSize") : 0;
-        this.coalescingDelayMs = finalConfig.getInt("coalescingDelayMs");
-        this.metricsWindowSeconds = finalConfig.getInt("metricsWindowSeconds");
-        this.estimatedBytesPerItem = finalConfig.hasPath("estimatedBytesPerItem")
-            ? finalConfig.getLong("estimatedBytesPerItem") : 0;
-
-        if (maxSizeBytes <= 0) {
-            throw new IllegalArgumentException("maxSizeBytes must be positive for resource '" + name + "'.");
-        }
-        if (coalescingDelayMs < 0) {
-            throw new IllegalArgumentException("coalescingDelayMs cannot be negative for resource '" + name + "'.");
-        }
-        if (estimatedBytesPerItem < 0) {
-            throw new IllegalArgumentException("estimatedBytesPerItem cannot be negative for resource '" + name + "'.");
-        }
+        this.username = queueOptions.username();
+        this.password = queueOptions.password();
+        this.queueName = queueOptions.queueName();
+        this.maxSizeBytes = queueOptions.maxSizeBytes();
+        this.producerWindowSize = queueOptions.producerWindowSize();
+        this.coalescingDelayMs = queueOptions.coalescingDelayMs();
+        this.metricsWindowSeconds = queueOptions.metricsWindowSeconds();
+        this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
         requireEmbeddedBrokerIfInVm(name);
 
         this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
 
         try {
             this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
+            this.connectionFactory.setUser(username);
+            this.connectionFactory.setPassword(password);
             // No consumer buffers messages ahead of its receive: a consumer is open only while it
             // takes one batch, and what it had buffered beyond that would go back to the queue
             // when it closes.
@@ -481,7 +460,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * Sends a serialized message using a temporary connection with callTimeout.
      */
     private void sendMessageWithTimeout(byte[] data, long timeoutMs) throws JMSException {
-        try (ActiveMQConnectionFactory timeoutFactory = new ActiveMQConnectionFactory(brokerUrl)) {
+        try (ActiveMQConnectionFactory timeoutFactory = new ActiveMQConnectionFactory(brokerUrl, username, password)) {
             timeoutFactory.setBlockOnDurableSend(true);
             timeoutFactory.setCallTimeout(timeoutMs);
             if (producerWindowSize > 0) {

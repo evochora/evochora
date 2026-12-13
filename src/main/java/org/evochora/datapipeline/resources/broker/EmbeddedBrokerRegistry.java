@@ -6,6 +6,7 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
@@ -13,7 +14,11 @@ import org.apache.activemq.artemis.api.core.TransportConfiguration;
 import org.apache.activemq.artemis.core.remoting.impl.invm.TransportConstants;
 import org.apache.activemq.artemis.core.config.Configuration;
 import org.apache.activemq.artemis.core.config.impl.ConfigurationImpl;
+import org.apache.activemq.artemis.core.config.impl.SecurityConfiguration;
 import org.apache.activemq.artemis.core.remoting.impl.invm.InVMAcceptorFactory;
+import org.apache.activemq.artemis.core.security.Role;
+import org.apache.activemq.artemis.spi.core.security.ActiveMQJAASSecurityManager;
+import org.apache.activemq.artemis.spi.core.security.jaas.InVMLoginModule;
 import org.apache.activemq.artemis.core.server.ActiveMQServer;
 import org.apache.activemq.artemis.core.server.embedded.EmbeddedActiveMQ;
 import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
@@ -52,15 +57,11 @@ public final class EmbeddedBrokerRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(EmbeddedBrokerRegistry.class);
 
+    /** The role of the one user a broker knows; it is granted every permission on every address. */
+    private static final String PIPELINE_ROLE = "pipeline";
+
     /** Registry of running broker instances, keyed by InVM server-ID. */
     private static final ConcurrentHashMap<Integer, EmbeddedActiveMQ> brokerRegistry = new ConcurrentHashMap<>();
-
-    /**
-     * The bytes of messages {@link org.evochora.datapipeline.resources.topics.ArtemisTopicResource}
-     * assumes an address holds in memory before paging, for its memory estimate, when its own
-     * option does not say.
-     */
-    public static final long DEFAULT_MAX_SIZE_BYTES = 20L * 1024 * 1024;
 
     /** The value of Artemis' max delivery attempts that stands for no limit. */
     private static final int NEVER_GIVE_UP = 0;
@@ -178,13 +179,14 @@ public final class EmbeddedBrokerRegistry {
                 Configuration artemisConfig = new ConfigurationImpl();
 
                 configurePersistence(options, artemisConfig);
-                configureTransportAndSecurity(id, artemisConfig);
+                configureTransport(options, artemisConfig);
                 configureDiskUsage(options, artemisConfig);
                 configureJournalRetention(options, artemisConfig);
                 configureAddressSettings(options.addressSettings(), artemisConfig);
 
                 EmbeddedActiveMQ broker = new EmbeddedActiveMQ();
                 broker.setConfiguration(artemisConfig);
+                broker.setSecurityManager(configureLogin(options, artemisConfig));
                 broker.start();
 
                 brokerRegistry.put(id, broker);
@@ -280,18 +282,45 @@ public final class EmbeddedBrokerRegistry {
     }
 
     /**
-     * Configures InVM transport with the given server-ID and disables security/JMX.
+     * Configures where the broker accepts connections: from its own process under its InVM
+     * server-ID, and from the network where the options name an interface and a port.
      *
-     * @param serverId     the InVM server-ID for the acceptor
+     * @param options the broker's options
      * @param artemisConfig the Artemis configuration to modify
+     * @throws Exception if Artemis rejects the network address
      */
-    private static void configureTransportAndSecurity(int serverId, Configuration artemisConfig) {
+    private static void configureTransport(EmbeddedBrokerOptions options, Configuration artemisConfig)
+            throws Exception {
         Map<String, Object> params = new HashMap<>();
-        params.put(TransportConstants.SERVER_ID_PROP_NAME, serverId);
+        params.put(TransportConstants.SERVER_ID_PROP_NAME, options.serverId());
         artemisConfig.addAcceptorConfiguration(
             new TransportConfiguration(InVMAcceptorFactory.class.getName(), params));
-        artemisConfig.setSecurityEnabled(false);
+        EmbeddedBrokerOptions.Network network = options.network();
+        if (network != null) {
+            artemisConfig.addAcceptorConfiguration("network", "tcp://" + network.host() + ":" + network.port());
+            log.debug("Broker (serverId={}): accepts network connections on {}:{}",
+                options.serverId(), network.host(), network.port());
+        }
         artemisConfig.setJMXManagementEnabled(false);
+    }
+
+    /**
+     * Has the broker accept only connections that log in as the one user its options name. That
+     * user may do everything on every address; the broker knows no other user.
+     *
+     * @param options the broker's options
+     * @param artemisConfig the Artemis configuration to modify
+     * @return the security manager that knows the user, for the broker to start with
+     */
+    private static ActiveMQJAASSecurityManager configureLogin(EmbeddedBrokerOptions options,
+                                                              Configuration artemisConfig) {
+        artemisConfig.setSecurityEnabled(true);
+        artemisConfig.putSecurityRoles("#", Set.of(
+            new Role(PIPELINE_ROLE, true, true, true, true, true, true, true, true, true, true)));
+        SecurityConfiguration users = new SecurityConfiguration();
+        users.addUser(options.username(), options.password());
+        users.addRole(options.username(), PIPELINE_ROLE);
+        return new ActiveMQJAASSecurityManager(InVMLoginModule.class.getName(), users);
     }
 
     private static void configureDiskUsage(EmbeddedBrokerOptions options, Configuration artemisConfig) {

@@ -99,31 +99,20 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     /**
      * Creates a new Artemis topic resource.
      *
-     * @param name    Resource name (used as default topic name if not specified)
-     * @param options Configuration options including:
-     *                <ul>
-     *                  <li>{@code brokerUrl} - Artemis broker URL (default: "vm://0")</li>
-     *                  <li>{@code topicName} - JMS topic name (default: resource name)</li>
-     *                  <li>{@code claimTimeout} - Seconds before stuck message recovery (default: 300, 0=disabled)</li>
-     *                  <li>{@code maxPoolConnections} - Max connections in writer session pool (default: 1)</li>
-     *                  <li>{@code consumerWindowSize} - Bytes of messages a consumer fetches ahead of
-     *                      its work; 0 fetches none, so that competing consumers share a backlog
-     *                      (default: the Artemis client's own)</li>
-     *                </ul>
+     * @param name    the resource's name
+     * @param options the resource's options, as {@link ArtemisTopicOptions} reads them
+     * @throws IllegalArgumentException if an option is missing
      */
     public ArtemisTopicResource(String name, Config options) {
         super(name, options);
         
-        this.brokerUrl = options.hasPath("brokerUrl") ? options.getString("brokerUrl") : "vm://0";
+        ArtemisTopicOptions topicOptions = ArtemisTopicOptions.fromConfig(name, options);
+        this.brokerUrl = topicOptions.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.baseTopicName = options.hasPath("topicName") ? options.getString("topicName") : name;
+        this.baseTopicName = topicOptions.topicName();
         this.effectiveTopicName = this.baseTopicName; // Default to base name until runId is set
-        this.claimTimeoutSeconds = options.hasPath("claimTimeout") ? options.getInt("claimTimeout") : 300;
-        this.maxSizeBytesForEstimation = options.hasPath("maxSizeBytesForEstimation")
-            ? options.getLong("maxSizeBytesForEstimation")
-            : EmbeddedBrokerRegistry.DEFAULT_MAX_SIZE_BYTES;
-        
-        int maxPoolConnections = options.hasPath("maxPoolConnections") ? options.getInt("maxPoolConnections") : 1;
+        this.claimTimeoutSeconds = topicOptions.claimTimeoutSeconds();
+        this.maxSizeBytesForEstimation = topicOptions.maxSizeBytesForEstimation();
 
         // For a vm://N URL the broker runs in this process, so a missing one is always a
         // misconfiguration or a wrong startup order: the broker process has to start before the
@@ -137,15 +126,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         // Create ConnectionFactory and writer pool
         try {
             this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
-            if (options.hasPath("consumerWindowSize")) {
-                this.connectionFactory.setConsumerWindowSize(options.getInt("consumerWindowSize"));
-            }
+            this.connectionFactory.setUser(topicOptions.username());
+            this.connectionFactory.setPassword(topicOptions.password());
+            this.connectionFactory.setConsumerWindowSize(topicOptions.consumerWindowSize());
 
             // Writer pool: wraps the raw factory to pool sessions for send operations.
             // One connection is sufficient for InVM; increase for TCP under high throughput.
             this.writerPool = new JmsPoolConnectionFactory();
             this.writerPool.setConnectionFactory(connectionFactory);
-            this.writerPool.setMaxConnections(maxPoolConnections);
+            this.writerPool.setMaxConnections(topicOptions.maxPoolConnections());
             this.writerPool.start();
 
             // Connection for what the resource asks its broker beyond sending and receiving

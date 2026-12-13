@@ -27,11 +27,14 @@ import com.typesafe.config.Config;
  *                         keeps none
  * @param addressSettings the settings every address of the broker starts with
  */
-record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String dataDirectory,
+record EmbeddedBrokerOptions(int serverId, String username, String password, Network network,
+                             boolean persistenceEnabled, String dataDirectory,
                              boolean forceWritesToDisk, int maxDiskUsage,
                              JournalRetention journalRetention, AddressSettings addressSettings) {
 
     private static final String SERVER_ID = "serverId";
+    private static final String USERNAME = "username";
+    private static final String PASSWORD = "password";
     private static final String PERSISTENCE_ENABLED = "persistenceEnabled";
     private static final String DATA_DIRECTORY = "dataDirectory";
     private static final String FORCE_WRITES_TO_DISK = "forceWritesToDisk";
@@ -72,8 +75,31 @@ record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String da
                 + "kept messages; a message lost when the machine fails would be missing from them.");
         }
 
-        return new EmbeddedBrokerOptions(serverId, persistenceEnabled, dataDirectory, forceWritesToDisk,
+        return new EmbeddedBrokerOptions(serverId, reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
+            Network.read(reader), persistenceEnabled, dataDirectory, forceWritesToDisk,
             reader.requiredInt(MAX_DISK_USAGE), journalRetention, AddressSettings.read(reader));
+    }
+
+    /**
+     * Where a broker accepts connections from other processes and machines, beside those from its
+     * own process: the {@code network} block.
+     *
+     * @param host the address of the network interface the broker listens on
+     * @param port the port it listens on
+     */
+    record Network(String host, int port) {
+
+        private static final String BLOCK = "network";
+        private static final String ENABLED = BLOCK + ".enabled";
+        private static final String HOST = BLOCK + ".host";
+        private static final String PORT = BLOCK + ".port";
+
+        private static Network read(ConfigReader reader) {
+            if (!reader.requiredBoolean(ENABLED)) {
+                return null;
+            }
+            return new Network(reader.requiredString(HOST), reader.requiredInt(PORT));
+        }
     }
 
     /**

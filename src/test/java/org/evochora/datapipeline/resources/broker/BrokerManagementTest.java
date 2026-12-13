@@ -48,6 +48,9 @@ class BrokerManagementTest {
         EmbeddedBrokerRegistry.ensureStarted(ConfigFactory.parseString("""
             enabled = true
             serverId = 7
+            username = "tester"
+            password = "secret"
+            network { enabled = false }
             dataDirectory = "%s"
             persistenceEnabled = true
             forceWritesToDisk = false
@@ -74,7 +77,7 @@ class BrokerManagementTest {
 
     @BeforeEach
     void connect(TestInfo test) throws Exception {
-        connection = connectionFactory.createConnection();
+        connection = connectionFactory.createConnection("tester", "secret");
         connection.start();
         broker = new BrokerManagement(connection, 5000);
         session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);

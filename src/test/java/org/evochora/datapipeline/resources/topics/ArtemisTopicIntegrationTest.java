@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.topics;
 
+import java.net.ServerSocket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -60,8 +61,18 @@ class ArtemisTopicIntegrationTest {
 
     private static File testDir;
     private static Config sharedConfig;
+    /** The port the test broker accepts network connections on. */
+    private static int networkPort;
+    /** Options that send a resource to the test broker over the network instead of in-process. */
+    private static Config overNetwork;
 
     private ArtemisTopicResource<BatchInfo> topic;
+
+    /** Creates a topic resource whose topic in the broker carries the resource's name. */
+    private static ArtemisTopicResource<BatchInfo> newTopic(String name, Config options) {
+        return new ArtemisTopicResource<>(name,
+            ConfigFactory.parseMap(Map.of("topicName", name)).withFallback(options));
+    }
 
     @BeforeAll
     static void setupBroker() throws IOException {
@@ -82,11 +93,21 @@ class ArtemisTopicIntegrationTest {
         // Replace backslashes with forward slashes for Windows compatibility
         // (HOCON interprets backslashes as escape characters)
         String configPath = testDirPath.replace("\\", "/");
+        try (ServerSocket free = new ServerSocket(0)) {
+            networkPort = free.getLocalPort();
+        }
 
         // Start topic broker (serverId=0) — matches production config
         Config brokerConfig = ConfigFactory.parseString("""
             enabled = true
             serverId = 0
+            username = "tester"
+            password = "secret"
+            network {
+                enabled = true
+                host = "127.0.0.1"
+                port = %d
+            }
             dataDirectory = "%s"
             persistenceEnabled = true
             forceWritesToDisk = true
@@ -104,12 +125,19 @@ class ArtemisTopicIntegrationTest {
                 maxSizeBytes = 20971520
                 pageSizeBytes = 104857600
             }
-            """.formatted(configPath, configPath));
+            """.formatted(networkPort, configPath, configPath));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        overNetwork = ConfigFactory.parseString("brokerUrl = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only topic-specific settings, no broker config
         sharedConfig = ConfigFactory.parseString("""
             brokerUrl = "vm://0"
+            username = "tester"
+            password = "secret"
+            claimTimeout = 300
+            consumerWindowSize = 1048576
+            maxPoolConnections = 1
+            maxSizeBytesForEstimation = 20971520
             """);
     }
 
@@ -135,7 +163,7 @@ class ArtemisTopicIntegrationTest {
 
     void shouldInitializeBroker() throws Exception {
         // When
-        this.topic = new ArtemisTopicResource<>("test-topic-artemis", sharedConfig);
+        this.topic = newTopic("test-topic-artemis", sharedConfig);
 
         // Then
         assertThat(this.topic).isNotNull();
@@ -162,7 +190,7 @@ class ArtemisTopicIntegrationTest {
     @Test
     @DisplayName("Should reject a reader that has no consumer group")
     void shouldRejectReaderWithoutConsumerGroup() {
-        this.topic = new ArtemisTopicResource<>("no-group-topic", sharedConfig);
+        this.topic = newTopic("no-group-topic", sharedConfig);
 
         assertThatThrownBy(() -> this.topic.getWrappedResource(
                 new ResourceContext("environment-indexer-2", "topic", "topic-read", "no-group-topic", Map.of())))
@@ -177,7 +205,7 @@ class ArtemisTopicIntegrationTest {
     @Test
     @DisplayName("Should reject a reader whose consumer group is blank")
     void shouldRejectReaderWithBlankConsumerGroup() {
-        this.topic = new ArtemisTopicResource<>("blank-group-topic", sharedConfig);
+        this.topic = newTopic("blank-group-topic", sharedConfig);
 
         assertThatThrownBy(() -> this.topic.getWrappedResource(
                 new ResourceContext("organism-indexer-1", "topic", "topic-read", "blank-group-topic",
@@ -225,7 +253,7 @@ class ArtemisTopicIntegrationTest {
     @Test
     @DisplayName("A stop that interrupts a reader waiting for a message ends the poll as an interrupt")
     void anInterruptWhileAReaderWaitsEndsThePollAsAnInterrupt() throws Exception {
-        this.topic = new ArtemisTopicResource<>("interrupt-read-topic", sharedConfig);
+        this.topic = newTopic("interrupt-read-topic", sharedConfig);
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
             new ResourceContext("reader-service", "reader-port", "topic-read", "interrupt-read-topic", Map.of("consumerGroup", "interrupt-group")));
@@ -241,7 +269,7 @@ class ArtemisTopicIntegrationTest {
 
     void shouldWriteAndReadMessage() throws Exception {
         // Given
-        this.topic = new ArtemisTopicResource<>("batch-topic-artemis", sharedConfig);
+        this.topic = newTopic("batch-topic-artemis", sharedConfig);
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -280,7 +308,7 @@ class ArtemisTopicIntegrationTest {
 
     void shouldSupportCompetingConsumers() throws Exception {
         // Given
-        this.topic = new ArtemisTopicResource<>("competing-test-topic", sharedConfig);
+        this.topic = newTopic("competing-test-topic", sharedConfig);
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -318,7 +346,7 @@ class ArtemisTopicIntegrationTest {
     @Test
     @DisplayName("Competing consumers without a consumer window share a backlog")
     void competingConsumersWithoutAConsumerWindowShareABacklog() throws Exception {
-        this.topic = new ArtemisTopicResource<>("backlog-test-topic",
+        this.topic = newTopic("backlog-test-topic",
             ConfigFactory.parseString("consumerWindowSize = 0").withFallback(sharedConfig));
 
         @SuppressWarnings("unchecked")
@@ -365,7 +393,7 @@ class ArtemisTopicIntegrationTest {
 
     void shouldSupportPubSub() throws Exception {
         // Given
-        this.topic = new ArtemisTopicResource<>("pubsub-test-topic", sharedConfig);
+        this.topic = newTopic("pubsub-test-topic", sharedConfig);
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -397,7 +425,7 @@ class ArtemisTopicIntegrationTest {
     @DisplayName("An unreadable message is delivered again, each time with a warning")
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to deserialize message from topic .*", occurrences = 2)
     void shouldDeliverAnUnreadableMessageAgainWithAWarning() throws Exception {
-        this.topic = new ArtemisTopicResource<>("unreadable-test", sharedConfig);
+        this.topic = newTopic("unreadable-test", sharedConfig);
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
@@ -407,7 +435,7 @@ class ArtemisTopicIntegrationTest {
         assertThat(reader.poll(200, TimeUnit.MILLISECONDS)).isNull();
 
         try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0");
-             Connection connection = factory.createConnection();
+             Connection connection = factory.createConnection("tester", "secret");
              Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
             BytesMessage unreadable = session.createBytesMessage();
             unreadable.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
@@ -421,11 +449,53 @@ class ArtemisTopicIntegrationTest {
     }
 
     @Test
+    @DisplayName("A consumer group that joins over the network receives the messages sent before it joined")
+    void aConsumerGroupJoiningOverTheNetworkReceivesTheHistory() throws Exception {
+        this.topic = newTopic("network-retention-test", overNetwork.withFallback(sharedConfig));
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "w", "topic-write", "network-retention-test", Map.of()));
+        // The broker retains what it routed: a consumer group has to exist when the messages are sent
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> present =
+            (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+                new ResourceContext("indexer-present", "p", "topic-read", "network-retention-test",
+                    Map.of("consumerGroup", "group-present")));
+        this.topic.setSimulationRun("TEST-RUN-NETWORK");
+        for (int i = 1; i <= 3; i++) {
+            writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-NETWORK")
+                .setStoragePath("/batch/" + i + ".pb.zst").setTickStart(i * 1000L).setTickEnd(i * 1000L + 999)
+                .setWrittenAtMs(System.currentTimeMillis()).build());
+        }
+
+        for (int i = 0; i < 3; i++) {
+            TopicMessage<BatchInfo, jakarta.jms.Message> message = present.poll(5, TimeUnit.SECONDS);
+            assertThat(message).describedAs("message %d for the group that was present", i + 1).isNotNull();
+            present.ack(message);
+        }
+
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> joiningLater =
+            (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+                new ResourceContext("indexer", "i", "topic-read", "network-retention-test",
+                    Map.of("consumerGroup", "group-later")));
+
+        Set<Long> received = new HashSet<>();
+        for (int i = 0; i < 3; i++) {
+            TopicMessage<BatchInfo, jakarta.jms.Message> message = joiningLater.poll(5, TimeUnit.SECONDS);
+            assertThat(message).describedAs("historical message %d", i + 1).isNotNull();
+            received.add(message.payload().getTickStart());
+            joiningLater.ack(message);
+        }
+        assertThat(received).containsExactlyInAnyOrder(1000L, 2000L, 3000L);
+    }
+
+    @Test
     @DisplayName("New consumer group should receive all historical messages via journal retention replay")
 
     void shouldReplayHistoricalMessagesForNewConsumerGroup() throws Exception {
         // Given
-        this.topic = new ArtemisTopicResource<>("retention-test", sharedConfig);
+        this.topic = newTopic("retention-test", sharedConfig);
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(

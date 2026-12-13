@@ -1,5 +1,6 @@
 package org.evochora.node.processes.broker;
 
+import jakarta.jms.JMSSecurityException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -179,6 +180,21 @@ class EmbeddedBrokerProcessTest {
      * hands it back, the broker delivers it again.
      */
     @Test
+    @DisplayName("A broker accepts only connections that log in as its user")
+    void aBrokerAcceptsOnlyConnectionsThatLogInAsItsUser() throws Exception {
+        new EmbeddedBrokerProcess("test-broker", Map.of(), brokerOptions(0, "broker", false)).start();
+
+        try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0")) {
+            assertThatThrownBy(factory::createConnection).isInstanceOf(JMSSecurityException.class);
+            assertThatThrownBy(() -> factory.createConnection("tester", "wrong"))
+                .isInstanceOf(JMSSecurityException.class);
+            try (Connection connection = factory.createConnection("tester", "secret")) {
+                assertThat(connection.getClientID()).isNull();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Should deliver a message again however often it is handed back")
     @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
     void shouldNeverGiveAMessageUp() throws Exception {
@@ -189,7 +205,7 @@ class EmbeddedBrokerProcessTest {
         process.start();
 
         try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0");
-             Connection connection = factory.createConnection()) {
+             Connection connection = factory.createConnection("tester", "secret")) {
             connection.start();
             Session session = connection.createSession(true, Session.SESSION_TRANSACTED);
             Queue queue = session.createQueue("handed-back");
@@ -224,6 +240,9 @@ class EmbeddedBrokerProcessTest {
         return ConfigFactory.parseString("""
             enabled = true
             serverId = %d
+            username = "tester"
+            password = "secret"
+            network { enabled = false }
             dataDirectory = "%s"
             persistenceEnabled = true
             forceWritesToDisk = %b

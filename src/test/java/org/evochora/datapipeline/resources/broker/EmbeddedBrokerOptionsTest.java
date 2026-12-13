@@ -23,6 +23,13 @@ class EmbeddedBrokerOptionsTest {
     /** The complete options of a persistent broker with journal retention. */
     private static final Config COMPLETE = ConfigFactory.parseString("""
         serverId = 4
+        username = "tester"
+        password = "secret"
+        network {
+            enabled = true
+            host = "127.0.0.1"
+            port = 61699
+        }
         persistenceEnabled = true
         dataDirectory = "/data/topic"
         forceWritesToDisk = true
@@ -59,6 +66,7 @@ class EmbeddedBrokerOptionsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "username", "password", "network.enabled", "network.host", "network.port",
         "persistenceEnabled", "dataDirectory", "forceWritesToDisk", "maxDiskUsage",
         "journalRetention.enabled", "journalRetention.directory", "journalRetention.periodDays",
         "journalRetention.maxBytes",
@@ -76,6 +84,23 @@ class EmbeddedBrokerOptionsTest {
         assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(COMPLETE.withoutPath("serverId")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Embedded broker: setting 'serverId' is missing");
+    }
+
+    @Test
+    void aBrokerThatAcceptsNoNetworkConnectionsNeedsNeitherHostNorPort() {
+        EmbeddedBrokerOptions options = EmbeddedBrokerOptions.fromConfig(
+            ConfigFactory.parseString("network { enabled = false }").withFallback(COMPLETE.withoutPath("network")));
+
+        assertThat(options.network()).isNull();
+    }
+
+    @Test
+    void theNetworkBlockNamesTheInterfaceAndThePort() {
+        EmbeddedBrokerOptions options = EmbeddedBrokerOptions.fromConfig(COMPLETE);
+
+        assertThat(options.username()).isEqualTo("tester");
+        assertThat(options.password()).isEqualTo("secret");
+        assertThat(options.network()).isEqualTo(new EmbeddedBrokerOptions.Network("127.0.0.1", 61699));
     }
 
     @Test
