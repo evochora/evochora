@@ -183,14 +183,14 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
     }
 
     private boolean matches(CapturedEvent e, ExpectLog exp) {
-        return e.level.isGreaterOrEqual(toLogback(exp.level())) &&
+        return e.level.equals(toLogback(exp.level())) &&
                Pattern.matches(exp.loggerPattern(), e.loggerName) &&
                Pattern.matches(exp.messagePattern(), e.message);
     }
 
     private boolean isAllowed(CapturedEvent e, AllowLog[] allows) {
         for (AllowLog a : allows) {
-            if (e.level.isGreaterOrEqual(toLogback(a.level())) &&
+            if (e.level.equals(toLogback(a.level())) &&
                 Pattern.matches(a.loggerPattern(), e.loggerName) &&
                 Pattern.matches(a.messagePattern(), e.message)) {
                 return true;

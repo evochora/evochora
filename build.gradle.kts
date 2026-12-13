@@ -120,6 +120,7 @@ dependencies {
     // Explicitly declare test framework implementation dependencies for Gradle 9 compatibility
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.junit.platform:junit-platform-testkit") // Runs the test cases a test of a JUnit extension checks
     implementation("org.slf4j:slf4j-api:2.0.20")
     implementation("ch.qos.logback:logback-classic:1.6.8")
     // REMOVED: sqlite-jdbc - not used, H2 is the primary database
@@ -958,6 +959,13 @@ val testForks = 2
 
 tasks.test {
     useJUnitPlatform()
+    // A test class is one whose name ends in Test or Tests. A test of a JUnit extension nests the
+    // test cases it runs through the JUnit Platform Test Kit, some of which fail by design; they
+    // end in TestCase, so that the suite does not run them as tests.
+    filter {
+        includeTestsMatching("*Test")
+        includeTestsMatching("*Tests")
+    }
     maxParallelForks = testForks
     // The assembly programs are compiled by a test, so a change to one has to invalidate the
     // task. Gradle decides that per task, not per test class: touching a program reruns the

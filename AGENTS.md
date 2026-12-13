@@ -310,6 +310,8 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - Use JUnit with `@Tag("unit")` or `@Tag("integration")`
 - **Unit tests**: <0.2s runtime, no I/O (filesystem, network, database)
 - **Integration tests**: Everything else, but MUST still be fast (target: <1s per test)
+- The name of a test class ends in `Test` or `Tests`; the build runs no other class as a test
+- A test of a JUnit extension runs small test cases through the JUnit Platform Test Kit and checks whether they pass or fail. They are static classes nested in that test, and their names end in `TestCase`, so that the suite does not run them as tests
 
 **Cleanup & Artifacts:**
 - Tests MUST NOT leave any artifacts (files, directories, processes)
@@ -341,6 +343,7 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - WARN/ERROR logs: MUST use `@ExpectLog(level=WARN/ERROR, messagePattern="...")` if explicitly provoked
 - **NEVER use `@AllowLog(level=WARN/ERROR)` without patterns** - this defeats the purpose of LogWatchExtension
 - Only use `@ExpectLog` for logs you explicitly provoked in the test
+- The level of `@ExpectLog` and `@AllowLog` means that level only: an ERROR neither meets an expectation of a WARN nor is allowed by an allowance for one
 
 **Defect tests:**
 - **Test first**: a bugfix starts with a test that reproduces the defect and fails; the fix makes it pass. No fix without the red test before it
