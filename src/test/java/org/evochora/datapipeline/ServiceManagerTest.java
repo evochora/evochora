@@ -2,7 +2,10 @@ package org.evochora.datapipeline;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.api.resources.IWrappedResource;
+import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -14,6 +17,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -167,6 +172,137 @@ public class ServiceManagerTest {
             await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
                 assertEquals(IService.State.RUNNING, sm.getServiceStatus("producer").state()));
             assertEquals(IService.State.STOPPED, sm.getServiceStatus("broken").state());
+        } finally {
+            sm.shutdown();
+        }
+    }
+
+    /** A binding a service holds to a {@link BindingRecordingResource}; it records being closed. */
+    static final class RecordedBinding implements IWrappedResource, AutoCloseable {
+        private volatile boolean closed;
+
+        boolean isClosed() {
+            return closed;
+        }
+
+        @Override
+        public String getResourceName() {
+            return "recorded";
+        }
+
+        @Override
+        public UsageState getUsageState(String usageType) {
+            return UsageState.ACTIVE;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
+    }
+
+    /**
+     * A resource that hands every service a binding of its own and records all of them, and that
+     * records whether it was closed itself.
+     */
+    public static class BindingRecordingResource implements IContextualResource, AutoCloseable {
+        static final List<RecordedBinding> BINDINGS = new CopyOnWriteArrayList<>();
+        static volatile boolean resourceClosed;
+
+        public BindingRecordingResource(String name, Config options) {
+        }
+
+        @Override
+        public IWrappedResource getWrappedResource(ResourceContext context) {
+            RecordedBinding binding = new RecordedBinding();
+            BINDINGS.add(binding);
+            return binding;
+        }
+
+        @Override
+        public String getResourceName() {
+            return "recorded";
+        }
+
+        @Override
+        public UsageState getUsageState(String usageType) {
+            return UsageState.ACTIVE;
+        }
+
+        @Override
+        public void close() {
+            resourceClosed = true;
+        }
+    }
+
+    /** A service that runs until it is stopped, whatever it is bound to. */
+    public static class BoundIdleService extends org.evochora.datapipeline.services.AbstractService {
+        public BoundIdleService(String name, Config options, java.util.Map<String, List<IResource>> resources) {
+            super(name, options, resources);
+        }
+
+        @Override
+        protected void run() throws InterruptedException {
+            while (!isStopRequested()) {
+                checkPause();
+                Thread.sleep(10);
+            }
+        }
+    }
+
+    private static Config configWithRecordedBinding(String serviceClass) {
+        BindingRecordingResource.BINDINGS.clear();
+        BindingRecordingResource.resourceClosed = false;
+        return ConfigFactory.parseString("""
+            pipeline {
+              autoStart = false
+              startupSequence = []
+              resources {
+                recorded { className = "org.evochora.datapipeline.ServiceManagerTest$BindingRecordingResource" }
+              }
+              services {
+                bound {
+                  className = "org.evochora.datapipeline.ServiceManagerTest$%s"
+                  resources { port = "any:recorded" }
+                }
+              }
+            }
+            """.formatted(serviceClass));
+    }
+
+    /**
+     * The manager creates a service's bindings when it starts the service, so it closes them when
+     * it discards that instance. A restarted service gets new bindings; the old ones must not stay
+     * open, and the resource behind them stays untouched.
+     */
+    @Test
+    void aRestartClosesTheBindingsOfTheInstanceItReplaces() {
+        ServiceManager sm = new ServiceManager(configWithRecordedBinding("BoundIdleService"));
+        try {
+            sm.startService("bound");
+            assertEquals(1, BindingRecordingResource.BINDINGS.size());
+            assertFalse(BindingRecordingResource.BINDINGS.get(0).isClosed(), "a running service keeps its binding");
+
+            sm.restartService("bound");
+
+            assertEquals(2, BindingRecordingResource.BINDINGS.size(), "the new instance got a binding of its own");
+            assertTrue(BindingRecordingResource.BINDINGS.get(0).isClosed(), "the replaced instance's binding is closed");
+            assertFalse(BindingRecordingResource.BINDINGS.get(1).isClosed(), "the new instance's binding is open");
+            assertFalse(BindingRecordingResource.resourceClosed, "the resource itself stays open");
+        } finally {
+            sm.shutdown();
+        }
+    }
+
+    /** A start that fails leaves no instance behind, so the bindings created for it are closed. */
+    @Test
+    void aStartThatFailsClosesTheBindingsItCreated() {
+        ServiceManager sm = new ServiceManager(configWithRecordedBinding("ConstructionFailingService"));
+        try {
+            assertThrows(ServiceStartException.class, () -> sm.startService("bound"));
+
+            assertEquals(1, BindingRecordingResource.BINDINGS.size());
+            assertTrue(BindingRecordingResource.BINDINGS.get(0).isClosed());
         } finally {
             sm.shutdown();
         }

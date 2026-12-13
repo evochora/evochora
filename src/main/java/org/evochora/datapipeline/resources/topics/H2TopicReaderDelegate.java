@@ -516,7 +516,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
     }
     
     @Override
-    public void close() throws Exception {
+    protected void closeDelegate() throws Exception {
         log.debug("Closing H2 reader delegate for topic '{}', consumerGroup='{}'",
             parent.getResourceName(), consumerGroup);
         

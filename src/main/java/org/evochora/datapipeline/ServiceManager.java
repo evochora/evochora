@@ -693,7 +693,10 @@ public class ServiceManager implements IMonitorable {
                     simulationSource = null;
                 }
                 services.remove(name);
-                serviceResourceBindings.remove(name);
+                List<ResourceBinding> previousBindings = serviceResourceBindings.remove(name);
+                if (previousBindings != null) {
+                    closeBindings(name, previousBindings.stream().map(ResourceBinding::resource).toList());
+                }
             } else {
                 // Service is still RUNNING or PAUSED
                 throw new IllegalStateException("Service '" + name + "' is already running (state: " + state + "). Use restartService() for an explicit restart.");
@@ -705,6 +708,8 @@ public class ServiceManager implements IMonitorable {
             throw new IllegalArgumentException("Service '" + name + "' is not defined.");
         }
 
+        // The bindings created for this start, so that a start that fails can close them again
+        List<IResource> createdBindings = new ArrayList<>();
         try {
             log.debug("Creating a new instance for service '{}'.", name);
 
@@ -717,6 +722,7 @@ public class ServiceManager implements IMonitorable {
                 IResource wrappedResource = (pb.baseResource() instanceof IContextualResource)
                         ? ((IContextualResource) pb.baseResource()).getWrappedResource(pb.context())
                         : pb.baseResource();
+                createdBindings.add(wrappedResource);
                 wrappedResourcesMap.computeIfAbsent(pb.context().portName(), k -> new ArrayList<>()).add(wrappedResource);
                 contextToWrappedResource.put(pb.context(), wrappedResource);
             }
@@ -750,6 +756,7 @@ public class ServiceManager implements IMonitorable {
             services.remove(name);
             serviceResourceBindings.remove(name);
             activeWrappedResources.remove(name);
+            closeBindings(name, createdBindings);
 
             // Provide friendly, actionable error message with memory calculation
             String errorMsg = "Failed to start service '" + name + "': Insufficient memory.";
@@ -779,6 +786,7 @@ public class ServiceManager implements IMonitorable {
             services.remove(name);
             serviceResourceBindings.remove(name);
             activeWrappedResources.remove(name);
+            closeBindings(name, createdBindings);
 
             // Unwrap reflection exceptions to find root cause
             Throwable cause = CauseChain.root(e);
@@ -949,6 +957,31 @@ public class ServiceManager implements IMonitorable {
         log.info("Restarting service '{}'...", serviceName);
         stopService(serviceName);
         startService(serviceName);
+    }
+
+    /**
+     * Closes the bindings of a service instance the manager no longer holds.
+     * <p>
+     * A binding is what a resource hands out for one service: the manager asks for it when it
+     * starts the service, so it closes it when the instance is replaced or its start has failed.
+     * A binding that cannot be closed is left as it is, and so is a binding that is the resource
+     * itself, which every service bound to it shares and which is closed at shutdown.
+     *
+     * @param serviceName the service the bindings belong to, for the log
+     * @param bindings the bindings created for that service instance
+     */
+    private void closeBindings(String serviceName, Collection<IResource> bindings) {
+        for (IResource binding : bindings) {
+            if (!(binding instanceof AutoCloseable closeable) || resources.containsValue(binding)) {
+                continue;
+            }
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                log.warn("Failed to close a binding of service '{}' to resource '{}': {}",
+                    serviceName, binding.getResourceName(), e.getMessage());
+            }
+        }
     }
 
     private IService getServiceOrFail(String serviceName) {

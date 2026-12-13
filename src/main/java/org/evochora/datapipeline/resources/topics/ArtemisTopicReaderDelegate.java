@@ -400,7 +400,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     }
 
     @Override
-    public void close() throws Exception {
+    protected void closeDelegate() throws Exception {
         // Unregister from parent watchdog
         parent.unregisterReader(this);
         

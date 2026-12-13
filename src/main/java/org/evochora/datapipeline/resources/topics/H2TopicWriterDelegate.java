@@ -197,7 +197,7 @@ public class H2TopicWriterDelegate<T extends Message> extends AbstractTopicDeleg
     }
     
     @Override
-    public void close() throws Exception {
+    protected void closeDelegate() throws Exception {
         log.debug("Closing H2 writer delegate for topic '{}'", parent.getResourceName());
         
         // Close PreparedStatement (may be null if setSimulationRun was never called)

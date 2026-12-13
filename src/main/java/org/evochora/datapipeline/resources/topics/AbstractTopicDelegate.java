@@ -116,6 +116,33 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
         return parent;
     }
     
+    /**
+     * Closes this delegate and takes it off its topic resource, which then neither keeps nor
+     * closes it again.
+     * <p>
+     * A delegate belongs to one service. It is closed when that service's instance is discarded,
+     * or with the topic resource, whichever comes first.
+     *
+     * @throws Exception if releasing what the delegate holds fails; the delegate is taken off its
+     *                   topic resource all the same
+     */
+    @Override
+    public final void close() throws Exception {
+        try {
+            closeDelegate();
+        } finally {
+            parent.delegateClosed(this);
+        }
+    }
+
+    /**
+     * Releases what this delegate holds of the underlying transport: its session, its statements,
+     * its connection.
+     *
+     * @throws Exception if releasing fails
+     */
+    protected abstract void closeDelegate() throws Exception;
+
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
         super.addCustomMetrics(metrics);

@@ -350,6 +350,15 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
         }
     }
     
+    /**
+     * Takes a delegate that has been closed off the delegates this resource holds.
+     *
+     * @param delegate the closed delegate
+     */
+    void delegateClosed(AutoCloseable delegate) {
+        activeDelegates.remove(delegate);
+    }
+
     @Override
     public void close() throws Exception {
         if (!activeDelegates.isEmpty()) {

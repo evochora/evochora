@@ -106,7 +106,7 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
     }
 
     @Override
-    public void close() throws Exception {
+    protected void closeDelegate() throws Exception {
         // Writer pool is managed by the parent resource — nothing to close here.
     }
 }

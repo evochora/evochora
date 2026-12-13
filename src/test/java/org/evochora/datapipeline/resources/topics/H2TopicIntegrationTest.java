@@ -167,6 +167,30 @@ class H2TopicIntegrationTest {
         assertThat(this.topic.getMetrics().get("unreadable_messages").longValue()).isEqualTo(1);
     }
 
+    /**
+     * A delegate belongs to one service. Closed on its own, when that service's instance is
+     * discarded, it is gone from the topic, which then neither keeps nor closes it again.
+     */
+    @Test
+    @DisplayName("A delegate that is closed is no longer held by its topic")
+    void shouldForgetADelegateThatIsClosed() throws Exception {
+        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-topic-delegate-close\"");
+        this.topic = new H2TopicResource<>("batch-topic", config);
+        this.topic.setSimulationRun("20250101-DELEGATE-CLOSE");
+
+        AutoCloseable reader = (AutoCloseable) this.topic.getWrappedResource(
+            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "test-consumer-group")));
+        AutoCloseable writer = (AutoCloseable) this.topic.getWrappedResource(
+            new ResourceContext("writer-service", "writer-port", "topic-write", "batch-topic", Map.of()));
+        assertThat(this.topic.activeDelegates).containsExactlyInAnyOrder(reader, writer);
+
+        reader.close();
+        assertThat(this.topic.activeDelegates).containsExactly(writer);
+
+        writer.close();
+        assertThat(this.topic.activeDelegates).isEmpty();
+    }
+
     @Test
     @DisplayName("Should write and read message end-to-end")
     void shouldWriteAndReadMessage() throws Exception {
