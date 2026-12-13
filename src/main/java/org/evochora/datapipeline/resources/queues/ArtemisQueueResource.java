@@ -1,9 +1,6 @@
 package org.evochora.datapipeline.resources.queues;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,13 +30,10 @@ import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
-import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
-import org.evochora.datapipeline.resources.queues.wrappers.DirectInputQueueWrapper;
 import org.evochora.datapipeline.resources.queues.wrappers.DirectOutputQueueWrapper;
 import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
 import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueProducer;
@@ -67,18 +61,19 @@ import com.typesafe.config.ConfigFactory;
  * for native byte-based backpressure. When the address size exceeds the configured byte limit,
  * the broker withholds producer credits and {@code send()} blocks until consumers free space.
  * <p>
- * <strong>Streaming consumption:</strong> The consumer session uses {@code SESSION_TRANSACTED}
- * for receive-then-acknowledge semantics. {@link #receiveBatch(int, long, TimeUnit)} receives
- * N messages during a token-locked phase, eagerly calling {@code reset()} on each to force
- * body download (preventing Artemis's {@code discardBody()} from evicting previous bodies).
- * The returned {@link StreamingBatch} iterator lazily deserializes payloads one at a time.
- * Peak heap: {@code N × serializedSize + 1 × deserializedSize}.
+ * <strong>Consumers:</strong> The resource does not read from the queue itself. Every service
+ * bound to it for reading gets an {@link ArtemisQueueConsumer} with a transacted session of its
+ * own, so that what one service commits or hands back is its own batch only. A consumer takes
+ * N messages while it holds the drain token and returns a
+ * {@link org.evochora.datapipeline.api.resources.queues.StreamingBatch} whose iterator
+ * deserializes the payloads one at a time. Peak heap per consumer:
+ * {@code N × serializedSize + 1 × deserializedSize}.
  * <p>
  * <strong>Token-Queue Drain Lock:</strong> A second JMS queue ({@code {queueName}.drain-lock})
- * holds exactly one persistent token message. {@link #receiveBatch} acquires the token before
- * receiving messages, ensuring only one consumer receives at a time. The token is released
- * after the receive phase (before iteration/processing), preserving parallelism for the
- * write phase.
+ * holds exactly one persistent token message, which this resource puts there. A consumer takes
+ * the token before it takes messages, so that only one consumer takes at a time, also across
+ * JVMs, and gives it back afterwards, before it processes its batch: the consumers write in
+ * parallel.
  * <p>
  * <strong>Dual-Mode Deployment:</strong> Works both in-process ({@code vm://0}) with
  * zero-copy InVM transport and distributed ({@code tcp://host:port}) for cloud deployment.
@@ -90,17 +85,15 @@ import com.typesafe.config.ConfigFactory;
  * <ul>
  *   <li>Producer: Session pooling via {@link JmsPoolConnectionFactory} — each send borrows
  *       a pooled session, creates a producer, sends, then returns the session to the pool.</li>
- *   <li>Consumer: Single long-lived session with {@code SESSION_TRANSACTED} — messages
- *       are received but not acknowledged until {@code commit()} is called.</li>
- *   <li>Token: Separate long-lived session with {@code AUTO_ACKNOWLEDGE} (token is consumed
- *       on receive and re-sent on release).</li>
+ *   <li>Consumers: per consumer one {@code SESSION_TRANSACTED} session for the messages and one
+ *       {@code AUTO_ACKNOWLEDGE} session for the token (the token is consumed on receive and sent
+ *       again on release), both used by that consumer's own thread only.</li>
  * </ul>
  *
  * @param <T> Protobuf message type held in the queue
  */
 public class ArtemisQueueResource<T extends Message> extends AbstractResource
-        implements IContextualResource, IInputQueueResource<T>, IOutputQueueResource<T>,
-                   IMemoryEstimatable, AutoCloseable {
+        implements IContextualResource, IOutputQueueResource<T>, IMemoryEstimatable, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
@@ -117,25 +110,15 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // Producer: pooled session factory — each send borrows a session from the pool
     private final JmsPoolConnectionFactory producerPool;
 
-    // Consumer: dedicated connection + long-lived transacted session
+    // Connection the consumers use; each consumer has its own sessions on it
     private final Connection consumerConnection;
-    private final Session consumerSession;
-    private final MessageConsumer dataConsumer;
-
-    // Token queue for drain lock (distributed mutex across JVMs)
-    private final Session tokenSession;
-    private final MessageConsumer tokenConsumer;
-    private final MessageProducer tokenProducer;
 
     // Throughput tracking
     private final int metricsWindowSeconds;
     private final SlidingWindowCounter throughputCounter;
 
-    // Local drain lock: serializes JMS session access within the same JVM.
-    // JMS sessions are NOT thread-safe, so concurrent consumers in the same JVM
-    // must be serialized via this lock. The token queue adds cross-JVM serialization
-    // for distributed deployment.
-    private final Object drainLock = new Object();
+    // The consumers created for the services bound to this queue, closed with it
+    private final Set<ArtemisQueueConsumer<T>> consumers = ConcurrentHashMap.newKeySet();
 
     // Track all connections for shutdown
     private final Set<Connection> openConnections = ConcurrentHashMap.newKeySet();
@@ -197,6 +180,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
         try {
             this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
+            // No consumer buffers messages ahead of its receive: a consumer is open only while it
+            // takes one batch, and what it had buffered beyond that would go back to the queue
+            // when it closes.
+            this.connectionFactory.setConsumerWindowSize(0);
             if (producerWindowSize > 0) {
                 this.connectionFactory.setProducerWindowSize(producerWindowSize);
             }
@@ -207,23 +194,11 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             this.producerPool.setMaxConnections(1);
             this.producerPool.start();
 
-            // Consumer connection + long-lived TRANSACTED session
-            // Messages are received but not acknowledged until session.commit()
+            // Connection for the consumers, which create their sessions on it
             this.consumerConnection = createTrackedConnection();
-            this.consumerSession = consumerConnection.createSession(true, Session.SESSION_TRANSACTED);
-            Queue dataQueue = consumerSession.createQueue(queueName);
-            this.dataConsumer = consumerSession.createConsumer(dataQueue);
-
-            // Token queue connection (separate session for isolation, AUTO_ACKNOWLEDGE)
-            String tokenQueueName = queueName + ".drain-lock";
-            this.tokenSession = consumerConnection.createSession(false, Session.AUTO_ACKNOWLEDGE);
-            Queue tokenQueue = tokenSession.createQueue(tokenQueueName);
-            this.tokenConsumer = tokenSession.createConsumer(tokenQueue);
-            this.tokenProducer = tokenSession.createProducer(tokenQueue);
-            this.tokenProducer.setDeliveryMode(DeliveryMode.PERSISTENT);
 
             // Seed the token queue with exactly one token if empty
-            seedTokenIfEmpty(tokenQueueName);
+            seedTokenIfEmpty();
 
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
@@ -333,24 +308,22 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * or creates a new one. The token is a persistent empty BytesMessage that survives
      * broker restarts.
      *
-     * @param tokenQueueName the token queue name (for logging)
      * @throws JMSException if JMS operations fail
      */
-    private void seedTokenIfEmpty(String tokenQueueName) throws JMSException {
-        // Try to receive existing token (non-blocking)
-        // With AUTO_ACKNOWLEDGE, receiving the token also acknowledges it.
-        jakarta.jms.Message existingToken = tokenConsumer.receiveNoWait();
-
-        if (existingToken != null) {
-            // Token exists (already acknowledged by AUTO_ACKNOWLEDGE) — re-send to put it back
-            BytesMessage newToken = tokenSession.createBytesMessage();
-            tokenProducer.send(newToken);
-            log.debug("Token queue '{}' already seeded (re-sent existing token)", tokenQueueName);
-        } else {
-            // No token found — seed with a new one
-            BytesMessage token = tokenSession.createBytesMessage();
-            tokenProducer.send(token);
-            log.debug("Token queue '{}' seeded with initial token", tokenQueueName);
+    private void seedTokenIfEmpty() throws JMSException {
+        try (Session tokenSession = createTokenSession()) {
+            Queue tokenQueue = tokenSession.createQueue(getTokenQueueName());
+            // With AUTO_ACKNOWLEDGE, receiving the token also acknowledges it. The consumer is
+            // closed right away: one that stays registered could be handed the token later.
+            jakarta.jms.Message existingToken;
+            try (MessageConsumer tokenConsumer = tokenSession.createConsumer(tokenQueue)) {
+                existingToken = tokenConsumer.receiveNoWait();
+            }
+            MessageProducer tokenProducer = tokenSession.createProducer(tokenQueue);
+            tokenProducer.setDeliveryMode(DeliveryMode.PERSISTENT);
+            tokenProducer.send(tokenSession.createBytesMessage());
+            log.debug("Token queue '{}' {}", getTokenQueueName(),
+                existingToken != null ? "already seeded (re-sent existing token)" : "seeded with initial token");
         }
     }
 
@@ -434,14 +407,13 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @throws JMSException if JMS operations fail
      * @throws InvalidProtocolBufferException if deserialization fails
      */
-    private T extractPayload(jakarta.jms.Message msg) throws JMSException, InvalidProtocolBufferException {
+    T extractPayload(jakarta.jms.Message msg) throws JMSException, InvalidProtocolBufferException {
         if (!(msg instanceof BytesMessage bytesMsg)) {
             throw new JMSException("Expected BytesMessage, got: " + msg.getClass().getName());
         }
 
-        // Body is already available: reset() was called eagerly after receive()
-        // in receiveBatch/receiveAvailable to force large message chunk download.
-        // This second reset() is a no-op (already in read mode).
+        // Body is already available: the consumer called reset() right after the receive to
+        // force the download of a large message. This second reset() is a no-op.
         bytesMsg.reset();
         byte[] data = new byte[(int) bytesMsg.getBodyLength()];
         bytesMsg.readBytes(data);
@@ -607,306 +579,80 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     // =========================================================================
-    // IInputQueueResource — Consumer Methods
+    // What the consumers of this queue share
     // =========================================================================
 
     /**
-     * {@inheritDoc}
-     * <p>
-     * <strong>Token-based batch receive:</strong> Acquires a token from the drain-lock queue
-     * before receiving, ensuring only one consumer receives at a time. This guarantees
-     * non-overlapping consecutive batch ranges with competing consumers.
-     * <p>
-     * <strong>Two-phase design for parallelism:</strong>
-     * <ol>
-     *   <li><strong>Phase 1 (token-locked, fast):</strong> Receive JMS Message references
-     *       (lightweight, ~100 bytes each). No payload deserialization.</li>
-     *   <li><strong>Phase 2 (parallel, no token):</strong> Iterator lazily deserializes
-     *       each message payload one at a time during processing.</li>
-     * </ol>
-     * The token is released after Phase 1, so other consumers can receive their batches
-     * while this consumer is still processing (writing to storage).
-     * <p>
-     * <strong>Transacted session:</strong> The consumer session uses {@code SESSION_TRANSACTED}.
-     * Messages are in-flight until {@link StreamingBatch#commit()} calls {@code session.commit()}.
-     * If processing fails, {@link StreamingBatch#close()} calls {@code session.rollback()},
-     * returning messages to the queue for redelivery.
+     * The name of the JMS queue the messages are in.
      *
-     * @param maxSize maximum number of messages to receive
-     * @param timeout maximum time to wait for at least one message
-     * @param unit    time unit for the timeout parameter
-     * @return a {@link StreamingBatch} containing 0 to {@code maxSize} messages (never null)
-     * @throws InterruptedException if interrupted while waiting for the token or data
+     * @return the queue name
      */
-    @Override
-    public StreamingBatch<T> receiveBatch(int maxSize, long timeout, TimeUnit unit)
-            throws InterruptedException {
-        // ATOMIC OPERATION: Entire receive is synchronized to guarantee consecutive ranges.
-        // drainLock serializes JMS session access within the same JVM (sessions are NOT thread-safe).
-        // Token queue adds cross-JVM serialization for distributed deployment.
-        synchronized (drainLock) {
-            long deadlineMs = System.currentTimeMillis() + unit.toMillis(timeout);
-
-            // 1. Acquire drain token (blocks until available or timeout)
-            jakarta.jms.Message token;
-            try {
-                long tokenTimeout = Math.max(0, deadlineMs - System.currentTimeMillis());
-                token = tokenConsumer.receive(tokenTimeout);
-                if (token == null) {
-                    return new ArtemisStreamingBatch(Collections.emptyList()); // Timeout
-                }
-            } catch (JMSException e) {
-                if (CauseChain.isInterruptInduced(e)) {
-                    throw new InterruptedException("receiveBatch() interrupted acquiring token");
-                }
-                log.warn("Failed to acquire drain token on queue '{}'", queueName);
-                recordError("TOKEN_ACQUIRE_FAILED", "Failed to acquire drain token", e.getMessage());
-                return new ArtemisStreamingBatch(Collections.emptyList());
-            }
-
-            try {
-                // 2. Non-blocking receive of immediately available JMS Messages
-                List<jakarta.jms.Message> messages = new ArrayList<>();
-                receiveAvailable(messages, maxSize);
-
-                // If we received something OR if the timeout is zero, we're done
-                if (!messages.isEmpty() || timeout == 0) {
-                    return new ArtemisStreamingBatch(messages);
-                }
-
-                // 3. Queue was empty — wait for at least ONE message to arrive
-                try {
-                    long dataTimeout = Math.max(0, deadlineMs - System.currentTimeMillis());
-                    jakarta.jms.Message first = dataConsumer.receive(dataTimeout);
-                    if (first == null) {
-                        return new ArtemisStreamingBatch(Collections.emptyList()); // Timeout
-                    }
-                    // Force immediate body download for large messages. Artemis's
-                    // ClientConsumerImpl.receive() unconditionally calls discardBody()
-                    // on the previous message — reset() populates writableBuffer, making
-                    // the subsequent discardBody() a no-op and preserving the body.
-                    if (first instanceof BytesMessage bm) {
-                        bm.reset();
-                    }
-                    messages.add(first);
-                } catch (JMSException e) {
-                    if (CauseChain.isInterruptInduced(e)) {
-                        throw new InterruptedException("receiveBatch() interrupted waiting for data");
-                    }
-                    log.warn("Failed to receive from queue '{}'", queueName);
-                    recordError("RECEIVE_FAILED", "Failed to receive message", e.getMessage());
-                    return new ArtemisStreamingBatch(Collections.emptyList());
-                }
-
-                // 4. Adaptive coalescing: only wait if queue is STILL empty (producer is slow)
-                if (coalescingDelayMs > 0 && isDataQueueEmpty()) {
-                    // Intentional Thread.sleep — fixed delay, not condition-wait
-                    Thread.sleep(coalescingDelayMs);
-                }
-
-                // 5. Drain remaining available messages
-                receiveAvailable(messages, maxSize - 1);
-
-                return new ArtemisStreamingBatch(messages);
-
-            } finally {
-                // 6. Release token (always, even on exception)
-                // Token is released HERE — BEFORE iteration/processing
-                releaseToken();
-            }
-        }
+    String getQueueName() {
+        return queueName;
     }
 
     /**
-     * Non-blocking receive of immediately available JMS messages.
+     * How long a consumer waits for further messages after the first one of a batch, when the
+     * queue is empty then.
      *
-     * @param messages list to add messages to
-     * @param max maximum number of messages to receive
-     * @throws InterruptedException if the receive was interrupted, which Artemis reports as a
-     *                              {@link JMSException} wrapping an {@code InterruptedException}
+     * @return the delay in milliseconds, 0 for none
      */
-    private void receiveAvailable(List<jakarta.jms.Message> messages, int max)
-            throws InterruptedException {
-        try {
-            while (messages.size() < max) {
-                jakarta.jms.Message msg = dataConsumer.receiveNoWait();
-                if (msg == null) {
-                    break;
-                }
-                // Force immediate body download for large messages. Artemis's
-                // ClientConsumerImpl.receive() unconditionally calls discardBody()
-                // on the previous message — reset() populates writableBuffer, making
-                // the subsequent discardBody() a no-op and preserving the body.
-                if (msg instanceof BytesMessage bm) {
-                    bm.reset();
-                }
-                messages.add(msg);
-            }
-        } catch (JMSException e) {
-            if (CauseChain.isInterruptInduced(e)) {
-                throw new InterruptedException("receiveAvailable() interrupted draining the queue");
-            }
-            log.warn("Failed during non-blocking receive on queue '{}' (received {} before error): {}",
-                queueName, messages.size(), e.getMessage());
-            recordError("RECEIVE_FAILED", "Failed during batch receive", e.getMessage());
-        }
+    int coalescingDelayMs() {
+        return coalescingDelayMs;
+    }
+
+    /**
+     * The name of the JMS queue that holds the drain token.
+     *
+     * @return the token queue name
+     */
+    String getTokenQueueName() {
+        return queueName + ".drain-lock";
+    }
+
+    /**
+     * Creates a session for the drain token, in which a token is acknowledged when it is received.
+     *
+     * @return the session
+     * @throws JMSException if the session cannot be created
+     */
+    Session createTokenSession() throws JMSException {
+        return consumerConnection.createSession(false, Session.AUTO_ACKNOWLEDGE);
+    }
+
+    /**
+     * Creates the transacted session of one consumer.
+     *
+     * @return a session in which messages stay unacknowledged until it is committed
+     * @throws JMSException if the session cannot be created
+     */
+    Session createConsumerSession() throws JMSException {
+        return consumerConnection.createSession(true, Session.SESSION_TRANSACTED);
+    }
+
+    /**
+     * Counts one consumed message for the queue's throughput.
+     */
+    void recordConsumed() {
+        throughputCounter.recordCount();
     }
 
     /**
      * Checks if the data queue currently has no messages available.
+     *
+     * @return true if the queue is known to be empty; false if it holds messages or cannot be asked
      */
-    private boolean isDataQueueEmpty() {
+    boolean isDataQueueEmpty() {
         ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
         if (server == null) {
             return false; // Can't check, assume non-empty (skip coalescing)
         }
         try {
             var queueControl = server.locateQueue(SimpleString.of(queueName));
-            if (queueControl != null) {
-                return queueControl.getMessageCount() == 0;
-            }
-            return false;
+            // The broker creates the queue with its first consumer or producer; until then it holds nothing
+            return queueControl == null || queueControl.getMessageCount() == 0;
         } catch (Exception e) {
             return false; // Can't check, assume non-empty
-        }
-    }
-
-    /**
-     * Releases the drain token back to the token queue.
-     */
-    private void releaseToken() {
-        if (Thread.currentThread().isInterrupted()) {
-            return;
-        }
-        JMSException lastException = null;
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            try {
-                // Token was already acknowledged on receive (AUTO_ACKNOWLEDGE).
-                // Send a new token to make it available for the next consumer.
-                BytesMessage newToken = tokenSession.createBytesMessage();
-                tokenProducer.send(newToken);
-                return;
-            } catch (JMSException e) {
-                if (isSessionClosing(e)) {
-                    log.debug("Token release skipped on queue '{}' - session closing", queueName);
-                    return;
-                }
-                lastException = e;
-                log.warn("Failed to release drain token on queue '{}' (attempt {}/3)", queueName, attempt);
-                if (attempt < 3) {
-                    try {
-                        // Intentional Thread.sleep — linear backoff between JMS retries
-                        Thread.sleep(50L * attempt);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
-            }
-        }
-        recordError("TOKEN_RELEASE_FAILED", "Failed to release drain token after 3 attempts",
-            lastException != null ? lastException.getMessage() : "unknown");
-        log.error("Failed to release drain token on queue '{}' after 3 attempts - drain lock is now STUCK", queueName);
-        throw new RuntimeException("Failed to release drain token - lock stuck on queue: " + queueName, lastException);
-    }
-
-    /**
-     * Checks whether a JMSException indicates the session or connection is closing.
-     * Walks the cause chain looking for typical Artemis shutdown indicators.
-     */
-    private static boolean isSessionClosing(Throwable t) {
-        return CauseChain.links(t).stream().anyMatch(link ->
-                link instanceof org.apache.activemq.artemis.api.core.ActiveMQInterruptedException
-                        || link.getMessage() != null
-                                && (link.getMessage().contains("closed") || link.getMessage().contains("destroyed")));
-    }
-
-    // =========================================================================
-    // ArtemisStreamingBatch — Inner Class
-    // =========================================================================
-
-    /**
-     * A {@link StreamingBatch} backed by JMS messages with lazy deserialization.
-     * <p>
-     * Messages hold their serialized bodies on heap (populated by {@code reset()} during receive).
-     * Actual deserialization happens lazily when {@link Iterator#next()} is called, keeping at most
-     * one deserialized message on the heap at a time. After deserialization, the message reference
-     * is nulled out to allow GC of the serialized body.
-     * <p>
-     * <strong>Commit:</strong> {@code session.commit()} acknowledges all messages in the batch.
-     * <strong>Close without commit:</strong> {@code session.rollback()} returns messages to the queue.
-     * <p>
-     * <strong>Thread safety:</strong> Only one ArtemisStreamingBatch may be active per
-     * ArtemisQueueResource instance at any time. The consumer session is shared state —
-     * using a new batch before closing the previous one leads to undefined behavior.
-     */
-    private class ArtemisStreamingBatch implements StreamingBatch<T> {
-        private final List<jakarta.jms.Message> messages;
-        private boolean committed = false;
-
-        ArtemisStreamingBatch(List<jakarta.jms.Message> messages) {
-            this.messages = messages;
-        }
-
-        @Override
-        public int size() {
-            return messages.size();
-        }
-
-        @Override
-        public Iterator<T> iterator() {
-            return new Iterator<T>() {
-                private int index = 0;
-
-                @Override
-                public boolean hasNext() {
-                    return index < messages.size();
-                }
-
-                @Override
-                public T next() {
-                    if (!hasNext()) {
-                        throw new java.util.NoSuchElementException();
-                    }
-                    try {
-                        T element = extractPayload(messages.get(index));
-                        messages.set(index, null); // Allow GC of serialized message body
-                        index++;
-                        throughputCounter.recordCount();
-                        return element;
-                    } catch (Exception e) {
-                        throw new RuntimeException("Failed to deserialize message at index " + index
-                            + " from queue '" + queueName + "'", e);
-                    }
-                }
-            };
-        }
-
-        @Override
-        public void commit() {
-            if (!committed && !messages.isEmpty()) {
-                try {
-                    consumerSession.commit();
-                    committed = true;
-                } catch (JMSException e) {
-                    throw new RuntimeException("Failed to commit batch of " + messages.size()
-                        + " messages on queue '" + queueName + "'", e);
-                }
-            }
-        }
-
-        @Override
-        public void close() {
-            if (!committed && !messages.isEmpty()) {
-                try {
-                    consumerSession.rollback();
-                } catch (JMSException e) {
-                    // Rollback failure is not recoverable — log and swallow.
-                    // Messages will be cleaned up when the session is eventually closed.
-                    log.warn("Failed to rollback uncommitted batch of {} messages on queue '{}'",
-                        messages.size(), queueName);
-                }
-            }
         }
     }
 
@@ -952,8 +698,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         }
 
         return switch (context.usageType()) {
-            case "queue-in" -> new MonitoredQueueConsumer<>(this, context);
-            case "queue-in-direct" -> new DirectInputQueueWrapper<>(this);
+            case "queue-in" -> new MonitoredQueueConsumer<>(newConsumer(), context);
+            case "queue-in-direct" -> newConsumer();
             case "queue-out" -> new MonitoredQueueProducer<>(this, context);
             case "queue-out-direct" -> new DirectOutputQueueWrapper<>(this);
             default -> throw new IllegalArgumentException(String.format(
@@ -962,6 +708,33 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
                 context.usageType(), getResourceName()
             ));
         };
+    }
+
+    /**
+     * Creates the consumer of one service bound to this queue for reading.
+     *
+     * @return a consumer with a session of its own
+     * @throws RuntimeException if the consumer cannot be created
+     */
+    private ArtemisQueueConsumer<T> newConsumer() {
+        try {
+            ArtemisQueueConsumer<T> consumer = new ArtemisQueueConsumer<>(this);
+            consumers.add(consumer);
+            return consumer;
+        } catch (JMSException e) {
+            log.error("Failed to create a consumer on queue '{}'", queueName);
+            recordError("CONSUMER_CREATE_FAILED", "Failed to create a consumer", e.getMessage());
+            throw new RuntimeException("Failed to create a consumer on queue: " + queueName, e);
+        }
+    }
+
+    /**
+     * Takes a consumer that has been closed off the consumers this resource holds.
+     *
+     * @param consumer the closed consumer
+     */
+    void consumerClosed(ArtemisQueueConsumer<T> consumer) {
+        consumers.remove(consumer);
     }
 
     // =========================================================================
@@ -1067,7 +840,12 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      */
     @Override
     public void close() throws Exception {
-        // Stop the producer session pool first
+        // The consumers first: each closes its sessions on its own thread and ends that thread
+        for (ArtemisQueueConsumer<T> consumer : consumers) {
+            consumer.close();
+        }
+
+        // Stop the producer session pool
         try {
             producerPool.stop();
         } catch (Exception e) {

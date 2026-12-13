@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
@@ -43,10 +44,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import com.google.protobuf.Any;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 import java.util.Map;
+
+import jakarta.jms.BytesMessage;
+import jakarta.jms.Connection;
+import jakarta.jms.MessageProducer;
+import jakarta.jms.Session;
 
 /**
  * Integration tests for ArtemisQueueResource.
@@ -66,6 +73,15 @@ class ArtemisQueueResourceTest {
     private static Config baseConfig;
 
     private ArtemisQueueResource<BatchInfo> queue;
+    /** The consumer the tests of a single consumer read through, made on first use. */
+    private IInputQueueResource<BatchInfo> reader;
+
+    private IInputQueueResource<BatchInfo> reader() {
+        if (reader == null) {
+            reader = consumerOf(queue, "reader");
+        }
+        return reader;
+    }
 
     @BeforeAll
     static void setupBroker() throws IOException {
@@ -94,9 +110,9 @@ class ArtemisQueueResourceTest {
             }
             maxDiskUsage = -1
             addressSettings {
-                redeliveryDelayMs = 5000
-                redeliveryMultiplier = 2.0
-                maxRedeliveryDelayMs = 300000
+                redeliveryDelayMs = 100
+                redeliveryMultiplier = 1.0
+                maxRedeliveryDelayMs = 100
                 maxSizeBytes = 20971520
                 pageSizeBytes = 104857600
             }
@@ -113,6 +129,7 @@ class ArtemisQueueResourceTest {
 
     @AfterEach
     void cleanup() throws Exception {
+        reader = null;
         if (queue != null) {
             queue.close();
             queue = null;
@@ -140,7 +157,7 @@ class ArtemisQueueResourceTest {
         BatchInfo msg = BatchInfo.newBuilder().setTickStart(100).setTickEnd(200).build();
         queue.put(msg);
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(1);
             BatchInfo received = batch.iterator().next();
             assertThat(received.getTickStart()).isEqualTo(100);
@@ -157,7 +174,7 @@ class ArtemisQueueResourceTest {
         BatchInfo msg = BatchInfo.newBuilder().setTickStart(300).build();
         queue.put(msg);
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(1);
             assertThat(batch.iterator().next().getTickStart()).isEqualTo(300);
             batch.commit();
@@ -169,7 +186,7 @@ class ArtemisQueueResourceTest {
     void shouldReturnEmptyOnEmptyReceive() throws Exception {
         queue = new ArtemisQueueResource<>("test-empty-poll", baseConfig);
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 0, TimeUnit.MILLISECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 0, TimeUnit.MILLISECONDS)) {
             assertThat(batch.size()).isZero();
         }
     }
@@ -180,7 +197,7 @@ class ArtemisQueueResourceTest {
         queue = new ArtemisQueueResource<>("test-poll-timeout", baseConfig);
 
         long start = System.currentTimeMillis();
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 200, TimeUnit.MILLISECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 200, TimeUnit.MILLISECONDS)) {
             long elapsed = System.currentTimeMillis() - start;
             assertThat(batch.size()).isZero();
             assertThat(elapsed).isGreaterThanOrEqualTo(150); // Allow some slack
@@ -197,7 +214,7 @@ class ArtemisQueueResourceTest {
         }
 
         for (int i = 0; i < 5; i++) {
-            try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
                 assertThat(batch.size()).isEqualTo(1);
                 assertThat(batch.iterator().next().getTickStart()).isEqualTo(i * 1000);
                 batch.commit();
@@ -218,7 +235,7 @@ class ArtemisQueueResourceTest {
             queue.put(BatchInfo.newBuilder().setTickStart(i).build());
         }
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(10, 0, TimeUnit.MILLISECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 0, TimeUnit.MILLISECONDS)) {
             assertThat(batch.size()).isEqualTo(5);
             List<BatchInfo> items = new ArrayList<>();
             batch.iterator().forEachRemaining(items::add);
@@ -238,7 +255,7 @@ class ArtemisQueueResourceTest {
             queue.put(BatchInfo.newBuilder().setTickStart(i).build());
         }
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(10, 1, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 1, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(3);
             batch.commit();
         }
@@ -250,7 +267,7 @@ class ArtemisQueueResourceTest {
         queue = new ArtemisQueueResource<>("test-drain-empty", baseConfig);
 
         long start = System.currentTimeMillis();
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(10, 200, TimeUnit.MILLISECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 200, TimeUnit.MILLISECONDS)) {
             long elapsed = System.currentTimeMillis() - start;
             assertThat(batch.size()).isZero();
             assertThat(elapsed).isGreaterThanOrEqualTo(150);
@@ -273,14 +290,14 @@ class ArtemisQueueResourceTest {
         int totalCount = 0;
 
         // First receive: get 5
-        try (StreamingBatch<BatchInfo> batch1 = queue.receiveBatch(5, 1, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch1 = reader().receiveBatch(5, 1, TimeUnit.SECONDS)) {
             assertThat(batch1.size()).isEqualTo(5);
             totalCount += batch1.size();
             batch1.commit();
         }
 
         // Second receive: get remaining 5
-        try (StreamingBatch<BatchInfo> batch2 = queue.receiveBatch(5, 1, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch2 = reader().receiveBatch(5, 1, TimeUnit.SECONDS)) {
             assertThat(batch2.size()).isEqualTo(5);
             totalCount += batch2.size();
             batch2.commit();
@@ -343,7 +360,7 @@ class ArtemisQueueResourceTest {
             try {
                 bothReady.await(10, TimeUnit.SECONDS);
                 while (consumed.get() < totalMessages && System.nanoTime() < consumeDeadlineNanos) {
-                    try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(5, receiveTimeoutMs, TimeUnit.MILLISECONDS)) {
+                    try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(5, receiveTimeoutMs, TimeUnit.MILLISECONDS)) {
                         if (batch.size() > 0) {
                             if (firstBatchNanos[slot] < 0) {
                                 firstBatchNanos[slot] = System.nanoTime();
@@ -496,7 +513,7 @@ class ArtemisQueueResourceTest {
         boolean offered = queue.offer(BatchInfo.newBuilder().setTickStart(42).build());
         assertThat(offered).isTrue();
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(1);
             assertThat(batch.iterator().next().getTickStart()).isEqualTo(42);
             batch.commit();
@@ -517,7 +534,7 @@ class ArtemisQueueResourceTest {
         int offered = queue.offerAll(messages);
         assertThat(offered).isEqualTo(3);
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(10, 5, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(3);
             batch.commit();
         }
@@ -585,7 +602,7 @@ class ArtemisQueueResourceTest {
                .until(() -> !putCompleted.get());
 
         // Receive one item to free space
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 0, TimeUnit.MILLISECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 0, TimeUnit.MILLISECONDS)) {
             assertThat(batch.size()).isGreaterThan(0);
             batch.commit();
         }
@@ -613,6 +630,15 @@ class ArtemisQueueResourceTest {
      * wait inside it does not count.
      */
     private static Throwable interruptOnceWaitingIn(String artemisClass, QueueCall call) throws InterruptedException {
+        return interruptOnceWaitingIn(artemisClass, 1, call);
+    }
+
+    /**
+     * As {@link #interruptOnceWaitingIn(String, QueueCall)}, for a receive that waits while other
+     * consumers wait as well: the interrupt comes once that many consumers wait.
+     */
+    private static Throwable interruptOnceWaitingIn(String artemisClass, int waitingConsumers, QueueCall call)
+            throws InterruptedException {
         AtomicReference<Throwable> outcome = new AtomicReference<>();
         Thread caller = new Thread(() -> {
             try {
@@ -623,11 +649,23 @@ class ArtemisQueueResourceTest {
         }, "interrupted-caller");
         caller.start();
         await().pollDelay(0, TimeUnit.MILLISECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
-            .atMost(5, TimeUnit.SECONDS).until(() -> isWaitingIn(caller, artemisClass));
+            .atMost(5, TimeUnit.SECONDS).until(() -> isWaitingIn(caller, artemisClass)
+                || consumersWaitingIn(artemisClass) >= waitingConsumers);
         caller.interrupt();
         caller.join(5000);
         assertThat(caller.isAlive()).describedAs("the call has ended").isFalse();
         return outcome.get();
+    }
+
+    /**
+     * How many consumers wait inside the given Artemis class. A consumer calls the broker on a
+     * thread of its own, so it is that thread which waits there, not the caller's.
+     */
+    private static long consumersWaitingIn(String className) {
+        return Thread.getAllStackTraces().keySet().stream()
+            .filter(thread -> thread.getName().startsWith("artemis-queue-consumer-"))
+            .filter(thread -> isWaitingIn(thread, className))
+            .count();
     }
 
     private static boolean isWaitingIn(Thread thread, String className) {
@@ -635,7 +673,7 @@ class ArtemisQueueResourceTest {
         StackTraceElement[] stack = thread.getStackTrace();
         return (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING)
             && Arrays.stream(stack).anyMatch(frame -> frame.getClassName().equals(className))
-            && Arrays.stream(stack).noneMatch(frame -> frame.getClassName().equals(ArtemisQueueResource.class.getName())
+            && Arrays.stream(stack).noneMatch(frame -> frame.getClassName().equals(ArtemisQueueConsumer.class.getName())
                 && frame.getMethodName().equals("receiveAvailable"));
     }
 
@@ -647,10 +685,10 @@ class ArtemisQueueResourceTest {
     void anInterruptWhileWaitingForDataEndsTheReceiveAsAnInterrupt() throws Exception {
         queue = new ArtemisQueueResource<>("test-interrupt-data", baseConfig);
 
-        Throwable outcome = interruptOnceWaitingIn(CONSUMER, () -> queue.receiveBatch(10, 30, TimeUnit.SECONDS));
+        Throwable outcome = interruptOnceWaitingIn(CONSUMER, () -> reader().receiveBatch(10, 30, TimeUnit.SECONDS));
 
         assertThat(outcome).isInstanceOf(InterruptedException.class)
-            .hasMessage("receiveBatch() interrupted waiting for data");
+            .hasMessage("receiveBatch() interrupted");
     }
 
     @Test
@@ -662,19 +700,20 @@ class ArtemisQueueResourceTest {
             // The first consumer holds the token while it waits for data; the competitor then waits for the token
             Thread holder = new Thread(() -> {
                 try {
-                    queue.receiveBatch(10, 30, TimeUnit.SECONDS).close();
+                    reader().receiveBatch(10, 30, TimeUnit.SECONDS).close();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
             }, "token-holder");
             holder.start();
             await().pollDelay(0, TimeUnit.MILLISECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
-            .atMost(5, TimeUnit.SECONDS).until(() -> isWaitingIn(holder, CONSUMER));
+            .atMost(5, TimeUnit.SECONDS).until(() -> consumersWaitingIn(CONSUMER) == 1);
 
-            Throwable outcome = interruptOnceWaitingIn(CONSUMER, () -> competitor.receiveBatch(10, 30, TimeUnit.SECONDS));
+            Throwable outcome = interruptOnceWaitingIn(CONSUMER, 2,
+                () -> consumerOf(competitor, "competitor").receiveBatch(10, 30, TimeUnit.SECONDS));
 
             assertThat(outcome).isInstanceOf(InterruptedException.class)
-                .hasMessage("receiveBatch() interrupted acquiring token");
+                .hasMessage("receiveBatch() interrupted");
             holder.interrupt();
             holder.join(5000);
         } finally {
@@ -722,6 +761,156 @@ class ArtemisQueueResourceTest {
     // =========================================================================
     // Wrapper Tests
     // =========================================================================
+
+    // =========================================================================
+    // Several consumers on one queue
+    // =========================================================================
+
+    /** A consumer of its own on the queue, as a service gets one through its binding. */
+    @SuppressWarnings("unchecked")
+    private static IInputQueueResource<BatchInfo> consumerOf(ArtemisQueueResource<BatchInfo> queue, String service) {
+        return (IInputQueueResource<BatchInfo>) queue.getWrappedResource(
+            new ResourceContext(service, "input", "queue-in-direct", queue.getResourceName(), Map.of()));
+    }
+
+    private static BatchInfo chunk(long tick) {
+        return BatchInfo.newBuilder().setTickStart(tick).build();
+    }
+
+    private static List<Long> ticksOf(StreamingBatch<BatchInfo> batch) {
+        List<Long> ticks = new ArrayList<>();
+        batch.iterator().forEachRemaining(info -> ticks.add(info.getTickStart()));
+        return ticks;
+    }
+
+    /**
+     * What one consumer acknowledges is its own batch only. A second consumer that hands its batch
+     * back gets it delivered again, although the first one committed in between.
+     */
+    @Test
+    @DisplayName("A commit acknowledges the consumer's own batch, not the batch of another consumer")
+    void aCommitAcknowledgesOnlyTheConsumersOwnBatch() throws Exception {
+        queue = new ArtemisQueueResource<>("test-own-commit", baseConfig);
+        IInputQueueResource<BatchInfo> first = consumerOf(queue, "persistence-1");
+        IInputQueueResource<BatchInfo> second = consumerOf(queue, "persistence-2");
+        queue.put(chunk(1));
+        queue.put(chunk(2));
+
+        StreamingBatch<BatchInfo> firstBatch = first.receiveBatch(1, 5, TimeUnit.SECONDS);
+        assertThat(firstBatch.size()).isEqualTo(1);
+        try (StreamingBatch<BatchInfo> secondBatch = second.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(secondBatch)).containsExactly(2L);
+            secondBatch.commit();
+        }
+        firstBatch.close();
+
+        try (StreamingBatch<BatchInfo> again = second.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(again)).describedAs("the batch handed back comes again").containsExactly(1L);
+            again.commit();
+        }
+    }
+
+    /** What one consumer hands back is its own batch only: the batch of another stays with it. */
+    @Test
+    @DisplayName("Handing a batch back returns the consumer's own batch, not the batch of another consumer")
+    void handingBackReturnsOnlyTheConsumersOwnBatch() throws Exception {
+        queue = new ArtemisQueueResource<>("test-own-rollback", baseConfig);
+        IInputQueueResource<BatchInfo> first = consumerOf(queue, "persistence-1");
+        IInputQueueResource<BatchInfo> second = consumerOf(queue, "persistence-2");
+        queue.put(chunk(1));
+        queue.put(chunk(2));
+
+        StreamingBatch<BatchInfo> firstBatch = first.receiveBatch(1, 5, TimeUnit.SECONDS);
+        StreamingBatch<BatchInfo> secondBatch = second.receiveBatch(1, 5, TimeUnit.SECONDS);
+        firstBatch.close();
+        assertThat(ticksOf(secondBatch)).containsExactly(2L);
+        secondBatch.commit();
+        secondBatch.close();
+
+        try (StreamingBatch<BatchInfo> again = first.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(again)).containsExactly(1L);
+            again.commit();
+        }
+        try (StreamingBatch<BatchInfo> nothing = first.receiveBatch(1, 500, TimeUnit.MILLISECONDS)) {
+            assertThat(nothing.size()).describedAs("the committed batch does not come again").isZero();
+        }
+    }
+
+    /** A consumer stopped while it waits for its first chunk can go on afterwards: its next commit succeeds. */
+    @Test
+    @DisplayName("After a stop while waiting for data the consumer's next commit succeeds")
+    void afterAStopWhileWaitingForDataTheNextCommitSucceeds() throws Exception {
+        queue = new ArtemisQueueResource<>("test-stop-then-commit", baseConfig);
+        IInputQueueResource<BatchInfo> consumer = consumerOf(queue, "persistence-1");
+
+        Throwable outcome = interruptOnceWaitingIn(CONSUMER, () -> consumer.receiveBatch(10, 30, TimeUnit.SECONDS));
+        assertThat(outcome).isInstanceOf(InterruptedException.class);
+
+        queue.put(chunk(1));
+        try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(batch)).containsExactly(1L);
+            batch.commit();
+        }
+        try (StreamingBatch<BatchInfo> nothing = consumer.receiveBatch(1, 500, TimeUnit.MILLISECONDS)) {
+            assertThat(nothing.size()).describedAs("the committed chunk does not come again").isZero();
+        }
+    }
+
+    /** A consumer that is stopped gives the drain token back, so that the others can go on receiving. */
+    @Test
+    @DisplayName("After one consumer is stopped another one still receives")
+    void afterOneConsumerIsStoppedAnotherStillReceives() throws Exception {
+        queue = new ArtemisQueueResource<>("test-stop-token", baseConfig);
+        IInputQueueResource<BatchInfo> stopped = consumerOf(queue, "persistence-1");
+        IInputQueueResource<BatchInfo> other = consumerOf(queue, "persistence-2");
+
+        Throwable outcome = interruptOnceWaitingIn(CONSUMER, () -> stopped.receiveBatch(10, 30, TimeUnit.SECONDS));
+        assertThat(outcome).isInstanceOf(InterruptedException.class);
+
+        queue.put(chunk(1));
+        try (StreamingBatch<BatchInfo> batch = other.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(batch)).containsExactly(1L);
+            batch.commit();
+        }
+    }
+
+    /**
+     * A batch that had to wait for its first chunk still takes as many chunks as it was asked
+     * for. The three chunks reach the queue together, in one transaction, so that the others are
+     * there when the first one has been taken.
+     */
+    @Test
+    @DisplayName("A batch that waited for its first chunk holds as many chunks as asked for")
+    void aBatchThatWaitedHoldsAsManyChunksAsAskedFor() throws Exception {
+        queue = new ArtemisQueueResource<>("test-full-batch-after-wait", baseConfig);
+        IInputQueueResource<BatchInfo> consumer = consumerOf(queue, "persistence-1");
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://1");
+             Connection connection = factory.createConnection();
+             Session session = connection.createSession(true, Session.SESSION_TRANSACTED)) {
+            Future<List<Long>> received = executor.submit(() -> {
+                try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(3, 10, TimeUnit.SECONDS)) {
+                    List<Long> ticks = ticksOf(batch);
+                    batch.commit();
+                    return ticks;
+                }
+            });
+            await().pollInterval(5, TimeUnit.MILLISECONDS).atMost(5, TimeUnit.SECONDS)
+                .until(() -> consumersWaitingIn(CONSUMER) == 1);
+
+            MessageProducer producer = session.createProducer(session.createQueue("test-full-batch-after-wait"));
+            for (long tick = 1; tick <= 3; tick++) {
+                BytesMessage message = session.createBytesMessage();
+                message.writeBytes(Any.pack(chunk(tick)).toByteArray());
+                producer.send(message);
+            }
+            session.commit();
+
+            assertThat(received.get(10, TimeUnit.SECONDS)).containsExactly(1L, 2L, 3L);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
 
     @Test
     @DisplayName("Should provide monitored queue consumer and producer wrappers")
@@ -822,7 +1011,7 @@ class ArtemisQueueResourceTest {
 
         queue.putAll(messages);
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(10, 5, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(5);
             List<BatchInfo> items = new ArrayList<>();
             batch.iterator().forEachRemaining(items::add);
@@ -854,7 +1043,7 @@ class ArtemisQueueResourceTest {
 
         queue.put(msg);
 
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(1);
             BatchInfo received = batch.iterator().next();
             assertThat(received.getTickStart()).isEqualTo(42);
@@ -882,13 +1071,13 @@ class ArtemisQueueResourceTest {
         queue = new ArtemisQueueResource<>(queueName, baseConfig);
 
         // Verify queue is empty (stale message was purged)
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 0, TimeUnit.MILLISECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 0, TimeUnit.MILLISECONDS)) {
             assertThat(batch.size()).isZero();
         }
 
         // Verify normal operation: new messages work fine
         queue.put(BatchInfo.newBuilder().setTickStart(1000).build());
-        try (StreamingBatch<BatchInfo> batch = queue.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
             assertThat(batch.size()).isEqualTo(1);
             assertThat(batch.iterator().next().getTickStart()).isEqualTo(1000);
             batch.commit();

@@ -1,0 +1,570 @@
+package org.evochora.datapipeline.resources.queues;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import org.evochora.datapipeline.api.resources.IWrappedResource;
+import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
+import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
+import org.evochora.datapipeline.resources.AbstractResource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.google.protobuf.Message;
+
+import jakarta.jms.BytesMessage;
+import jakarta.jms.DeliveryMode;
+import jakarta.jms.JMSException;
+import jakarta.jms.MessageConsumer;
+import jakarta.jms.MessageProducer;
+import jakarta.jms.Queue;
+import jakarta.jms.Session;
+
+/**
+ * The consumer one service has on an {@link ArtemisQueueResource}: its own transacted session on
+ * the queue, through which it receives batches, acknowledges them and hands them back.
+ * <p>
+ * Every service bound to the queue for reading gets a consumer of its own. What a consumer
+ * commits or rolls back is therefore its own batch only, whatever the other consumers of the
+ * queue hold at that moment.
+ * <p>
+ * <strong>Receiving:</strong> a consumer takes the queue's drain token before it takes messages
+ * and gives it back afterwards, so that only one consumer takes at a time and a batch holds
+ * messages that follow one another in the queue. The batch is processed after the token has been
+ * given back, in parallel with the other consumers.
+ * <p>
+ * <strong>Registered with the broker only while taking:</strong> the JMS consumers, for the token
+ * and for the messages, are opened for one receive and closed again. The broker hands a message
+ * to any registered consumer that has credit for one, and a JMS consumer can keep such credit
+ * after a receive. A service registered while it is not taking would then be handed messages
+ * that the services waiting for them never see. With the JMS consumer closed, the messages taken
+ * stay in the session until it commits or rolls back.
+ * <p>
+ * <strong>A thread of its own:</strong> every call to the broker runs on a thread that belongs to
+ * this consumer and is never interrupted. Artemis does not survive an interrupt in the middle of
+ * a call undamaged: the session is marked so that its next commit fails, and the answer still on
+ * its way is taken for the answer to the next call. A service is stopped by interrupting its
+ * thread, so that thread only waits for the consumer's thread. When it is interrupted while a
+ * receive is under way, it closes the JMS consumer the receive waits in, which is how JMS ends a
+ * waiting receive from outside, and has the session rolled back: what the receive had taken is
+ * delivered again.
+ * <p>
+ * <strong>Closing:</strong> closing the consumer closes its sessions, which returns every message
+ * it has received and not committed. The queue resource and its other consumers stay untouched.
+ * <p>
+ * <strong>Thread Safety:</strong> a consumer belongs to one service and is used by that service's
+ * thread, one call at a time. The service's thread and the consumer's own thread share only the
+ * fields marked volatile.
+ *
+ * @param <T> Protobuf message type held in the queue
+ */
+final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
+        implements IInputQueueResource<T>, IWrappedResource, AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(ArtemisQueueConsumer.class);
+
+    private final ArtemisQueueResource<T> queue;
+    private final Session session;
+    private final Queue destination;
+    private final Session tokenSession;
+    private final Queue tokenQueue;
+    private final MessageProducer tokenProducer;
+
+    /** The consumer's own thread, on which every call to the broker runs. */
+    private final ExecutorService broker;
+
+    /** Guards {@link #cancelled} and wakes the wait for further messages when a receive is cancelled. */
+    private final Object cancelLock = new Object();
+    /** Whether the receive under way has been cancelled by the service's thread. */
+    private volatile boolean cancelled;
+    /** The JMS consumer the receive under way waits in, or null; closing it ends the wait. */
+    private volatile MessageConsumer waitingIn;
+
+    /**
+     * Creates a consumer on the given queue.
+     *
+     * @param queue the queue resource the consumer reads from
+     * @throws JMSException if a session cannot be created
+     */
+    ArtemisQueueConsumer(ArtemisQueueResource<T> queue) throws JMSException {
+        super(queue.getResourceName(), queue.getOptions());
+        this.queue = queue;
+        this.session = queue.createConsumerSession();
+        this.destination = session.createQueue(queue.getQueueName());
+        this.tokenSession = queue.createTokenSession();
+        this.tokenQueue = tokenSession.createQueue(queue.getTokenQueueName());
+        this.tokenProducer = tokenSession.createProducer(tokenQueue);
+        this.tokenProducer.setDeliveryMode(DeliveryMode.PERSISTENT);
+        this.broker = Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, "artemis-queue-consumer-" + queue.getQueueName());
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The messages stay unacknowledged in this consumer's session until
+     * {@link StreamingBatch#commit()}; a {@link StreamingBatch#close()} without it rolls the
+     * session back, and the queue delivers them again.
+     *
+     * @param maxSize maximum number of messages to receive
+     * @param timeout maximum time to wait for the drain token and for at least one message
+     * @param unit    time unit for the timeout parameter
+     * @return a {@link StreamingBatch} containing 0 to {@code maxSize} messages (never null)
+     * @throws InterruptedException if interrupted while the receive is under way; what it had
+     *                              taken until then has been handed back
+     */
+    @Override
+    public StreamingBatch<T> receiveBatch(int maxSize, long timeout, TimeUnit unit) throws InterruptedException {
+        long deadlineMs = System.currentTimeMillis() + unit.toMillis(timeout);
+        cancelled = false;
+        Future<List<jakarta.jms.Message>> taking = broker.submit(() -> take(maxSize, timeout == 0, deadlineMs));
+        try {
+            return new Batch(resultOf(taking));
+        } catch (InterruptedException e) {
+            cancelTaking();
+            awaitEndOf(taking);
+            onBroker(() -> {
+                session.rollback();
+                return null;
+            }, "ROLLBACK_FAILED", "Failed to hand back the messages of an interrupted receive");
+            throw new InterruptedException("receiveBatch() interrupted");
+        }
+    }
+
+    /**
+     * Ends the receive under way: marks it cancelled, wakes its wait for further messages and
+     * closes the JMS consumer it waits in. Called on the service's thread.
+     */
+    private void cancelTaking() {
+        synchronized (cancelLock) {
+            cancelled = true;
+            cancelLock.notifyAll();
+        }
+        MessageConsumer blockedIn = waitingIn;
+        if (blockedIn != null) {
+            // Closing a JMS consumer is the one call JMS allows from another thread; a receive
+            // waiting in it returns without a message. Artemis must not see the interrupt.
+            boolean interrupted = Thread.interrupted();
+            try {
+                blockedIn.close();
+            } catch (JMSException e) {
+                log.debug("Closing the consumer of a cancelled receive on queue '{}': {}",
+                    queue.getQueueName(), e.getMessage());
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // On the consumer's own thread
+    // =========================================================================
+
+    /**
+     * Takes the messages of one batch: the drain token first, then the messages, then the token
+     * goes back.
+     *
+     * @param maxSize the size the batch may reach
+     * @param withoutWaiting whether to take only what is there already
+     * @param deadlineMs the time, in milliseconds since the epoch, until which to wait for the
+     *                   token and for a first message
+     * @return the messages taken, empty if the token or a first message did not come in time
+     */
+    private List<jakarta.jms.Message> take(int maxSize, boolean withoutWaiting, long deadlineMs) {
+        if (!takeToken(deadlineMs)) {
+            return Collections.emptyList();
+        }
+        try {
+            return takeMessages(maxSize, withoutWaiting, deadlineMs);
+        } finally {
+            giveTokenBack();
+        }
+    }
+
+    /**
+     * Waits for the drain token.
+     *
+     * @param deadlineMs the time until which to wait
+     * @return true if the token was taken; false if it did not come in time, the receive was
+     *         cancelled, or the broker could not be asked
+     */
+    private boolean takeToken(long deadlineMs) {
+        try {
+            MessageConsumer tokenConsumer = tokenSession.createConsumer(tokenQueue);
+            try {
+                return receiveWaiting(tokenConsumer, deadlineMs) != null;
+            } finally {
+                tokenConsumer.close();
+            }
+        } catch (JMSException e) {
+            if (!cancelled) {
+                log.warn("Failed to acquire drain token on queue '{}'", queue.getQueueName());
+                recordError("TOKEN_ACQUIRE_FAILED", "Failed to acquire drain token", e.getMessage());
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Gives the drain token back, so that the next consumer can take messages. There is one token
+     * per queue, and without it no consumer receives anything.
+     *
+     * @throws RuntimeException if the token could not be given back; the queue is stuck then
+     */
+    private void giveTokenBack() {
+        JMSException lastException = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                // The token was acknowledged when it was received; a new one takes its place
+                tokenProducer.send(tokenSession.createBytesMessage());
+                return;
+            } catch (JMSException e) {
+                lastException = e;
+                log.warn("Failed to release drain token on queue '{}' (attempt {}/3)", queue.getQueueName(), attempt);
+            }
+        }
+        recordError("TOKEN_RELEASE_FAILED", "Failed to release drain token after 3 attempts",
+            lastException.getMessage());
+        log.error("Failed to release drain token on queue '{}' after 3 attempts - drain lock is now STUCK",
+            queue.getQueueName());
+        throw new RuntimeException("Failed to release drain token - lock stuck on queue: " + queue.getQueueName(),
+            lastException);
+    }
+
+    private List<jakarta.jms.Message> takeMessages(int maxSize, boolean withoutWaiting, long deadlineMs) {
+        List<jakarta.jms.Message> messages = new ArrayList<>();
+        try {
+            MessageConsumer consumer = session.createConsumer(destination);
+            try {
+                // Messages that are there already
+                receiveAvailable(consumer, messages, maxSize);
+                if (!messages.isEmpty() || withoutWaiting) {
+                    return messages;
+                }
+
+                // The queue was empty: wait for the first message
+                jakarta.jms.Message first = receiveWaiting(consumer, deadlineMs);
+                if (first == null) {
+                    return messages;
+                }
+                messages.add(first);
+
+                // Wait for more to join it only if the queue is still empty, that is, the producer is slow
+                if (queue.coalescingDelayMs() > 0 && queue.isDataQueueEmpty()) {
+                    waitForMore(queue.coalescingDelayMs());
+                }
+                if (!cancelled) {
+                    receiveAvailable(consumer, messages, maxSize);
+                }
+                return messages;
+            } finally {
+                consumer.close();
+            }
+        } catch (JMSException e) {
+            if (!cancelled) {
+                log.warn("Failed to receive from queue '{}' (received {} before error): {}",
+                    queue.getQueueName(), messages.size(), e.getMessage());
+                recordError("RECEIVE_FAILED", "Failed during batch receive", e.getMessage());
+            }
+            return messages;
+        }
+    }
+
+    /**
+     * Waits in the given JMS consumer for one message, until the deadline or until the receive is
+     * cancelled.
+     *
+     * @param consumer the JMS consumer to wait in
+     * @param deadlineMs the time until which to wait
+     * @return the message, or null if none came in time or the receive was cancelled
+     * @throws JMSException if the receive fails
+     */
+    private jakarta.jms.Message receiveWaiting(MessageConsumer consumer, long deadlineMs) throws JMSException {
+        waitingIn = consumer;
+        try {
+            if (cancelled) {
+                return null;
+            }
+            // JMS takes a timeout of 0 for "wait for ever"
+            return keepBody(consumer.receive(Math.max(1, deadlineMs - System.currentTimeMillis())));
+        } finally {
+            waitingIn = null;
+        }
+    }
+
+    /**
+     * Takes the messages that are available without waiting, up to a batch of {@code max}.
+     *
+     * @param consumer the JMS consumer of this batch
+     * @param messages the batch so far, to which the messages are added
+     * @param max the size the batch may reach
+     * @throws JMSException if a receive fails
+     */
+    private void receiveAvailable(MessageConsumer consumer, List<jakarta.jms.Message> messages, int max)
+            throws JMSException {
+        while (messages.size() < max) {
+            jakarta.jms.Message message = keepBody(consumer.receiveNoWait());
+            if (message == null) {
+                break;
+            }
+            messages.add(message);
+        }
+    }
+
+    /**
+     * Waits for further messages to arrive, until the delay has passed or the receive is cancelled.
+     *
+     * @param delayMs how long to wait
+     */
+    private void waitForMore(long delayMs) {
+        long until = System.currentTimeMillis() + delayMs;
+        synchronized (cancelLock) {
+            long left = until - System.currentTimeMillis();
+            while (!cancelled && left > 0) {
+                try {
+                    cancelLock.wait(left);
+                } catch (InterruptedException e) {
+                    // Nobody interrupts this thread; should it happen, the wait is over
+                    return;
+                }
+                left = until - System.currentTimeMillis();
+            }
+        }
+    }
+
+    /**
+     * Downloads the body of a large message right away. Artemis discards the body of the previous
+     * message on every receive; {@code reset()} fills the message's own buffer, after which that
+     * discard does nothing and the body stays.
+     *
+     * @param message the received message, or null
+     * @return the same message
+     * @throws JMSException if the body cannot be read
+     */
+    private static jakarta.jms.Message keepBody(jakarta.jms.Message message) throws JMSException {
+        if (message instanceof BytesMessage bytesMessage) {
+            bytesMessage.reset();
+        }
+        return message;
+    }
+
+    // =========================================================================
+    // Handing work to the consumer's own thread
+    // =========================================================================
+
+    /**
+     * Waits for a task of the consumer's thread and returns its result.
+     *
+     * @param task the task
+     * @param <V> the type of its result
+     * @return the result
+     * @throws InterruptedException if this thread is interrupted while it waits; the task goes on
+     */
+    private static <V> V resultOf(Future<V> task) throws InterruptedException {
+        try {
+            return task.get();
+        } catch (ExecutionException e) {
+            throw rethrown(e);
+        }
+    }
+
+    /** Waits for a task of the consumer's thread to end, whatever its outcome, also when interrupted. */
+    private static void awaitEndOf(Future<?> task) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                task.get();
+                break;
+            } catch (InterruptedException e) {
+                interrupted = true;
+            } catch (ExecutionException e) {
+                break;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Runs a call to the broker on the consumer's thread and waits for it, also when this thread
+     * is interrupted. A call that fails is logged and recorded.
+     *
+     * @param call the call
+     * @param errorCode the code the failure is recorded under
+     * @param errorMessage what failed, for the log and the record
+     * @return whether the call succeeded
+     */
+    private boolean onBroker(Callable<Void> call, String errorCode, String errorMessage) {
+        Future<Void> task = broker.submit(call);
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    task.get();
+                    return true;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                } catch (ExecutionException e) {
+                    log.warn("{} on queue '{}': {}", errorMessage, queue.getQueueName(), e.getCause().getMessage());
+                    recordError(errorCode, errorMessage, e.getCause().getMessage());
+                    return false;
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private static RuntimeException rethrown(ExecutionException e) {
+        if (e.getCause() instanceof RuntimeException unchecked) {
+            return unchecked;
+        }
+        return new RuntimeException(e.getCause());
+    }
+
+    // =========================================================================
+    // IResource, AutoCloseable
+    // =========================================================================
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The state is that of the queue: reading waits while the queue is empty.
+     */
+    @Override
+    public UsageState getUsageState(String usageType) {
+        return queue.getUsageState(usageType);
+    }
+
+    /**
+     * Closes this consumer's sessions and ends its thread. Messages it has received and not
+     * committed go back to the queue and are delivered again. Closing it a second time does
+     * nothing.
+     */
+    @Override
+    public void close() {
+        if (broker.isShutdown()) {
+            return;
+        }
+        cancelTaking();
+        onBroker(() -> {
+            session.close();
+            tokenSession.close();
+            return null;
+        }, "CONSUMER_CLOSE_FAILED", "Failed to close the consumer's sessions");
+        broker.shutdown();
+        queue.consumerClosed(this);
+    }
+
+    /**
+     * A {@link StreamingBatch} of JMS messages received in this consumer's session.
+     * <p>
+     * The messages hold their serialized bodies on the heap. A payload is deserialized when
+     * {@link Iterator#next()} asks for it, so that at most one deserialized message is on the heap
+     * at a time; its serialized form is released then.
+     * <p>
+     * {@link #commit()} commits the session and so acknowledges the messages of this batch;
+     * {@link #close()} without it rolls the session back, and the queue delivers them again. A
+     * consumer has one batch at a time: the next receive follows the commit or the close of the
+     * previous batch.
+     */
+    private final class Batch implements StreamingBatch<T> {
+        private final List<jakarta.jms.Message> messages;
+        private boolean committed;
+
+        Batch(List<jakarta.jms.Message> messages) {
+            this.messages = messages;
+        }
+
+        @Override
+        public int size() {
+            return messages.size();
+        }
+
+        @Override
+        public Iterator<T> iterator() {
+            return new Iterator<>() {
+                private int index;
+
+                @Override
+                public boolean hasNext() {
+                    return index < messages.size();
+                }
+
+                @Override
+                public T next() {
+                    if (!hasNext()) {
+                        throw new NoSuchElementException();
+                    }
+                    try {
+                        T element = queue.extractPayload(messages.get(index));
+                        messages.set(index, null);
+                        index++;
+                        queue.recordConsumed();
+                        return element;
+                    } catch (Exception e) {
+                        throw new RuntimeException("Failed to deserialize message at index " + index
+                            + " from queue '" + queue.getQueueName() + "'", e);
+                    }
+                }
+            };
+        }
+
+        @Override
+        public void commit() {
+            if (!committed && !messages.isEmpty()) {
+                Future<Void> committing = broker.submit(() -> {
+                    session.commit();
+                    return null;
+                });
+                boolean interrupted = false;
+                try {
+                    while (true) {
+                        try {
+                            committing.get();
+                            committed = true;
+                            return;
+                        } catch (InterruptedException e) {
+                            interrupted = true;
+                        } catch (ExecutionException e) {
+                            throw new RuntimeException("Failed to commit batch of " + messages.size()
+                                + " messages on queue '" + queue.getQueueName() + "'", e.getCause());
+                        }
+                    }
+                } finally {
+                    if (interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+        }
+
+        @Override
+        public void close() {
+            if (!committed && !messages.isEmpty()) {
+                // A failed rollback is not recoverable here; the messages go back when the session is closed
+                onBroker(() -> {
+                    session.rollback();
+                    return null;
+                }, "ROLLBACK_FAILED", "Failed to rollback uncommitted batch of " + messages.size() + " messages");
+            }
+        }
+    }
+}

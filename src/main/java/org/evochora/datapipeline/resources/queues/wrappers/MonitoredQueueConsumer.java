@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * @param <T> The type of elements consumed from the queue.
  */
-public class MonitoredQueueConsumer<T> extends AbstractResource implements IInputQueueResource<T>, IWrappedResource {
+public class MonitoredQueueConsumer<T> extends AbstractResource
+        implements IInputQueueResource<T>, IWrappedResource, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(MonitoredQueueConsumer.class);
 
@@ -93,6 +94,20 @@ public class MonitoredQueueConsumer<T> extends AbstractResource implements IInpu
                     context.serviceName(), delegate.getResourceName(), e.getMessage());
             }
             throw e;
+        }
+    }
+
+    /**
+     * Closes what this wrapper wraps, if that is a binding of its own: an object the queue made
+     * for this one service, which is itself an {@link IWrappedResource}, and which can be closed.
+     * A queue resource that every service bound to it shares is wrapped directly and stays open.
+     *
+     * @throws Exception if closing the wrapped binding fails
+     */
+    @Override
+    public void close() throws Exception {
+        if (delegate instanceof IWrappedResource && delegate instanceof AutoCloseable closeable) {
+            closeable.close();
         }
     }
 
