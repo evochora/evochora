@@ -165,31 +165,26 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // Journal Retention: Detect if this is a NEW subscription
         // =================================================================
         boolean shouldReplay = false;
-        // Artemis names JMS shared durable subscription queues using just the subscription name.
-        // Since targetSubscriptionName now includes the topic prefix (e.g., "batch-topic_analytics_runId"),
-        // the queue name in the broker will also be "batch-topic_analytics_runId".
+        // Artemis names the queue of a JMS shared durable subscription after the subscription,
+        // and the subscription name carries the topic's name as its prefix.
         String brokerQueueName = targetSubscriptionName;
-        // For server.replay(), Artemis expects the full internal queue name format: "address::queueName"
-        String replayQueueName = targetTopicName + "::" + targetSubscriptionName;
 
-        if (parent.isJournalRetentionEnabled()) {
-            // Step 1: Fast-path check - have we seen this subscription in this JVM?
-            boolean firstTimeInJvm = ArtemisTopicResource.registerSubscriptionInMemory(
-                targetTopicName, targetSubscriptionName);
+        // Step 1: Fast-path check - have we seen this subscription in this JVM?
+        boolean firstTimeInJvm = ArtemisTopicResource.registerSubscriptionInMemory(
+            targetTopicName, targetSubscriptionName);
 
-            if (firstTimeInJvm) {
-                // Step 2: Check if queue actually exists in broker (persisted from previous run)
-                boolean queueExistsInBroker = parent.queueExistsInBroker(brokerQueueName);
+        if (firstTimeInJvm) {
+            // Step 2: Check if queue actually exists in broker (persisted from previous run)
+            boolean queueExistsInBroker = parent.queueExistsInBroker(brokerQueueName);
 
-                if (!queueExistsInBroker) {
-                    // This is a truly NEW subscription - will need replay after creation
-                    shouldReplay = true;
-                    log.debug("Detected NEW subscription '{}' on topic '{}' - will replay history",
-                        targetSubscriptionName, targetTopicName);
-                } else {
-                    log.debug("Subscription '{}' already exists in broker - no replay needed",
-                        targetSubscriptionName);
-                }
+            if (!queueExistsInBroker) {
+                // This is a truly NEW subscription - will need replay after creation
+                shouldReplay = true;
+                log.debug("Detected NEW subscription '{}' on topic '{}' - will replay history",
+                    targetSubscriptionName, targetTopicName);
+            } else {
+                log.debug("Subscription '{}' already exists in broker - no replay needed",
+                    targetSubscriptionName);
             }
         }
         // =================================================================
@@ -208,10 +203,9 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // =================================================================
         if (shouldReplay) {
             try {
-                log.debug("Triggering replay: address='{}', queue='{}'", targetTopicName, replayQueueName);
-                parent.triggerReplay(targetTopicName, replayQueueName);
-                log.debug("Replay triggered for new consumer group '{}' on topic '{}'",
-                    this.consumerGroup, targetTopicName);
+                // A broker without a retention journal has no history to replay; the group starts
+                // with the messages sent from now on, as on any topic without retention.
+                parent.triggerReplay(targetTopicName, brokerQueueName);
             } catch (Exception e) {
                 // A failed replay is fatal for this consumer. The whole point of a new consumer
                 // group is to work through the history that is already there — a newly added

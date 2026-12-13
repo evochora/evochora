@@ -17,9 +17,6 @@ import jakarta.jms.MessageProducer;
 import jakarta.jms.Queue;
 import jakarta.jms.Session;
 
-import org.apache.activemq.artemis.api.core.SimpleString;
-import org.apache.activemq.artemis.core.server.ActiveMQServer;
-import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
@@ -33,6 +30,8 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.datapipeline.resources.broker.BrokerManagement;
+import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
 import org.evochora.datapipeline.resources.queues.wrappers.DirectOutputQueueWrapper;
 import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
@@ -113,6 +112,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // Connection the consumers use; each consumer has its own sessions on it
     private final Connection consumerConnection;
 
+    // What the resource asks its broker beyond sending and receiving, over the same connection
+    private final BrokerManagement broker;
+
     // Throughput tracking
     private final int metricsWindowSeconds;
     private final SlidingWindowCounter throughputCounter;
@@ -171,13 +173,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
         this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
 
-        // Configure queue-specific address settings (BLOCK policy with byte-based limit)
-        configureQueueAddressSettings();
-
-        // Purge stale messages from a previous run (broker persistence survives restarts,
-        // but downstream consumers expect a fresh simulationRunId per run)
-        purgeStaleMessages();
-
         try {
             this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
             // No consumer buffers messages ahead of its receive: a consumer is open only while it
@@ -196,6 +191,14 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
             // Connection for the consumers, which create their sessions on it
             this.consumerConnection = createTrackedConnection();
+            this.broker = new BrokerManagement(consumerConnection, connectionFactory.getCallTimeout());
+
+            // Configure queue-specific address settings (BLOCK policy with byte-based limit)
+            configureQueueAddressSettings();
+
+            // Purge stale messages from a previous run (broker persistence survives restarts,
+            // but downstream consumers expect a fresh simulationRunId per run)
+            purgeStaleMessages();
 
             // Seed the token queue with exactly one token if empty
             seedTokenIfEmpty();
@@ -219,21 +222,15 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     /**
      * Rejects an in-VM broker URL whose broker is not running.
      * <p>
-     * For a {@code vm://N} URL there can be no external broker, so a missing one is always a
-     * misconfiguration or a wrong startup order — the broker process has to start before the
-     * pipeline. Without this check the resource comes up anyway and behaves as if it talked to an
-     * external broker: no address settings, so no byte limit and no backpressure; no purge, so
-     * messages from an earlier run are delivered into this one; and no metrics. None of that is
-     * reported above debug level.
-     * <p>
-     * External broker URLs are left alone here, where no embedded broker is expected in the first
-     * place.
+     * For a {@code vm://N} URL the broker runs in this process, so a missing one is always a
+     * misconfiguration or a wrong startup order: the broker process has to start before the
+     * pipeline. The check names that cause, where the failed connection alone would not.
      *
      * @param name the resource name, for the message
      * @throws IllegalStateException if an in-VM broker is configured but not registered
      */
     private void requireEmbeddedBrokerIfInVm(String name) {
-        if (serverId >= 0 && EmbeddedBrokerRegistry.getServer(serverId) == null) {
+        if (serverId >= 0 && !EmbeddedBrokerRegistry.isBrokerStarted(serverId)) {
             throw new IllegalStateException("Resource '" + name + "' is configured for the embedded broker at '"
                 + brokerUrl + "', but no broker with serverId=" + serverId + " is running. "
                 + "The broker process must start before the pipeline.");
@@ -251,22 +248,14 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * messages, so no special address settings are needed.
      */
     private void configureQueueAddressSettings() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            log.debug("No embedded server available for address settings - using broker defaults");
-            return;
-        }
-
-        // Data queue: BLOCK policy with byte-based limit
-        AddressSettings dataSettings = new AddressSettings();
-        dataSettings.setAddressFullMessagePolicy(AddressFullMessagePolicy.BLOCK);
-        dataSettings.setMaxSizeBytes(maxSizeBytes);
-        dataSettings.setMaxSizeMessages(-1); // Disable message-count limit, use byte size only
-        dataSettings.setDefaultMaxConsumers(-1); // Unlimited consumers
-        server.getAddressSettingsRepository().addMatch(queueName, dataSettings);
-
-        // Token queue: inherits global "#" settings (PAGE policy).
-        // The token queue only ever holds 0-1 messages, so no special settings needed.
+        // Artemis rejects settings whose page size is not below the size limit, and assumes its
+        // default page size where none is named. An address that blocks never pages.
+        long pageSizeBytes = Math.min(AddressSettings.DEFAULT_PAGE_SIZE, maxSizeBytes - 1);
+        broker.setAddressSettings(queueName, "{\"addressFullMessagePolicy\":\"BLOCK\""
+            + ",\"maxSizeBytes\":" + maxSizeBytes
+            + ",\"maxSizeMessages\":-1"       // no limit by message count, the byte size alone counts
+            + ",\"defaultMaxConsumers\":-1"   // any number of consumers
+            + ",\"pageSizeBytes\":" + pageSizeBytes + "}");
 
         log.debug("Address settings configured: data queue '{}' (BLOCK, maxSizeBytes={})",
             queueName, maxSizeBytes);
@@ -283,21 +272,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * (which is handled independently by {@link #seedTokenIfEmpty}).
      */
     private void purgeStaleMessages() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            log.warn("Cannot purge stale messages from queue '{}': no embedded server available "
-                + "(purgeOnStartup requires an embedded broker)", queueName);
-            return;
-        }
-        try {
-            var queue = server.locateQueue(SimpleString.of(queueName));
-            if (queue != null && queue.getMessageCount() > 0) {
-                int deleted = queue.deleteAllReferences();
-                log.info("Purged {} stale messages from queue '{}'", deleted, queueName);
-            }
-        } catch (Exception e) {
-            log.error("Failed to purge stale messages from queue '{}'", queueName);
-            throw new RuntimeException("Failed to purge stale messages from queue: " + queueName, e);
+        int deleted = broker.removeAllMessages(queueName);
+        if (deleted > 0) {
+            log.info("Purged {} stale messages from queue '{}'", deleted, queueName);
         }
     }
 
@@ -563,18 +540,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * Checks if the data queue address has reached its byte-size limit.
      */
     private boolean isQueueAtCapacity() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return false; // Can't check, let send proceed (BLOCK policy handles it)
-        }
         try {
-            var pgStore = server.getPagingManager().getPageStore(SimpleString.of(queueName));
-            if (pgStore != null) {
-                return pgStore.getAddressSize() >= maxSizeBytes;
-            }
-            return false;
-        } catch (Exception e) {
-            return false; // Can't check, let send proceed
+            return broker.addressSize(queueName) >= maxSizeBytes;
+        } catch (BrokerManagementException e) {
+            return false; // Can't check, let send proceed (BLOCK policy handles it)
         }
     }
 
@@ -645,16 +614,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @return true if no message waits; false if one does or the queue cannot be asked
      */
     boolean hasNoWaitingMessage() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return false;
-        }
         try {
-            var queueControl = server.locateQueue(SimpleString.of(queueName));
-            // The broker creates the queue with its first consumer or producer; until then it holds nothing
-            return queueControl == null || queueControl.getMessageCount()
-                - queueControl.getDeliveringCount() - queueControl.getScheduledCount() <= 0;
-        } catch (Exception e) {
+            return broker.waitingMessageCount(queueName) == 0;
+        } catch (BrokerManagementException e) {
             return false;
         }
     }
@@ -665,15 +627,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @return true if the queue is known to be empty; false if it holds messages or cannot be asked
      */
     boolean isDataQueueEmpty() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return false; // Can't check, assume non-empty (skip coalescing)
-        }
         try {
-            var queueControl = server.locateQueue(SimpleString.of(queueName));
-            // The broker creates the queue with its first consumer or producer; until then it holds nothing
-            return queueControl == null || queueControl.getMessageCount() == 0;
-        } catch (Exception e) {
+            return broker.messageCount(queueName) == 0;
+        } catch (BrokerManagementException e) {
             return false; // Can't check, assume non-empty
         }
     }
@@ -804,17 +760,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     private long getQueueMessageCount() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return 0;
-        }
         try {
-            var queueControl = server.locateQueue(SimpleString.of(queueName));
-            if (queueControl != null) {
-                return queueControl.getMessageCount();
-            }
-            return 0;
-        } catch (Exception e) {
+            return broker.messageCount(queueName);
+        } catch (BrokerManagementException e) {
             return 0;
         }
     }
@@ -838,17 +786,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     private long getAddressSize() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return 0;
-        }
         try {
-            var pgStore = server.getPagingManager().getPageStore(SimpleString.of(queueName));
-            if (pgStore != null) {
-                return pgStore.getAddressSize();
-            }
-            return 0;
-        } catch (Exception e) {
+            return broker.addressSize(queueName);
+        } catch (BrokerManagementException e) {
             return 0;
         }
     }
@@ -866,6 +806,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         for (ArtemisQueueConsumer<T> consumer : consumers) {
             consumer.close();
         }
+
+        broker.close();
 
         // Stop the producer session pool
         try {

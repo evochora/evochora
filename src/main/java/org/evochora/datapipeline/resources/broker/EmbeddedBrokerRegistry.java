@@ -46,7 +46,6 @@ import ch.qos.logback.classic.Level;
  * <ul>
  *   <li>{@code brokerLock}: Synchronizes broker startup and shutdown</li>
  *   <li>{@code brokerRegistry}: ConcurrentHashMap for lock-free reads</li>
- *   <li>{@code retentionRegistry}: ConcurrentHashMap for lock-free reads</li>
  * </ul>
  */
 public final class EmbeddedBrokerRegistry {
@@ -55,9 +54,6 @@ public final class EmbeddedBrokerRegistry {
 
     /** Registry of running broker instances, keyed by InVM server-ID. */
     private static final ConcurrentHashMap<Integer, EmbeddedActiveMQ> brokerRegistry = new ConcurrentHashMap<>();
-
-    /** Tracks journal retention per broker. */
-    private static final ConcurrentHashMap<Integer, Boolean> retentionRegistry = new ConcurrentHashMap<>();
 
     /**
      * The bytes of messages {@link org.evochora.datapipeline.resources.topics.ArtemisTopicResource}
@@ -86,18 +82,6 @@ public final class EmbeddedBrokerRegistry {
      */
     public static boolean isBrokerStarted(int serverId) {
         return brokerRegistry.containsKey(serverId);
-    }
-
-    /**
-     * Returns whether journal retention is enabled for the broker with the given server-ID.
-     * <p>
-     * <b>Thread Safety:</b> Safe to call from any thread (reads from ConcurrentHashMap).
-     *
-     * @param serverId the InVM server-ID of the broker
-     * @return true if retention is enabled and replay is available
-     */
-    public static boolean isJournalRetentionEnabled(int serverId) {
-        return retentionRegistry.getOrDefault(serverId, false);
     }
 
     /**
@@ -204,9 +188,6 @@ public final class EmbeddedBrokerRegistry {
                 broker.start();
 
                 brokerRegistry.put(id, broker);
-                if (options.journalRetention() != null) {
-                    retentionRegistry.put(id, true);
-                }
                 log.debug("Embedded ActiveMQ Artemis Broker (serverId={}) started successfully.", id);
                 return id;
 
@@ -235,7 +216,6 @@ public final class EmbeddedBrokerRegistry {
                 log.debug("Stopping Embedded ActiveMQ Artemis Broker (serverId={})...", serverId);
                 broker.stop();
                 brokerRegistry.remove(serverId);
-                retentionRegistry.remove(serverId);
                 log.debug("Embedded ActiveMQ Artemis Broker (serverId={}) stopped.", serverId);
             }
         }
@@ -258,7 +238,6 @@ public final class EmbeddedBrokerRegistry {
                 if (broker != null) {
                     broker.stop();
                     brokerRegistry.remove(id);
-                    retentionRegistry.remove(id);
                 }
             }
         }

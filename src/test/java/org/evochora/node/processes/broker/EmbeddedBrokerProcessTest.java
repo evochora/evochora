@@ -131,8 +131,8 @@ class EmbeddedBrokerProcessTest {
         assertThat(EmbeddedBrokerRegistry.getServer(0)).isNotSameAs(EmbeddedBrokerRegistry.getServer(1));
 
         // Retention only on topic broker
-        assertThat(EmbeddedBrokerRegistry.isJournalRetentionEnabled(0)).isTrue();
-        assertThat(EmbeddedBrokerRegistry.isJournalRetentionEnabled(1)).isFalse();
+        assertThat(EmbeddedBrokerRegistry.getServer(0).getConfiguration().getJournalRetentionDirectory()).isNotNull();
+        assertThat(EmbeddedBrokerRegistry.getServer(1).getConfiguration().getJournalRetentionDirectory()).isNull();
 
         // Stop queue broker, topic broker still running
         queueBroker.stop();
