@@ -25,12 +25,11 @@ import com.google.protobuf.Message;
  * Uses JMS 2.0 Shared Subscriptions for Competing Consumers support.
  * Uses Artemis INDIVIDUAL_ACKNOWLEDGE mode for precise message acknowledgment.
  * <p>
- * <strong>Corrupt Message Handling (DLQ):</strong>
- * Messages that fail deserialization are NOT acknowledged. Instead, {@link Session#recover()}
- * is called, which returns the message to the broker for redelivery. After
- * {@code maxDeliveryAttempts} (configured in the broker's address settings), Artemis
- * automatically routes the message to the dead-letter address (DLQ). This prevents
- * corrupt messages from blocking the consumer while preserving them for diagnosis.
+ * <strong>Unreadable Message Handling:</strong>
+ * A message that fails deserialization is NOT acknowledged. Instead, {@link Session#recover()}
+ * is called, which returns the message to the broker for redelivery. Nothing is lost by that,
+ * so every such delivery is reported with a warning. The message is delivered again until a
+ * reader can read it; other messages are delivered in between.
  * <p>
  * <strong>Stuck Message Handling:</strong>
  * Tracks when messages are received (claimed). The parent {@link ArtemisTopicResource}
@@ -264,20 +263,16 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 try {
                     envelope = TopicEnvelope.parseFrom(data);
                 } catch (Exception e) {
-                    // Do NOT acknowledge — let Artemis redeliver up to maxDeliveryAttempts,
-                    // then route the message to the dead-letter queue (DLQ).
-                    // session.recover() marks unacknowledged messages for redelivery.
+                    // Do NOT acknowledge: session.recover() marks unacknowledged messages for
+                    // redelivery, and the broker delivers the message again.
                     int deliveryCount = getDeliveryCount(message);
-                    log.error("Failed to deserialize message from topic '{}' (delivery #{})",
+                    log.warn("Failed to deserialize message from topic '{}' (delivery #{})",
                         activeTopicName, deliveryCount);
                     recordError("DESERIALIZE_FAILED", "Message deserialization failed",
                         "Topic: " + activeTopicName + ", Delivery: " + deliveryCount
                             + ", Error: " + e.getMessage());
 
-                    // Count unique corrupt messages (first delivery only) for DLQ metrics
-                    if (deliveryCount <= 1) {
-                        parent.recordDlqRejection();
-                    }
+                    parent.recordUnreadableMessage();
 
                     session.recover();
                     clearClaimTracking();
@@ -290,13 +285,11 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 // Return with message itself as ACK token
                 return new ReceivedEnvelope<>(envelope, message);
             } else {
-                // Non-BytesMessage: cannot process. Reject for DLQ routing.
+                // Non-BytesMessage: cannot process. Left unacknowledged, it is delivered again.
                 int deliveryCount = getDeliveryCount(message);
-                log.error("Received non-BytesMessage in Artemis topic '{}': {} (delivery #{})",
+                log.warn("Received non-BytesMessage in Artemis topic '{}': {} (delivery #{})",
                     activeTopicName, message.getClass().getName(), deliveryCount);
-                if (deliveryCount <= 1) {
-                    parent.recordDlqRejection();
-                }
+                parent.recordUnreadableMessage();
                 session.recover();
                 clearClaimTracking();
                 return null;

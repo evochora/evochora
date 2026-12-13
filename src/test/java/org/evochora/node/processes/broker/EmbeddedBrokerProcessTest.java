@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Map;
 
+import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -24,6 +25,11 @@ import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+
+import jakarta.jms.Connection;
+import jakarta.jms.MessageConsumer;
+import jakarta.jms.Queue;
+import jakarta.jms.Session;
 
 /**
  * Integration tests for {@link EmbeddedBrokerProcess}.
@@ -169,6 +175,41 @@ class EmbeddedBrokerProcessTest {
     }
 
     /**
+     * A message leaves the broker only when a consumer acknowledges it: however often a consumer
+     * hands it back, the broker delivers it again.
+     */
+    @Test
+    @DisplayName("Should deliver a message again however often it is handed back")
+    @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
+    void shouldNeverGiveAMessageUp() throws Exception {
+        Config withoutRedeliveryDelay = ConfigFactory.parseString("""
+            addressSettings { redeliveryDelayMs = 0, maxRedeliveryDelayMs = 0 }
+            """).withFallback(brokerOptions(0, "broker", false));
+        EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), withoutRedeliveryDelay);
+        process.start();
+
+        try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0");
+             Connection connection = factory.createConnection()) {
+            connection.start();
+            Session session = connection.createSession(true, Session.SESSION_TRANSACTED);
+            Queue queue = session.createQueue("handed-back");
+            session.createProducer(queue).send(session.createTextMessage("chunk"));
+            session.commit();
+
+            MessageConsumer consumer = session.createConsumer(queue);
+            int deliveries = 0;
+            for (int i = 0; i < 12; i++) {
+                assertThat(consumer.receive(2000)).as("delivery %d", i + 1).isNotNull();
+                deliveries++;
+                session.rollback();
+            }
+            assertThat(deliveries).isEqualTo(12);
+        }
+
+        process.stop();
+    }
+
+    /**
      * The complete options of an enabled, persistent broker whose files lie in a directory of its
      * own below the test directory.
      *
@@ -197,7 +238,6 @@ class EmbeddedBrokerProcessTest {
                 redeliveryDelayMs = 5000
                 redeliveryMultiplier = 2.0
                 maxRedeliveryDelayMs = 300000
-                maxDeliveryAttempts = 0
                 maxSizeBytes = 20971520
                 pageSizeBytes = 104857600
             }

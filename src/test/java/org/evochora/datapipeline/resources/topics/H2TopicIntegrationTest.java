@@ -8,6 +8,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
+import org.evochora.datapipeline.utils.H2SchemaUtil;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -121,6 +124,47 @@ class H2TopicIntegrationTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    /**
+     * A message the reader cannot unpack is reported with a warning and counted. It stays
+     * unacknowledged, so the topic hands it out again once its claim has run out.
+     */
+    @Test
+    @DisplayName("An unreadable message is reported with a warning and counted")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to parse envelope from topic .*")
+    void shouldReportAndCountAnUnreadableMessage() throws Exception {
+        Config config = ConfigFactory.parseString("""
+            jdbcUrl = "jdbc:h2:mem:h2-topic-unreadable"
+            pollIntervalMs = 10
+            """);
+        this.topic = new H2TopicResource<>("batch-topic", config);
+
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
+            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "test-consumer-group")));
+        String simulationRunId = "20250101-UNREADABLE";
+        this.topic.setSimulationRun(simulationRunId);
+
+        try (Connection connection = this.topic.getConnection()) {
+            H2SchemaUtil.setSchema(connection, simulationRunId);
+            try (PreparedStatement insert = connection.prepareStatement(String.format(
+                    "INSERT INTO %s (topic_name, message_id, timestamp, envelope) VALUES (?, ?, ?, ?)",
+                    this.topic.getMessagesTable()))) {
+                insert.setString(1, "batch-topic");
+                insert.setString(2, "unreadable");
+                insert.setLong(3, System.currentTimeMillis());
+                insert.setBytes(4, new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
+                insert.executeUpdate();
+            }
+            if (!connection.getAutoCommit()) {
+                connection.commit();
+            }
+        }
+
+        assertThat(reader.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        assertThat(this.topic.getMetrics().get("unreadable_messages").longValue()).isEqualTo(1);
     }
 
     @Test

@@ -23,7 +23,9 @@ import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
+import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.junit.extensions.logging.AllowLog;
+import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.AfterAll;
@@ -36,6 +38,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+
+import jakarta.jms.BytesMessage;
+import jakarta.jms.Connection;
+import jakarta.jms.Session;
 
 /**
  * Integration tests for ArtemisTopicResource.
@@ -92,10 +98,9 @@ class ArtemisTopicIntegrationTest {
             }
             maxDiskUsage = -1
             addressSettings {
-                redeliveryDelayMs = 5000
-                redeliveryMultiplier = 2.0
-                maxRedeliveryDelayMs = 300000
-                maxDeliveryAttempts = 0
+                redeliveryDelayMs = 100
+                redeliveryMultiplier = 1.0
+                maxRedeliveryDelayMs = 100
                 maxSizeBytes = 20971520
                 pageSizeBytes = 104857600
             }
@@ -382,6 +387,37 @@ class ArtemisTopicIntegrationTest {
         // Then - BOTH groups must receive the message
         assertThat(groupA.poll(5, TimeUnit.SECONDS)).isNotNull();
         assertThat(groupB.poll(5, TimeUnit.SECONDS)).isNotNull();
+    }
+
+    /**
+     * A message the reader cannot unpack is not lost and not an error: it stays unacknowledged,
+     * the broker delivers it again, and every delivery is reported with a warning.
+     */
+    @Test
+    @DisplayName("An unreadable message is delivered again, each time with a warning")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to deserialize message from topic .*", occurrences = 2)
+    void shouldDeliverAnUnreadableMessageAgainWithAWarning() throws Exception {
+        this.topic = new ArtemisTopicResource<>("unreadable-test", sharedConfig);
+
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+            new ResourceContext("r1", "p1", "topic-read", "test", Map.of("consumerGroup", "group-A")));
+        this.topic.setSimulationRun("RUN-UNREADABLE");
+        // The first poll creates the subscription, so that it exists when the message is sent
+        assertThat(reader.poll(200, TimeUnit.MILLISECONDS)).isNull();
+
+        try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0");
+             Connection connection = factory.createConnection();
+             Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
+            BytesMessage unreadable = session.createBytesMessage();
+            unreadable.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
+            session.createProducer(session.createTopic(this.topic.getTopicName())).send(unreadable);
+        }
+
+        assertThat(reader.poll(2, TimeUnit.SECONDS)).isNull();
+        assertThat(reader.poll(2, TimeUnit.SECONDS)).isNull();
+
+        assertThat(this.topic.getMetrics().get("unreadable_messages").longValue()).isEqualTo(2);
     }
 
     @Test

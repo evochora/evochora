@@ -80,6 +80,8 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     protected final AtomicLong messagesReceived = new AtomicLong(0);
     /** Messages acknowledged across all reader delegates, reported as the {@code messages_acknowledged} metric. */
     protected final AtomicLong messagesAcknowledged = new AtomicLong(0);
+    /** Deliveries of a message no reader delegate could unpack, reported as the {@code unreadable_messages} metric. */
+    protected final AtomicLong unreadableMessages = new AtomicLong(0);
     /** Sliding-window counter of publications; the {@code write_throughput_per_sec} metric reports its rate. The window is {@code metricsWindowSeconds} seconds, default 30. */
     protected final SlidingWindowCounter writeThroughput;
     /** Sliding-window counter of claims; the {@code read_throughput_per_sec} metric reports its rate. The window is {@code metricsWindowSeconds} seconds, default 30. */
@@ -210,6 +212,7 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
         metrics.put("messages_published", messagesPublished.get());
         metrics.put("messages_received", messagesReceived.get());
         metrics.put("messages_acknowledged", messagesAcknowledged.get());
+        metrics.put("unreadable_messages", unreadableMessages.get());
         metrics.put("write_throughput_per_sec", writeThroughput.getRate());
         metrics.put("read_throughput_per_sec", readThroughput.getRate());
     }
@@ -248,6 +251,18 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
      */
     protected void recordAcknowledge() {
         messagesAcknowledged.incrementAndGet();
+    }
+
+    /**
+     * Records the delivery of a message that could not be unpacked.
+     * <p>
+     * Called by a reader delegate each time such a message is delivered to it. The message stays
+     * unacknowledged, so a message that keeps being delivered is counted once per delivery.
+     * <p>
+     * O(1): a single {@link AtomicLong#incrementAndGet()}.
+     */
+    protected void recordUnreadableMessage() {
+        unreadableMessages.incrementAndGet();
     }
     
     /**

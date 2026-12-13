@@ -66,6 +66,9 @@ public final class EmbeddedBrokerRegistry {
      */
     public static final long DEFAULT_MAX_SIZE_BYTES = 20L * 1024 * 1024;
 
+    /** The value of Artemis' max delivery attempts that stands for no limit. */
+    private static final int NEVER_GIVE_UP = 0;
+
     /** Synchronizes broker startup and shutdown to prevent races. */
     private static final Object brokerLock = new Object();
 
@@ -366,7 +369,11 @@ public final class EmbeddedBrokerRegistry {
         addressSettings.setRedeliveryDelay(options.redeliveryDelayMs());
         addressSettings.setRedeliveryMultiplier(options.redeliveryMultiplier());
         addressSettings.setMaxRedeliveryDelay(options.maxRedeliveryDelayMs());
-        addressSettings.setMaxDeliveryAttempts(options.maxDeliveryAttempts());
+        // A message leaves the broker only when a consumer acknowledges it. Artemis would by
+        // itself give a message up after some deliveries and, with no queue bound to a dead
+        // letter address, delete it; a queue or topic of the pipeline promises its consumers
+        // redelivery until they acknowledge. Whether to give a message up is theirs to decide.
+        addressSettings.setMaxDeliveryAttempts(NEVER_GIVE_UP);
 
         // PAGE policy for topics (queues override per-address)
         addressSettings.setAddressFullMessagePolicy(AddressFullMessagePolicy.PAGE);
@@ -377,9 +384,8 @@ public final class EmbeddedBrokerRegistry {
 
         artemisConfig.addAddressSetting("#", addressSettings);
 
-        log.debug("Artemis address settings: redelivery=[delay={}ms, multiplier={}, maxDelay={}ms], maxAttempts={}",
-            options.redeliveryDelayMs(), options.redeliveryMultiplier(), options.maxRedeliveryDelayMs(),
-            options.maxDeliveryAttempts());
+        log.debug("Artemis address settings: redelivery=[delay={}ms, multiplier={}, maxDelay={}ms]",
+            options.redeliveryDelayMs(), options.redeliveryMultiplier(), options.maxRedeliveryDelayMs());
     }
 
     /**

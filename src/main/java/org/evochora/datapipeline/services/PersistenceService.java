@@ -38,9 +38,11 @@ import com.typesafe.config.Config;
  *   <li>{@code commit()}: acknowledge messages — broker deletes them</li>
  * </ol>
  * <p>
- * On write failure, messages are not committed. The broker automatically redelivers them
- * on the next {@code receiveBatch()} call. Poison messages are handled by configuring
- * the broker's dead letter address with max delivery attempts.
+ * A batch counts as persisted once it is written to storage and announced on the topic. When
+ * either fails, its messages are not committed, and the queue delivers them again: the batch is
+ * then written and announced anew. Whether a queue ever gives a message up is the queue's
+ * setting; as long as it does not, a batch that cannot be persisted stays in the queue, the
+ * queue fills, and the producer waits.
  * <p>
  * Multiple instances can run concurrently as competing consumers on the same queue.
  * <p>
@@ -69,7 +71,6 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
     private final AtomicLong duplicateTicksDetected = new AtomicLong(0);
     private final AtomicInteger currentBatchSize = new AtomicInteger(0);
     private final AtomicLong notificationsSent = new AtomicLong(0);
-    private final AtomicLong notificationsFailed = new AtomicLong(0);
 
     // State tracking
     private volatile boolean topicInitialized = false;
@@ -209,11 +210,11 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
 
                 } catch (IOException | RuntimeException e) {
                     setShutdownPhase(ShutdownPhase.WAITING);
-                    // Write or deserialization failed — don't commit. close() will rollback.
-                    // Messages are redelivered by the broker on next receiveBatch().
-                    // RuntimeException covers lazy deserialization failures in the streaming
-                    // batch iterator (e.g., corrupt protobuf messages).
-                    log.warn("{}: failed to write streaming batch: {}", serviceName, e.getMessage());
+                    // The write, the deserialization of a chunk in the streaming batch iterator
+                    // or the notification failed — don't commit. close() rolls back, and the
+                    // queue delivers the messages again.
+                    log.warn("{}: failed to persist batch, the queue delivers it again: {}",
+                        serviceName, e.getMessage());
                     recordError("BATCH_WRITE_FAILED", "Streaming write failed", e.getMessage());
                     batchesFailed.incrementAndGet();
                 }
@@ -299,6 +300,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      *
      * @param result the streaming write result containing batch metadata
      * @throws InterruptedException if interrupted during topic send
+     * @throws RuntimeException if the notification cannot be sent; the batch is then not persisted
      */
     private void sendBatchNotification(StreamingWriteResult result) throws InterruptedException {
         if (batchTopic == null) {
@@ -321,18 +323,9 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
             .build();
 
         log.debug("Sending BatchInfo to topic: ticks {}-{}", result.firstTick(), result.lastTick());
-        try {
-            batchTopic.send(notification);
-            log.debug("BatchInfo sent successfully");
-            notificationsSent.incrementAndGet();
-        } catch (RuntimeException e) {
-            // Batch is already persisted — notification failure is transient.
-            // Indexers will catch up on next successful notification or via polling.
-            log.warn("{}: failed to send batch notification for ticks {}-{}: {}",
-                serviceName, result.firstTick(), result.lastTick(), e.getMessage());
-            recordError("NOTIFICATION_SEND_FAILED", "Failed to send batch notification", e.getMessage());
-            notificationsFailed.incrementAndGet();
-        }
+        batchTopic.send(notification);
+        log.debug("BatchInfo sent successfully");
+        notificationsSent.incrementAndGet();
     }
 
     @Override
@@ -346,7 +339,6 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         metrics.put("duplicate_ticks_detected", duplicateTicksDetected.get());
         metrics.put("current_batch_size", currentBatchSize.get());
         metrics.put("notifications_sent", notificationsSent.get());
-        metrics.put("notifications_failed", notificationsFailed.get());
     }
 
     // ==================== IMemoryEstimatable ====================

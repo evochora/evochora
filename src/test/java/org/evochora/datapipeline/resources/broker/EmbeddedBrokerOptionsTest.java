@@ -37,7 +37,6 @@ class EmbeddedBrokerOptionsTest {
             redeliveryDelayMs = 5000
             redeliveryMultiplier = 2.0
             maxRedeliveryDelayMs = 300000
-            maxDeliveryAttempts = 3
             maxSizeBytes = 20971520
             pageSizeBytes = 104857600
         }
@@ -55,7 +54,7 @@ class EmbeddedBrokerOptionsTest {
         assertThat(options.journalRetention())
             .isEqualTo(new EmbeddedBrokerOptions.JournalRetention("/data/topic/history", 7, 5_000_000_000L));
         assertThat(options.addressSettings())
-            .isEqualTo(new EmbeddedBrokerOptions.AddressSettings(5000, 2.0, 300000, 3, 20971520, 104857600));
+            .isEqualTo(new EmbeddedBrokerOptions.AddressSettings(5000, 2.0, 300000, 20971520, 104857600));
     }
 
     @ParameterizedTest
@@ -64,7 +63,7 @@ class EmbeddedBrokerOptionsTest {
         "journalRetention.enabled", "journalRetention.directory", "journalRetention.periodDays",
         "journalRetention.maxBytes",
         "addressSettings.redeliveryDelayMs", "addressSettings.redeliveryMultiplier",
-        "addressSettings.maxRedeliveryDelayMs", "addressSettings.maxDeliveryAttempts",
+        "addressSettings.maxRedeliveryDelayMs",
         "addressSettings.maxSizeBytes", "addressSettings.pageSizeBytes"})
     void aMissingOptionFailsNamingTheBrokerAndTheOption(String option) {
         assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(COMPLETE.withoutPath(option)))

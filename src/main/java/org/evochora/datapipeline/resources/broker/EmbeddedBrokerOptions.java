@@ -109,19 +109,16 @@ record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String da
      *                          delivered again
      * @param redeliveryMultiplier the factor the delay grows by with every further delivery
      * @param maxRedeliveryDelayMs the milliseconds the delay grows to at most
-     * @param maxDeliveryAttempts the deliveries after which the broker gives a message up and
-     *                            deletes it; 0 for no limit
      * @param maxSizeBytes the bytes of messages an address holds in memory before it pages to disk
      * @param pageSizeBytes the bytes of one page file
      */
     record AddressSettings(long redeliveryDelayMs, double redeliveryMultiplier, long maxRedeliveryDelayMs,
-                           int maxDeliveryAttempts, long maxSizeBytes, int pageSizeBytes) {
+                           long maxSizeBytes, int pageSizeBytes) {
 
         private static final String BLOCK = "addressSettings";
         private static final String REDELIVERY_DELAY_MS = BLOCK + ".redeliveryDelayMs";
         private static final String REDELIVERY_MULTIPLIER = BLOCK + ".redeliveryMultiplier";
         private static final String MAX_REDELIVERY_DELAY_MS = BLOCK + ".maxRedeliveryDelayMs";
-        private static final String MAX_DELIVERY_ATTEMPTS = BLOCK + ".maxDeliveryAttempts";
         private static final String MAX_SIZE_BYTES = BLOCK + ".maxSizeBytes";
         private static final String PAGE_SIZE_BYTES = BLOCK + ".pageSizeBytes";
 
@@ -130,7 +127,6 @@ record EmbeddedBrokerOptions(int serverId, boolean persistenceEnabled, String da
                 reader.requiredLong(REDELIVERY_DELAY_MS),
                 reader.requiredDouble(REDELIVERY_MULTIPLIER),
                 reader.requiredLong(MAX_REDELIVERY_DELAY_MS),
-                reader.requiredInt(MAX_DELIVERY_ATTEMPTS),
                 reader.requiredLong(MAX_SIZE_BYTES),
                 reader.requiredInt(PAGE_SIZE_BYTES));
         }

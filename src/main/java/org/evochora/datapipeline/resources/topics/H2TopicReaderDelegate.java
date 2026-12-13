@@ -341,6 +341,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
                 "Topic: " + parent.getResourceName() + ", ConsumerGroup: " + consumerGroup);
         } catch (InvalidProtocolBufferException e) {
             readErrors.incrementAndGet();
+            parent.recordUnreadableMessage();
             log.warn("Failed to parse envelope from topic '{}': consumerGroup={}", 
                 parent.getResourceName(), consumerGroup);
             recordError("PARSE_FAILED", "Protobuf parse failed", 

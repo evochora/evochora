@@ -97,7 +97,6 @@ class ArtemisQueueResourceTest {
                 redeliveryDelayMs = 5000
                 redeliveryMultiplier = 2.0
                 maxRedeliveryDelayMs = 300000
-                maxDeliveryAttempts = 0
                 maxSizeBytes = 20971520
                 pageSizeBytes = 104857600
             }

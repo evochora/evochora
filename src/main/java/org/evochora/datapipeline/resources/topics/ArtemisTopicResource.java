@@ -2,13 +2,11 @@ package org.evochora.datapipeline.resources.topics;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
 import jakarta.jms.Connection;
 import jakarta.jms.ConnectionFactory;
@@ -90,9 +88,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     
     private final long maxSizeBytesForEstimation;
 
-    // DLQ rejection counter — incremented on first deserialization failure per message.
-    // Tracks how many unique corrupt messages were rejected (will be routed to DLQ by Artemis).
-    private final AtomicLong dlqRejectionCount = new AtomicLong(0);
 
     // Watchdog for stuck message detection (null if claimTimeout disabled)
     private final ScheduledExecutorService watchdog;
@@ -187,25 +182,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             this.watchdog = null;
             log.debug("Artemis watchdog disabled for '{}' (claimTimeout=0)", name);
         }
-    }
-    
-    /**
-     * Records that a message was rejected due to deserialization failure and will be
-     * routed to the Artemis dead-letter queue after {@code maxDeliveryAttempts}.
-     * <p>
-     * O(1) — single {@link AtomicLong#incrementAndGet()}.
-     * <p>
-     * Only called on the first delivery attempt (deliveryCount == 1) to count unique
-     * corrupt messages rather than total rejection events.
-     */
-    void recordDlqRejection() {
-        dlqRejectionCount.incrementAndGet();
-    }
-
-    @Override
-    protected void addCustomMetrics(Map<String, Number> metrics) {
-        super.addCustomMetrics(metrics);
-        metrics.put("dlq_rejections", dlqRejectionCount.get());
     }
 
     /**

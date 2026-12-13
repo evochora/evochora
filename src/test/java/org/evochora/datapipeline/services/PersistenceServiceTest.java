@@ -185,7 +185,7 @@ class PersistenceServiceTest {
 
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = ".*failed to write streaming batch: .*")
+               messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void testWriteFailureDoesNotCommit() throws Exception {
         service = new PersistenceService("test-persistence", config, resources);
 
@@ -479,7 +479,7 @@ class PersistenceServiceTest {
 
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = ".*failed to write streaming batch: .*")
+               messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void shouldNotSendNotificationIfStorageWriteFails() throws Exception {
         resources.put("topic", Collections.singletonList(mockBatchTopic));
         service = new PersistenceService("test-persistence", config, resources);
@@ -535,11 +535,43 @@ class PersistenceServiceTest {
         assertEquals(0, service.getMetrics().get("batches_written").longValue());
     }
 
+    /**
+     * A chunk counts as persisted only once the indexers have been told about it. When the
+     * notification cannot be sent, the batch stays unacknowledged, so that the broker delivers it
+     * again and the chunk is written and announced anew.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
+               messagePattern = ".*failed to persist batch, the queue delivers it again: Topic unavailable")
+    void shouldNotCommitIfTopicSendFails() throws Exception {
+        resources.put("topic", Collections.singletonList(mockBatchTopic));
+        service = new PersistenceService("test-persistence", config, resources);
+
+        SpyStreamingBatch<TickDataChunk> spyBatch = new SpyStreamingBatch<>(createTestBatch("run-123", 0, 99));
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
+            .thenReturn(spyBatch)
+            .thenThrow(new InterruptedException("Test shutdown"));
+        when(mockStorage.writeChunkBatchStreaming(any()))
+            .thenReturn(new StreamingWriteResult(
+                StoragePath.of("run-123/raw/batch.pb"), "run-123", 0L, 99L, 100, 100, 4096L));
+        doThrow(new RuntimeException("Topic unavailable"))
+            .when(mockBatchTopic).send(any(BatchInfo.class));
+
+        service.start();
+        await().atMost(5, TimeUnit.SECONDS)
+            .until(() -> service.getMetrics().get("batches_failed").longValue() > 0);
+
+        assertEquals(0, spyBatch.commitCount);
+        assertEquals(1, spyBatch.closeCount);
+        assertEquals(0, service.getMetrics().get("batches_written").longValue());
+        assertEquals("BATCH_WRITE_FAILED", service.getErrors().get(0).errorType());
+    }
+
     // ========== Error Tracking Tests ==========
 
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = ".*failed to write streaming batch: .*")
+               messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void testErrorTracking() throws Exception {
         service = new PersistenceService("test-persistence", config, resources);
 
