@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.broker;
 
+import org.apache.activemq.artemis.api.core.RoutingType;
+import org.apache.activemq.artemis.api.core.QueueConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -138,6 +140,22 @@ class BrokerManagementTest {
 
         assertThat(broker.removeAllMessages(queueName)).isEqualTo(2);
         assertThat(broker.messageCount(queueName)).isZero();
+    }
+
+    @Test
+    @DisplayName("A created queue has the properties it was given, and creating it twice changes nothing")
+    void aCreatedQueueHasThePropertiesItWasGiven() throws Exception {
+        String address = queueName + "-address";
+        QueueConfiguration keepingTheNewest = QueueConfiguration.of(queueName + "-created").setAddress(address)
+            .setAutoCreateAddress(true).setRoutingType(RoutingType.MULTICAST).setRingSize(1L);
+        broker.createQueue(keepingTheNewest);
+        broker.createQueue(keepingTheNewest);
+        MessageProducer toAddress = session.createProducer(session.createTopic(address));
+
+        toAddress.send(session.createTextMessage("first"));
+        toAddress.send(session.createTextMessage("second"));
+
+        assertThat(broker.messageCount(queueName + "-created")).describedAs("messages a queue limited to one holds").isEqualTo(1);
     }
 
     @Test

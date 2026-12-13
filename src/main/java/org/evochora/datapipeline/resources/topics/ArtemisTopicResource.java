@@ -12,6 +12,8 @@ import jakarta.jms.Connection;
 import jakarta.jms.ConnectionFactory;
 import jakarta.jms.JMSException;
 
+import org.apache.activemq.artemis.api.core.QueueConfiguration;
+import org.apache.activemq.artemis.api.core.RoutingType;
 import org.apache.activemq.artemis.api.core.client.FailoverEventType;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnection;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
@@ -361,6 +363,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             this.effectiveTopicName = this.baseTopicName + "_" + simulationRunId.trim();
             log.debug("Artemis topic for '{}' is now physically isolated for runId '{}'. Effective topic name: {}",
                 baseTopicName, simulationRunId, effectiveTopicName);
+            storeMessagesSentBeforeTheFirstConsumerGroup();
         } else {
             this.effectiveTopicName = this.baseTopicName;
             log.debug("Artemis topic for '{}' is using base topic name: {}", baseTopicName, effectiveTopicName);
@@ -403,6 +406,26 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 disturbance.ended();
             }
         });
+    }
+
+    /**
+     * Makes sure that no message of this run is lost while no consumer group is subscribed.
+     * <p>
+     * Artemis keeps a message only for the consumer groups that are subscribed when it is sent.
+     * While no group is subscribed, Artemis throws every message away. A run that was recorded
+     * without indexers could then never be indexed.
+     * <p>
+     * This method creates one extra queue on the topic, before the first message is sent. With
+     * it Artemis writes every message to its journal, and a consumer group that subscribes later
+     * gets the messages from there.
+     * <p>
+     * Nobody reads the extra queue. Artemis keeps only the newest message in it, so it does not
+     * grow.
+     */
+    private void storeMessagesSentBeforeTheFirstConsumerGroup() {
+        broker.createQueue(QueueConfiguration.of(effectiveTopicName + ".stored")
+            .setAddress(effectiveTopicName).setAutoCreateAddress(true)
+            .setRoutingType(RoutingType.MULTICAST).setDurable(true).setRingSize(1L));
     }
 
     /**

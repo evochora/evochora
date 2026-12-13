@@ -2,6 +2,7 @@ package org.evochora.datapipeline.resources.broker;
 
 import java.util.Arrays;
 
+import org.apache.activemq.artemis.api.core.QueueConfiguration;
 import org.apache.activemq.artemis.api.core.management.ResourceNames;
 import org.apache.activemq.artemis.api.jms.management.JMSManagementHelper;
 
@@ -121,6 +122,16 @@ public final class BrokerManagement implements AutoCloseable {
      */
     public synchronized void setAddressSettings(String address, String settingsJson) {
         operation(ResourceNames.BROKER, "addAddressSettings", address, settingsJson);
+    }
+
+    /**
+     * Creates a queue. Does nothing if the broker already has a queue of that name.
+     *
+     * @param queue the queue to create: its name, its address and its properties
+     * @throws BrokerManagementException if the broker rejects the queue or cannot be asked
+     */
+    public synchronized void createQueue(QueueConfiguration queue) {
+        operation(ResourceNames.BROKER, "createQueue", queue.toJSON(), true);
     }
 
     /**

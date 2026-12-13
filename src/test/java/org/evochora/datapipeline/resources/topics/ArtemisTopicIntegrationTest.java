@@ -448,6 +448,40 @@ class ArtemisTopicIntegrationTest {
         assertThat(this.topic.getMetrics().get("unreadable_messages").longValue()).isEqualTo(2);
     }
 
+    /**
+     * A run may be recorded with no indexer running and indexed later. The messages sent while no
+     * consumer group was subscribed are retained like any other, and the first group that joins
+     * receives all of them.
+     */
+    @Test
+    @DisplayName("The first consumer group receives the messages sent while no group was subscribed")
+    void theFirstConsumerGroupReceivesTheMessagesSentWhileNoGroupWasSubscribed() throws Exception {
+        this.topic = newTopic("no-group-yet-test", sharedConfig);
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "w", "topic-write", "no-group-yet-test", Map.of()));
+        this.topic.setSimulationRun("TEST-RUN-NO-GROUP");
+        for (int i = 1; i <= 5; i++) {
+            writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-NO-GROUP").setTickStart(i).build());
+        }
+
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> firstGroup =
+            (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+                new ResourceContext("indexer", "i", "topic-read", "no-group-yet-test",
+                    Map.of("consumerGroup", "first-group")));
+
+        Set<Long> received = new HashSet<>();
+        for (int i = 0; i < 5; i++) {
+            TopicMessage<BatchInfo, jakarta.jms.Message> message = firstGroup.poll(5, TimeUnit.SECONDS);
+            assertThat(message).describedAs("message %d sent before the group joined", i + 1).isNotNull();
+            received.add(message.payload().getTickStart());
+            firstGroup.ack(message);
+        }
+        assertThat(received).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L);
+        assertThat(firstGroup.poll(500, TimeUnit.MILLISECONDS)).describedAs("a message delivered twice").isNull();
+    }
+
     @Test
     @DisplayName("A consumer group that joins over the network receives the messages sent before it joined")
     void aConsumerGroupJoiningOverTheNetworkReceivesTheHistory() throws Exception {

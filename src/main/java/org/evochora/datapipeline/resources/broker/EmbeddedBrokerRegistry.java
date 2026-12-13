@@ -388,7 +388,6 @@ public final class EmbeddedBrokerRegistry {
 
         addressSettings.setMaxSizeBytes(options.maxSizeBytes());
         addressSettings.setPageSizeBytes(options.pageSizeBytes());
-        addressSettings.setRetroactiveMessageCount(-1);
 
         artemisConfig.addAddressSetting("#", addressSettings);
 
