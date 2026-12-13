@@ -28,21 +28,54 @@ class ArtemisQueueOptionsTest {
         coalescingDelayMs = 500
         metricsWindowSeconds = 30
         estimatedBytesPerItem = 0
+        compression {
+            enabled = true
+            codec = "zstd"
+            level = 5
+        }
         """);
 
     @Test
     void readsEveryOption() {
-        assertThat(ArtemisQueueOptions.fromConfig("tick-queue", COMPLETE)).isEqualTo(
-            new ArtemisQueueOptions("vm://1", "tester", "secret", "chunks", 100000, 0, 500, 30, 0));
+        ArtemisQueueOptions options = ArtemisQueueOptions.fromConfig("tick-queue", COMPLETE);
+
+        assertThat(options.brokerUrl()).isEqualTo("vm://1");
+        assertThat(options.username()).isEqualTo("tester");
+        assertThat(options.password()).isEqualTo("secret");
+        assertThat(options.queueName()).isEqualTo("chunks");
+        assertThat(options.maxSizeBytes()).isEqualTo(100000);
+        assertThat(options.producerWindowSize()).isZero();
+        assertThat(options.coalescingDelayMs()).isEqualTo(500);
+        assertThat(options.metricsWindowSeconds()).isEqualTo(30);
+        assertThat(options.estimatedBytesPerItem()).isZero();
+        assertThat(options.compression().getName()).isEqualTo("zstd");
+        assertThat(options.compression().getLevel()).isEqualTo(5);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"brokerUrl", "username", "password", "queueName", "maxSizeBytes",
-        "producerWindowSize", "coalescingDelayMs", "metricsWindowSeconds", "estimatedBytesPerItem"})
+        "producerWindowSize", "coalescingDelayMs", "metricsWindowSeconds", "estimatedBytesPerItem",
+        "compression.enabled", "compression.codec", "compression.level"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> ArtemisQueueOptions.fromConfig("tick-queue", COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Queue resource 'tick-queue': setting '" + option + "' is missing");
+    }
+
+    @Test
+    void aQueueWithoutCompressionNeedsNeitherCodecNorLevel() {
+        ArtemisQueueOptions options = ArtemisQueueOptions.fromConfig("tick-queue",
+            ConfigFactory.parseString("compression { enabled = false }").withFallback(COMPLETE.withoutPath("compression")));
+
+        assertThat(options.compression().getName()).isEqualTo("none");
+    }
+
+    @Test
+    void anUnknownCodecIsRejected() {
+        assertThatThrownBy(() -> ArtemisQueueOptions.fromConfig("tick-queue",
+                ConfigFactory.parseString("compression.codec = lzma").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("lzma");
     }
 
     @Test

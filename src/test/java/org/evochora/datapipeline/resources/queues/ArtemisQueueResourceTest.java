@@ -153,6 +153,7 @@ class ArtemisQueueResourceTest {
             producerWindowSize = 0
             metricsWindowSeconds = 30
             estimatedBytesPerItem = 0
+            compression { enabled = false }
             """);
     }
 
@@ -989,6 +990,58 @@ class ArtemisQueueResourceTest {
         try (StreamingBatch<BatchInfo> again = other.receiveBatch(1, 5, TimeUnit.SECONDS)) {
             assertThat(ticksOf(again)).describedAs("the chunk taken before the stop comes again").containsExactly(1L);
             again.commit();
+        }
+    }
+
+    /** A chunk with a long, repetitive part, so that compressing it shows in its size. */
+    private static BatchInfo compressibleChunk(long tick) {
+        return BatchInfo.newBuilder().setTickStart(tick).setStoragePath("chunk-data-".repeat(5_000)).build();
+    }
+
+    /**
+     * With compression switched on the resource compresses a chunk before it sends it and unpacks
+     * it on receipt: the service gets the chunk it was sent, and the broker holds fewer bytes.
+     */
+    @Test
+    @DisplayName("With compression a chunk arrives unchanged and takes less room in the broker")
+    void withCompressionAChunkArrivesUnchangedAndTakesLessRoom() throws Exception {
+        Config compressing = ConfigFactory.parseString("compression { enabled = true, codec = zstd, level = 3 }")
+            .withFallback(baseConfig);
+        queue = newQueue("test-compression", compressing);
+        BatchInfo sent = compressibleChunk(1);
+
+        queue.put(sent);
+
+        assertThat(queue.getMetrics().get("address_size_bytes").longValue())
+            .describedAs("bytes the broker holds for a chunk of %d bytes", sent.getSerializedSize())
+            .isLessThan(sent.getSerializedSize() / 2);
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            assertThat(batch.iterator().next()).isEqualTo(sent);
+            batch.commit();
+        }
+    }
+
+    /**
+     * A resource unpacks what it receives by what the message is, whatever its own setting: a
+     * queue may hold compressed and uncompressed chunks side by side, as when two nodes are
+     * configured differently.
+     */
+    @Test
+    @DisplayName("A resource without compression reads what a resource with compression sent")
+    void aResourceWithoutCompressionReadsWhatOneWithCompressionSent() throws Exception {
+        queue = newQueue("test-compression-mixed", baseConfig);
+        ArtemisQueueResource<BatchInfo> compressing = newQueue("test-compression-mixed",
+            ConfigFactory.parseString("compression { enabled = true, codec = zstd, level = 3 }").withFallback(baseConfig));
+        try {
+            compressing.put(compressibleChunk(1));
+            queue.put(compressibleChunk(2));
+
+            try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
+                assertThat(ticksOf(batch)).containsExactly(1L, 2L);
+                batch.commit();
+            }
+        } finally {
+            compressing.close();
         }
     }
 

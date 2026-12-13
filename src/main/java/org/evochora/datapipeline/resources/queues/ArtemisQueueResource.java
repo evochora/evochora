@@ -1,5 +1,11 @@
 package org.evochora.datapipeline.resources.queues;
 
+import java.io.UncheckedIOException;
+import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +38,10 @@ import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
+import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
+import org.evochora.datapipeline.utils.compression.CompressionException;
+import org.evochora.datapipeline.utils.compression.ICompressionCodec;
+import org.evochora.datapipeline.utils.compression.NoneCodec;
 import org.evochora.datapipeline.resources.queues.wrappers.DirectOutputQueueWrapper;
 import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
 import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueProducer;
@@ -97,6 +107,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     private final String brokerUrl;
     private final String username;
     private final String password;
+
+    /** The codec a message is compressed with before it is sent, and whether it changes the bytes at all. */
+    private final ICompressionCodec compression;
+    private final boolean compresses;
     private final int serverId;
     private final String queueName;
     private final long maxSizeBytes;
@@ -145,6 +159,15 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         this.coalescingDelayMs = queueOptions.coalescingDelayMs();
         this.metricsWindowSeconds = queueOptions.metricsWindowSeconds();
         this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
+        this.compression = queueOptions.compression();
+        this.compresses = !(compression instanceof NoneCodec);
+        try {
+            // Fails here, at startup, where the codec's native library cannot be loaded
+            compression.validateEnvironment();
+        } catch (CompressionException e) {
+            throw new IllegalStateException("Compression cannot be used for queue resource '" + name + "': "
+                + e.getMessage(), e);
+        }
         requireEmbeddedBrokerIfInVm(name);
 
         this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
@@ -284,7 +307,17 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @return serialized bytes
      */
     private byte[] serialize(T element) {
-        return Any.pack(element).toByteArray();
+        byte[] serialized = Any.pack(element).toByteArray();
+        if (!compresses) {
+            return serialized;
+        }
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream(serialized.length / 4);
+        try (OutputStream out = compression.wrapOutputStream(compressed)) {
+            out.write(serialized);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to compress a message for queue '" + queueName + "'", e);
+        }
+        return compressed.toByteArray();
     }
 
     /**
@@ -298,7 +331,21 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @throws InvalidProtocolBufferException if the data is not valid protobuf
      */
     private T deserialize(byte[] data) throws InvalidProtocolBufferException {
-        Any any = Any.parseFrom(data);
+        // What the bytes are decides how they are read, whatever this resource itself sends: a
+        // queue may hold compressed and uncompressed messages side by side.
+        ICompressionCodec sentWith = CompressionCodecFactory.detectFromMagicBytes(data);
+        Any any;
+        if (sentWith instanceof NoneCodec) {
+            any = Any.parseFrom(data);
+        } else {
+            try (InputStream in = sentWith.wrapInputStream(new ByteArrayInputStream(data))) {
+                any = Any.parseFrom(in);
+            } catch (InvalidProtocolBufferException e) {
+                throw e;
+            } catch (IOException e) {
+                throw new InvalidProtocolBufferException("Cannot unpack a compressed message: " + e.getMessage());
+            }
+        }
 
         // Extract fully qualified class name from type URL
         // Format: "type.googleapis.com/org.evochora.datapipeline.api.contracts.TickDataChunk"

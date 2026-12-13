@@ -104,15 +104,42 @@ public class CompressionCodecFactory {
             );
         }
 
-        String codecName = compressionConfig.getString("codec").toLowerCase(Locale.ROOT);
+        String codecName = compressionConfig.getString("codec");
+        return compressionConfig.hasPath("level")
+            ? create(codecName, compressionConfig.getInt("level"))
+            : create(codecName);
+    }
 
-        return switch (codecName) {
-            case "zstd" -> new ZstdCodec(compressionConfig);
+    /**
+     * Creates the codec of the given name, with the codec's own default level.
+     *
+     * @param codecName the codec's name: "zstd" or "none", in any case
+     * @return the codec
+     * @throws IllegalArgumentException if the name is not a codec's
+     */
+    public static ICompressionCodec create(String codecName) {
+        return byName(codecName, null);
+    }
+
+    /**
+     * Creates the codec of the given name with the given compression level.
+     *
+     * @param codecName the codec's name: "zstd" or "none", in any case
+     * @param level the compression level, for a codec that has one
+     * @return the codec
+     * @throws IllegalArgumentException if the name is not a codec's, or the level is outside the
+     *                                  codec's range
+     */
+    public static ICompressionCodec create(String codecName, int level) {
+        return byName(codecName, level);
+    }
+
+    private static ICompressionCodec byName(String codecName, Integer level) {
+        return switch (codecName.toLowerCase(Locale.ROOT)) {
+            case "zstd" -> level == null ? new ZstdCodec() : new ZstdCodec(level);
             case "none" -> new NoneCodec();
             default -> throw new IllegalArgumentException(
-                "Unknown compression codec: '" + codecName + "'. " +
-                "Supported codecs: 'zstd', 'none'"
-            );
+                "Unknown compression codec: '" + codecName + "'. Supported codecs: 'zstd', 'none'");
         };
     }
 

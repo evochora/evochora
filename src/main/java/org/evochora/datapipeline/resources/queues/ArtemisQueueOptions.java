@@ -1,5 +1,8 @@
 package org.evochora.datapipeline.resources.queues;
 
+import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
+import org.evochora.datapipeline.utils.compression.ICompressionCodec;
+import org.evochora.datapipeline.utils.compression.NoneCodec;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
@@ -21,10 +24,13 @@ import com.typesafe.config.Config;
  * @param metricsWindowSeconds the seconds over which the throughput metric is averaged
  * @param estimatedBytesPerItem the bytes of one message the memory estimate assumes; 0 takes the
  *                              size of a chunk as the simulation's parameters give it
+ * @param compression the codec a message is compressed with before it is sent; the codec that
+ *                    leaves the bytes as they are where compression is switched off
  */
 record ArtemisQueueOptions(String brokerUrl, String username, String password, String queueName,
                            long maxSizeBytes, int producerWindowSize, int coalescingDelayMs,
-                           int metricsWindowSeconds, long estimatedBytesPerItem) {
+                           int metricsWindowSeconds, long estimatedBytesPerItem,
+                           ICompressionCodec compression) {
 
     private static final String BROKER_URL = "brokerUrl";
     private static final String USERNAME = "username";
@@ -35,6 +41,9 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
     private static final String COALESCING_DELAY_MS = "coalescingDelayMs";
     private static final String METRICS_WINDOW_SECONDS = "metricsWindowSeconds";
     private static final String ESTIMATED_BYTES_PER_ITEM = "estimatedBytesPerItem";
+    private static final String COMPRESSION_ENABLED = "compression.enabled";
+    private static final String COMPRESSION_CODEC = "compression.codec";
+    private static final String COMPRESSION_LEVEL = "compression.level";
 
     /**
      * Reads and checks the options of a queue resource.
@@ -52,7 +61,8 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
             reader.requiredString(BROKER_URL), reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
             reader.requiredString(QUEUE_NAME), reader.requiredLong(MAX_SIZE_BYTES),
             reader.requiredInt(PRODUCER_WINDOW_SIZE), reader.requiredInt(COALESCING_DELAY_MS),
-            reader.requiredInt(METRICS_WINDOW_SECONDS), reader.requiredLong(ESTIMATED_BYTES_PER_ITEM));
+            reader.requiredInt(METRICS_WINDOW_SECONDS), reader.requiredLong(ESTIMATED_BYTES_PER_ITEM),
+            readCompression(reader));
         if (options.maxSizeBytes() <= 0) {
             throw new IllegalArgumentException(MAX_SIZE_BYTES + " must be positive for resource '" + resourceName + "'.");
         }
@@ -60,6 +70,14 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
         requireNotNegative(options.coalescingDelayMs(), COALESCING_DELAY_MS, resourceName);
         requireNotNegative(options.estimatedBytesPerItem(), ESTIMATED_BYTES_PER_ITEM, resourceName);
         return options;
+    }
+
+    private static ICompressionCodec readCompression(ConfigReader reader) {
+        if (!reader.requiredBoolean(COMPRESSION_ENABLED)) {
+            return new NoneCodec();
+        }
+        return CompressionCodecFactory.create(
+            reader.requiredString(COMPRESSION_CODEC), reader.requiredInt(COMPRESSION_LEVEL));
     }
 
     private static void requireNotNegative(long value, String option, String resourceName) {
