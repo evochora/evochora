@@ -46,6 +46,11 @@ public interface ITopicWriter<T extends Message> extends ISimulationRunAwareTopi
      * <p>
      * <strong>Blocking:</strong> May block briefly if the underlying implementation
      * applies backpressure (e.g., H2 transaction lock, Kafka buffer full).
+     * <p>
+     * <strong>Disturbance:</strong> the call returns once the topic has accepted the message. A
+     * disturbance of what lies behind the topic, such as a broker that cannot be reached, is not
+     * handed to the caller: the topic tries again until it succeeds, however long that takes, so
+     * that the caller waits through it. The topic reports the disturbance in the log itself.
      *
      * @param message The message to send (must not be null).
      * @throws InterruptedException if interrupted while waiting.

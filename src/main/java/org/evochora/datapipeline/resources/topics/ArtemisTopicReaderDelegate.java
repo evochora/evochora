@@ -43,6 +43,9 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     extends AbstractTopicDelegateReader<ArtemisTopicResource<T>, T, jakarta.jms.Message> {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicReaderDelegate.class);
+
+    /** The timeout that stands for waiting until a message comes. */
+    private static final long RECEIVE_FOR_EVER = -1;
     
     private final Connection connection;
     private final Session session;
@@ -227,17 +230,47 @@ public class ArtemisTopicReaderDelegate<T extends Message>
 
     @Override
     protected ReceivedEnvelope<jakarta.jms.Message> receiveEnvelope(long timeout, TimeUnit unit) throws InterruptedException {
-        try {
+        boolean forEver = timeout == 0 && unit == null;
+        long deadlineMs = forEver ? Long.MAX_VALUE : System.currentTimeMillis() + unit.toMillis(timeout);
+        // A receive that fails for the broker is repeated until the deadline. The caller gets
+        // nothing then, as when no message came, and is never handed the failure.
+        while (true) {
+            try {
+                ReceivedEnvelope<jakarta.jms.Message> received =
+                    receiveOnce(forEver ? RECEIVE_FOR_EVER : Math.max(1, deadlineMs - System.currentTimeMillis()));
+                parent.disturbance().attemptSucceeded();
+                return received;
+            } catch (JMSException e) {
+                // Check if this is caused by thread interruption (graceful shutdown)
+                if (CauseChain.isInterruptInduced(e)) {
+                    log.debug("JMS receive interrupted during shutdown (topic: {})", activeTopicName);
+                    throw new InterruptedException("JMS receive interrupted");
+                }
+                parent.disturbance().attemptFailed(e.getMessage());
+                long leftMs = deadlineMs - System.currentTimeMillis();
+                if (leftMs <= 0) {
+                    return null;
+                }
+                Thread.sleep(Math.min(parent.retryIntervalMs(), leftMs));
+            }
+        }
+    }
+
+    /**
+     * Receives one message in one attempt.
+     *
+     * @param timeoutMs how long to wait for a message, or {@link #RECEIVE_FOR_EVER}
+     * @return the message, or null if none came in time or the one that came cannot be read
+     * @throws JMSException if the broker cannot be asked
+     */
+    private ReceivedEnvelope<jakarta.jms.Message> receiveOnce(long timeoutMs) throws JMSException {
+        {
             // Lazy initialization: ensure consumer exists and is on the correct topic
             ensureConsumerInitialized();
             
-            jakarta.jms.Message message;
-            if (timeout == 0 && unit == null) {
-                message = consumer.receive(); // Block indefinitely
-            } else {
-                long timeoutMs = unit.toMillis(timeout);
-                message = consumer.receive(timeoutMs);
-            }
+            jakarta.jms.Message message = timeoutMs == RECEIVE_FOR_EVER
+                ? consumer.receive()
+                : consumer.receive(timeoutMs);
             
             if (message == null) {
                 return null;
@@ -289,16 +322,6 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 return null;
             }
 
-        } catch (JMSException e) {
-            // Check if this is caused by thread interruption (graceful shutdown)
-            if (CauseChain.isInterruptInduced(e)) {
-                log.debug("JMS receive interrupted during shutdown (topic: {})", activeTopicName);
-                throw new InterruptedException("JMS receive interrupted");
-            }
-
-            // Transient error - log at WARN level (AGENTS.md: Resources use WARN for transient errors)
-            log.warn("JMS receive failed on topic '{}'", activeTopicName);
-            throw new RuntimeException("JMS receive failed", e);
         }
     }
     

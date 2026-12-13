@@ -388,6 +388,7 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - **ServiceManager & Node**: `WARN`: an operation that failed (a service that did not stop in time, a resource that could not be closed)
 - **Services**: `WARN`: transient errors, always with a `recordError()` call (duplicate detection, retries exhausted, resource unavailable, DLQ full, configuration warnings). `ERROR`: none of its own: a fatal error is thrown, and `AbstractService` logs it once
 - **Resources**: `WARN`: transient operational errors (query failed, parse error, rollback failed, claim conflict reassignment, sampler errors), always with `recordError()`. `ERROR`: fatal errors (connection pool failed, delegate creation failed, schema setup failed, connection acquisition failed), always with `recordError()`
+- **A disturbance is reported once, by the resource it belongs to.** A resource whose backend is away (a broker that cannot be reached, a lost connection) sits that out: it tries again and hands no failure to the service. It writes one `WARN` with `recordError()` when the disturbance begins and one `INFO` when it is over, through `Disturbance`; the attempts in between are `DEBUG`. A service does not report the resource's disturbance again. It reports the consequence it draws itself, such as a batch that is written a second time
 
 **Format:**
 - Single-line logs only (no multi-line output). This is strict for every message without a stack trace; a stack trace is multi-line by nature and is the one exception

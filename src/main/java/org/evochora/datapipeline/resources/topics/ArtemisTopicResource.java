@@ -12,6 +12,8 @@ import jakarta.jms.Connection;
 import jakarta.jms.ConnectionFactory;
 import jakarta.jms.JMSException;
 
+import org.apache.activemq.artemis.api.core.client.FailoverEventType;
+import org.apache.activemq.artemis.jms.client.ActiveMQConnection;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -20,6 +22,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
+import org.evochora.datapipeline.resources.Disturbance;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
@@ -64,6 +67,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         implements IMemoryEstimatable {
     
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicResource.class);
+
+    /** The value of Artemis' reconnect attempts that stands for no limit. */
+    private static final int RECONNECT_FOR_EVER = -1;
     
     /** Fast-path registry of known subscriptions (format: "topicName::subscriptionName"). */
     private static final Set<String> knownSubscriptions = ConcurrentHashMap.newKeySet();
@@ -77,6 +83,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     // Writer: pooled session factory — each send borrows a session from the pool.
     // Avoids TCP round-trips for session creation while keeping thread safety.
     private final JmsPoolConnectionFactory writerPool;
+
+    /** Whether the broker is away, and the lines in the log that tell of it. */
+    private final Disturbance disturbance;
 
     /** What the resource asks its broker beyond sending and receiving. */
     private final BrokerManagement broker;
@@ -107,6 +116,8 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         super(name, options);
         
         ArtemisTopicOptions topicOptions = ArtemisTopicOptions.fromConfig(name, options);
+        this.disturbance = new Disturbance(log,
+            "Topic resource '" + name + "' (broker " + topicOptions.brokerUrl() + ")", this::recordError);
         this.brokerUrl = topicOptions.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
         this.baseTopicName = topicOptions.topicName();
@@ -128,6 +139,8 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
             this.connectionFactory.setUser(topicOptions.username());
             this.connectionFactory.setPassword(topicOptions.password());
+            // A connection that is lost is set up again, however long the broker is away
+            this.connectionFactory.setReconnectAttempts(RECONNECT_FOR_EVER);
             this.connectionFactory.setConsumerWindowSize(topicOptions.consumerWindowSize());
 
             // Writer pool: wraps the raw factory to pool sessions for send operations.
@@ -138,7 +151,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             this.writerPool.start();
 
             // Connection for what the resource asks its broker beyond sending and receiving
-            this.broker = new BrokerManagement(createConnection(), connectionFactory.getCallTimeout());
+            Connection ownConnection = createConnection();
+            watch(ownConnection);
+            this.broker = new BrokerManagement(ownConnection, connectionFactory.getCallTimeout());
 
             log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claimTimeout={}s)",
                 name, brokerUrl, effectiveTopicName, claimTimeoutSeconds);
@@ -371,6 +386,44 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     // =========================================================================
     // Journal Retention API
     // =========================================================================
+
+    /**
+     * Has the given connection tell this resource when it loses its broker and when it has it
+     * back, which Artemis knows before any operation fails: a receive simply waits through an
+     * outage.
+     *
+     * @param connection a connection of this resource
+     * @throws JMSException if the connection takes no listener
+     */
+    private void watch(Connection connection) throws JMSException {
+        ((ActiveMQConnection) connection).setFailoverListener(event -> {
+            if (event == FailoverEventType.FAILURE_DETECTED) {
+                disturbance.began("the connection to the broker is lost");
+            } else if (event == FailoverEventType.FAILOVER_COMPLETED) {
+                disturbance.ended();
+            }
+        });
+    }
+
+    /**
+     * What this resource knows about a disturbance of its broker. Its readers and writers report
+     * their attempts here.
+     *
+     * @return the resource's disturbance record
+     */
+    Disturbance disturbance() {
+        return disturbance;
+    }
+
+    /**
+     * How long to wait before an operation that failed is tried again: the interval at which the
+     * connection itself is tried again.
+     *
+     * @return the interval in milliseconds
+     */
+    long retryIntervalMs() {
+        return connectionFactory.getRetryInterval();
+    }
 
     /**
      * Whether the broker has a queue of the given name. A reader asks this before it subscribes,

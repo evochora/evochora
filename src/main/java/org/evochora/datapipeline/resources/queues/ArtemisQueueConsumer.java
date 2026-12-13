@@ -170,42 +170,85 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
      * @return the messages taken, empty if a first message did not come in time
      */
     private List<jakarta.jms.Message> takeMessages(int maxSize, boolean withoutWaiting, long deadlineMs) {
-        List<jakarta.jms.Message> messages = new ArrayList<>();
-        try {
-            MessageConsumer consumer = session.createConsumer(destination);
+        // A receive that fails for the broker is repeated until the deadline. The caller gets
+        // nothing then, as when no message came, and is never handed the failure.
+        while (true) {
+            List<jakarta.jms.Message> messages = new ArrayList<>();
             try {
-                // Messages that are there already
-                receiveAvailable(consumer, messages, maxSize);
-                if (!messages.isEmpty() || withoutWaiting) {
-                    return messages;
-                }
-
-                // The queue was empty: wait for the first message
-                jakarta.jms.Message first = receiveWaiting(consumer, deadlineMs);
-                if (first == null) {
-                    return messages;
-                }
-                messages.add(first);
-
-                // Wait for more to join it only if the batch has room and no further message
-                // waits in the queue, that is, the producer is slow
-                if (messages.size() < maxSize && queue.coalescingDelayMs() > 0 && queue.hasNoWaitingMessage()) {
-                    waitForMore(queue.coalescingDelayMs());
-                }
+                takeOnce(messages, maxSize, withoutWaiting, deadlineMs);
                 if (!cancelled) {
-                    receiveAvailable(consumer, messages, maxSize);
+                    queue.disturbance().attemptSucceeded();
                 }
                 return messages;
-            } finally {
-                consumer.close();
+            } catch (JMSException e) {
+                if (cancelled) {
+                    return messages;
+                }
+                queue.disturbance().attemptFailed(e.getMessage());
+                handBackAfterAFailedReceive();
+                long leftMs = deadlineMs - System.currentTimeMillis();
+                if (withoutWaiting || leftMs <= 0) {
+                    return new ArrayList<>();
+                }
+                waitForMore(Math.min(queue.retryIntervalMs(), leftMs));
+                if (cancelled) {
+                    return new ArrayList<>();
+                }
             }
-        } catch (JMSException e) {
+        }
+    }
+
+    /**
+     * Takes the messages of one batch in one attempt.
+     *
+     * @param messages the batch, to which the messages are added
+     * @param maxSize the size the batch may reach
+     * @param withoutWaiting whether to take only what is there already
+     * @param deadlineMs the time until which to wait for a first message
+     * @throws JMSException if the broker cannot be asked; the batch then holds what was taken
+     *                      until the failure
+     */
+    private void takeOnce(List<jakarta.jms.Message> messages, int maxSize, boolean withoutWaiting, long deadlineMs)
+            throws JMSException {
+        MessageConsumer consumer = session.createConsumer(destination);
+        try {
+            // Messages that are there already
+            receiveAvailable(consumer, messages, maxSize);
+            if (!messages.isEmpty() || withoutWaiting) {
+                return;
+            }
+
+            // The queue was empty: wait for the first message
+            jakarta.jms.Message first = receiveWaiting(consumer, deadlineMs);
+            if (first == null) {
+                return;
+            }
+            messages.add(first);
+
+            // Wait for more to join it only if the batch has room and no further message
+            // waits in the queue, that is, the producer is slow
+            if (messages.size() < maxSize && queue.coalescingDelayMs() > 0 && queue.hasNoWaitingMessage()) {
+                waitForMore(queue.coalescingDelayMs());
+            }
             if (!cancelled) {
-                log.warn("Failed to receive from queue '{}' (received {} before error): {}",
-                    queue.getQueueName(), messages.size(), e.getMessage());
-                recordError("RECEIVE_FAILED", "Failed during batch receive", e.getMessage());
+                receiveAvailable(consumer, messages, maxSize);
             }
-            return messages;
+            return;
+        } finally {
+            consumer.close();
+        }
+    }
+
+    /**
+     * Rolls the session back after a receive that failed: what it had taken can no longer be
+     * acknowledged and is delivered again. With the broker away the rollback fails as well, and
+     * the broker returns the messages itself.
+     */
+    private void handBackAfterAFailedReceive() {
+        try {
+            session.rollback();
+        } catch (JMSException | RuntimeException e) {
+            log.debug("Rollback after a failed receive on queue '{}': {}", queue.getQueueName(), e.getMessage());
         }
     }
 

@@ -23,6 +23,8 @@ import jakarta.jms.Queue;
 import jakarta.jms.Session;
 
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
+import org.apache.activemq.artemis.api.core.client.FailoverEventType;
+import org.apache.activemq.artemis.jms.client.ActiveMQConnection;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -34,6 +36,7 @@ import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
+import org.evochora.datapipeline.resources.Disturbance;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
@@ -104,9 +107,15 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
+    /** The value of Artemis' reconnect attempts that stands for no limit. */
+    private static final int RECONNECT_FOR_EVER = -1;
+
     private final String brokerUrl;
     private final String username;
     private final String password;
+
+    /** Whether the broker is away, and the lines in the log that tell of it. */
+    private final Disturbance disturbance;
 
     /** The codec a message is compressed with before it is sent, and whether it changes the bytes at all. */
     private final ICompressionCodec compression;
@@ -159,6 +168,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         this.coalescingDelayMs = queueOptions.coalescingDelayMs();
         this.metricsWindowSeconds = queueOptions.metricsWindowSeconds();
         this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
+        this.disturbance = new Disturbance(log,
+            "Queue resource '" + name + "' (broker " + brokerUrl + ")", this::recordError);
         this.compression = queueOptions.compression();
         this.compresses = !(compression instanceof NoneCodec);
         try {
@@ -176,6 +187,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
             this.connectionFactory.setUser(username);
             this.connectionFactory.setPassword(password);
+            // A connection that is lost is set up again, however long the broker is away
+            this.connectionFactory.setReconnectAttempts(RECONNECT_FOR_EVER);
             // No consumer buffers messages ahead of its receive: a consumer is open only while it
             // takes one batch, and what it had buffered beyond that would go back to the queue
             // when it closes.
@@ -192,6 +205,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
             // Connection for the consumers, which create their sessions on it
             this.consumerConnection = createTrackedConnection();
+            watch(consumerConnection);
             this.broker = new BrokerManagement(consumerConnection, connectionFactory.getCallTimeout());
 
             // Configure queue-specific address settings (BLOCK policy with byte-based limit)
@@ -408,11 +422,11 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         byte[] data = serialize(element);
         try {
             sendMessage(data);
+            disturbance.attemptSucceeded();
             throughputCounter.recordCount();
             return true;
         } catch (JMSException e) {
-            log.warn("Failed to offer message to queue '{}'", queueName);
-            recordError("OFFER_FAILED", "Failed to send message", e.getMessage());
+            disturbance.attemptFailed(e.getMessage());
             return false;
         }
     }
@@ -425,15 +439,21 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     @Override
     public void put(T element) throws InterruptedException {
         byte[] data = serialize(element);
-        try {
-            sendMessage(data);
-            throughputCounter.recordCount();
-        } catch (JMSException e) {
-            if (CauseChain.isInterruptInduced(e)) {
-                throw new InterruptedException("put() interrupted");
+        // Returns once the broker has accepted the message. A send that fails is repeated: the
+        // caller waits through a disturbance and learns of nothing but its own interruption.
+        while (true) {
+            try {
+                sendMessage(data);
+                disturbance.attemptSucceeded();
+                throughputCounter.recordCount();
+                return;
+            } catch (JMSException e) {
+                if (CauseChain.isInterruptInduced(e)) {
+                    throw new InterruptedException("put() interrupted");
+                }
+                disturbance.attemptFailed(e.getMessage());
+                Thread.sleep(retryIntervalMs());
             }
-            log.error("Failed to put message to queue '{}'", queueName);
-            throw new RuntimeException("Failed to put message to queue: " + queueName, e);
         }
     }
 
@@ -447,12 +467,14 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         byte[] data = serialize(element);
         try {
             sendMessageWithTimeout(data, unit.toMillis(timeout));
+            disturbance.attemptSucceeded();
             throughputCounter.recordCount();
             return true;
         } catch (JMSException e) {
             if (CauseChain.isInterruptInduced(e)) {
                 throw new InterruptedException("offer() interrupted");
             }
+            // Also the answer when the time ran out because the queue is full, which is no disturbance
             return false;
         }
     }
@@ -508,6 +530,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      */
     private void sendMessageWithTimeout(byte[] data, long timeoutMs) throws JMSException {
         try (ActiveMQConnectionFactory timeoutFactory = new ActiveMQConnectionFactory(brokerUrl, username, password)) {
+            timeoutFactory.setReconnectAttempts(RECONNECT_FOR_EVER);
             timeoutFactory.setBlockOnDurableSend(true);
             timeoutFactory.setCallTimeout(timeoutMs);
             if (producerWindowSize > 0) {
@@ -543,6 +566,44 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // =========================================================================
     // What the consumers of this queue share
     // =========================================================================
+
+    /**
+     * Has the given connection tell this resource when it loses its broker and when it has it
+     * back, which Artemis knows before any operation fails: a receive simply waits through an
+     * outage.
+     *
+     * @param connection a connection of this resource
+     * @throws JMSException if the connection takes no listener
+     */
+    private void watch(Connection connection) throws JMSException {
+        ((ActiveMQConnection) connection).setFailoverListener(event -> {
+            if (event == FailoverEventType.FAILURE_DETECTED) {
+                disturbance.began("the connection to the broker is lost");
+            } else if (event == FailoverEventType.FAILOVER_COMPLETED) {
+                disturbance.ended();
+            }
+        });
+    }
+
+    /**
+     * What this resource knows about a disturbance of its broker. A consumer reports its
+     * attempts to receive here.
+     *
+     * @return the resource's disturbance record
+     */
+    Disturbance disturbance() {
+        return disturbance;
+    }
+
+    /**
+     * How long to wait before an operation that failed is tried again: the interval at which the
+     * connection itself is tried again.
+     *
+     * @return the interval in milliseconds
+     */
+    long retryIntervalMs() {
+        return connectionFactory.getRetryInterval();
+    }
 
     /**
      * The name of the JMS queue the messages are in.

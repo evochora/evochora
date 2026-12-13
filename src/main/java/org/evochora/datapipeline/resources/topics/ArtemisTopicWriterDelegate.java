@@ -63,39 +63,42 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
         // Always get the latest topic name from the parent resource, as it can change when the runId is set.
         final String currentTopicName = parent.getTopicName();
 
-        try {
-            // Borrow a pooled connection+session, send, then return to pool.
-            try (Connection conn = writerPool.createConnection()) {
-                conn.start();
-                try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-                    Topic topic = session.createTopic(currentTopicName);
-                    MessageProducer producer = session.createProducer(topic);
-                    producer.setDeliveryMode(DeliveryMode.PERSISTENT);
+        // Returns once the broker has accepted the message. A send that fails is repeated: the
+        // caller waits through a disturbance and learns of nothing but its own interruption.
+        while (true) {
+            try {
+                // Borrow a pooled connection+session, send, then return to pool.
+                try (Connection conn = writerPool.createConnection()) {
+                    conn.start();
+                    try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
+                        Topic topic = session.createTopic(currentTopicName);
+                        MessageProducer producer = session.createProducer(topic);
+                        producer.setDeliveryMode(DeliveryMode.PERSISTENT);
 
-                    BytesMessage message = session.createBytesMessage();
-                    message.writeBytes(envelope.toByteArray());
+                        BytesMessage message = session.createBytesMessage();
+                        message.writeBytes(envelope.toByteArray());
 
-                    // Add properties for filtering/routing
-                    message.setStringProperty("message_id", envelope.getMessageId());
+                        // Add properties for filtering/routing
+                        message.setStringProperty("message_id", envelope.getMessageId());
 
-                    producer.send(message);
-                    log.debug("Sent message to Artemis topic: {}", currentTopicName);
+                        producer.send(message);
+                        log.debug("Sent message to Artemis topic: {}", currentTopicName);
 
-                    // Record metrics (O(1) - AtomicLong increment + SlidingWindowCounter)
-                    parent.recordWrite();
+                        // Record metrics (O(1) - AtomicLong increment + SlidingWindowCounter)
+                        parent.recordWrite();
+                    }
                 }
+                parent.disturbance().attemptSucceeded();
+                return;
+            } catch (JMSException e) {
+                // Check if this is caused by thread interruption (graceful shutdown)
+                if (CauseChain.isInterruptInduced(e)) {
+                    log.debug("JMS send interrupted during shutdown (topic: {})", currentTopicName);
+                    throw new InterruptedException("JMS send interrupted");
+                }
+                parent.disturbance().attemptFailed(e.getMessage());
+                Thread.sleep(parent.retryIntervalMs());
             }
-        } catch (JMSException e) {
-            // Check if this is caused by thread interruption (graceful shutdown)
-            if (CauseChain.isInterruptInduced(e)) {
-                log.debug("JMS send interrupted during shutdown (topic: {})", currentTopicName);
-                throw new InterruptedException("JMS send interrupted");
-            }
-
-            // Transient error - log at WARN level (AGENTS.md: Resources use WARN for transient errors)
-            log.warn("Failed to send message to Artemis topic '{}'", currentTopicName);
-            recordError("SEND_FAILED", "JMS send failed", "Topic: " + currentTopicName + ", Cause: " + e.getMessage());
-            throw new RuntimeException("Failed to send JMS message", e);
         }
     }
 

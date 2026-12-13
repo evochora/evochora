@@ -18,6 +18,9 @@ public interface IOutputQueueResource<T> extends IResource {
      * Inserts the specified element into this queue if it is possible to do so immediately without violating
      * capacity restrictions, returning {@code true} upon success and {@code false} if no space is currently
      * available. This is a non-blocking operation.
+     * <p>
+     * A disturbance of what lies behind the queue, such as a broker that cannot be reached, is
+     * answered like a full queue: with {@code false}, not with an exception.
      *
      * @param element the element to add
      * @return {@code true} if the element was added to this queue, else {@code false}
@@ -27,6 +30,11 @@ public interface IOutputQueueResource<T> extends IResource {
     /**
      * Inserts the specified element into this queue, waiting if necessary for space to become available.
      * This is a blocking operation.
+     * <p>
+     * <strong>Disturbance:</strong> the call returns once the queue has accepted the element. A
+     * disturbance of what lies behind the queue, such as a broker that cannot be reached, is not
+     * handed to the caller: the queue tries again until it succeeds, however long that takes, so
+     * that the caller waits through it. The queue reports the disturbance in the log itself.
      *
      * @param element the element to add
      * @throws InterruptedException if interrupted while waiting
@@ -36,6 +44,9 @@ public interface IOutputQueueResource<T> extends IResource {
     /**
      * Inserts the specified element into this queue, waiting up to the specified wait time if necessary
      * for space to become available.
+     * <p>
+     * A disturbance of what lies behind the queue is answered like a queue that stays full: with
+     * {@code false} once the wait time has elapsed, not with an exception.
      *
      * @param element the element to add
      * @param timeout how long to wait before giving up, in units of {@code unit}
