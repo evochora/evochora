@@ -287,6 +287,7 @@ class BrokerOutageIntegrationTest {
             metricsWindowSeconds = 30
             estimatedBytesPerItem = 0
             compression { enabled = false }
+            emptyOnStart = true
             """).withFallback(ConfigFactory.parseMap(Map.of("brokerUrl", brokerUrl, "queueName", name))));
         resources.add(queue);
         return queue;

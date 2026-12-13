@@ -186,9 +186,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             // Configure queue-specific address settings (BLOCK policy with byte-based limit)
             configureQueueAddressSettings();
 
-            // Purge stale messages from a previous run (broker persistence survives restarts,
-            // but downstream consumers expect a fresh simulationRunId per run)
-            purgeStaleMessages();
+            // Before any service of this node reads from the queue
+            if (queueOptions.emptyOnStart()) {
+                purgeStaleMessages();
+            }
 
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
@@ -249,11 +250,17 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     /**
-     * Purges all persisted messages from the data queue.
+     * Removes what an earlier run left in the queue.
      * <p>
-     * When the broker uses persistent storage, messages from a previous simulation run
-     * may still be in the queue after a restart. These stale messages would cause
-     * {@code simulationRunId} mismatch errors in downstream consumers.
+     * A node whose simulation engine fills the queue starts with an empty queue: the engine
+     * begins a new run or continues from the storage, and the chunks still in the queue are stale
+     * either way. They have to be gone before a persistence service of the node reads, which
+     * starts before the engine does; a chunk of an earlier run would tie it to that run.
+     * <p>
+     * A node that only persists what the engine of another node sends must not do this: the
+     * chunks in the queue are the ones it is there to write. Whether a node empties the queue is
+     * therefore an option of the resource, since the resource cannot tell which kind of node it
+     * is created in.
      */
     private void purgeStaleMessages() {
         int deleted = broker.removeAllMessages(queueName);

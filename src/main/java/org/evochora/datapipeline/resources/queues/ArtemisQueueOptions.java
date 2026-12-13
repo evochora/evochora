@@ -26,11 +26,13 @@ import com.typesafe.config.Config;
  *                              size of a chunk as the simulation's parameters give it
  * @param compression the codec a message is compressed with before it is sent; the codec that
  *                    leaves the bytes as they are where compression is switched off
+ * @param emptyOnStart whether the queue is emptied when the node starts that this resource
+ *                     belongs to
  */
 record ArtemisQueueOptions(String brokerUrl, String username, String password, String queueName,
                            long maxSizeBytes, int producerWindowSize, int coalescingDelayMs,
                            int metricsWindowSeconds, long estimatedBytesPerItem,
-                           ICompressionCodec compression) {
+                           ICompressionCodec compression, boolean emptyOnStart) {
 
     private static final String BROKER_URL = "brokerUrl";
     private static final String USERNAME = "username";
@@ -41,6 +43,7 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
     private static final String COALESCING_DELAY_MS = "coalescingDelayMs";
     private static final String METRICS_WINDOW_SECONDS = "metricsWindowSeconds";
     private static final String ESTIMATED_BYTES_PER_ITEM = "estimatedBytesPerItem";
+    private static final String EMPTY_ON_START = "emptyOnStart";
     private static final String COMPRESSION_ENABLED = "compression.enabled";
     private static final String COMPRESSION_CODEC = "compression.codec";
     private static final String COMPRESSION_LEVEL = "compression.level";
@@ -62,7 +65,7 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
             reader.requiredString(QUEUE_NAME), reader.requiredLong(MAX_SIZE_BYTES),
             reader.requiredInt(PRODUCER_WINDOW_SIZE), reader.requiredInt(COALESCING_DELAY_MS),
             reader.requiredInt(METRICS_WINDOW_SECONDS), reader.requiredLong(ESTIMATED_BYTES_PER_ITEM),
-            readCompression(reader));
+            readCompression(reader), reader.requiredBoolean(EMPTY_ON_START));
         if (options.maxSizeBytes() <= 0) {
             throw new IllegalArgumentException(MAX_SIZE_BYTES + " must be positive for resource '" + resourceName + "'.");
         }

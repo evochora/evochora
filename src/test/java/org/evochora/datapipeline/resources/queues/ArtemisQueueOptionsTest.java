@@ -33,6 +33,7 @@ class ArtemisQueueOptionsTest {
             codec = "zstd"
             level = 5
         }
+        emptyOnStart = false
         """);
 
     @Test
@@ -50,12 +51,13 @@ class ArtemisQueueOptionsTest {
         assertThat(options.estimatedBytesPerItem()).isZero();
         assertThat(options.compression().getName()).isEqualTo("zstd");
         assertThat(options.compression().getLevel()).isEqualTo(5);
+        assertThat(options.emptyOnStart()).isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"brokerUrl", "username", "password", "queueName", "maxSizeBytes",
         "producerWindowSize", "coalescingDelayMs", "metricsWindowSeconds", "estimatedBytesPerItem",
-        "compression.enabled", "compression.codec", "compression.level"})
+        "compression.enabled", "compression.codec", "compression.level", "emptyOnStart"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> ArtemisQueueOptions.fromConfig("tick-queue", COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)

@@ -154,6 +154,7 @@ class ArtemisQueueResourceTest {
             metricsWindowSeconds = 30
             estimatedBytesPerItem = 0
             compression { enabled = false }
+            emptyOnStart = true
             """);
     }
 
@@ -1366,6 +1367,31 @@ class ArtemisQueueResourceTest {
             assertThat(batch.size()).isEqualTo(1);
             assertThat(batch.iterator().next().getTickStart()).isEqualTo(1000);
             batch.commit();
+        }
+    }
+
+    /**
+     * A node that only persists what the engine of another node sends joins the queue with
+     * emptyOnStart = false. Its start leaves the chunks that wait there.
+     */
+    @Test
+    @DisplayName("A resource that does not empty the queue on start leaves the waiting chunks alone")
+    void aResourceThatDoesNotEmptyOnStartLeavesTheWaitingChunksAlone() throws Exception {
+        queue = newQueue("test-join-to-persist", baseConfig);
+        queue.put(chunk(1));
+        queue.put(chunk(2));
+
+        ArtemisQueueResource<BatchInfo> joining = newQueue("test-join-to-persist",
+            ConfigFactory.parseString("emptyOnStart = false").withFallback(baseConfig));
+        try {
+            try (StreamingBatch<BatchInfo> batch =
+                     consumerOf(joining, "persistence-2").receiveBatch(10, 5, TimeUnit.SECONDS)) {
+                assertThat(ticksOf(batch)).describedAs("the chunks that waited when the resource joined")
+                    .containsExactly(1L, 2L);
+                batch.commit();
+            }
+        } finally {
+            joining.close();
         }
     }
 
