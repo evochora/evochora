@@ -15,6 +15,10 @@ import com.typesafe.config.Config;
  * <strong>Thread Safety:</strong> immutable.
  *
  * @param serverId the InVM server-ID the broker is reached under
+ * @param username the one user the broker knows, as whom every connection logs in
+ * @param password that user's password
+ * @param network where the broker accepts connections from other processes and machines; null
+ *                when it accepts none
  * @param persistenceEnabled whether the broker keeps its messages in journal files
  * @param dataDirectory the directory of the journal files; null exactly when
  *                      {@code persistenceEnabled} is false

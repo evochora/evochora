@@ -272,10 +272,22 @@ public final class BrokerManagement implements AutoCloseable {
     public static final class BrokerManagementException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Creates the exception for a request the broker answered with a rejection, or did not
+         * answer.
+         *
+         * @param message what was asked and what the broker said
+         */
         BrokerManagementException(String message) {
             super(message);
         }
 
+        /**
+         * Creates the exception for a request that failed with an exception of its own.
+         *
+         * @param message what was asked
+         * @param cause the exception the request failed with
+         */
         BrokerManagementException(String message, Throwable cause) {
             super(message, cause);
         }
