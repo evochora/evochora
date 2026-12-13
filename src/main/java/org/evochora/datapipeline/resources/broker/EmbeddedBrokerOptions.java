@@ -45,9 +45,10 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
      *
      * @param config the broker's options
      * @return the options as read
-     * @throws IllegalArgumentException if an option is missing, or journal retention is enabled
-     *                                  for a broker without persistence or for one that does not
-     *                                  force its writes to disk; the message names the option
+     * @throws IllegalArgumentException if an option is missing, or journal retention or the
+     *                                  network is enabled for a broker without persistence or
+     *                                  for one that does not force its writes to disk; the
+     *                                  message names the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static EmbeddedBrokerOptions fromConfig(Config config) {
@@ -75,8 +76,23 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
                 + "kept messages; a message lost when the machine fails would be missing from them.");
         }
 
+        Network network = Network.read(reader);
+        if (network != null && !persistenceEnabled) {
+            throw new IllegalArgumentException(
+                Network.ENABLED + "=true requires " + PERSISTENCE_ENABLED + "=true "
+                + "(broker serverId=" + serverId + "). A node that uses the broker over the network goes on "
+                + "running when the broker's node restarts; without persistence the messages the broker held are gone.");
+        }
+        if (network != null && !forceWritesToDisk) {
+            throw new IllegalArgumentException(
+                Network.ENABLED + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
+                + "(broker serverId=" + serverId + "). A node that uses the broker over the network goes on "
+                + "running when the broker's machine fails; a message the broker confirmed and had not yet "
+                + "written would be missing, and nobody sends it again.");
+        }
+
         return new EmbeddedBrokerOptions(serverId, reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
-            Network.read(reader), persistenceEnabled, dataDirectory, forceWritesToDisk,
+            network, persistenceEnabled, dataDirectory, forceWritesToDisk,
             reader.requiredInt(MAX_DISK_USAGE), journalRetention, AddressSettings.read(reader));
     }
 

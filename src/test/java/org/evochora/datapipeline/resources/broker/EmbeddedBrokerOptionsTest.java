@@ -95,6 +95,26 @@ class EmbeddedBrokerOptionsTest {
     }
 
     @Test
+    void aBrokerThatAcceptsNetworkConnectionsHasToForceItsWritesToDisk() {
+        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(
+                ConfigFactory.parseString("forceWritesToDisk = false, journalRetention.enabled = false")
+                    .withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("network.enabled=true requires forceWritesToDisk=true")
+            .hasMessageContaining("serverId=4");
+    }
+
+    @Test
+    void aBrokerThatAcceptsNetworkConnectionsHasToBePersistent() {
+        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(
+                ConfigFactory.parseString("persistenceEnabled = false, journalRetention.enabled = false")
+                    .withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("network.enabled=true requires persistenceEnabled=true")
+            .hasMessageContaining("serverId=4");
+    }
+
+    @Test
     void theNetworkBlockNamesTheInterfaceAndThePort() {
         EmbeddedBrokerOptions options = EmbeddedBrokerOptions.fromConfig(COMPLETE);
 
@@ -112,9 +132,9 @@ class EmbeddedBrokerOptionsTest {
     }
 
     @Test
-    void aBrokerWithoutJournalRetentionNeedNotForceItsWritesToDisk() {
-        Config notForcing = COMPLETE.withoutPath("journalRetention")
-            .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }"))
+    void aBrokerWithoutJournalRetentionAndWithoutNetworkNeedNotForceItsWritesToDisk() {
+        Config notForcing = COMPLETE.withoutPath("journalRetention").withoutPath("network")
+            .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }, network { enabled = false }"))
             .withValue("forceWritesToDisk", ConfigFactory.parseString("v = false").getValue("v"));
 
         assertThat(EmbeddedBrokerOptions.fromConfig(notForcing).forceWritesToDisk()).isFalse();
@@ -134,8 +154,8 @@ class EmbeddedBrokerOptionsTest {
     @Test
     void aBrokerWithoutPersistenceNeedsNoDataDirectoryAndForcesNothing() {
         Config inMemory = COMPLETE.withoutPath("dataDirectory").withoutPath("forceWritesToDisk")
-            .withoutPath("journalRetention")
-            .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }"))
+            .withoutPath("journalRetention").withoutPath("network")
+            .withFallback(ConfigFactory.parseString("journalRetention { enabled = false }, network { enabled = false }"))
             .withValue("persistenceEnabled", ConfigFactory.parseString("v = false").getValue("v"));
 
         EmbeddedBrokerOptions options = EmbeddedBrokerOptions.fromConfig(inMemory);
