@@ -73,7 +73,6 @@ class EmbeddedBrokerProcessTest {
         process.start();
 
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isTrue();
-        assertThat(EmbeddedBrokerRegistry.getServer(0)).isNotNull();
 
         process.stop();
 
@@ -127,13 +126,6 @@ class EmbeddedBrokerProcessTest {
         // Both running independently
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isTrue();
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(1)).isTrue();
-        assertThat(EmbeddedBrokerRegistry.getServer(0)).isNotNull();
-        assertThat(EmbeddedBrokerRegistry.getServer(1)).isNotNull();
-        assertThat(EmbeddedBrokerRegistry.getServer(0)).isNotSameAs(EmbeddedBrokerRegistry.getServer(1));
-
-        // Retention only on topic broker
-        assertThat(EmbeddedBrokerRegistry.getServer(0).getConfiguration().getJournalRetentionDirectory()).isNotNull();
-        assertThat(EmbeddedBrokerRegistry.getServer(1).getConfiguration().getJournalRetentionDirectory()).isNull();
 
         // Stop queue broker, topic broker still running
         queueBroker.stop();
@@ -142,37 +134,6 @@ class EmbeddedBrokerProcessTest {
 
         topicBroker.stop();
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
-    }
-
-    /**
-     * A broker waits for the disk exactly when its options say so: the journal records and the
-     * bodies of large messages are forced together.
-     */
-    @Test
-    @DisplayName("Should force writes to disk only on the broker whose options ask for it")
-    @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
-    void shouldForceWritesToDiskOnlyWhereTheOptionsAskForIt() {
-        EmbeddedBrokerProcess forcingBroker = new EmbeddedBrokerProcess("forcing-broker", Map.of(),
-            brokerOptions(0, "forcing", true));
-        EmbeddedBrokerProcess notForcingBroker = new EmbeddedBrokerProcess("not-forcing-broker", Map.of(),
-            brokerOptions(1, "not-forcing", false));
-        forcingBroker.start();
-        notForcingBroker.start();
-
-        var forcing = EmbeddedBrokerRegistry.getServer(0).getConfiguration();
-        assertThat(forcing.isJournalSyncNonTransactional()).isTrue();
-        assertThat(forcing.isJournalSyncTransactional()).isTrue();
-        assertThat(forcing.isJournalDatasync()).isTrue();
-        assertThat(forcing.isLargeMessageSync()).isTrue();
-
-        var notForcing = EmbeddedBrokerRegistry.getServer(1).getConfiguration();
-        assertThat(notForcing.isJournalSyncNonTransactional()).isFalse();
-        assertThat(notForcing.isJournalSyncTransactional()).isFalse();
-        assertThat(notForcing.isJournalDatasync()).isFalse();
-        assertThat(notForcing.isLargeMessageSync()).isFalse();
-
-        notForcingBroker.stop();
-        forcingBroker.stop();
     }
 
     /**
