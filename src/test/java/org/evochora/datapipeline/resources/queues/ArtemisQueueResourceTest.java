@@ -874,6 +874,95 @@ class ArtemisQueueResourceTest {
         }
     }
 
+    /** Runs a receive on a thread of its own and returns that thread once the consumer waits for its first chunk. */
+    private static Thread receiveInBackground(IInputQueueResource<BatchInfo> consumer, int maxSize,
+                                              AtomicReference<Object> outcome) {
+        Thread receiver = new Thread(() -> {
+            try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(maxSize, 30, TimeUnit.SECONDS)) {
+                outcome.set(ticksOf(batch));
+                batch.commit();
+            } catch (Throwable t) {
+                outcome.set(t);
+            }
+        }, "background-receiver");
+        receiver.start();
+        await().pollInterval(5, TimeUnit.MILLISECONDS).atMost(5, TimeUnit.SECONDS)
+            .until(() -> consumersWaitingIn(CONSUMER) == 1);
+        return receiver;
+    }
+
+    /** Whether a consumer has taken its first chunk and waits for more to join the batch. */
+    private static boolean aConsumerWaitsForMore() {
+        return Thread.getAllStackTraces().entrySet().stream()
+            .filter(entry -> entry.getKey().getName().startsWith("artemis-queue-consumer-"))
+            .anyMatch(entry -> Arrays.stream(entry.getValue()).anyMatch(frame ->
+                frame.getClassName().equals(ArtemisQueueConsumer.class.getName())
+                    && frame.getMethodName().equals("waitForMore")));
+    }
+
+    /**
+     * A consumer that has taken the first chunk of a batch and finds no further one waiting stays
+     * for the coalescing delay, so that chunks arriving in that time join the batch.
+     */
+    @Test
+    @DisplayName("After the first chunk a consumer waits for more to join the batch")
+    void afterTheFirstChunkAConsumerWaitsForMoreToJoinTheBatch() throws Exception {
+        queue = new ArtemisQueueResource<>("test-coalescing",
+            ConfigFactory.parseString("coalescingDelayMs = 500").withFallback(baseConfig));
+        AtomicReference<Object> outcome = new AtomicReference<>();
+        Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
+
+        queue.put(chunk(1));
+        await().pollInterval(5, TimeUnit.MILLISECONDS).atMost(5, TimeUnit.SECONDS)
+            .until(ArtemisQueueResourceTest::aConsumerWaitsForMore);
+        queue.put(chunk(2));
+        receiver.join(10_000);
+
+        assertThat(outcome.get()).isEqualTo(List.of(1L, 2L));
+    }
+
+    /** A batch that is full after its first chunk has nothing to wait for, so it does not wait. */
+    @Test
+    @DisplayName("A batch that is full after its first chunk does not wait for more")
+    void aBatchThatIsFullDoesNotWaitForMore() throws Exception {
+        queue = new ArtemisQueueResource<>("test-coalescing-full",
+            ConfigFactory.parseString("coalescingDelayMs = 60000").withFallback(baseConfig));
+        AtomicReference<Object> outcome = new AtomicReference<>();
+        Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 1, outcome);
+
+        queue.put(chunk(1));
+        receiver.join(5_000);
+
+        assertThat(outcome.get()).isEqualTo(List.of(1L));
+    }
+
+    /**
+     * A consumer stopped while it waits for more chunks to join the first one has taken that first
+     * chunk already. It hands it back, so that it is delivered again and not acknowledged later
+     * together with another batch.
+     */
+    @Test
+    @DisplayName("A stop during the coalescing delay hands back the chunk already taken")
+    void aStopDuringTheCoalescingDelayHandsBackWhatWasTaken() throws Exception {
+        queue = new ArtemisQueueResource<>("test-stop-coalescing",
+            ConfigFactory.parseString("coalescingDelayMs = 60000").withFallback(baseConfig));
+        IInputQueueResource<BatchInfo> other = consumerOf(queue, "persistence-2");
+        AtomicReference<Object> outcome = new AtomicReference<>();
+        Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
+
+        queue.put(chunk(1));
+        await().pollInterval(5, TimeUnit.MILLISECONDS).atMost(5, TimeUnit.SECONDS)
+            .until(ArtemisQueueResourceTest::aConsumerWaitsForMore);
+        receiver.interrupt();
+        receiver.join(5_000);
+        assertThat(outcome.get()).isInstanceOf(InterruptedException.class);
+
+        try (StreamingBatch<BatchInfo> again = other.receiveBatch(1, 5, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(again)).describedAs("the chunk taken before the stop comes again").containsExactly(1L);
+            again.commit();
+        }
+    }
+
     /**
      * A batch that had to wait for its first chunk still takes as many chunks as it was asked
      * for. The three chunks reach the queue together, in one transaction, so that the others are

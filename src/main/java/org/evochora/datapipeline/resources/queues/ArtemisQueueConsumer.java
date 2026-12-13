@@ -263,8 +263,9 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
                 }
                 messages.add(first);
 
-                // Wait for more to join it only if the queue is still empty, that is, the producer is slow
-                if (queue.coalescingDelayMs() > 0 && queue.isDataQueueEmpty()) {
+                // Wait for more to join it only if the batch has room and no further message
+                // waits in the queue, that is, the producer is slow
+                if (messages.size() < maxSize && queue.coalescingDelayMs() > 0 && queue.hasNoWaitingMessage()) {
                     waitForMore(queue.coalescingDelayMs());
                 }
                 if (!cancelled) {

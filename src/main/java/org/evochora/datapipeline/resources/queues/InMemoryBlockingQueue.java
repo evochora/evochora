@@ -272,9 +272,9 @@ public class InMemoryBlockingQueue<T> extends AbstractResource implements IConte
                 throughputCounter.recordCount();
             }
 
-            // ADAPTIVE COALESCING: Only wait if queue is STILL empty (producer is slow)
+            // ADAPTIVE COALESCING: Only wait if the batch has room and the queue is STILL empty (producer is slow)
             boolean queueStillEmpty = queue.isEmpty();
-            if (coalescingDelayMs > 0 && queueStillEmpty) {
+            if (items.size() < maxSize && coalescingDelayMs > 0 && queueStillEmpty) {
                 try {
                     Thread.sleep(coalescingDelayMs);
                 } catch (InterruptedException e) {

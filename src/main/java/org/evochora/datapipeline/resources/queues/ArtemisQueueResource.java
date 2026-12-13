@@ -638,6 +638,28 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     /**
+     * Whether no message waits in the data queue to be taken. A message a consumer has taken and
+     * not yet acknowledged does not wait, and neither does one the broker holds back for a later
+     * redelivery.
+     *
+     * @return true if no message waits; false if one does or the queue cannot be asked
+     */
+    boolean hasNoWaitingMessage() {
+        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
+        if (server == null) {
+            return false;
+        }
+        try {
+            var queueControl = server.locateQueue(SimpleString.of(queueName));
+            // The broker creates the queue with its first consumer or producer; until then it holds nothing
+            return queueControl == null || queueControl.getMessageCount()
+                - queueControl.getDeliveringCount() - queueControl.getScheduledCount() <= 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
      * Checks if the data queue currently has no messages available.
      *
      * @return true if the queue is known to be empty; false if it holds messages or cannot be asked
