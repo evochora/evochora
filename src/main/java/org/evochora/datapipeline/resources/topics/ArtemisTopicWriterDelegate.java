@@ -2,7 +2,6 @@ package org.evochora.datapipeline.resources.topics;
 
 import jakarta.jms.BytesMessage;
 import jakarta.jms.Connection;
-import jakarta.jms.ConnectionFactory;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
 import jakarta.jms.MessageProducer;
@@ -31,11 +30,8 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicWriterDelegate.class);
 
-    // Session pool shared with other writer delegates via the parent resource
-    private final ConnectionFactory writerPool;
-
     /**
-     * Creates a writer bound to the given topic resource and takes the shared session pool from it.
+     * Creates a writer bound to the given topic resource.
      * <p>
      * No JMS connection is opened here; every send borrows one from the pool and returns it, so the
      * writer holds no broker resources between sends.
@@ -45,7 +41,6 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
      */
     public ArtemisTopicWriterDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
-        this.writerPool = parent.getWriterPool();
     }
 
     @Override
@@ -68,7 +63,7 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
         while (true) {
             try {
                 // Borrow a pooled connection+session, send, then return to pool.
-                try (Connection conn = writerPool.createConnection()) {
+                try (Connection conn = parent.borrowForSending()) {
                     conn.start();
                     try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
                         Topic topic = session.createTopic(currentTopicName);

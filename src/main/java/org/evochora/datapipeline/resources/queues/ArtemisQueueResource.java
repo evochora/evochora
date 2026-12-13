@@ -23,8 +23,6 @@ import jakarta.jms.Queue;
 import jakarta.jms.Session;
 
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
-import org.apache.activemq.artemis.api.core.client.FailoverEventType;
-import org.apache.activemq.artemis.jms.client.ActiveMQConnection;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -38,6 +36,7 @@ import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.Disturbance;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.datapipeline.resources.broker.BrokerConnections;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
@@ -107,12 +106,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
-    /** The value of Artemis' reconnect attempts that stands for no limit. */
-    private static final int RECONNECT_FOR_EVER = -1;
-
     private final String brokerUrl;
-    private final String username;
-    private final String password;
 
     /** Whether the broker is away, and the lines in the log that tell of it. */
     private final Disturbance disturbance;
@@ -127,10 +121,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     private final int coalescingDelayMs;
     private final long estimatedBytesPerItem;
 
-    private final ActiveMQConnectionFactory connectionFactory;
 
-    // Producer: pooled session factory — each send borrows a session from the pool
-    private final JmsPoolConnectionFactory producerPool;
+    // The connections to the broker: one of the resource's own, and pooled ones for sending
+    private final BrokerConnections connections;
 
     // Connection the consumers use; each consumer has its own sessions on it
     private final Connection consumerConnection;
@@ -145,9 +138,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // The consumers created for the services bound to this queue, closed with it
     private final Set<ArtemisQueueConsumer<T>> consumers = ConcurrentHashMap.newKeySet();
 
-    // Track all connections for shutdown
-    private final Set<Connection> openConnections = ConcurrentHashMap.newKeySet();
-
     /**
      * Creates a new Artemis-backed queue resource.
      *
@@ -160,8 +150,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         ArtemisQueueOptions queueOptions = ArtemisQueueOptions.fromConfig(name, options);
         this.brokerUrl = queueOptions.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.username = queueOptions.username();
-        this.password = queueOptions.password();
         this.queueName = queueOptions.queueName();
         this.maxSizeBytes = queueOptions.maxSizeBytes();
         this.producerWindowSize = queueOptions.producerWindowSize();
@@ -183,30 +171,17 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
         this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
 
+        // No consumer buffers messages ahead of its receive: a consumer is open only while it
+        // takes one batch, and what it had buffered beyond that would go back to the queue when
+        // it closes.
+        this.connections = new BrokerConnections(brokerUrl, queueOptions.username(), queueOptions.password(),
+            0, producerWindowSize, 1);
+
         try {
-            this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
-            this.connectionFactory.setUser(username);
-            this.connectionFactory.setPassword(password);
-            // A connection that is lost is set up again, however long the broker is away
-            this.connectionFactory.setReconnectAttempts(RECONNECT_FOR_EVER);
-            // No consumer buffers messages ahead of its receive: a consumer is open only while it
-            // takes one batch, and what it had buffered beyond that would go back to the queue
-            // when it closes.
-            this.connectionFactory.setConsumerWindowSize(0);
-            if (producerWindowSize > 0) {
-                this.connectionFactory.setProducerWindowSize(producerWindowSize);
-            }
-
-            // Producer pool: wraps the raw factory to pool sessions for send operations
-            this.producerPool = new JmsPoolConnectionFactory();
-            this.producerPool.setConnectionFactory(connectionFactory);
-            this.producerPool.setMaxConnections(1);
-            this.producerPool.start();
-
             // Connection for the consumers, which create their sessions on it
-            this.consumerConnection = createTrackedConnection();
-            watch(consumerConnection);
-            this.broker = new BrokerManagement(consumerConnection, connectionFactory.getCallTimeout());
+            this.consumerConnection = connections.open();
+            connections.watch(consumerConnection, disturbance);
+            this.broker = new BrokerManagement(consumerConnection, connections.callTimeoutMs());
 
             // Configure queue-specific address settings (BLOCK policy with byte-based limit)
             configureQueueAddressSettings();
@@ -220,7 +195,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
         } catch (JMSException e) {
             // Clean up any connections created before the failure.
-            // close() iterates openConnections and cascades to sessions/consumers/producers.
+            // close() closes them and everything opened on them.
             try {
                 close();
             } catch (Exception closeEx) {
@@ -289,26 +264,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
     // =========================================================================
     // Connection Management
-    // =========================================================================
-
-    /**
-     * Creates a tracked JMS connection.
-     * <p>
-     * All created connections are tracked for cleanup during {@link #close()}.
-     * Connections are started immediately to allow consuming.
-     *
-     * @return a started JMS connection
-     * @throws JMSException if connection creation fails
-     */
-    private Connection createTrackedConnection() throws JMSException {
-        Connection connection = connectionFactory.createConnection();
-        connection.start();
-        openConnections.add(connection);
-        return connection;
-    }
-
-    // =========================================================================
-    // Serialization
     // =========================================================================
 
     /**
@@ -511,7 +466,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * Sends a serialized message to the data queue using a pooled session.
      */
     private void sendMessage(byte[] data) throws JMSException {
-        try (Connection conn = producerPool.createConnection()) {
+        try (Connection conn = connections.borrowForSending()) {
             conn.start();
             try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
                 Queue queue = session.createQueue(queueName);
@@ -529,13 +484,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * Sends a serialized message using a temporary connection with callTimeout.
      */
     private void sendMessageWithTimeout(byte[] data, long timeoutMs) throws JMSException {
-        try (ActiveMQConnectionFactory timeoutFactory = new ActiveMQConnectionFactory(brokerUrl, username, password)) {
-            timeoutFactory.setReconnectAttempts(RECONNECT_FOR_EVER);
+        try (ActiveMQConnectionFactory timeoutFactory = connections.newConnectionFactory()) {
             timeoutFactory.setBlockOnDurableSend(true);
             timeoutFactory.setCallTimeout(timeoutMs);
-            if (producerWindowSize > 0) {
-                timeoutFactory.setProducerWindowSize(producerWindowSize);
-            }
 
             try (Connection connection = timeoutFactory.createConnection()) {
                 connection.start();
@@ -568,24 +519,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // =========================================================================
 
     /**
-     * Has the given connection tell this resource when it loses its broker and when it has it
-     * back, which Artemis knows before any operation fails: a receive simply waits through an
-     * outage.
-     *
-     * @param connection a connection of this resource
-     * @throws JMSException if the connection takes no listener
-     */
-    private void watch(Connection connection) throws JMSException {
-        ((ActiveMQConnection) connection).setFailoverListener(event -> {
-            if (event == FailoverEventType.FAILURE_DETECTED) {
-                disturbance.began("the connection to the broker is lost");
-            } else if (event == FailoverEventType.FAILOVER_COMPLETED) {
-                disturbance.ended();
-            }
-        });
-    }
-
-    /**
      * What this resource knows about a disturbance of its broker. A consumer reports its
      * attempts to receive here.
      *
@@ -602,7 +535,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @return the interval in milliseconds
      */
     long retryIntervalMs() {
-        return connectionFactory.getRetryInterval();
+        return connections.retryIntervalMs();
     }
 
     /**
@@ -844,29 +777,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
         broker.close();
 
-        // Stop the producer session pool
-        try {
-            producerPool.stop();
-        } catch (Exception e) {
-            log.debug("Error stopping producer pool: {}", e.getMessage());
-        }
-
-        // Close all tracked connections — this cascades to sessions, consumers, producers
-        for (Connection conn : openConnections) {
-            try {
-                conn.close();
-            } catch (Exception e) {
-                // Ignore connection close errors during shutdown
-            }
-        }
-        openConnections.clear();
-
-        // Close the underlying factory (releases thread pools, server locators)
-        try {
-            connectionFactory.close();
-        } catch (Exception e) {
-            log.debug("Error closing connection factory: {}", e.getMessage());
-        }
+        connections.close();
 
         log.debug("ArtemisQueueResource '{}' closed", getResourceName());
     }

@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.topics;
 
+import org.apache.activemq.artemis.api.core.RoutingType;
+import org.apache.activemq.artemis.api.core.QueueConfiguration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -9,14 +11,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.jms.Connection;
-import jakarta.jms.ConnectionFactory;
 import jakarta.jms.JMSException;
 
-import org.apache.activemq.artemis.api.core.QueueConfiguration;
-import org.apache.activemq.artemis.api.core.RoutingType;
-import org.apache.activemq.artemis.api.core.client.FailoverEventType;
-import org.apache.activemq.artemis.jms.client.ActiveMQConnection;
-import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
@@ -25,6 +21,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.Disturbance;
+import org.evochora.datapipeline.resources.broker.BrokerConnections;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
@@ -70,8 +67,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicResource.class);
 
-    /** The value of Artemis' reconnect attempts that stands for no limit. */
-    private static final int RECONNECT_FOR_EVER = -1;
     
     /** Fast-path registry of known subscriptions (format: "topicName::subscriptionName"). */
     private static final Set<String> knownSubscriptions = ConcurrentHashMap.newKeySet();
@@ -79,12 +74,10 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private final String brokerUrl;
     private final int serverId;
     private final String baseTopicName; // Renamed from topicName
-    private final ActiveMQConnectionFactory connectionFactory;
     private final int claimTimeoutSeconds;
 
-    // Writer: pooled session factory — each send borrows a session from the pool.
-    // Avoids TCP round-trips for session creation while keeping thread safety.
-    private final JmsPoolConnectionFactory writerPool;
+    // The connections to the broker: those of the resource and its readers, and pooled ones for sending
+    private final BrokerConnections connections;
 
     /** Whether the broker is away, and the lines in the log that tell of it. */
     private final Disturbance disturbance;
@@ -95,8 +88,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     // The effective topic name, incorporating the runId if set
     private volatile String effectiveTopicName;
     
-    // Track connections to close them on shutdown
-    private final Set<Connection> openConnections = ConcurrentHashMap.newKeySet();
     
     // Track reader delegates for stuck message detection
     private final Set<ArtemisTopicReaderDelegate<T>> readerDelegates = ConcurrentHashMap.newKeySet();
@@ -136,26 +127,14 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 + "The broker process must start before the pipeline.");
         }
 
-        // Create ConnectionFactory and writer pool
+        this.connections = new BrokerConnections(brokerUrl, topicOptions.username(), topicOptions.password(),
+            topicOptions.consumerWindowSize(), 0, topicOptions.maxPoolConnections());
+
         try {
-            this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
-            this.connectionFactory.setUser(topicOptions.username());
-            this.connectionFactory.setPassword(topicOptions.password());
-            // A connection that is lost is set up again, however long the broker is away
-            this.connectionFactory.setReconnectAttempts(RECONNECT_FOR_EVER);
-            this.connectionFactory.setConsumerWindowSize(topicOptions.consumerWindowSize());
-
-            // Writer pool: wraps the raw factory to pool sessions for send operations.
-            // One connection is sufficient for InVM; increase for TCP under high throughput.
-            this.writerPool = new JmsPoolConnectionFactory();
-            this.writerPool.setConnectionFactory(connectionFactory);
-            this.writerPool.setMaxConnections(topicOptions.maxPoolConnections());
-            this.writerPool.start();
-
             // Connection for what the resource asks its broker beyond sending and receiving
-            Connection ownConnection = createConnection();
-            watch(ownConnection);
-            this.broker = new BrokerManagement(ownConnection, connectionFactory.getCallTimeout());
+            Connection ownConnection = connections.open();
+            connections.watch(ownConnection, disturbance);
+            this.broker = new BrokerManagement(ownConnection, connections.callTimeoutMs());
 
             log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claimTimeout={}s)",
                 name, brokerUrl, effectiveTopicName, claimTimeoutSeconds);
@@ -264,29 +243,20 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * @throws JMSException if connection creation fails
      */
     protected Connection createConnection() throws JMSException {
-        Connection connection = connectionFactory.createConnection();
-        try {
-            connection.start();
-        } catch (JMSException e) {
-            connection.close();
-            throw e;
-        }
-        openConnections.add(connection);
-        return connection;
+        return connections.open();
     }
 
     /**
-     * Returns the writer session pool for topic writer delegates.
-     * <p>
-     * Writers borrow a pooled session per send, avoiding TCP round-trips for session
-     * creation while maintaining thread safety (JMS sessions are not thread-safe).
+     * Borrows a connection for one send from the pool the writers share. Closing it gives it
+     * back.
      *
-     * @return the shared writer connection pool
+     * @return the connection
+     * @throws JMSException if the broker cannot be reached
      */
-    ConnectionFactory getWriterPool() {
-        return writerPool;
+    Connection borrowForSending() throws JMSException {
+        return connections.borrowForSending();
     }
-    
+
     /**
      * Closes a JMS connection opened by this resource and removes it from the set closed at
      * shutdown.
@@ -299,11 +269,10 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     protected void closeConnection(Connection connection) {
         if (connection != null) {
             try {
-                connection.close();
+                connections.release(connection);
             } catch (JMSException e) {
                 log.warn("Error closing JMS connection");
             }
-            openConnections.remove(connection);
         }
     }
 
@@ -391,24 +360,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     // =========================================================================
 
     /**
-     * Has the given connection tell this resource when it loses its broker and when it has it
-     * back, which Artemis knows before any operation fails: a receive simply waits through an
-     * outage.
-     *
-     * @param connection a connection of this resource
-     * @throws JMSException if the connection takes no listener
-     */
-    private void watch(Connection connection) throws JMSException {
-        ((ActiveMQConnection) connection).setFailoverListener(event -> {
-            if (event == FailoverEventType.FAILURE_DETECTED) {
-                disturbance.began("the connection to the broker is lost");
-            } else if (event == FailoverEventType.FAILOVER_COMPLETED) {
-                disturbance.ended();
-            }
-        });
-    }
-
-    /**
      * Makes sure that no message of this run is lost while no consumer group is subscribed.
      * <p>
      * Artemis keeps a message only for the consumer groups that are subscribed when it is sent.
@@ -445,7 +396,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * @return the interval in milliseconds
      */
     long retryIntervalMs() {
-        return connectionFactory.getRetryInterval();
+        return connections.retryIntervalMs();
     }
 
     /**
@@ -541,29 +492,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
 
         broker.close();
 
-        // Stop writer pool first (returns pooled connections/sessions)
-        try {
-            writerPool.stop();
-        } catch (Exception e) {
-            log.debug("Error stopping writer pool: {}", e.getMessage());
-        }
-
-        // Close all tracked reader connections
-        for (Connection conn : openConnections) {
-            try {
-                conn.close();
-            } catch (Exception e) {
-                // Ignore connection close errors during shutdown
-            }
-        }
-        openConnections.clear();
         readerDelegates.clear();
-
-        // Close the underlying factory (releases server locator, Netty transport channels)
-        try {
-            connectionFactory.close();
-        } catch (Exception e) {
-            log.debug("Error closing connection factory: {}", e.getMessage());
-        }
+        connections.close();
     }
 }
