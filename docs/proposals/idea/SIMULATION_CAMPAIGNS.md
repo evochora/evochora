@@ -95,14 +95,10 @@ hub's broker and receive the notifications that were still open.
   `RowPerChunkStrategy` writes to a local directory must land on the hub, for example in a
   directory the hub exports over NFS.
 - **Topic broker on the hub.** A worker has to reach the hub's topic broker over the network. The
-  embedded broker a node starts accepts connections from its own process only, so today the hub's
-  broker would be an Artemis server installed and configured apart from Evochora. Two things the
-  pipeline relies on do not hold with such a server. It gives a message up after a number of
-  deliveries of its own choosing, where the embedded broker never does. And an indexer whose
-  consumer group joins later gets no replay of the notifications the broker kept, because the
-  replay is started through the embedded server. Either the embedded broker learns to accept
-  connections from other machines, so that the hub's broker carries Evochora's settings, or both
-  are done through the management interface of the external server.
+  embedded broker can serve as that broker: with `network` enabled in `pipeline.broker.topic` it
+  accepts connections from other machines and keeps Evochora's settings, and a topic resource has
+  its broker replay the retained notifications over the connection. Left to do is the hub's node
+  itself, which starts the brokers and none of the pipeline.
 - **Run end.** A run stops by itself at a configured tick and the node exits, so that a finished
   container means a finished run. Today `pauseTicks` only pauses the engine and the node keeps
   running.
