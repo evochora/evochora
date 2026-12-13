@@ -12,7 +12,6 @@ import jakarta.jms.BytesMessage;
 import jakarta.jms.Connection;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
-import jakarta.jms.MessageConsumer;
 import jakarta.jms.MessageProducer;
 import jakarta.jms.Queue;
 import jakarta.jms.Session;
@@ -63,15 +62,16 @@ import com.typesafe.config.ConfigFactory;
  * <strong>Consumers:</strong> The resource does not read from the queue itself. Every service
  * bound to it for reading gets an {@link ArtemisQueueConsumer} with a transacted session of its
  * own, so that what one service commits or hands back is its own batch only. A consumer takes
- * N messages while it holds the drain token and returns a
+ * N messages while it is the one consumer the broker serves and returns a
  * {@link org.evochora.datapipeline.api.resources.queues.StreamingBatch} whose iterator
  * deserializes the payloads one at a time. Peak heap per consumer:
  * {@code N × serializedSize + 1 × deserializedSize}.
  * <p>
- * <strong>Token-Queue Drain Lock:</strong> A second JMS queue ({@code {queueName}.drain-lock})
- * holds exactly one persistent token message, which this resource puts there. A consumer takes
- * the token before it takes messages, so that only one consumer takes at a time, also across
- * JVMs, and gives it back afterwards, before it processes its batch: the consumers write in
+ * <strong>One consumer takes at a time:</strong> the queue is exclusive. The broker gives its
+ * messages to one of the registered consumers only, until that one leaves, and a consumer
+ * registers for the time it takes one batch. A batch therefore holds messages that follow one
+ * another in the queue, whichever process the consumers run in, and a consumer whose connection
+ * breaks ends its turn with it. The consumers process their batches after they have left, in
  * parallel.
  * <p>
  * <strong>Dual-Mode Deployment:</strong> Works both in-process ({@code vm://0}) with
@@ -84,9 +84,8 @@ import com.typesafe.config.ConfigFactory;
  * <ul>
  *   <li>Producer: Session pooling via {@link JmsPoolConnectionFactory} — each send borrows
  *       a pooled session, creates a producer, sends, then returns the session to the pool.</li>
- *   <li>Consumers: per consumer one {@code SESSION_TRANSACTED} session for the messages and one
- *       {@code AUTO_ACKNOWLEDGE} session for the token (the token is consumed on receive and sent
- *       again on release), both used by that consumer's own thread only.</li>
+ *   <li>Consumers: one {@code SESSION_TRANSACTED} session per consumer, used by that
+ *       consumer's own thread only.</li>
  * </ul>
  *
  * @param <T> Protobuf message type held in the queue
@@ -200,9 +199,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             // but downstream consumers expect a fresh simulationRunId per run)
             purgeStaleMessages();
 
-            // Seed the token queue with exactly one token if empty
-            seedTokenIfEmpty();
-
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
 
@@ -238,14 +234,13 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     /**
-     * Configures BLOCK-based address settings for the data queue.
+     * Sets the rules the broker applies to the data queue, before the queue is created.
      * <p>
      * Unlike topics (which use PAGE policy to never block producers), queues use BLOCK
      * policy to provide backpressure. The queue depth is limited by byte size
      * ({@code maxSizeBytes}), enforced natively via Artemis producer credits.
      * <p>
-     * The token queue inherits global "#" defaults (PAGE policy). It only ever holds 0-1
-     * messages, so no special address settings are needed.
+     * The queue is exclusive, so that only one consumer takes messages at a time.
      */
     private void configureQueueAddressSettings() {
         // Artemis rejects settings whose page size is not below the size limit, and assumes its
@@ -255,6 +250,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             + ",\"maxSizeBytes\":" + maxSizeBytes
             + ",\"maxSizeMessages\":-1"       // no limit by message count, the byte size alone counts
             + ",\"defaultMaxConsumers\":-1"   // any number of consumers
+            + ",\"defaultExclusiveQueue\":true" // the broker gives messages to one consumer at a time
             + ",\"pageSizeBytes\":" + pageSizeBytes + "}");
 
         log.debug("Address settings configured: data queue '{}' (BLOCK, maxSizeBytes={})",
@@ -267,40 +263,11 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * When the broker uses persistent storage, messages from a previous simulation run
      * may still be in the queue after a restart. These stale messages would cause
      * {@code simulationRunId} mismatch errors in downstream consumers.
-     * <p>
-     * Only purges the data queue, not the drain-lock token queue
-     * (which is handled independently by {@link #seedTokenIfEmpty}).
      */
     private void purgeStaleMessages() {
         int deleted = broker.removeAllMessages(queueName);
         if (deleted > 0) {
             log.info("Purged {} stale messages from queue '{}'", deleted, queueName);
-        }
-    }
-
-    /**
-     * Seeds the token queue with exactly one persistent token message if it is currently empty.
-     * <p>
-     * Uses a non-blocking receive to check if a token exists, then either returns it
-     * or creates a new one. The token is a persistent empty BytesMessage that survives
-     * broker restarts.
-     *
-     * @throws JMSException if JMS operations fail
-     */
-    private void seedTokenIfEmpty() throws JMSException {
-        try (Session tokenSession = createTokenSession()) {
-            Queue tokenQueue = tokenSession.createQueue(getTokenQueueName());
-            // With AUTO_ACKNOWLEDGE, receiving the token also acknowledges it. The consumer is
-            // closed right away: one that stays registered could be handed the token later.
-            jakarta.jms.Message existingToken;
-            try (MessageConsumer tokenConsumer = tokenSession.createConsumer(tokenQueue)) {
-                existingToken = tokenConsumer.receiveNoWait();
-            }
-            MessageProducer tokenProducer = tokenSession.createProducer(tokenQueue);
-            tokenProducer.setDeliveryMode(DeliveryMode.PERSISTENT);
-            tokenProducer.send(tokenSession.createBytesMessage());
-            log.debug("Token queue '{}' {}", getTokenQueueName(),
-                existingToken != null ? "already seeded (re-sent existing token)" : "seeded with initial token");
         }
     }
 
@@ -568,25 +535,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      */
     int coalescingDelayMs() {
         return coalescingDelayMs;
-    }
-
-    /**
-     * The name of the JMS queue that holds the drain token.
-     *
-     * @return the token queue name
-     */
-    String getTokenQueueName() {
-        return queueName + ".drain-lock";
-    }
-
-    /**
-     * Creates a session for the drain token, in which a token is acknowledged when it is received.
-     *
-     * @return the session
-     * @throws JMSException if the session cannot be created
-     */
-    Session createTokenSession() throws JMSException {
-        return consumerConnection.createSession(false, Session.AUTO_ACKNOWLEDGE);
     }
 
     /**

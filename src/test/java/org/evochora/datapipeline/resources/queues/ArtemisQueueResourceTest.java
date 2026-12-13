@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.queues;
 
+import jakarta.jms.MessageConsumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -59,7 +60,7 @@ import jakarta.jms.Session;
  * Integration tests for ArtemisQueueResource.
  * <p>
  * Tests verify end-to-end functionality including receiveBatch round-trips,
- * token-based drain lock, competing consumers, backpressure,
+ * one consumer taking at a time, competing consumers, backpressure,
  * adaptive coalescing, and memory estimation.
  * <p>
  * <b>Note:</b> All tests share the singleton embedded broker instance.
@@ -247,7 +248,7 @@ class ArtemisQueueResourceTest {
     }
 
     @Test
-    @DisplayName("Should receive batch with timeout and token lock")
+    @DisplayName("Should receive batch with timeout")
     void shouldReceiveBatchWithTimeout() throws Exception {
         queue = new ArtemisQueueResource<>("test-drain-timeout", baseConfig);
 
@@ -307,7 +308,7 @@ class ArtemisQueueResourceTest {
     }
 
     // =========================================================================
-    // Competing Consumers — Token Lock Guarantee
+    // Competing Consumers — One Takes at a Time
     // =========================================================================
 
     @Test
@@ -322,10 +323,10 @@ class ArtemisQueueResourceTest {
         }
 
         // Each consumer receives a batch, then simulates processing time.
-        // During processing (outside drainLock), the other consumer can enter receiveBatch.
+        // During processing, after it has left the queue, the other consumer can enter receiveBatch.
         // The window the second consumer has to reach its own batch in. What it must cover is not
-        // computation but the drain token's round trip: the first consumer hands it back as a
-        // persistent message, which the broker journals before the next consumer can take it.
+        // computation but the change of turn: the first consumer leaves the queue, and the broker
+        // then serves the next one.
         // That trip has been seen to take upwards of a tenth of a second on a loaded machine,
         // so the window is set an order of magnitude above it rather than above the arithmetic.
         long processingTimeMs = 500;
@@ -385,9 +386,9 @@ class ArtemisQueueResourceTest {
                         } else {
                             emptyDraws[slot]++;
                         }
-                        // An empty batch does not mean the queue has run dry. The drain token
-                        // travels back to the next consumer as a persistent message through the
-                        // broker, and the non-blocking drain sees only what has already been
+                        // An empty batch does not mean the queue has run dry. The turn passes
+                        // to the next consumer through the broker once the previous one has
+                        // left, and the non-blocking drain sees only what has already been
                         // delivered to the client; either can outlast the receive timeout on a
                         // loaded machine. Leaving on the first empty batch would take a consumer
                         // that is merely early out of the run for good, and the remaining one
@@ -491,8 +492,8 @@ class ArtemisQueueResourceTest {
                 + "the other receives; none of the %d windows did (closest pair %dms apart), so "
                 + "processing was serialised. Elapsed time was %dms. First batch reached each "
                 + "consumer after %s ms, after %s empty draws: a consumer that arrived late but "
-                + "within the run points at the token's round trip outgrowing the %dms processing "
-                + "window, while one that never received points at the drain lock itself.",
+                + "within the run points at the change of turn outgrowing the %dms processing "
+                + "window, while one that never received points at the queue serving one consumer only.",
                 windows.size(), -widestOverlapNanos / 1_000_000, wallElapsedMs,
                 Arrays.toString(new long[] {
                     firstBatchNanos[0] < 0 ? -1 : (firstBatchNanos[0] - wallStart) / 1_000_000,
@@ -692,19 +693,19 @@ class ArtemisQueueResourceTest {
     }
 
     @Test
-    @DisplayName("A stop that interrupts a receive waiting for the drain token ends it as an interrupt")
-    void anInterruptWhileWaitingForTheDrainTokenEndsTheReceiveAsAnInterrupt() throws Exception {
-        queue = new ArtemisQueueResource<>("test-interrupt-token", baseConfig);
-        ArtemisQueueResource<BatchInfo> competitor = new ArtemisQueueResource<>("test-interrupt-token", baseConfig);
+    @DisplayName("A stop that interrupts a receive waiting for its turn ends it as an interrupt")
+    void anInterruptWhileWaitingForItsTurnEndsTheReceiveAsAnInterrupt() throws Exception {
+        queue = new ArtemisQueueResource<>("test-interrupt-turn", baseConfig);
+        ArtemisQueueResource<BatchInfo> competitor = new ArtemisQueueResource<>("test-interrupt-turn", baseConfig);
         try {
-            // The first consumer holds the token while it waits for data; the competitor then waits for the token
+            // The first consumer has its turn while it waits for data; the competitor then waits for its own
             Thread holder = new Thread(() -> {
                 try {
                     reader().receiveBatch(10, 30, TimeUnit.SECONDS).close();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
-            }, "token-holder");
+            }, "turn-holder");
             holder.start();
             await().pollDelay(0, TimeUnit.MILLISECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
             .atMost(5, TimeUnit.SECONDS).until(() -> consumersWaitingIn(CONSUMER) == 1);
@@ -856,11 +857,11 @@ class ArtemisQueueResourceTest {
         }
     }
 
-    /** A consumer that is stopped gives the drain token back, so that the others can go on receiving. */
+    /** A consumer that is stopped ends its turn, so that the others can go on receiving. */
     @Test
     @DisplayName("After one consumer is stopped another one still receives")
     void afterOneConsumerIsStoppedAnotherStillReceives() throws Exception {
-        queue = new ArtemisQueueResource<>("test-stop-token", baseConfig);
+        queue = new ArtemisQueueResource<>("test-stop-turn", baseConfig);
         IInputQueueResource<BatchInfo> stopped = consumerOf(queue, "persistence-1");
         IInputQueueResource<BatchInfo> other = consumerOf(queue, "persistence-2");
 
@@ -961,6 +962,69 @@ class ArtemisQueueResourceTest {
             assertThat(ticksOf(again)).describedAs("the chunk taken before the stop comes again").containsExactly(1L);
             again.commit();
         }
+    }
+
+    /**
+     * Only one consumer takes chunks at a time, whichever resource it belongs to. A resource that
+     * connects to the queue while a consumer is taking, as a second process would, does not give
+     * its own consumer a turn beside the first.
+     */
+    @Test
+    @DisplayName("A resource that joins while a consumer is taking does not let a second consumer take beside it")
+    void aResourceJoiningWhileAConsumerTakesDoesNotLetASecondOneTake() throws Exception {
+        Config waitingForMore = ConfigFactory.parseString("coalescingDelayMs = 60000").withFallback(baseConfig);
+        queue = new ArtemisQueueResource<>("test-join-while-taking", waitingForMore);
+        AtomicReference<Object> outcome = new AtomicReference<>();
+        Thread taking = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
+        queue.put(chunk(1));
+        await().pollInterval(5, TimeUnit.MILLISECONDS).atMost(5, TimeUnit.SECONDS)
+            .until(ArtemisQueueResourceTest::aConsumerWaitsForMore);
+
+        ArtemisQueueResource<BatchInfo> joining = new ArtemisQueueResource<>("test-join-while-taking", waitingForMore);
+        try {
+            queue.put(chunk(2));
+            try (StreamingBatch<BatchInfo> beside =
+                     consumerOf(joining, "persistence-2").receiveBatch(1, 500, TimeUnit.MILLISECONDS)) {
+                assertThat(ticksOf(beside)).describedAs("taken beside the consumer whose turn it is").isEmpty();
+            }
+        } finally {
+            taking.interrupt();
+            taking.join(5_000);
+            joining.close();
+        }
+    }
+
+    /**
+     * A consumer whose connection breaks while it is taking, as when its process dies, holds
+     * nothing back: the broker ends its turn, and what it had taken goes to the next consumer.
+     */
+    @Test
+    @DisplayName("When the connection of a consumer breaks while it is taking, the next consumer gets its chunks")
+    void whenAConsumersConnectionBreaksTheNextConsumerGetsItsChunks() throws Exception {
+        queue = new ArtemisQueueResource<>("test-broken-connection", baseConfig);
+        queue.put(chunk(1));
+        try (ActiveMQConnectionFactory otherProcess = new ActiveMQConnectionFactory("vm://1?consumerWindowSize=0");
+             Connection breaking = otherProcess.createConnection()) {
+            breaking.start();
+            Session session = breaking.createSession(true, Session.SESSION_TRANSACTED);
+            MessageConsumer takingConsumer = session.createConsumer(session.createQueue("test-broken-connection"));
+            assertThat(takingConsumer.receive(5_000)).describedAs("the consumer takes the first chunk").isNotNull();
+
+            queue.put(chunk(2));
+            try (StreamingBatch<BatchInfo> beside = reader().receiveBatch(1, 500, TimeUnit.MILLISECONDS)) {
+                assertThat(ticksOf(beside)).describedAs("taken beside the consumer whose turn it is").isEmpty();
+            }
+        }
+
+        List<Long> received = new ArrayList<>();
+        while (received.size() < 2) {
+            try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
+                assertThat(batch.size()).describedAs("chunks still to come").isPositive();
+                received.addAll(ticksOf(batch));
+                batch.commit();
+            }
+        }
+        assertThat(received).containsExactlyInAnyOrder(1L, 2L);
     }
 
     /**
