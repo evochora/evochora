@@ -1,14 +1,11 @@
 package org.evochora.datapipeline.resources.queues;
 
-import static org.apache.activemq.artemis.api.core.Message.HDR_DUPLICATE_DETECTION_ID;
-
 import java.io.UncheckedIOException;
 import java.io.OutputStream;
 import java.io.InputStream;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
-import java.util.UUID;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -388,7 +385,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         }
         byte[] data = serialize(element);
         try {
-            sendMessage(data, null);
+            sendMessage(data);
             disturbance.attemptSucceeded();
             throughputCounter.recordCount();
             return true;
@@ -408,13 +405,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         byte[] data = serialize(element);
         // Returns once the broker has accepted the message. A send that fails is repeated: the
         // caller waits through a disturbance and learns of nothing but its own interruption.
-        // A send can also fail after the broker has accepted the message, when only its answer
-        // is lost. Every attempt therefore carries the same id, by which the broker recognises
-        // the repetition and drops it.
-        String sendId = UUID.randomUUID().toString();
         while (true) {
             try {
-                sendMessage(data, sendId);
+                sendMessage(data);
                 disturbance.attemptSucceeded();
                 throughputCounter.recordCount();
                 return;
@@ -479,14 +472,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     /**
-     * Sends a serialized message in one attempt, through the sending pool.
-     *
-     * @param data the serialized message
-     * @param sendId the id by which the broker drops a second message of the same send, or null
-     *               for a send that is not repeated
-     * @throws JMSException if the broker did not confirm the message
+     * Sends a serialized message to the data queue using a pooled session.
      */
-    private void sendMessage(byte[] data, String sendId) throws JMSException {
+    private void sendMessage(byte[] data) throws JMSException {
         try (Connection conn = connections.borrowForSending()) {
             conn.start();
             try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
@@ -495,9 +483,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
                     producer.setDeliveryMode(DeliveryMode.PERSISTENT);
                     BytesMessage message = session.createBytesMessage();
                     message.writeBytes(data);
-                    if (sendId != null) {
-                        message.setStringProperty(HDR_DUPLICATE_DETECTION_ID.toString(), sendId);
-                    }
                     producer.send(message);
                 }
             }

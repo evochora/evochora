@@ -1,6 +1,5 @@
 package org.evochora.datapipeline.resources.queues;
 
-import jakarta.jms.QueueBrowser;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -170,42 +169,6 @@ class ArtemisQueueResourceTest {
         assertThatThrownBy(() -> newQueue("refused-queue", wrongPassword))
             .isInstanceOf(RuntimeException.class)
             .hasMessage("Failed to initialize ArtemisQueueResource: refused-queue");
-    }
-
-    /**
-     * A put that is repeated because the broker's answer was lost must not leave the chunk in the
-     * queue twice. Every attempt of a put carries the same id, and the broker drops a message
-     * whose id it has accepted already.
-     */
-    @Test
-    @DisplayName("The broker drops a second message that carries the id of a put")
-    void theBrokerDropsASecondMessageThatCarriesTheIdOfAPut() throws Exception {
-        queue = newQueue("test-repeated-put", baseConfig);
-        queue.put(BatchInfo.newBuilder().setTickStart(1).build());
-
-        try (Connection connection = new ActiveMQConnectionFactory("vm://1").createConnection("tester", "secret");
-             Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-            connection.start();
-            jakarta.jms.Queue destination = session.createQueue("test-repeated-put");
-            String sendId;
-            try (QueueBrowser browser = session.createBrowser(destination)) {
-                sendId = ((jakarta.jms.Message) browser.getEnumeration().nextElement())
-                    .getStringProperty("_AMQ_DUPL_ID");
-            }
-            assertThat(sendId).describedAs("the id the put gave its message").isNotBlank();
-
-            jakarta.jms.Message repeated = session.createBytesMessage();
-            repeated.setStringProperty("_AMQ_DUPL_ID", sendId);
-            session.createProducer(destination).send(repeated);
-        }
-
-        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
-            assertThat(batch.size()).describedAs("chunks in the queue").isEqualTo(1);
-            batch.commit();
-        }
-        try (StreamingBatch<BatchInfo> none = reader().receiveBatch(10, 0, TimeUnit.MILLISECONDS)) {
-            assertThat(none.size()).describedAs("chunks left in the queue").isZero();
-        }
     }
 
     @AfterEach
