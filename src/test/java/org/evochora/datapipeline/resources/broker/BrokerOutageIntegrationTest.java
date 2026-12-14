@@ -1,5 +1,11 @@
 package org.evochora.datapipeline.resources.broker;
 
+import org.evochora.datapipeline.resources.AbstractResource;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Callable;
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -57,6 +63,9 @@ class BrokerOutageIntegrationTest {
 
     private final List<AutoCloseable> resources = new ArrayList<>();
 
+    /** Runs the call that waits for the broker, so that the test can bring the broker back meanwhile. */
+    private final ExecutorService caller = Executors.newSingleThreadExecutor();
+
     @BeforeAll
     static void startBroker(@TempDir Path dataDirectory) throws Exception {
         int port;
@@ -93,7 +102,7 @@ class BrokerOutageIntegrationTest {
             }
             """.formatted(SERVER_ID, port, directory, directory));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
-        brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=200";
+        brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=20";
     }
 
     @AfterAll
@@ -103,6 +112,8 @@ class BrokerOutageIntegrationTest {
 
     @AfterEach
     void closeResources() throws Exception {
+        // Ends a call that still waits for the broker, should a test have failed before it returned
+        caller.shutdownNow();
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
         for (AutoCloseable resource : resources) {
             resource.close();
@@ -121,14 +132,12 @@ class BrokerOutageIntegrationTest {
     void aChunkPutWhileTheBrokerIsAwayArrivesOnceItIsBack() throws Exception {
         ArtemisQueueResource<BatchInfo> queue = queue("outage-put");
         IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
-        Thread restart = brokerAwayFor(2_000);
 
-        long sendingSince = System.nanoTime();
-        queue.put(chunk(1));
+        whileTheBrokerIsAway(queue, () -> {
+            queue.put(chunk(1));
+            return null;
+        });
 
-        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - sendingSince))
-            .describedAs("milliseconds the put waited for the broker").isGreaterThan(1_500);
-        restart.join();
         try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(10, 10, TimeUnit.SECONDS)) {
             assertThat(ticksOf(batch)).containsExactly(1L);
             batch.commit();
@@ -144,22 +153,17 @@ class BrokerOutageIntegrationTest {
         ArtemisQueueResource<BatchInfo> queue = queue("outage-receive");
         IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
         queue.put(chunk(1));
-        Thread restart = brokerAwayFor(4_000);
 
-        // The receive may wait beyond its timeout for the broker and then bring the chunk, or
-        // return empty at its timeout; it does not come back at once, and it does not throw
+        // The receive waits for the broker, beyond its own timeout if need be, and brings the
+        // chunk once the broker is back, or returns empty at its timeout; it does not throw
         List<Long> received = new ArrayList<>();
-        long receivingSince = System.nanoTime();
-        try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(10, 2, TimeUnit.SECONDS)) {
+        try (StreamingBatch<BatchInfo> batch = whileTheBrokerIsAway(queue,
+                () -> consumer.receiveBatch(10, 10, TimeUnit.SECONDS))) {
             received.addAll(ticksOf(batch));
-            assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - receivingSince))
-                .describedAs("milliseconds the receive took").isGreaterThanOrEqualTo(1_900);
             if (batch.size() > 0) {
                 batch.commit();
             }
         }
-
-        restart.join();
         if (received.isEmpty()) {
             try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(10, 10, TimeUnit.SECONDS)) {
                 received.addAll(ticksOf(batch));
@@ -167,7 +171,7 @@ class BrokerOutageIntegrationTest {
             }
         }
         assertThat(received).describedAs("the chunk the broker kept, received once").containsExactly(1L);
-        try (StreamingBatch<BatchInfo> none = consumer.receiveBatch(10, 500, TimeUnit.MILLISECONDS)) {
+        try (StreamingBatch<BatchInfo> none = consumer.receiveBatch(10, 0, TimeUnit.MILLISECONDS)) {
             assertThat(none.size()).describedAs("chunks left in the queue").isZero();
         }
     }
@@ -184,7 +188,7 @@ class BrokerOutageIntegrationTest {
         StreamingBatch<BatchInfo> held = consumer.receiveBatch(10, 5, TimeUnit.SECONDS);
         assertThat(held.size()).isEqualTo(1);
 
-        brokerAwayFor(1_000).join();
+        brokerAwayUntilNoticedBy(queue);
         queue.put(chunk(2));
 
         assertThatThrownBy(held::commit).isInstanceOf(RuntimeException.class);
@@ -214,14 +218,12 @@ class BrokerOutageIntegrationTest {
         ITopicWriter<BatchInfo> writer = writerOf(topic);
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = readerOf(topic);
         topic.setSimulationRun("RUN");
-        Thread restart = brokerAwayFor(2_000);
 
-        long sendingSince = System.nanoTime();
-        writer.send(chunk(1));
+        whileTheBrokerIsAway(topic, () -> {
+            writer.send(chunk(1));
+            return null;
+        });
 
-        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - sendingSince))
-            .describedAs("milliseconds the send waited for the broker").isGreaterThan(1_500);
-        restart.join();
         TopicMessage<BatchInfo, jakarta.jms.Message> message = reader.poll(10, TimeUnit.SECONDS);
         assertThat(message).isNotNull();
         assertThat(message.payload().getTickStart()).isEqualTo(1L);
@@ -240,16 +242,12 @@ class BrokerOutageIntegrationTest {
         topic.setSimulationRun("RUN");
         writer.send(chunk(1));
         assertThat(reader.poll(5, TimeUnit.SECONDS)).describedAs("the message, left unacknowledged").isNotNull();
-        Thread restart = brokerAwayFor(4_000);
 
-        // The poll may wait beyond its timeout for the broker and then bring the message again,
-        // or return nothing at its timeout; it does not come back at once, and it does not throw
-        long pollingSince = System.nanoTime();
-        TopicMessage<BatchInfo, jakarta.jms.Message> again = reader.poll(2, TimeUnit.SECONDS);
-        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - pollingSince))
-            .describedAs("milliseconds the poll took").isGreaterThanOrEqualTo(1_900);
+        // The poll waits for the broker, beyond its own timeout if need be, and brings the
+        // message again once the broker is back, or returns nothing at its timeout; it does not throw
+        TopicMessage<BatchInfo, jakarta.jms.Message> again = whileTheBrokerIsAway(topic,
+            () -> reader.poll(10, TimeUnit.SECONDS));
 
-        restart.join();
         if (again == null) {
             again = reader.poll(10, TimeUnit.SECONDS);
         }
@@ -262,19 +260,32 @@ class BrokerOutageIntegrationTest {
     // Helpers
     // =========================================================================
 
-    /** Stops the broker now and starts it again after the given time; returns the thread that restarts it. */
-    private static Thread brokerAwayFor(long milliseconds) throws Exception {
+    /**
+     * Makes a call while the broker is away: stops the broker, starts the call, and brings the
+     * broker back once the resource has reported the disturbance. The call has to be waiting
+     * still at that moment, which is what waiting through a disturbance means.
+     *
+     * @return what the call returned once the broker was back
+     */
+    private <R> R whileTheBrokerIsAway(AbstractResource resource, Callable<R> call) throws Exception {
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
-        Thread restart = new Thread(() -> {
-            try {
-                Thread.sleep(milliseconds);
-                EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }, "broker-restart");
-        restart.start();
-        return restart;
+        Future<R> waiting = caller.submit(call);
+        awaitDisturbanceReportedBy(resource);
+        assertThat(waiting.isDone()).describedAs("the call returned while the broker was away").isFalse();
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        return waiting.get(10, TimeUnit.SECONDS);
+    }
+
+    /** Stops the broker and starts it again once the resource has reported the disturbance. */
+    private static void brokerAwayUntilNoticedBy(AbstractResource resource) throws Exception {
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(resource);
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+    }
+
+    private static void awaitDisturbanceReportedBy(AbstractResource resource) {
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
+            .until(() -> !resource.getErrors().isEmpty());
     }
 
     private ArtemisQueueResource<BatchInfo> queue(String name) {

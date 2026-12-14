@@ -476,8 +476,10 @@ class ArtemisTopicIntegrationTest {
         BrokerManagement unreachable = new BrokerManagement(closed, 1_000);
         closed.close();
         AtomicInteger failuresLeft = new AtomicInteger(2);
+        // A short interval between two attempts: the reader waits that long after a failed one
         this.topic = new ArtemisTopicResource<>("failed-subscription-test",
-                ConfigFactory.parseMap(Map.of("topicName", "failed-subscription-test")).withFallback(sharedConfig)) {
+                ConfigFactory.parseMap(Map.of("topicName", "failed-subscription-test",
+                    "brokerUrl", "vm://0?retryInterval=20")).withFallback(sharedConfig)) {
             @Override
             boolean queueExistsInBroker(String queueName) {
                 if (failuresLeft.getAndDecrement() > 0) {

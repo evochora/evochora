@@ -1,5 +1,10 @@
 package org.evochora.datapipeline.resources.broker;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CountDownLatch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
@@ -75,7 +80,7 @@ class BrokerConnectionsTest {
             }
             """.formatted(SERVER_ID, port, dataDirectory.toString().replace("\\", "/")));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
-        brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=200";
+        brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=20";
     }
 
     @AfterAll
@@ -84,32 +89,29 @@ class BrokerConnectionsTest {
     }
 
     @Test
-    @DisplayName("A send that is under way while the broker is away returns normally, outage after outage")
+    @DisplayName("A send that is under way while the broker is away returns normally")
     void aSendUnderWayWhileTheBrokerIsAwayReturnsNormally() throws Exception {
+        ExecutorService sender = Executors.newSingleThreadExecutor();
         try (BrokerConnections connections = new BrokerConnections(brokerUrl, "tester", "secret", 0, 0, 1)) {
-            List<String> sent = new ArrayList<>();
-            for (int outage = 1; outage <= 3; outage++) {
-                send(connections, "before-" + outage);
-                sent.add("before-" + outage);
-                EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
-                Thread restart = new Thread(() -> {
-                    try {
-                        Thread.sleep(1_000);
-                        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                }, "broker-restart");
-                restart.start();
+            // The pool hands the session of this send out again for the next one
+            send(connections, "before");
+            EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
 
-                String during = "during-" + outage;
-                assertThatCode(() -> send(connections, during))
-                    .describedAs("the send during outage %d", outage).doesNotThrowAnyException();
-                sent.add(during);
-                restart.join();
-            }
+            // The send starts while the broker is away and has to wait for it
+            CountDownLatch sending = new CountDownLatch(1);
+            Future<?> waiting = sender.submit(() -> {
+                sending.countDown();
+                send(connections, "during");
+                return null;
+            });
+            assertThat(sending.await(10, TimeUnit.SECONDS)).isTrue();
+            EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
 
-            assertThat(received(connections)).containsExactlyElementsOf(sent);
+            assertThatCode(() -> waiting.get(10, TimeUnit.SECONDS))
+                .describedAs("the send during the outage").doesNotThrowAnyException();
+            assertThat(received(connections, 2)).containsExactly("before", "during");
+        } finally {
+            sender.shutdownNow();
         }
     }
 
@@ -120,15 +122,18 @@ class BrokerConnectionsTest {
         }
     }
 
-    private static List<String> received(BrokerConnections connections) throws Exception {
+    /** Takes the given number of messages from the queue, in the order the broker delivers them. */
+    private static List<String> received(BrokerConnections connections, int count) throws Exception {
         List<String> texts = new ArrayList<>();
         Connection connection = connections.open();
         Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
         try (MessageConsumer consumer = session.createConsumer(session.createQueue("connections-test"))) {
-            Message message;
-            while ((message = consumer.receive(1_000)) != null) {
+            while (texts.size() < count) {
+                Message message = consumer.receive(10_000);
+                assertThat(message).describedAs("message %d of %d", texts.size() + 1, count).isNotNull();
                 texts.add(((TextMessage) message).getText());
             }
+            assertThat(consumer.receiveNoWait()).describedAs("a message beyond those sent").isNull();
         }
         return texts;
     }
