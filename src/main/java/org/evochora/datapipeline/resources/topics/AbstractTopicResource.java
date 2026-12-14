@@ -178,9 +178,10 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
                 aware.setSimulationRun(simulationRunId);
             } catch (InterruptedException | RuntimeException e) {
                 // Nobody gets hold of a delegate that could not take the run on, so it is closed here
-                activeDelegates.remove(delegate);
+                AutoCloseable unusable = (AutoCloseable) delegate;
+                activeDelegates.remove(unusable);
                 try {
-                    ((AutoCloseable) delegate).close();
+                    unusable.close();
                 } catch (Exception closing) {
                     e.addSuppressed(closing);
                 }

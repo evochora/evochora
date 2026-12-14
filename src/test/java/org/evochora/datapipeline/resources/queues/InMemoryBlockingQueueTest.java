@@ -179,28 +179,28 @@ public class InMemoryBlockingQueueTest {
     }
 
     @Test
-    void testOfferAll() {
+    void testOfferAll() throws Exception {
         ResourceContext isolatedContext = new ResourceContext("isolated-service", "out", "queue-out", "test-queue", Collections.emptyMap());
         @SuppressWarnings("unchecked")
         IOutputQueueResource<String> isolatedProducer = (IOutputQueueResource<String>) queue.getWrappedResource(isolatedContext);
         assertTrue(isolatedProducer instanceof MonitoredQueueProducer);
-        MonitoredQueueProducer<String> monitoredProducer = (MonitoredQueueProducer<String>) isolatedProducer;
+        try (MonitoredQueueProducer<String> monitoredProducer = (MonitoredQueueProducer<String>) isolatedProducer) {
+            List<String> items = List.of("batch1", "batch2", "batch3", "batch4", "batch5");
+            int count1 = monitoredProducer.offerAll(items);
+            assertEquals(5, count1);
+            assertEquals(5, queue.getMetrics().get("current_size"));
+            assertEquals(5L, monitoredProducer.getMetrics().get("messages_sent"));
 
-        List<String> items = List.of("batch1", "batch2", "batch3", "batch4", "batch5");
-        int count1 = monitoredProducer.offerAll(items);
-        assertEquals(5, count1);
-        assertEquals(5, queue.getMetrics().get("current_size"));
-        assertEquals(5L, monitoredProducer.getMetrics().get("messages_sent"));
+            int count2 = monitoredProducer.offerAll(items);
+            assertEquals(5, count2);
+            assertEquals(10, queue.getMetrics().get("current_size"));
+            assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
 
-        int count2 = monitoredProducer.offerAll(items);
-        assertEquals(5, count2);
-        assertEquals(10, queue.getMetrics().get("current_size"));
-        assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
-
-        int count3 = monitoredProducer.offerAll(List.of("extra1", "extra2"));
-        assertEquals(0, count3);
-        assertEquals(10, queue.getMetrics().get("current_size"));
-        assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
+            int count3 = monitoredProducer.offerAll(List.of("extra1", "extra2"));
+            assertEquals(0, count3);
+            assertEquals(10, queue.getMetrics().get("current_size"));
+            assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
+        }
     }
 
     @Test

@@ -475,44 +475,45 @@ class ArtemisTopicIntegrationTest {
     void aConsumerGroupWhoseFirstSubscriptionFailsStillReceivesTheEarlierMessages() throws Exception {
         // A management access whose connections are closed: asking it fails as an unreachable broker does
         BrokerConnections closed = new BrokerConnections("vm://0", "tester", "secret", 0, 0);
-        BrokerManagement unreachable = new BrokerManagement(closed, new Disturbance(
-            LoggerFactory.getLogger(ArtemisTopicIntegrationTest.class), "A broker that is away", (code, message, details) -> { }));
-        closed.close();
-        AtomicInteger failuresLeft = new AtomicInteger(2);
-        // A short interval between two attempts: the reader waits that long after a failed one
-        this.topic = new ArtemisTopicResource<>("failed-subscription-test",
-                ConfigFactory.parseMap(Map.of("topicName", "failed-subscription-test",
-                    "brokerUrl", "vm://0?retryInterval=20")).withFallback(sharedConfig)) {
-            @Override
-            boolean queueExistsInBroker(String queueName) {
-                if (failuresLeft.getAndDecrement() > 0) {
-                    return unreachable.queueExists(queueName);
+        try (BrokerManagement unreachable = new BrokerManagement(closed, new Disturbance(
+            LoggerFactory.getLogger(ArtemisTopicIntegrationTest.class), "A broker that is away", (code, message, details) -> { }))) {
+            closed.close();
+            AtomicInteger failuresLeft = new AtomicInteger(2);
+            // A short interval between two attempts: the reader waits that long after a failed one
+            this.topic = new ArtemisTopicResource<>("failed-subscription-test",
+                    ConfigFactory.parseMap(Map.of("topicName", "failed-subscription-test",
+                        "brokerUrl", "vm://0?retryInterval=20")).withFallback(sharedConfig)) {
+                @Override
+                boolean queueExistsInBroker(String queueName) {
+                    if (failuresLeft.getAndDecrement() > 0) {
+                        return unreachable.queueExists(queueName);
+                    }
+                    return super.queueExistsInBroker(queueName);
                 }
-                return super.queueExistsInBroker(queueName);
+            };
+            @SuppressWarnings("unchecked")
+            ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+                new ResourceContext("writer", "w", "topic-write", "failed-subscription-test", Map.of()));
+            this.topic.setSimulationRun("TEST-RUN-FAILED-SUBSCRIPTION");
+            for (int i = 1; i <= 3; i++) {
+                writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-FAILED-SUBSCRIPTION").setTickStart(i).build());
             }
-        };
-        @SuppressWarnings("unchecked")
-        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "failed-subscription-test", Map.of()));
-        this.topic.setSimulationRun("TEST-RUN-FAILED-SUBSCRIPTION");
-        for (int i = 1; i <= 3; i++) {
-            writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-FAILED-SUBSCRIPTION").setTickStart(i).build());
-        }
 
-        @SuppressWarnings("unchecked")
-        ITopicReader<BatchInfo, jakarta.jms.Message> group =
-            (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                new ResourceContext("indexer", "i", "topic-read", "failed-subscription-test",
-                    Map.of("consumerGroup", "group")));
+            @SuppressWarnings("unchecked")
+            ITopicReader<BatchInfo, jakarta.jms.Message> group =
+                (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+                    new ResourceContext("indexer", "i", "topic-read", "failed-subscription-test",
+                        Map.of("consumerGroup", "group")));
 
-        Set<Long> received = new HashSet<>();
-        for (int i = 0; i < 3; i++) {
-            TopicMessage<BatchInfo, jakarta.jms.Message> message = group.poll(5, TimeUnit.SECONDS);
-            assertThat(message).describedAs("earlier message %d of 3", i + 1).isNotNull();
-            received.add(message.payload().getTickStart());
-            group.ack(message);
+            Set<Long> received = new HashSet<>();
+            for (int i = 0; i < 3; i++) {
+                TopicMessage<BatchInfo, jakarta.jms.Message> message = group.poll(5, TimeUnit.SECONDS);
+                assertThat(message).describedAs("earlier message %d of 3", i + 1).isNotNull();
+                received.add(message.payload().getTickStart());
+                group.ack(message);
+            }
+            assertThat(received).containsExactlyInAnyOrder(1L, 2L, 3L);
         }
-        assertThat(received).containsExactlyInAnyOrder(1L, 2L, 3L);
     }
 
     /**

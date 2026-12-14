@@ -135,22 +135,22 @@ class AbstractTopicResourceTest {
     @Test
     @DisplayName("A setup for the run that failed is done again when the run is named again")
     void aSetupThatFailedIsDoneAgainWhenTheRunIsNamedAgain() throws Exception {
-        TopicWithFailingSetup topic = new TopicWithFailingSetup(1);
+        try (TopicWithFailingSetup topic = new TopicWithFailingSetup(1)) {
+            assertThatThrownBy(() -> topic.setSimulationRun("RUN")).isInstanceOf(IllegalStateException.class);
+            topic.setSimulationRun("RUN");
 
-        assertThatThrownBy(() -> topic.setSimulationRun("RUN")).isInstanceOf(IllegalStateException.class);
-        topic.setSimulationRun("RUN");
-
-        assertThat(topic.setups).describedAs("attempts to set the topic up for the run").isEqualTo(2);
+            assertThat(topic.setups).describedAs("attempts to set the topic up for the run").isEqualTo(2);
+        }
     }
 
     @Test
     @DisplayName("A setup for the run that succeeded is not done a second time")
     void aSetupThatSucceededIsNotDoneASecondTime() throws Exception {
-        TopicWithFailingSetup topic = new TopicWithFailingSetup(0);
+        try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
+            topic.setSimulationRun("RUN");
+            topic.setSimulationRun("RUN");
 
-        topic.setSimulationRun("RUN");
-        topic.setSimulationRun("RUN");
-
-        assertThat(topic.setups).isEqualTo(1);
+            assertThat(topic.setups).isEqualTo(1);
+        }
     }
 }

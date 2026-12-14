@@ -135,7 +135,7 @@ final class EmbeddedBrokerConfiguration {
     private static void configureSecurity(Configuration artemisConfig) {
         artemisConfig.setSecurityEnabled(true);
         artemisConfig.putSecurityRoles("#", Set.of(
-            new Role(PIPELINE_ROLE, true, true, true, true, true, true, true, true, true, true)));
+            new Role(PIPELINE_ROLE, true, true, true, true, true, true, true, true, true, true, false, false)));
     }
 
     private static void configureDiskUsage(EmbeddedBrokerOptions options, Configuration artemisConfig) {
