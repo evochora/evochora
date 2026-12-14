@@ -64,6 +64,8 @@ public class SnapshotLoader {
      * @throws IOException if storage access fails
      */
     public ResumeCheckpoint loadLatestCheckpoint(String runId) throws IOException {
+        // TODO: Start from the run's watermark instead of from the last batch file, once a run
+        //  has one. PersistenceService can then end its protected section after the write.
         SimulationMetadata metadata = loadMetadata(runId);
 
         Optional<StoragePath> lastBatchOpt = storageRead.findLastBatchFile(runId + "/raw/");
