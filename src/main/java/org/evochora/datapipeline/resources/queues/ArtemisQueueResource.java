@@ -351,20 +351,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         return deserialize(data);
     }
 
-    /**
-     * Whether the queue's address has reached its byte-size limit, for a producer that offers
-     * without waiting.
-     *
-     * @return true if the limit is reached; false if it is not, and also if the broker cannot be
-     *         asked, in which case the send itself shows whether the broker takes the message
-     */
-    boolean isQueueAtCapacity() {
-        try {
-            return broker.addressSize(queueName) >= maxSizeBytes;
-        } catch (BrokerManagementException e) {
-            return false;
-        }
-    }
 
     // =========================================================================
     // What the consumers of this queue share

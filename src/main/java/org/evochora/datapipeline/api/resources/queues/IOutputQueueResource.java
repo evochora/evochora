@@ -22,9 +22,13 @@ public interface IOutputQueueResource<T> extends IResource {
      * A disturbance of what lies behind the queue, such as a broker that cannot be reached, never
      * reaches the caller as an exception. Whether the call then returns {@code false} at once or
      * waits until the disturbance is over depends on the implementation, which says so.
+     * <p>
+     * Optional operation: a queue that holds its writers back while it is full cannot refuse an
+     * element, and does not support this method.
      *
      * @param element the element to add
      * @return {@code true} if the element was added to this queue, else {@code false}
+     * @throws UnsupportedOperationException if this queue cannot refuse an element
      */
     boolean offer(T element);
 
@@ -48,12 +52,16 @@ public interface IOutputQueueResource<T> extends IResource {
      * <p>
      * A disturbance of what lies behind the queue is answered with {@code false}, at the latest
      * once the wait time has elapsed, and not with an exception.
+     * <p>
+     * Optional operation: a queue that holds its writers back while it is full cannot give up
+     * after a time, and does not support this method.
      *
      * @param element the element to add
      * @param timeout how long to wait before giving up, in units of {@code unit}
      * @param unit a {@code TimeUnit} determining how to interpret the timeout parameter
      * @return {@code true} if successful, or {@code false} if the specified waiting time elapses before space is available
      * @throws InterruptedException if interrupted while waiting
+     * @throws UnsupportedOperationException if this queue cannot give up after a time
      */
     boolean offer(T element, long timeout, TimeUnit unit) throws InterruptedException;
 
@@ -72,10 +80,13 @@ public interface IOutputQueueResource<T> extends IResource {
      * of elements successfully added. When using a capacity-restricted queue,
      * this method is generally preferable to {@link #putAll(Collection)},
      * which may block for an non-blocking time if the queue is full.
+     * <p>
+     * Optional operation, as {@link #offer(Object)} is.
      *
      * @param elements the collection of elements to add
      * @return the number of elements added to the queue
      * @throws NullPointerException if the specified collection or any of its elements are null
+     * @throws UnsupportedOperationException if this queue cannot refuse an element
      */
     int offerAll(Collection<T> elements);
 }

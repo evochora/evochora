@@ -3,19 +3,16 @@ package org.evochora.datapipeline.resources.queues;
 import java.util.Collection;
 import java.util.concurrent.TimeUnit;
 
-import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.broker.BrokerSession;
-import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.Message;
 
 import jakarta.jms.BytesMessage;
-import jakarta.jms.Connection;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
 import jakarta.jms.MessageProducer;
@@ -63,27 +60,15 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
     }
 
     /**
-     * {@inheritDoc}
-     * <p>
-     * Asks the broker for the size of the address and returns false if the byte limit is
-     * reached. It returns false as well when the message cannot be sent because the broker
-     * cannot be reached.
+     * Not supported. An Artemis queue holds its writers back while it is full and cannot refuse a
+     * message: a send that has begun waits until the broker takes the message. A writer to this
+     * queue uses {@link #put(Message)}.
+     *
+     * @throws UnsupportedOperationException always
      */
     @Override
-    public synchronized boolean offer(T element) {
-        if (queue.isQueueAtCapacity()) {
-            return false;
-        }
-        byte[] data = queue.serialize(element);
-        try {
-            send(data);
-            connection.attemptSucceeded();
-            queue.recordSent();
-            return true;
-        } catch (JMSException e) {
-            connection.attemptFailed(e);
-            return false;
-        }
+    public boolean offer(T element) {
+        throw offerIsNotSupported();
     }
 
     /**
@@ -112,29 +97,14 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
     }
 
     /**
-     * {@inheritDoc}
-     * <p>
-     * Blocking offer with timeout. Uses a connection of its own whose calls wait no longer than
-     * the timeout, so that a queue that stays full ends the wait.
+     * Not supported, as {@link #offer(Message)} is not: the wait of a send for a full queue has
+     * no time limit, and nothing ends it without leaving open whether the message arrives later.
+     *
+     * @throws UnsupportedOperationException always
      */
     @Override
-    public boolean offer(T element, long timeout, TimeUnit unit) throws InterruptedException {
-        if (connection.isClosed()) {
-            throw new IllegalStateException("The producer on queue '" + queue.getQueueName() + "' is closed");
-        }
-        byte[] data = queue.serialize(element);
-        try {
-            sendWithTimeout(data, unit.toMillis(timeout));
-            queue.disturbance().attemptSucceeded();
-            queue.recordSent();
-            return true;
-        } catch (JMSException e) {
-            if (CauseChain.isInterruptInduced(e)) {
-                throw new InterruptedException("offer() interrupted");
-            }
-            // Also the answer when the time ran out because the queue is full, which is no disturbance
-            return false;
-        }
+    public boolean offer(T element, long timeout, TimeUnit unit) {
+        throw offerIsNotSupported();
     }
 
     /** {@inheritDoc} */
@@ -145,24 +115,19 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
         }
     }
 
-    /** {@inheritDoc} */
+    /**
+     * Not supported, as {@link #offer(Message)} is not.
+     *
+     * @throws UnsupportedOperationException always
+     */
     @Override
     public int offerAll(Collection<T> elements) {
-        if (elements == null) {
-            throw new NullPointerException("elements collection cannot be null");
-        }
-        int count = 0;
-        for (T element : elements) {
-            if (element == null) {
-                throw new NullPointerException("collection cannot contain null elements");
-            }
-            if (offer(element)) {
-                count++;
-            } else {
-                break;
-            }
-        }
-        return count;
+        throw offerIsNotSupported();
+    }
+
+    private UnsupportedOperationException offerIsNotSupported() {
+        return new UnsupportedOperationException("Queue '" + queue.getQueueName() + "' holds its writers back while "
+            + "it is full and cannot refuse a message; use put()");
     }
 
     /**
@@ -182,30 +147,6 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
         BytesMessage message = session.createBytesMessage();
         message.writeBytes(data);
         producer.send(message);
-    }
-
-    /**
-     * Sends a serialized message over a temporary connection whose calls wait no longer than
-     * the given time.
-     */
-    private void sendWithTimeout(byte[] data, long timeoutMs) throws JMSException {
-        try (ActiveMQConnectionFactory timeoutFactory = queue.connections().newConnectionFactory()) {
-            timeoutFactory.setBlockOnDurableSend(true);
-            timeoutFactory.setCallTimeout(timeoutMs);
-
-            try (Connection temporary = timeoutFactory.createConnection()) {
-                temporary.start();
-                try (Session temporarySession = temporary.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-                    try (MessageProducer temporaryProducer =
-                             temporarySession.createProducer(temporarySession.createQueue(queue.getQueueName()))) {
-                        temporaryProducer.setDeliveryMode(DeliveryMode.PERSISTENT);
-                        BytesMessage message = temporarySession.createBytesMessage();
-                        message.writeBytes(data);
-                        temporaryProducer.send(message);
-                    }
-                }
-            }
-        }
     }
 
     /**

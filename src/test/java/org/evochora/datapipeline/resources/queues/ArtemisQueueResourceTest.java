@@ -564,62 +564,23 @@ class ArtemisQueueResourceTest {
     // =========================================================================
 
     @Test
-    @DisplayName("Should offer and receive successfully")
-    void shouldOfferAndReceive() throws Exception {
+    @DisplayName("An Artemis queue does not support offering: it cannot refuse a message")
+    void anArtemisQueueDoesNotSupportOffering() throws Exception {
         queue = newQueue("test-offer", baseConfig);
+        IOutputQueueResource<BatchInfo> producer = producerOf(queue);
+        BatchInfo message = BatchInfo.newBuilder().setTickStart(42).build();
 
-        boolean offered = producerOf(queue).offer(BatchInfo.newBuilder().setTickStart(42).build());
-        assertThat(offered).isTrue();
+        assertThatThrownBy(() -> producer.offer(message))
+            .isInstanceOf(UnsupportedOperationException.class).hasMessageContaining("use put()");
+        assertThatThrownBy(() -> producer.offer(message, 1, TimeUnit.SECONDS))
+            .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> producer.offerAll(List.of(message)))
+            .isInstanceOf(UnsupportedOperationException.class);
 
-        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
-            assertThat(batch.size()).isEqualTo(1);
-            assertThat(batch.iterator().next().getTickStart()).isEqualTo(42);
-            batch.commit();
+        // Nothing of it reached the queue
+        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 0, TimeUnit.SECONDS)) {
+            assertThat(batch.size()).isZero();
         }
-    }
-
-    @Test
-    @DisplayName("Should offerAll and receive all")
-    void shouldOfferAllAndReceiveAll() throws Exception {
-        queue = newQueue("test-offer-all", baseConfig);
-
-        List<BatchInfo> messages = List.of(
-            BatchInfo.newBuilder().setTickStart(1).build(),
-            BatchInfo.newBuilder().setTickStart(2).build(),
-            BatchInfo.newBuilder().setTickStart(3).build()
-        );
-
-        int offered = producerOf(queue).offerAll(messages);
-        assertThat(offered).isEqualTo(3);
-
-        try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
-            assertThat(batch.size()).isEqualTo(3);
-            batch.commit();
-        }
-    }
-
-    @Test
-    @DisplayName("Should return false from offer when byte limit is reached")
-    void shouldOfferReturnFalseWhenFull() throws Exception {
-        Config smallConfig = ConfigFactory.parseString("maxSizeBytes = 1500")
-            .withFallback(baseConfig);
-        queue = newQueue("test-offer-full", smallConfig);
-
-        // Fill the queue until the byte limit is reached
-        int accepted = 0;
-        while (producerOf(queue).offer(BatchInfo.newBuilder().setTickStart(accepted).build())) {
-            accepted++;
-        }
-
-        assertThat(accepted).describedAs("At least one message should fit").isGreaterThan(0);
-
-        // Next offer should return false immediately (non-blocking)
-        long start = System.currentTimeMillis();
-        boolean result = producerOf(queue).offer(BatchInfo.newBuilder().setTickStart(99).build());
-        long elapsed = System.currentTimeMillis() - start;
-
-        assertThat(result).isFalse();
-        assertThat(elapsed).isLessThan(100); // Should be near-instant
     }
 
     // =========================================================================
@@ -637,10 +598,7 @@ class ArtemisQueueResourceTest {
             """).withFallback(baseConfig);
         queue = newQueue("test-backpressure", smallConfig);
 
-        // Fill the queue until the byte limit is reached (using offer to avoid blocking)
-        while (producerOf(queue).offer(BatchInfo.newBuilder().setTickStart(0).build())) {
-            // keep filling
-        }
+        fill(queue);
 
         // Next put should block — verify it blocks for at least 200ms
         AtomicBoolean putCompleted = new AtomicBoolean(false);
@@ -791,29 +749,23 @@ class ArtemisQueueResourceTest {
         assertThat(outcome).isInstanceOf(InterruptedException.class).hasMessage("put() interrupted");
     }
 
-    @Test
-    @DisplayName("A stop that interrupts an offer blocked by a full queue ends it as an interrupt")
-    @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis.*")
-    void anInterruptWhileAnOfferIsBlockedEndsItAsAnInterrupt() throws Exception {
-        queue = fullQueue("test-interrupt-offer");
-
-        Throwable outcome = interruptOnceWaitingIn(PRODUCER_CREDITS,
-            () -> producerOf(queue).offer(BatchInfo.newBuilder().setTickStart(99).build(), 30, TimeUnit.SECONDS));
-
-        assertThat(outcome).isInstanceOf(InterruptedException.class).hasMessage("offer() interrupted");
-    }
-
     /** A queue filled up to its byte limit, so that the next send waits for producer credits. */
-    private ArtemisQueueResource<BatchInfo> fullQueue(String name) {
+    private ArtemisQueueResource<BatchInfo> fullQueue(String name) throws InterruptedException {
         Config smallConfig = ConfigFactory.parseString("""
             maxSizeBytes = 1500
             producerWindowSize = 1
             """).withFallback(baseConfig);
         ArtemisQueueResource<BatchInfo> full = newQueue(name, smallConfig);
-        while (producerOf(full).offer(BatchInfo.newBuilder().setTickStart(0).build())) {
-            // keep filling
-        }
+        fill(full);
         return full;
+    }
+
+    /** Puts messages into the queue until it says that a writer has to wait. */
+    private void fill(ArtemisQueueResource<BatchInfo> queue) throws InterruptedException {
+        IOutputQueueResource<BatchInfo> producer = producerOf(queue);
+        while (queue.getUsageState("queue-out") != UsageState.WAITING) {
+            producer.put(BatchInfo.newBuilder().setTickStart(0).build());
+        }
     }
 
     // =========================================================================
@@ -1273,10 +1225,7 @@ class ArtemisQueueResourceTest {
             .withFallback(baseConfig);
         queue = newQueue("test-usage-full", smallConfig);
 
-        // Fill queue until byte limit is reached
-        while (producerOf(queue).offer(BatchInfo.newBuilder().setTickStart(0).build())) {
-            // keep filling
-        }
+        fill(queue);
 
         assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.WAITING);
         assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.ACTIVE);
