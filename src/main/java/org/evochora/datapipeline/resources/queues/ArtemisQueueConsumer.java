@@ -456,6 +456,12 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
         private final List<jakarta.jms.Message> messages;
         private boolean committed;
 
+        /**
+         * Takes the list over without copying it. The iterator drops each message from it once
+         * its payload is handed out, so the caller must not use the list afterwards.
+         *
+         * @param messages the messages received, in the order of the queue
+         */
         Batch(List<jakarta.jms.Message> messages) {
             this.messages = messages;
         }

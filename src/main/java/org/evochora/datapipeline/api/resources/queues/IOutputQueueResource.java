@@ -46,8 +46,8 @@ public interface IOutputQueueResource<T> extends IResource {
      * Inserts the specified element into this queue, waiting up to the specified wait time if necessary
      * for space to become available.
      * <p>
-     * A disturbance of what lies behind the queue is answered like a queue that stays full: with
-     * {@code false} once the wait time has elapsed, not with an exception.
+     * A disturbance of what lies behind the queue is answered with {@code false}, at the latest
+     * once the wait time has elapsed, and not with an exception.
      *
      * @param element the element to add
      * @param timeout how long to wait before giving up, in units of {@code unit}

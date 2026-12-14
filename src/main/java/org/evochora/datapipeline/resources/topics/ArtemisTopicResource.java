@@ -68,10 +68,10 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicResource.class);
 
     
-    /** Subscriptions this JVM knows to exist in the broker with what they were owed ("topic::subscriptionName"). */
+    /** Subscriptions this JVM knows to exist in the broker with what they were owed (as {@link #subscriptionKey} names them). */
     private static final Set<String> settledSubscriptions = ConcurrentHashMap.newKeySet();
 
-    /** New subscriptions that are still owed the messages sent before them ("topic::subscriptionName"). */
+    /** New subscriptions that are still owed the messages sent before them (as {@link #subscriptionKey} names them). */
     private static final Set<String> subscriptionsOwedTheHistory = ConcurrentHashMap.newKeySet();
     
     private final String brokerUrl;
@@ -421,10 +421,22 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     }
 
     /**
+     * Names a subscription for what this JVM remembers about it. The broker is part of the name:
+     * a topic of the same name at another broker has subscriptions of its own.
+     *
+     * @param topicName the topic
+     * @param subscriptionName the subscription on it
+     * @return the name under which the subscription is remembered
+     */
+    String subscriptionKey(String topicName, String subscriptionName) {
+        return brokerUrl + "::" + topicName + "::" + subscriptionName;
+    }
+
+    /**
      * Whether a subscription needs nothing more in this JVM: it exists in the broker, and it has
      * the messages it was owed.
      *
-     * @param subscription the subscription, as {@code topic::subscriptionName}
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
      * @return true if it is settled
      */
     static boolean isSubscriptionSettled(String subscription) {
@@ -436,7 +448,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * until {@link #settleSubscription(String)}, so that an attempt that fails after the
      * subscription was created in the broker still leads to a replay.
      *
-     * @param subscription the subscription, as {@code topic::subscriptionName}
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
      */
     static void markHistoryOwed(String subscription) {
         subscriptionsOwedTheHistory.add(subscription);
@@ -445,7 +457,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     /**
      * Whether a subscription is still owed the messages sent before it.
      *
-     * @param subscription the subscription, as {@code topic::subscriptionName}
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
      * @return true if a replay is still to be done for it
      */
     static boolean owesHistory(String subscription) {
@@ -455,7 +467,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     /**
      * Notes that a subscription exists in the broker and has what it was owed.
      *
-     * @param subscription the subscription, as {@code topic::subscriptionName}
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
      */
     static void settleSubscription(String subscription) {
         settledSubscriptions.add(subscription);

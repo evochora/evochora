@@ -181,7 +181,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // A subscription is settled once it exists in the broker and has the messages it was
         // owed. Until then every attempt works it out anew, so that an attempt the broker did not
         // answer leaves nothing behind that would make the next one skip the replay.
-        final String subscription = targetTopicName + "::" + targetSubscriptionName;
+        final String subscription = parent.subscriptionKey(targetTopicName, targetSubscriptionName);
         if (!ArtemisTopicResource.isSubscriptionSettled(subscription)) {
             if (!ArtemisTopicResource.owesHistory(subscription) && !parent.queueExistsInBroker(brokerQueueName)) {
                 // The broker does not know the subscription: it is new, and stays owed the history
