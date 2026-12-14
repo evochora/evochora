@@ -158,6 +158,11 @@ class EmbeddedBrokerProcessTest {
     @Test
     @DisplayName("Should deliver a message again however often it is handed back")
     @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
+    // A race inside Artemis when a broker stops right after its last consumer has gone: the task
+    // Artemis scheduled for that consumer runs when the stop has already taken the post office
+    // away. The task would do nothing here; the stop goes on unharmed.
+    @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.utils\\.actors\\.OrderedExecutor",
+        messagePattern = ".*PostOffice\\.getBinding.*\"this\\.postOffice\" is null.*")
     void shouldNeverGiveAMessageUp() throws Exception {
         Config withoutRedeliveryDelay = ConfigFactory.parseString("""
             addressSettings { redeliveryDelayMs = 0, maxRedeliveryDelayMs = 0 }
