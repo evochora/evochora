@@ -119,7 +119,10 @@ final class EmbeddedBrokerConfiguration {
             new TransportConfiguration(InVMAcceptorFactory.class.getName(), params));
         EmbeddedBrokerOptions.Network network = options.network();
         if (network != null) {
-            artemisConfig.addAcceptorConfiguration("network", "tcp://" + network.host() + ":" + network.port());
+            // An IPv6 address stands in brackets in a URI, or its colons are read as the port's
+            String host = network.host().contains(":") && !network.host().startsWith("[")
+                ? "[" + network.host() + "]" : network.host();
+            artemisConfig.addAcceptorConfiguration("network", "tcp://" + host + ":" + network.port());
             log.debug("Broker (serverId={}): accepts network connections on {}:{}",
                 options.serverId(), network.host(), network.port());
         }

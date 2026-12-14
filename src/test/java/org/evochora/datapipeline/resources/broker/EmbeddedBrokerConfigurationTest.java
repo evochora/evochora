@@ -113,6 +113,27 @@ class EmbeddedBrokerConfigurationTest {
     }
 
     @Test
+    @DisplayName("A broker given an IPv6 address keeps both the address and the port")
+    void aBrokerGivenAnIpv6AddressKeepsBothTheAddressAndThePort() throws Exception {
+        Configuration networked = configurationWith("""
+            network {
+                enabled = true
+                host = "::1"
+                port = 61699
+            }
+            """);
+
+        assertThat(networked.getAcceptorConfigurations())
+            .filteredOn(acceptor -> "network".equals(acceptor.getName()))
+            .singleElement()
+            .satisfies(acceptor -> {
+                // In brackets, as a URI writes it; Java reads that form as the address
+                assertThat(String.valueOf(acceptor.getParams().get("host"))).isEqualTo("[::1]");
+                assertThat(String.valueOf(acceptor.getParams().get("port"))).isEqualTo("61699");
+            });
+    }
+
+    @Test
     @DisplayName("A broker accepts only connections that log in")
     void aBrokerAcceptsOnlyConnectionsThatLogIn() throws Exception {
         assertThat(configurationWith("").isSecurityEnabled()).isTrue();

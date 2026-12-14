@@ -249,6 +249,10 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 return null;
             }
             connection.awaitRetry(leftMs);
+            if (System.currentTimeMillis() >= deadlineMs) {
+                // The time the caller gave is over: no further attempt begins
+                return null;
+            }
         }
     }
 
