@@ -107,18 +107,7 @@ public class CompressionCodecFactory {
         String codecName = compressionConfig.getString("codec");
         return compressionConfig.hasPath("level")
             ? create(codecName, compressionConfig.getInt("level"))
-            : create(codecName);
-    }
-
-    /**
-     * Creates the codec of the given name, with the codec's own default level.
-     *
-     * @param codecName the codec's name: "zstd" or "none", in any case
-     * @return the codec
-     * @throws IllegalArgumentException if the name is not a codec's
-     */
-    public static ICompressionCodec create(String codecName) {
-        return byName(codecName, null);
+            : byName(codecName, null);
     }
 
     /**
