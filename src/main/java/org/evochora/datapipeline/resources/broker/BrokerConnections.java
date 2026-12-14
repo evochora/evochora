@@ -82,6 +82,9 @@ public final class BrokerConnections implements AutoCloseable {
         // Artemis waits one retry interval for such a search before a connection attempt fails,
         // and whoever is stopped meanwhile waits with it.
         factory.setUseTopologyForLoadBalancing(false);
+        // A send returns only when the broker has confirmed the message, whatever the URL says:
+        // a queue or topic counts a message as delivered once its send has returned
+        factory.setBlockOnDurableSend(true);
         factory.setConsumerWindowSize(consumerWindowSize);
         if (producerWindowSize > 0) {
             factory.setProducerWindowSize(producerWindowSize);
