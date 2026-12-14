@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.queues;
 
+import org.evochora.junit.extensions.logging.ExpectLog;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.evochora.datapipeline.api.resources.IResource;
 import java.net.ServerSocket;
 import jakarta.jms.MessageConsumer;
@@ -156,6 +158,17 @@ class ArtemisQueueResourceTest {
             compression { enabled = false }
             emptyOnStart = true
             """);
+    }
+
+    @Test
+    @DisplayName("A queue the broker refuses to log in is not created")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize ArtemisQueueResource 'refused-queue'")
+    void aQueueTheBrokerRefusesToLogInIsNotCreated() {
+        Config wrongPassword = ConfigFactory.parseString("password = \"wrong\"").withFallback(baseConfig);
+
+        assertThatThrownBy(() -> newQueue("refused-queue", wrongPassword))
+            .isInstanceOf(RuntimeException.class)
+            .hasMessage("Failed to initialize ArtemisQueueResource: refused-queue");
     }
 
     @AfterEach

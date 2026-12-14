@@ -194,9 +194,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
 
-        } catch (JMSException e) {
-            // Clean up any connections created before the failure.
-            // close() closes them and everything opened on them.
+        } catch (JMSException | RuntimeException e) {
+            // Nobody gets hold of a resource whose construction failed, so what it has opened
+            // so far is closed here. A connection left open would go on reporting disturbances
+            // in the name of a queue the node does not have.
             try {
                 close();
             } catch (Exception closeEx) {
@@ -782,7 +783,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             consumer.close();
         }
 
-        broker.close();
+        // Absent when the construction failed before the broker could be asked
+        if (broker != null) {
+            broker.close();
+        }
 
         connections.close();
 

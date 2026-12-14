@@ -143,6 +143,18 @@ class ArtemisTopicIntegrationTest {
             """);
     }
 
+    @Test
+    @DisplayName("A topic the broker refuses to log in is not created")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize Artemis topic resource 'refused-topic'")
+    void aTopicTheBrokerRefusesToLogInIsNotCreated() {
+        Config wrongPassword = ConfigFactory.parseString("password = \"wrong\", topicName = \"refused-topic\"")
+            .withFallback(sharedConfig);
+
+        assertThatThrownBy(() -> new ArtemisTopicResource<BatchInfo>("refused-topic", wrongPassword))
+            .isInstanceOf(RuntimeException.class)
+            .hasMessage("Failed to initialize Artemis topic: refused-topic");
+    }
+
     @AfterEach
     void cleanup() throws Exception {
         if (topic != null) {

@@ -142,7 +142,11 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claimTimeout={}s)",
                 name, brokerUrl, effectiveTopicName, claimTimeoutSeconds);
 
-        } catch (JMSException e) {
+        } catch (JMSException | RuntimeException e) {
+            // Nobody gets hold of a resource whose construction failed, so what it has opened
+            // so far is closed here. A connection left open would go on reporting disturbances
+            // in the name of a topic the node does not have.
+            connections.close();
             log.error("Failed to initialize Artemis topic resource '{}'", name);
             recordError("INIT_FAILED", "Artemis initialization failed", "Topic: " + name + ", Url: " + brokerUrl);
             throw new RuntimeException("Failed to initialize Artemis topic: " + name, e);
