@@ -68,9 +68,8 @@ class SimulationMetadataIntegrationTest {
     @AfterEach
     void tearDown() throws Exception {
         if (serviceManager != null) {
-            // ServiceManager.stopAll() already closes all AutoCloseable resources
-            // No need to manually close them again here
-            serviceManager.stopAll();
+            // Stops the services and closes the resources, the topics' connection pools among them
+            serviceManager.shutdown();
         }
     }
 
@@ -224,8 +223,9 @@ class SimulationMetadataIntegrationTest {
     // ========== Helper Methods ==========
 
     private Config createIntegrationConfig() {
-        // Generate unique database name for topics (shared by all topics)
+        // A database of its own for each topic: an H2 topic shuts its database down when it closes
         String topicJdbcUrl = "jdbc:h2:mem:test-topics-" + UUID.randomUUID();
+        String batchTopicJdbcUrl = "jdbc:h2:mem:test-batch-topic-" + UUID.randomUUID();
         
         // Build config using HOCON string to avoid Map.of() size limit
         String hoconConfig = String.format("""
@@ -275,7 +275,7 @@ class SimulationMetadataIntegrationTest {
                 batch-topic {
                   className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
                   options {
-                    jdbcUrl = "%2$s"
+                    jdbcUrl = "%4$s"
                     username = "sa"
                     password = ""
                     claimTimeout = 300
@@ -371,7 +371,8 @@ class SimulationMetadataIntegrationTest {
             """,
             tempStorageDir.toAbsolutePath().toString().replace("\\", "/"),
             topicJdbcUrl,
-            programFile.toAbsolutePath().toString().replace("\\", "/")
+            programFile.toAbsolutePath().toString().replace("\\", "/"),
+            batchTopicJdbcUrl
         );
 
         return ConfigFactory.parseString(hoconConfig);

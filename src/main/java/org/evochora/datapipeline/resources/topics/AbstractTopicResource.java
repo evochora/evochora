@@ -394,8 +394,9 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
             try {
                 delegate.close();
             } catch (Exception e) {
-                log.warn("Failed to close delegate for topic '{}'", getResourceName());
-                recordError("DELEGATE_CLOSE_FAILED", "Failed to close delegate", "Topic: " + getResourceName());
+                log.warn("Failed to close delegate for topic '{}': {}", getResourceName(), e.toString());
+                recordError("DELEGATE_CLOSE_FAILED", "Failed to close delegate",
+                    "Topic: " + getResourceName() + ", Cause: " + e);
             }
         }
         activeDelegates.clear();

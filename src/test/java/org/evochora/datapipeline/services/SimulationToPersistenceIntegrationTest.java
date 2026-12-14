@@ -65,7 +65,8 @@ class SimulationToPersistenceIntegrationTest {
     @AfterEach
     void tearDown() {
         if (serviceManager != null) {
-            serviceManager.stopAll();
+            // Stops the services and closes the resources, the topic's connection pool among them
+            serviceManager.shutdown();
         }
     }
 
