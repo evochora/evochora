@@ -41,6 +41,8 @@ public final class BrokerManagement implements AutoCloseable {
     private static final String MANAGEMENT_ADDRESS = "activemq.management";
     /** The code with which the broker rejects a replay when it keeps no retention journal. */
     private static final String NO_RETENTION_CONFIGURED = "AMQ229239";
+    /** The time JMS takes for waiting until a message comes. */
+    private static final long WITHOUT_TIME_LIMIT = 0;
 
     private final long timeoutMs;
     private final BrokerSession connection;
@@ -159,13 +161,19 @@ public final class BrokerManagement implements AutoCloseable {
      *
      * @param address the address whose retained messages to deliver again
      * @param queue the queue of that address to deliver them into
+     * <p>
+     * The broker answers when it has delivered them all, which takes the longer the more its
+     * journal keeps. The answer is therefore waited for without a time limit: a replay taken
+     * for failed while it still runs would be started a second time. The wait ends when the
+     * connection loses the broker.
+     *
      * @return true if the broker replays; false if it keeps no retention journal
      * @throws BrokerManagementException if the replay fails or the broker cannot be asked
      */
     public synchronized boolean replay(String address, String queue) {
         // Artemis takes the target as "address::queue"; a bare queue name it accepts and ignores
         Message answer = request(message -> JMSManagementHelper.putOperationInvocation(
-            message, ResourceNames.BROKER, "replay", address, address + "::" + queue, null));
+            message, ResourceNames.BROKER, "replay", address, address + "::" + queue, null), WITHOUT_TIME_LIMIT);
         try {
             if (JMSManagementHelper.hasOperationSucceeded(answer)) {
                 return true;
@@ -224,6 +232,10 @@ public final class BrokerManagement implements AutoCloseable {
     }
 
     private Message request(RequestContent content) {
+        return request(content, timeoutMs);
+    }
+
+    private Message request(RequestContent content, long answerWithinMs) {
         try {
             Session session = connection.get();
             if (session != requestSession) {
@@ -242,11 +254,13 @@ public final class BrokerManagement implements AutoCloseable {
             content.putInto(request);
             request.setJMSReplyTo(replyQueue);
             requests.send(request);
-            Message answer = replies.receive(timeoutMs);
+            Message answer = replies.receive(answerWithinMs);
             if (answer == null) {
                 // The answer may still arrive; the next request must not take it for its own
                 abandonReplyQueue();
-                throw new BrokerManagementException("The broker did not answer within " + timeoutMs + " ms", null);
+                throw new BrokerManagementException(answerWithinMs == WITHOUT_TIME_LIMIT
+                    ? "The connection to the broker was lost before it answered"
+                    : "The broker did not answer within " + answerWithinMs + " ms", null);
             }
             return answer;
         } catch (BrokerManagementException e) {
