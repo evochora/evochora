@@ -295,11 +295,12 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
                 }
             }
             
-            this.simulationRunId = simulationRunId;
-            
             // Template method: Let subclass perform technology-specific setup
             onSimulationRunSet(simulationRunId);
-            
+
+            // Only now: a setup that failed is done again when the run is named again
+            this.simulationRunId = simulationRunId;
+
             // Propagate run-ID to all existing delegates (created before setSimulationRun was called)
             propagateSimulationRunToDelegates(simulationRunId);
             
