@@ -68,8 +68,11 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicResource.class);
 
     
-    /** Fast-path registry of known subscriptions (format: "topicName::subscriptionName"). */
-    private static final Set<String> knownSubscriptions = ConcurrentHashMap.newKeySet();
+    /** Subscriptions this JVM knows to exist in the broker with what they were owed ("topic::subscriptionName"). */
+    private static final Set<String> settledSubscriptions = ConcurrentHashMap.newKeySet();
+
+    /** New subscriptions that are still owed the messages sent before them ("topic::subscriptionName"). */
+    private static final Set<String> subscriptionsOwedTheHistory = ConcurrentHashMap.newKeySet();
     
     private final String brokerUrl;
     private final int serverId;
@@ -402,54 +405,67 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     /**
      * Whether the broker has a queue of the given name. A reader asks this before it subscribes,
      * to tell a consumer group that is new from one the broker already knows.
-     * <p>
-     * A broker that cannot be asked is a failure, not an answer: taking the queue for existing
-     * would make a new consumer group miss the history, taking it for missing would replay the
-     * history to a group that has processed it.
      *
      * @param queueName the name of the queue (the subscription name)
      * @return true if the queue exists
-     * @throws RuntimeException if the broker cannot be asked
+     * @throws BrokerManagementException if the broker cannot be asked; the reader then tries
+     *                                   again and neither subscribes nor replays before it knows
      */
     boolean queueExistsInBroker(String queueName) {
-        try {
-            return broker.queueExists(queueName);
-        } catch (BrokerManagementException e) {
-            String errorMsg = String.format(
-                "Cannot determine if queue '%s' exists in broker. " +
-                "Broker query failed: %s. " +
-                "Consumer cannot start safely - fix broker connectivity first.",
-                queueName, e.getMessage());
-            log.error(errorMsg);
-            throw new RuntimeException(errorMsg, e);
-        }
+        return broker.queueExists(queueName);
     }
 
     /**
-     * Registers a subscription in the in-memory registry.
-     * <p>
-     * Returns true if this is the first time we've seen this subscription
-     * in the current JVM lifetime. Used as fast-path before broker query.
-     * <p>
-     * <b>Thread Safety:</b> Safe to call concurrently (uses ConcurrentHashMap).
+     * Whether a subscription needs nothing more in this JVM: it exists in the broker, and it has
+     * the messages it was owed.
      *
-     * @param topicName the topic name (address), must not be null
-     * @param subscriptionName the subscription name, must not be null
-     * @return true if newly registered (first time), false if already known
+     * @param subscription the subscription, as {@code topic::subscriptionName}
+     * @return true if it is settled
      */
-    static boolean registerSubscriptionInMemory(String topicName, String subscriptionName) {
-        String key = topicName + "::" + subscriptionName;
-        return knownSubscriptions.add(key);
+    static boolean isSubscriptionSettled(String subscription) {
+        return settledSubscriptions.contains(subscription);
     }
 
     /**
-     * Clears the static in-memory subscription registry.
+     * Notes that a subscription is new and is owed the messages sent before it. The note stays
+     * until {@link #settleSubscription(String)}, so that an attempt that fails after the
+     * subscription was created in the broker still leads to a replay.
+     *
+     * @param subscription the subscription, as {@code topic::subscriptionName}
+     */
+    static void markHistoryOwed(String subscription) {
+        subscriptionsOwedTheHistory.add(subscription);
+    }
+
+    /**
+     * Whether a subscription is still owed the messages sent before it.
+     *
+     * @param subscription the subscription, as {@code topic::subscriptionName}
+     * @return true if a replay is still to be done for it
+     */
+    static boolean owesHistory(String subscription) {
+        return subscriptionsOwedTheHistory.contains(subscription);
+    }
+
+    /**
+     * Notes that a subscription exists in the broker and has what it was owed.
+     *
+     * @param subscription the subscription, as {@code topic::subscriptionName}
+     */
+    static void settleSubscription(String subscription) {
+        settledSubscriptions.add(subscription);
+        subscriptionsOwedTheHistory.remove(subscription);
+    }
+
+    /**
+     * Forgets what this JVM knows about subscriptions.
      * <p>
      * Must be called between tests to prevent stale state from skipping
      * broker queries and replay logic in subsequent test runs.
      */
     static void resetKnownSubscriptionsForTesting() {
-        knownSubscriptions.clear();
+        settledSubscriptions.clear();
+        subscriptionsOwedTheHistory.clear();
     }
 
     /**

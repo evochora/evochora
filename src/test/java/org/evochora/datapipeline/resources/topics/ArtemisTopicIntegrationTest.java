@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.topics;
 
+import org.evochora.datapipeline.resources.broker.BrokerManagement;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.net.ServerSocket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -446,6 +448,54 @@ class ArtemisTopicIntegrationTest {
         assertThat(reader.poll(2, TimeUnit.SECONDS)).isNull();
 
         assertThat(this.topic.getMetrics().get("unreadable_messages").longValue()).isEqualTo(2);
+    }
+
+    /**
+     * A consumer group that subscribes for the first time is owed the messages sent before it.
+     * When that first subscription fails because the broker does not answer the question whether
+     * the group is new, the next attempt still brings them.
+     */
+    @Test
+    @DisplayName("A consumer group whose first subscription fails still receives the earlier messages")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = ".*'failed-subscription-test'.* is disturbed and keeps trying: .*")
+    void aConsumerGroupWhoseFirstSubscriptionFailsStillReceivesTheEarlierMessages() throws Exception {
+        // A management access whose connection is closed: asking it fails as an unreachable broker does
+        Connection closed = new ActiveMQConnectionFactory("vm://0").createConnection("tester", "secret");
+        BrokerManagement unreachable = new BrokerManagement(closed, 1_000);
+        closed.close();
+        AtomicInteger failuresLeft = new AtomicInteger(2);
+        this.topic = new ArtemisTopicResource<>("failed-subscription-test",
+                ConfigFactory.parseMap(Map.of("topicName", "failed-subscription-test")).withFallback(sharedConfig)) {
+            @Override
+            boolean queueExistsInBroker(String queueName) {
+                if (failuresLeft.getAndDecrement() > 0) {
+                    return unreachable.queueExists(queueName);
+                }
+                return super.queueExistsInBroker(queueName);
+            }
+        };
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "w", "topic-write", "failed-subscription-test", Map.of()));
+        this.topic.setSimulationRun("TEST-RUN-FAILED-SUBSCRIPTION");
+        for (int i = 1; i <= 3; i++) {
+            writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-FAILED-SUBSCRIPTION").setTickStart(i).build());
+        }
+
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> group =
+            (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+                new ResourceContext("indexer", "i", "topic-read", "failed-subscription-test",
+                    Map.of("consumerGroup", "group")));
+
+        Set<Long> received = new HashSet<>();
+        for (int i = 0; i < 3; i++) {
+            TopicMessage<BatchInfo, jakarta.jms.Message> message = group.poll(5, TimeUnit.SECONDS);
+            assertThat(message).describedAs("earlier message %d of 3", i + 1).isNotNull();
+            received.add(message.payload().getTickStart());
+            group.ack(message);
+        }
+        assertThat(received).containsExactlyInAnyOrder(1L, 2L, 3L);
     }
 
     /**

@@ -11,6 +11,7 @@ import jakarta.jms.Session;
 import jakarta.jms.Topic;
 
 import org.apache.activemq.artemis.api.jms.ActiveMQJMSConstants;
+import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.api.contracts.TopicEnvelope;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.util.CauseChain;
@@ -100,6 +101,9 @@ public class ArtemisTopicReaderDelegate<T extends Message>
             ensureConsumerInitialized();
             log.debug("Artemis consumer for group '{}' was recreated for new runId '{}'. New subscription: '{}' on topic '{}'.",
                 this.consumerGroup, simulationRunId, this.activeSubscriptionName, this.activeTopicName);
+        } catch (BrokerManagementException e) {
+            // The broker did not answer. The next receive subscribes; nothing is lost by waiting
+            parent.disturbance().attemptFailed(e.getMessage());
         } catch (JMSException e) {
             // This is a critical failure. The reader will not be able to receive messages for the new run.
             String topicName = parent.getTopicName();
@@ -172,23 +176,19 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // and the subscription name carries the topic's name as its prefix.
         String brokerQueueName = targetSubscriptionName;
 
-        // Step 1: Fast-path check - have we seen this subscription in this JVM?
-        boolean firstTimeInJvm = ArtemisTopicResource.registerSubscriptionInMemory(
-            targetTopicName, targetSubscriptionName);
-
-        if (firstTimeInJvm) {
-            // Step 2: Check if queue actually exists in broker (persisted from previous run)
-            boolean queueExistsInBroker = parent.queueExistsInBroker(brokerQueueName);
-
-            if (!queueExistsInBroker) {
-                // This is a truly NEW subscription - will need replay after creation
-                shouldReplay = true;
+        // A subscription is settled once it exists in the broker and has the messages it was
+        // owed. Until then every attempt works it out anew, so that an attempt the broker did not
+        // answer leaves nothing behind that would make the next one skip the replay.
+        final String subscription = targetTopicName + "::" + targetSubscriptionName;
+        if (!ArtemisTopicResource.isSubscriptionSettled(subscription)) {
+            if (!ArtemisTopicResource.owesHistory(subscription) && !parent.queueExistsInBroker(brokerQueueName)) {
+                // The broker does not know the subscription: it is new, and stays owed the history
+                // until the replay has succeeded, also if this attempt fails after creating it
+                ArtemisTopicResource.markHistoryOwed(subscription);
                 log.debug("Detected NEW subscription '{}' on topic '{}' - will replay history",
                     targetSubscriptionName, targetTopicName);
-            } else {
-                log.debug("Subscription '{}' already exists in broker - no replay needed",
-                    targetSubscriptionName);
             }
+            shouldReplay = ArtemisTopicResource.owesHistory(subscription);
         }
         // =================================================================
 
@@ -209,22 +209,15 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 // A broker without a retention journal has no history to replay; the group starts
                 // with the messages sent from now on, as on any topic without retention.
                 parent.triggerReplay(targetTopicName, brokerQueueName);
-            } catch (Exception e) {
-                // A failed replay is fatal for this consumer. The whole point of a new consumer
-                // group is to work through the history that is already there — a newly added
-                // indexer or analytics plugin exists to index exactly those existing messages.
-                // Continuing would let it process only new ones and produce results that look
-                // complete but silently cover part of the run.
-                recordError("REPLAY_FAILED",
-                    "Historical message replay failed for new consumer group",
-                    "ConsumerGroup: " + this.consumerGroup + ", Error: " + e.getMessage());
-                throw new RuntimeException(
-                    "Failed to replay retained messages for new consumer group '"
-                    + this.consumerGroup + "' on topic '" + targetTopicName
-                    + "'. Refusing to consume only new messages, which would index the run"
-                    + " incompletely.", e);
+            } catch (BrokerManagementException e) {
+                // The consumer must not read without the history: a new consumer group exists to
+                // work through the messages that are already there. It is given up for this
+                // attempt, and the next one replays, since the subscription stays owed the history.
+                invalidateConsumer();
+                throw e;
             }
         }
+        ArtemisTopicResource.settleSubscription(subscription);
         // =================================================================
     }
 
@@ -240,7 +233,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                     receiveOnce(forEver ? RECEIVE_FOR_EVER : Math.max(1, deadlineMs - System.currentTimeMillis()));
                 parent.disturbance().attemptSucceeded();
                 return received;
-            } catch (JMSException e) {
+            } catch (JMSException | BrokerManagementException e) {
                 // Check if this is caused by thread interruption (graceful shutdown)
                 if (CauseChain.isInterruptInduced(e)) {
                     log.debug("JMS receive interrupted during shutdown (topic: {})", activeTopicName);
