@@ -19,8 +19,9 @@ public interface IOutputQueueResource<T> extends IResource {
      * capacity restrictions, returning {@code true} upon success and {@code false} if no space is currently
      * available. This is a non-blocking operation.
      * <p>
-     * A disturbance of what lies behind the queue, such as a broker that cannot be reached, is
-     * answered like a full queue: with {@code false}, not with an exception.
+     * A disturbance of what lies behind the queue, such as a broker that cannot be reached, never
+     * reaches the caller as an exception. Whether the call then returns {@code false} at once or
+     * waits until the disturbance is over depends on the implementation, which says so.
      *
      * @param element the element to add
      * @return {@code true} if the element was added to this queue, else {@code false}

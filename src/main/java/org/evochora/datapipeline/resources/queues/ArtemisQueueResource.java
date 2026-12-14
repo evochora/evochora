@@ -374,8 +374,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     /**
      * {@inheritDoc}
      * <p>
-     * Non-blocking offer. Checks the address size via Artemis server API and returns
-     * false immediately if the byte limit is reached.
+     * Asks the broker for the size of the address and returns false at once if the byte limit
+     * is reached. While the broker cannot be reached the call does not return at once: the
+     * question and the send wait for the broker, as every call to it does.
      */
     @Override
     public boolean offer(T element) {
