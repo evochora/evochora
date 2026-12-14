@@ -435,13 +435,17 @@ class ArtemisQueueResourceTest {
         // windows could not overlap — the test would report serialisation that never happened.
         // Both wait here until the other has arrived, so they enter receiveBatch together.
         CyclicBarrier bothReady = new CyclicBarrier(2);
+        // One consumer of the queue per task: a consumer serves a single caller
+        List<IInputQueueResource<BatchInfo>> consumers =
+            List.of(consumerOf(queue, "persistence-1"), consumerOf(queue, "persistence-2"));
 
         Runnable consumer = () -> {
             int slot = nextSlot.getAndIncrement();
+            IInputQueueResource<BatchInfo> own = consumers.get(slot);
             try {
                 bothReady.await(10, TimeUnit.SECONDS);
                 while (consumed.get() < totalMessages && System.nanoTime() < consumeDeadlineNanos) {
-                    try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(5, receiveTimeoutMs, TimeUnit.MILLISECONDS)) {
+                    try (StreamingBatch<BatchInfo> batch = own.receiveBatch(5, receiveTimeoutMs, TimeUnit.MILLISECONDS)) {
                         if (batch.size() > 0) {
                             if (firstBatchNanos[slot] < 0) {
                                 firstBatchNanos[slot] = System.nanoTime();

@@ -210,12 +210,12 @@ class PersistenceServiceTest {
 
         service.start();
 
+        // The service counts the failure before it closes the batch, so the close is what to wait for
         await().atMost(5, TimeUnit.SECONDS)
-            .until(() -> service.getMetrics().get("batches_failed").longValue() > 0);
+            .until(() -> ((SpyStreamingBatch<?>) spyBatch).closeCount == 1);
 
         // Verify commit was NOT called (rollback via close)
         assertEquals(0, ((SpyStreamingBatch<?>) spyBatch).commitCount);
-        assertEquals(1, ((SpyStreamingBatch<?>) spyBatch).closeCount);
 
         assertEquals(0, service.getMetrics().get("batches_written").longValue());
         assertEquals(1, service.getMetrics().get("batches_failed").longValue());
@@ -569,11 +569,11 @@ class PersistenceServiceTest {
             .when(mockBatchTopic).send(any(BatchInfo.class));
 
         service.start();
+        // The service counts the failure before it closes the batch, so the close is what to wait for
         await().atMost(5, TimeUnit.SECONDS)
-            .until(() -> service.getMetrics().get("batches_failed").longValue() > 0);
+            .until(() -> spyBatch.closeCount == 1);
 
         assertEquals(0, spyBatch.commitCount);
-        assertEquals(1, spyBatch.closeCount);
         assertEquals(0, service.getMetrics().get("batches_written").longValue());
         assertEquals("BATCH_WRITE_FAILED", service.getErrors().get(0).errorType());
     }
@@ -678,8 +678,9 @@ class PersistenceServiceTest {
      */
     private static class SpyStreamingBatch<T> implements StreamingBatch<T> {
         private final List<T> items;
-        int commitCount = 0;
-        int closeCount = 0;
+        // Written on the service's thread and read on the test's
+        volatile int commitCount = 0;
+        volatile int closeCount = 0;
 
         SpyStreamingBatch(List<T> items) {
             this.items = items;

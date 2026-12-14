@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.broker;
 
+import java.util.concurrent.atomic.AtomicLong;
 import org.evochora.datapipeline.resources.AbstractResource;
 import java.util.concurrent.Future;
 import java.util.concurrent.Executors;
@@ -58,6 +59,8 @@ import com.typesafe.config.ConfigFactory;
 class BrokerOutageIntegrationTest {
 
     private static final int SERVER_ID = 8;
+    /** The wait of a call that is meant to end while the broker is away. */
+    private static final long SHORT_WAIT_MS = 10;
     private static Config brokerConfig;
     private static String brokerUrl;
 
@@ -177,6 +180,38 @@ class BrokerOutageIntegrationTest {
     }
 
     @Test
+    @DisplayName("A receive whose wait ends while the broker is away returns without a failure, and no chunk is lost")
+    @FailOnLog(level = LogLevel.INFO)
+    @ExpectLog(level = LogLevel.WARN, messagePattern = ".*'outage-receive-short'.* is disturbed and keeps trying: .*")
+    @ExpectLog(level = LogLevel.INFO, messagePattern = ".*'outage-receive-short'.* works again after .*")
+    void aReceiveWhoseWaitEndsWhileTheBrokerIsAwayReturnsWithoutAFailure() throws Exception {
+        ArtemisQueueResource<BatchInfo> queue = queue("outage-receive-short");
+        IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
+        queue.put(chunk(1));
+
+        // The receive returns empty when its wait has ended, or waits on for the broker and
+        // brings the chunk; it does not throw
+        List<Long> received = new ArrayList<>();
+        try (StreamingBatch<BatchInfo> batch = whenItsWaitEndsWhileTheBrokerIsAway(queue, SHORT_WAIT_MS,
+                () -> consumer.receiveBatch(10, SHORT_WAIT_MS, TimeUnit.MILLISECONDS))) {
+            received.addAll(ticksOf(batch));
+            if (batch.size() > 0) {
+                batch.commit();
+            }
+        }
+        if (received.isEmpty()) {
+            try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(10, 10, TimeUnit.SECONDS)) {
+                received.addAll(ticksOf(batch));
+                batch.commit();
+            }
+        }
+        assertThat(received).describedAs("the chunk the broker kept, received once").containsExactly(1L);
+        try (StreamingBatch<BatchInfo> none = consumer.receiveBatch(10, 0, TimeUnit.MILLISECONDS)) {
+            assertThat(none.size()).describedAs("chunks left in the queue").isZero();
+        }
+    }
+
+    @Test
     @DisplayName("A batch held while the broker was away cannot be committed and is delivered again")
     @FailOnLog(level = LogLevel.INFO)
     @ExpectLog(level = LogLevel.WARN, messagePattern = ".*'outage-held'.* is disturbed and keeps trying: .*")
@@ -256,6 +291,32 @@ class BrokerOutageIntegrationTest {
         reader.ack(again);
     }
 
+    @Test
+    @DisplayName("A poll whose wait ends while the broker is away returns without a failure, and the message comes again")
+    @FailOnLog(level = LogLevel.INFO)
+    @ExpectLog(level = LogLevel.WARN, messagePattern = ".*'outage-poll-short'.* is disturbed and keeps trying: .*")
+    @ExpectLog(level = LogLevel.INFO, messagePattern = ".*'outage-poll-short'.* works again after .*")
+    void aPollWhoseWaitEndsWhileTheBrokerIsAwayReturnsWithoutAFailure() throws Exception {
+        ArtemisTopicResource<BatchInfo> topic = topic("outage-poll-short");
+        ITopicWriter<BatchInfo> writer = writerOf(topic);
+        ITopicReader<BatchInfo, jakarta.jms.Message> reader = readerOf(topic);
+        topic.setSimulationRun("RUN");
+        writer.send(chunk(1));
+        assertThat(reader.poll(5, TimeUnit.SECONDS)).describedAs("the message, left unacknowledged").isNotNull();
+
+        // The poll returns nothing when its wait has ended, or waits on for the broker and
+        // brings the message again; it does not throw
+        TopicMessage<BatchInfo, jakarta.jms.Message> again = whenItsWaitEndsWhileTheBrokerIsAway(topic, SHORT_WAIT_MS,
+            () -> reader.poll(SHORT_WAIT_MS, TimeUnit.MILLISECONDS));
+
+        if (again == null) {
+            again = reader.poll(10, TimeUnit.SECONDS);
+        }
+        assertThat(again).describedAs("the unacknowledged message, delivered again").isNotNull();
+        assertThat(again.payload().getTickStart()).isEqualTo(1L);
+        reader.ack(again);
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
@@ -272,6 +333,30 @@ class BrokerOutageIntegrationTest {
         Future<R> waiting = caller.submit(call);
         awaitDisturbanceReportedBy(resource);
         assertThat(waiting.isDone()).describedAs("the call returned while the broker was away").isFalse();
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        return waiting.get(10, TimeUnit.SECONDS);
+    }
+
+    /**
+     * Makes a call whose own wait ends while the broker is away: stops the broker, starts the
+     * call, and brings the broker back only once the resource has reported the disturbance and
+     * the call's wait is over.
+     *
+     * @return what the call returned, during the outage or after it
+     */
+    private <R> R whenItsWaitEndsWhileTheBrokerIsAway(AbstractResource resource, long waitMs, Callable<R> call)
+            throws Exception {
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        AtomicLong startedNanos = new AtomicLong(Long.MAX_VALUE);
+        Future<R> waiting = caller.submit(() -> {
+            startedNanos.set(System.nanoTime());
+            return call.call();
+        });
+        awaitDisturbanceReportedBy(resource);
+        // Twice the wait after the call began, so that its wait has ended whenever exactly it started counting
+        long waitOverNanos = TimeUnit.MILLISECONDS.toNanos(2 * waitMs);
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
+            .until(() -> System.nanoTime() - startedNanos.get() > waitOverNanos);
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
         return waiting.get(10, TimeUnit.SECONDS);
     }
