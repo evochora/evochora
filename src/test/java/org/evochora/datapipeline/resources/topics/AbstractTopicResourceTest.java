@@ -62,7 +62,7 @@ class AbstractTopicResourceTest {
 
     @Test
     @DisplayName("A setup for the run that failed is done again when the run is named again")
-    void aSetupThatFailedIsDoneAgainWhenTheRunIsNamedAgain() {
+    void aSetupThatFailedIsDoneAgainWhenTheRunIsNamedAgain() throws Exception {
         TopicWithFailingSetup topic = new TopicWithFailingSetup(1);
 
         assertThatThrownBy(() -> topic.setSimulationRun("RUN")).isInstanceOf(IllegalStateException.class);
@@ -73,7 +73,7 @@ class AbstractTopicResourceTest {
 
     @Test
     @DisplayName("A setup for the run that succeeded is not done a second time")
-    void aSetupThatSucceededIsNotDoneASecondTime() {
+    void aSetupThatSucceededIsNotDoneASecondTime() throws Exception {
         TopicWithFailingSetup topic = new TopicWithFailingSetup(0);
 
         topic.setSimulationRun("RUN");

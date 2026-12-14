@@ -6,25 +6,16 @@ import java.io.InputStream;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import jakarta.jms.BytesMessage;
-import jakarta.jms.Connection;
-import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
-import jakarta.jms.MessageProducer;
-import jakarta.jms.Queue;
-import jakarta.jms.Session;
 
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
-import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
-import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
@@ -32,7 +23,6 @@ import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.Disturbance;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
@@ -44,10 +34,8 @@ import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.CompressionException;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.compression.NoneCodec;
-import org.evochora.datapipeline.resources.queues.wrappers.DirectOutputQueueWrapper;
 import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
 import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueProducer;
-import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -91,18 +79,17 @@ import com.typesafe.config.Config;
  * <strong>Serialization:</strong> Uses {@code google.protobuf.Any} to wrap messages,
  * embedding the type URL for dynamic deserialization without requiring a parser parameter.
  * <p>
- * <strong>JMS Session Threading:</strong>
- * <ul>
- *   <li>Producer: Session pooling via {@link JmsPoolConnectionFactory} — each send borrows
- *       a pooled session, creates a producer, sends, then returns the session to the pool.</li>
- *   <li>Consumers: one {@code SESSION_TRANSACTED} session per consumer, used by that
- *       consumer's own thread only.</li>
- * </ul>
+ * <strong>Producers:</strong> The resource does not send to the queue itself either. Every
+ * service bound to it for writing gets an {@link ArtemisQueueProducer}.
+ * <p>
+ * <strong>Connections:</strong> every producer and every consumer has a connection of its own
+ * with a session it keeps, a consumer a {@code SESSION_TRANSACTED} one that only its own thread
+ * uses. What the resource asks its broker goes over the connection of its management access.
  *
  * @param <T> Protobuf message type held in the queue
  */
 public class ArtemisQueueResource<T extends Message> extends AbstractResource
-        implements IContextualResource, IOutputQueueResource<T>, IMemoryEstimatable, AutoCloseable {
+        implements IContextualResource, IMemoryEstimatable, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
@@ -122,13 +109,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     private final long estimatedBytesPerItem;
 
 
-    // The connections to the broker: one of the resource's own, and pooled ones for sending
+    // The connections to the broker, of which every producer, consumer and the management access opens its own
     private final BrokerConnections connections;
 
-    // Connection the consumers use; each consumer has its own sessions on it
-    private final Connection consumerConnection;
-
-    // What the resource asks its broker beyond sending and receiving, over the same connection
+    // What the resource asks its broker beyond sending and receiving
     private final BrokerManagement broker;
 
     // Throughput tracking
@@ -137,6 +121,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
 
     // The consumers created for the services bound to this queue, closed with it
     private final Set<ArtemisQueueConsumer<T>> consumers = ConcurrentHashMap.newKeySet();
+    private final Set<ArtemisQueueProducer<T>> producers = ConcurrentHashMap.newKeySet();
 
     /**
      * Creates a new Artemis-backed queue resource.
@@ -175,13 +160,12 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         // takes one batch, and what it had buffered beyond that would go back to the queue when
         // it closes.
         this.connections = new BrokerConnections(brokerUrl, queueOptions.username(), queueOptions.password(),
-            0, producerWindowSize, 1);
+            0, producerWindowSize);
 
         try {
-            // Connection for the consumers, which create their sessions on it
-            this.consumerConnection = connections.open();
-            connections.watch(consumerConnection, disturbance);
-            this.broker = new BrokerManagement(consumerConnection, connections.callTimeoutMs());
+            // What the resource asks its broker goes over a connection of the management access;
+            // every consumer has one of its own
+            this.broker = new BrokerManagement(connections, disturbance);
 
             // Configure queue-specific address settings (BLOCK policy with byte-based limit)
             configureQueueAddressSettings();
@@ -283,7 +267,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @param element the Protobuf message to serialize
      * @return serialized bytes
      */
-    private byte[] serialize(T element) {
+    byte[] serialize(T element) {
         byte[] serialized = Any.pack(element).toByteArray();
         if (!compresses) {
             return serialized;
@@ -367,159 +351,18 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         return deserialize(data);
     }
 
-    // =========================================================================
-    // IOutputQueueResource — Producer Methods
-    // =========================================================================
-
     /**
-     * {@inheritDoc}
-     * <p>
-     * Asks the broker for the size of the address and returns false at once if the byte limit
-     * is reached. While the broker cannot be reached the call does not return at once: the
-     * question and the send wait for the broker, as every call to it does.
+     * Whether the queue's address has reached its byte-size limit, for a producer that offers
+     * without waiting.
+     *
+     * @return true if the limit is reached; false if it is not, and also if the broker cannot be
+     *         asked, in which case the send itself shows whether the broker takes the message
      */
-    @Override
-    public boolean offer(T element) {
-        if (isQueueAtCapacity()) {
-            return false;
-        }
-        byte[] data = serialize(element);
-        try {
-            sendMessage(data);
-            disturbance.attemptSucceeded();
-            throughputCounter.recordCount();
-            return true;
-        } catch (JMSException e) {
-            disturbance.attemptFailed(e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     * <p>
-     * Blocking put. BLOCK policy withholds producer credits when address exceeds maxSizeBytes.
-     */
-    @Override
-    public void put(T element) throws InterruptedException {
-        byte[] data = serialize(element);
-        // Returns once the broker has accepted the message. A send that fails is repeated: the
-        // caller waits through a disturbance and learns of nothing but its own interruption.
-        while (true) {
-            try {
-                sendMessage(data);
-                disturbance.attemptSucceeded();
-                throughputCounter.recordCount();
-                return;
-            } catch (JMSException e) {
-                if (CauseChain.isInterruptInduced(e)) {
-                    throw new InterruptedException("put() interrupted");
-                }
-                disturbance.attemptFailed(e.getMessage());
-                Thread.sleep(retryIntervalMs());
-            }
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     * <p>
-     * Blocking offer with timeout. Uses a dedicated connection with callTimeout.
-     */
-    @Override
-    public boolean offer(T element, long timeout, TimeUnit unit) throws InterruptedException {
-        byte[] data = serialize(element);
-        try {
-            sendMessageWithTimeout(data, unit.toMillis(timeout));
-            disturbance.attemptSucceeded();
-            throughputCounter.recordCount();
-            return true;
-        } catch (JMSException e) {
-            if (CauseChain.isInterruptInduced(e)) {
-                throw new InterruptedException("offer() interrupted");
-            }
-            // Also the answer when the time ran out because the queue is full, which is no disturbance
-            return false;
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public void putAll(Collection<T> elements) throws InterruptedException {
-        for (T element : elements) {
-            put(element);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public int offerAll(Collection<T> elements) {
-        if (elements == null) {
-            throw new NullPointerException("elements collection cannot be null");
-        }
-        int count = 0;
-        for (T element : elements) {
-            if (element == null) {
-                throw new NullPointerException("collection cannot contain null elements");
-            }
-            if (offer(element)) {
-                count++;
-            } else {
-                break;
-            }
-        }
-        return count;
-    }
-
-    /**
-     * Sends a serialized message to the data queue using a pooled session.
-     */
-    private void sendMessage(byte[] data) throws JMSException {
-        try (Connection conn = connections.borrowForSending()) {
-            conn.start();
-            try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-                Queue queue = session.createQueue(queueName);
-                try (MessageProducer producer = session.createProducer(queue)) {
-                    producer.setDeliveryMode(DeliveryMode.PERSISTENT);
-                    BytesMessage message = session.createBytesMessage();
-                    message.writeBytes(data);
-                    producer.send(message);
-                }
-            }
-        }
-    }
-
-    /**
-     * Sends a serialized message using a temporary connection with callTimeout.
-     */
-    private void sendMessageWithTimeout(byte[] data, long timeoutMs) throws JMSException {
-        try (ActiveMQConnectionFactory timeoutFactory = connections.newConnectionFactory()) {
-            timeoutFactory.setBlockOnDurableSend(true);
-            timeoutFactory.setCallTimeout(timeoutMs);
-
-            try (Connection connection = timeoutFactory.createConnection()) {
-                connection.start();
-                try (Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-                    Queue queue = session.createQueue(queueName);
-                    try (MessageProducer producer = session.createProducer(queue)) {
-                        producer.setDeliveryMode(DeliveryMode.PERSISTENT);
-                        BytesMessage message = session.createBytesMessage();
-                        message.writeBytes(data);
-                        producer.send(message);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Checks if the data queue address has reached its byte-size limit.
-     */
-    private boolean isQueueAtCapacity() {
+    boolean isQueueAtCapacity() {
         try {
             return broker.addressSize(queueName) >= maxSizeBytes;
         } catch (BrokerManagementException e) {
-            return false; // Can't check, let send proceed (BLOCK policy handles it)
+            return false;
         }
     }
 
@@ -567,19 +410,25 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     /**
-     * Creates the transacted session of one consumer.
+     * The connections of this queue to its broker, on which a consumer opens the one it works on.
      *
-     * @return a session in which messages stay unacknowledged until it is committed
-     * @throws JMSException if the session cannot be created
+     * @return the connections
      */
-    Session createConsumerSession() throws JMSException {
-        return consumerConnection.createSession(true, Session.SESSION_TRANSACTED);
+    BrokerConnections connections() {
+        return connections;
     }
 
     /**
      * Counts one consumed message for the queue's throughput.
      */
     void recordConsumed() {
+        throughputCounter.recordCount();
+    }
+
+    /**
+     * Counts one message a producer has sent for the queue's throughput.
+     */
+    void recordSent() {
         throughputCounter.recordCount();
     }
 
@@ -595,19 +444,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             return broker.waitingMessageCount(queueName) == 0;
         } catch (BrokerManagementException e) {
             return false;
-        }
-    }
-
-    /**
-     * Checks if the data queue currently has no messages available.
-     *
-     * @return true if the queue is known to be empty; false if it holds messages or cannot be asked
-     */
-    boolean isDataQueueEmpty() {
-        try {
-            return broker.messageCount(queueName) == 0;
-        } catch (BrokerManagementException e) {
-            return false; // Can't check, assume non-empty
         }
     }
 
@@ -629,15 +465,20 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
             ));
         }
 
-        return switch (usageType) {
-            case "queue-in", "queue-in-direct" ->
-                isDataQueueEmpty() ? UsageState.WAITING : UsageState.ACTIVE;
-            case "queue-out", "queue-out-direct" ->
-                isQueueAtCapacity() ? UsageState.WAITING : UsageState.ACTIVE;
-            default -> throw new IllegalArgumentException(String.format(
-                "Unknown usageType '%s' for queue resource '%s'", usageType, getResourceName()
-            ));
-        };
+        try {
+            return switch (usageType) {
+                case "queue-in", "queue-in-direct" ->
+                    broker.messageCount(queueName) == 0 ? UsageState.WAITING : UsageState.ACTIVE;
+                case "queue-out", "queue-out-direct" ->
+                    broker.addressSize(queueName) >= maxSizeBytes ? UsageState.WAITING : UsageState.ACTIVE;
+                default -> throw new IllegalArgumentException(String.format(
+                    "Unknown usageType '%s' for queue resource '%s'", usageType, getResourceName()
+                ));
+            };
+        } catch (BrokerManagementException e) {
+            // A queue whose broker cannot be asked is neither waiting nor active
+            return UsageState.FAILED;
+        }
     }
 
     /** {@inheritDoc} */
@@ -655,8 +496,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         return switch (context.usageType()) {
             case "queue-in" -> new MonitoredQueueConsumer<>(newConsumer(), context);
             case "queue-in-direct" -> newConsumer();
-            case "queue-out" -> new MonitoredQueueProducer<>(this, context);
-            case "queue-out-direct" -> new DirectOutputQueueWrapper<>(this);
+            case "queue-out" -> new MonitoredQueueProducer<>(newProducer(), context);
+            case "queue-out-direct" -> newProducer();
             default -> throw new IllegalArgumentException(String.format(
                 "Unsupported usage type '%s' for queue resource '%s'. " +
                 "Supported types: queue-in, queue-in-direct, queue-out, queue-out-direct",
@@ -672,15 +513,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @throws RuntimeException if the consumer cannot be created
      */
     private ArtemisQueueConsumer<T> newConsumer() {
-        try {
-            ArtemisQueueConsumer<T> consumer = new ArtemisQueueConsumer<>(this);
-            consumers.add(consumer);
-            return consumer;
-        } catch (JMSException e) {
-            log.error("Failed to create a consumer on queue '{}'", queueName);
-            recordError("CONSUMER_CREATE_FAILED", "Failed to create a consumer", e.getMessage());
-            throw new RuntimeException("Failed to create a consumer on queue: " + queueName, e);
-        }
+        ArtemisQueueConsumer<T> consumer = new ArtemisQueueConsumer<>(this);
+        consumers.add(consumer);
+        return consumer;
     }
 
     /**
@@ -690,6 +525,26 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      */
     void consumerClosed(ArtemisQueueConsumer<T> consumer) {
         consumers.remove(consumer);
+    }
+
+    /**
+     * Creates the producer of one service.
+     *
+     * @return a producer that opens a connection of its own when it first sends
+     */
+    private ArtemisQueueProducer<T> newProducer() {
+        ArtemisQueueProducer<T> producer = new ArtemisQueueProducer<>(this);
+        producers.add(producer);
+        return producer;
+    }
+
+    /**
+     * Takes a producer that has been closed off the producers this resource holds.
+     *
+     * @param producer the closed producer
+     */
+    void producerClosed(ArtemisQueueProducer<T> producer) {
+        producers.remove(producer);
     }
 
     // =========================================================================
@@ -731,17 +586,15 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     protected void addCustomMetrics(Map<String, Number> metrics) {
         super.addCustomMetrics(metrics);
         metrics.put("max_size_bytes", maxSizeBytes);
-        metrics.put("address_size_bytes", getAddressSize());
-        metrics.put("message_count", getQueueMessageCount());
-        metrics.put("throughput_per_sec", throughputCounter.getRate());
-    }
-
-    private long getQueueMessageCount() {
+        // Only the broker knows these two. While it cannot be asked they are left out: a number
+        // in their place would be read as the state of the queue.
         try {
-            return broker.messageCount(queueName);
+            metrics.put("address_size_bytes", broker.addressSize(queueName));
+            metrics.put("message_count", broker.messageCount(queueName));
         } catch (BrokerManagementException e) {
-            return 0;
+            metrics.remove("address_size_bytes");
         }
+        metrics.put("throughput_per_sec", throughputCounter.getRate());
     }
 
     /**
@@ -762,14 +615,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         return maxSizeBytes;
     }
 
-    private long getAddressSize() {
-        try {
-            return broker.addressSize(queueName);
-        } catch (BrokerManagementException e) {
-            return 0;
-        }
-    }
-
     // =========================================================================
     // Lifecycle
     // =========================================================================
@@ -779,17 +624,22 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      */
     @Override
     public void close() throws Exception {
-        // The consumers first: each closes its sessions on its own thread and ends that thread
+        // The connections first: a connection that has lost the broker is given up, and every
+        // call that waits on it returns. What follows then finds its sessions closed already
+        // and waits for nothing.
+        connections.close();
+
         for (ArtemisQueueConsumer<T> consumer : consumers) {
             consumer.close();
+        }
+        for (ArtemisQueueProducer<T> producer : producers) {
+            producer.close();
         }
 
         // Absent when the construction failed before the broker could be asked
         if (broker != null) {
             broker.close();
         }
-
-        connections.close();
 
         log.debug("ArtemisQueueResource '{}' closed", getResourceName());
     }

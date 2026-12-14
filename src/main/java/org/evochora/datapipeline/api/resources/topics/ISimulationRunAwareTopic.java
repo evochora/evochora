@@ -39,9 +39,17 @@ public interface ISimulationRunAwareTopic extends IResource {
      *   <li>Kafka: Adjusts topic name</li>
      * </ul>
      *
+     * <p>
+     * <strong>Disturbance:</strong> the call returns once the topic is set up for the run. A
+     * disturbance of what lies behind the topic, such as a broker that cannot be reached, is
+     * waited through. While one caller sets the topic up, the others wait for it; a caller that
+     * is interrupted leaves, and the next one sets the topic up.
+     *
      * @param simulationRunId Raw simulation run ID (sanitized internally if needed)
      * @throws IllegalStateException if already set (delegates are single-run)
+     * @throws InterruptedException if interrupted while waiting; the topic is then not set up
+     *                              for the run by this call
      */
-    void setSimulationRun(String simulationRunId);
+    void setSimulationRun(String simulationRunId) throws InterruptedException;
 }
 

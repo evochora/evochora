@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * @param <T> The type of elements sent to the queue.
  */
-public class MonitoredQueueProducer<T> extends AbstractResource implements IOutputQueueResource<T>, IWrappedResource {
+public class MonitoredQueueProducer<T> extends AbstractResource
+        implements IOutputQueueResource<T>, IWrappedResource, AutoCloseable {
 
     private final IOutputQueueResource<T> delegate;
     private final ResourceContext context;
@@ -158,6 +159,20 @@ public class MonitoredQueueProducer<T> extends AbstractResource implements IOutp
             recordError("PUT_ALL_ERROR", "Error putting elements to queue", 
                 String.format("Service: %s, Queue: %s, Error: %s", context.serviceName(), delegate.getResourceName(), e.getMessage()));
             throw e;
+        }
+    }
+
+    /**
+     * Closes what this wrapper wraps, if that is a binding of its own: an object the queue made
+     * for this one service, which is itself an {@link IWrappedResource}, and which can be closed.
+     * A queue resource that every service bound to it shares is wrapped directly and stays open.
+     *
+     * @throws Exception if closing the wrapped binding fails
+     */
+    @Override
+    public void close() throws Exception {
+        if (delegate instanceof IWrappedResource && delegate instanceof AutoCloseable closeable) {
+            closeable.close();
         }
     }
 

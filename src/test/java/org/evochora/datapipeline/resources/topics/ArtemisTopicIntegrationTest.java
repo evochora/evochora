@@ -1,5 +1,8 @@
 package org.evochora.datapipeline.resources.topics;
 
+import org.slf4j.LoggerFactory;
+import org.evochora.datapipeline.resources.broker.BrokerConnections;
+import org.evochora.datapipeline.resources.Disturbance;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.net.ServerSocket;
@@ -138,7 +141,6 @@ class ArtemisTopicIntegrationTest {
             password = "secret"
             claimTimeout = 300
             consumerWindowSize = 1048576
-            maxPoolConnections = 1
             maxSizeBytesForEstimation = 20971520
             """);
     }
@@ -471,9 +473,10 @@ class ArtemisTopicIntegrationTest {
     @DisplayName("A consumer group whose first subscription fails still receives the earlier messages")
     @ExpectLog(level = LogLevel.WARN, messagePattern = ".*'failed-subscription-test'.* is disturbed and keeps trying: .*")
     void aConsumerGroupWhoseFirstSubscriptionFailsStillReceivesTheEarlierMessages() throws Exception {
-        // A management access whose connection is closed: asking it fails as an unreachable broker does
-        Connection closed = new ActiveMQConnectionFactory("vm://0").createConnection("tester", "secret");
-        BrokerManagement unreachable = new BrokerManagement(closed, 1_000);
+        // A management access whose connections are closed: asking it fails as an unreachable broker does
+        BrokerConnections closed = new BrokerConnections("vm://0", "tester", "secret", 0, 0);
+        BrokerManagement unreachable = new BrokerManagement(closed, new Disturbance(
+            LoggerFactory.getLogger(ArtemisTopicIntegrationTest.class), "A broker that is away", (code, message, details) -> { }));
         closed.close();
         AtomicInteger failuresLeft = new AtomicInteger(2);
         // A short interval between two attempts: the reader waits that long after a failed one

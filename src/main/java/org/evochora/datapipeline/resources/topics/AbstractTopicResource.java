@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Abstract base class for all topic resource implementations.
@@ -72,6 +73,9 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     
     // Simulation run awareness
     private volatile String simulationRunId = null;
+
+    /** Held by the caller that sets the topic up for the run; the others wait for it, and can be interrupted. */
+    private final ReentrantLock runLock = new ReentrantLock();
     
     // Aggregate metrics (across ALL delegates/services)
     /** Messages published across all writer delegates, reported as the {@code messages_published} metric. */
@@ -167,7 +171,12 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
         // 1) setSimulationRun() → createDelegate() → auto-inherit
         // 2) createDelegate() → setSimulationRun() → propagate (handled in setSimulationRun)
         if (simulationRunId != null && delegate instanceof ISimulationRunAwareTopic aware) {
-            aware.setSimulationRun(simulationRunId);
+            try {
+                aware.setSimulationRun(simulationRunId);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while binding to topic '" + getResourceName() + "'", e);
+            }
         }
         
         log.debug("Created delegate for topic '{}': type={}, service={}, runId={}",
@@ -275,13 +284,15 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     }
     
     @Override
-    public final void setSimulationRun(String simulationRunId) {
+    public final void setSimulationRun(String simulationRunId) throws InterruptedException {
         if (simulationRunId == null || simulationRunId.isBlank()) {
             throw new IllegalArgumentException("Simulation run ID must not be null or blank");
         }
-        
-        // Synchronized to prevent race condition when multiple services call setSimulationRun() concurrently
-        synchronized (this) {
+
+        // One caller sets the topic up for the run, the others wait for it. A waiting caller can
+        // be interrupted, which a caller waiting for a monitor cannot.
+        runLock.lockInterruptibly();
+        try {
             // Idempotent: skip if already set to the same run ID
             if (this.simulationRunId != null) {
                 if (this.simulationRunId.equals(simulationRunId)) {
@@ -294,20 +305,22 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
                         this.simulationRunId, simulationRunId, getResourceName()));
                 }
             }
-            
+
             // Template method: Let subclass perform technology-specific setup
             onSimulationRunSet(simulationRunId);
 
-            // Only now: a setup that failed is done again when the run is named again
+            // Only now: a setup that failed or was interrupted is done again when the run is named again
             this.simulationRunId = simulationRunId;
 
             // Propagate run-ID to all existing delegates (created before setSimulationRun was called)
             propagateSimulationRunToDelegates(simulationRunId);
-            
+
             log.debug("Simulation run '{}' set for topic '{}'", simulationRunId, getResourceName());
+        } finally {
+            runLock.unlock();
         }
     }
-    
+
     /**
      * Template method called after simulation run ID is set.
      * <p>
@@ -321,9 +334,14 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
      * <strong>Note:</strong> This method is called BEFORE delegates are notified, so subclasses
      * can prepare the infrastructure (schema, directories, etc.) that delegates will need.
      *
+     * <p>
+     * An implementation waits here through a disturbance of what lies behind the topic, as the
+     * contract of {@code setSimulationRun} says, and gives up only when it is interrupted.
+     *
      * @param simulationRunId The simulation run ID.
+     * @throws InterruptedException if interrupted while waiting through a disturbance
      */
-    protected void onSimulationRunSet(String simulationRunId) {
+    protected void onSimulationRunSet(String simulationRunId) throws InterruptedException {
         // Default: no-op. Subclasses override for technology-specific setup.
     }
     
@@ -336,7 +354,7 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
      *
      * @param simulationRunId The simulation run ID to propagate.
      */
-    private void propagateSimulationRunToDelegates(String simulationRunId) {
+    private void propagateSimulationRunToDelegates(String simulationRunId) throws InterruptedException {
         int delegateCount = 0;
         for (AutoCloseable delegate : activeDelegates) {
             if (delegate instanceof ISimulationRunAwareTopic aware) {

@@ -177,6 +177,13 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
                         continue;
                     }
 
+                    // The protected section reaches from the write to the commit, the announcement
+                    // included, although only the write must not be interrupted. A run is
+                    // resumed from the last batch file in the storage, whether it was announced
+                    // or not: a batch that is written and not announced would be indexed only as
+                    // far as the resume records it again. So a stop lets the batch be announced.
+                    // The section can end after the write once a resume starts from what was
+                    // announced.
                     setShutdownPhase(ShutdownPhase.PROCESSING);
 
                     // Stream-write to storage (one chunk at a time on heap)

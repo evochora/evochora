@@ -6,6 +6,8 @@ import org.apache.activemq.artemis.api.core.QueueConfiguration;
 import org.apache.activemq.artemis.api.core.management.ResourceNames;
 import org.apache.activemq.artemis.api.jms.management.JMSManagementHelper;
 
+import org.evochora.datapipeline.resources.Disturbance;
+
 import jakarta.jms.Connection;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
@@ -28,6 +30,11 @@ import jakarta.jms.TemporaryQueue;
  * cannot be sent, ends in a {@link BrokerManagementException}. The caller decides what that means
  * for its question; this class answers nothing on the broker's behalf.
  * <p>
+ * <strong>A connection of its own:</strong> the requests go over a connection that belongs to
+ * this object. It is given up the moment it loses the broker, so that no request waits for the
+ * broker inside Artemis: a request made while the broker is away fails at once, and the next one
+ * opens a new connection.
+ * <p>
  * <strong>Thread Safety:</strong> safe for use by several threads; the requests are made one at a
  * time. A thread must not be interrupted while it waits for an answer.
  */
@@ -37,25 +44,69 @@ public final class BrokerManagement implements AutoCloseable {
     /** The code with which the broker rejects a replay when it keeps no retention journal. */
     private static final String NO_RETENTION_CONFIGURED = "AMQ229239";
 
-    private final Session session;
-    private final MessageProducer requests;
+    private final BrokerConnections connections;
+    private final Disturbance disturbance;
     private final long timeoutMs;
+    private Connection connection;
+    private Session session;
+    private MessageProducer requests;
     private TemporaryQueue replyQueue;
     private MessageConsumer replies;
 
     /**
-     * Creates the management access on a connection, which has to be started.
+     * Creates the management access to a broker and opens its connection.
      *
-     * @param connection a started connection to the broker; it stays the caller's to close
-     * @param timeoutMs how long to wait for the broker's answer to one request
-     * @throws JMSException if the session for the requests cannot be created
+     * @param connections the connections to the broker, on which this object opens its own
+     * @param disturbance where the loss of the broker is reported
+     * @throws JMSException if the broker cannot be reached
      */
-    public BrokerManagement(Connection connection, long timeoutMs) throws JMSException {
-        this.session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
-        this.requests = session.createProducer(session.createQueue(MANAGEMENT_ADDRESS));
-        // A request is worth nothing after a broker restart, so the broker need not store it
-        this.requests.setDeliveryMode(DeliveryMode.NON_PERSISTENT);
-        this.timeoutMs = timeoutMs;
+    public BrokerManagement(BrokerConnections connections, Disturbance disturbance) throws JMSException {
+        this.connections = connections;
+        this.disturbance = disturbance;
+        this.timeoutMs = connections.callTimeoutMs();
+        openConnectionIfNeeded();
+    }
+
+    /**
+     * Opens the connection and the session for the requests, at the start and after the
+     * connection was given up for having lost the broker.
+     */
+    private void openConnectionIfNeeded() throws JMSException {
+        if (connection != null && connections.isGone(connection)) {
+            closeConnection();
+        }
+        if (connection == null) {
+            Connection opened = connections.open(disturbance);
+            try {
+                session = opened.createSession(false, Session.AUTO_ACKNOWLEDGE);
+                requests = session.createProducer(session.createQueue(MANAGEMENT_ADDRESS));
+                // A request is worth nothing after a broker restart, so the broker need not store it
+                requests.setDeliveryMode(DeliveryMode.NON_PERSISTENT);
+                connection = opened;
+            } catch (JMSException | RuntimeException e) {
+                release(opened);
+                throw e;
+            }
+        }
+    }
+
+    private void closeConnection() {
+        if (connection != null) {
+            release(connection);
+            connection = null;
+            session = null;
+            requests = null;
+            replies = null;
+            replyQueue = null;
+        }
+    }
+
+    private void release(Connection released) {
+        try {
+            connections.release(released);
+        } catch (JMSException | RuntimeException e) {
+            // A connection that cannot be closed is dropped with the connections of the resource
+        }
     }
 
     /**
@@ -179,14 +230,10 @@ public final class BrokerManagement implements AutoCloseable {
         }
     }
 
-    /** Closes the session the requests are made on. The connection stays open. */
+    /** Closes the connection the requests are made on. */
     @Override
     public synchronized void close() {
-        try {
-            session.close();
-        } catch (JMSException e) {
-            // The connection is closed by its owner right after; nothing is left to release here
-        }
+        closeConnection();
     }
 
     private long queueNumber(String queue, String attribute) {
@@ -220,6 +267,7 @@ public final class BrokerManagement implements AutoCloseable {
 
     private Message request(RequestContent content) {
         try {
+            openConnectionIfNeeded();
             if (replies == null) {
                 replyQueue = session.createTemporaryQueue();
                 replies = session.createConsumer(replyQueue);
@@ -232,14 +280,14 @@ public final class BrokerManagement implements AutoCloseable {
             if (answer == null) {
                 // The answer may still arrive; the next request must not take it for its own
                 abandonReplyQueue();
-                throw new BrokerManagementException("The broker did not answer within " + timeoutMs + " ms");
+                throw BrokerManagementException.unreachable("The broker did not answer within " + timeoutMs + " ms", null);
             }
             return answer;
         } catch (BrokerManagementException e) {
             throw e;
         } catch (Exception e) {
             abandonReplyQueue();
-            throw new BrokerManagementException("The broker cannot be asked: " + e.getMessage(), e);
+            throw BrokerManagementException.unreachable("The broker cannot be asked: " + e.getMessage(), e);
         }
     }
 
@@ -272,24 +320,51 @@ public final class BrokerManagement implements AutoCloseable {
     public static final class BrokerManagementException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
+        private final boolean brokerUnreachable;
+
         /**
-         * Creates the exception for a request the broker answered with a rejection, or did not
-         * answer.
+         * Creates the exception for a request the broker answered with a rejection.
          *
          * @param message what was asked and what the broker said
          */
         BrokerManagementException(String message) {
-            super(message);
+            this(message, null, false);
         }
 
         /**
-         * Creates the exception for a request that failed with an exception of its own.
+         * Creates the exception for an answer of the broker that cannot be read.
          *
          * @param message what was asked
-         * @param cause the exception the request failed with
+         * @param cause the exception the reading failed with
          */
         BrokerManagementException(String message, Throwable cause) {
+            this(message, cause, false);
+        }
+
+        private BrokerManagementException(String message, Throwable cause, boolean brokerUnreachable) {
             super(message, cause);
+            this.brokerUnreachable = brokerUnreachable;
+        }
+
+        /**
+         * Creates the exception for a request that could not be sent or was not answered.
+         *
+         * @param message what happened
+         * @param cause the exception the request failed with, or null
+         * @return the exception
+         */
+        static BrokerManagementException unreachable(String message, Throwable cause) {
+            return new BrokerManagementException(message, cause, true);
+        }
+
+        /**
+         * Whether the broker could not be reached, as opposed to a broker that answered with a
+         * rejection. Only the first is a disturbance that asking again can get past.
+         *
+         * @return true if the request could not be sent or was not answered
+         */
+        public boolean brokerUnreachable() {
+            return brokerUnreachable;
         }
     }
 }

@@ -7,7 +7,6 @@ import org.apache.activemq.artemis.api.core.client.FailoverEventType;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnection;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.datapipeline.resources.Disturbance;
-import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,18 +17,16 @@ import jakarta.jms.JMSException;
  * The connections of one resource to its Artemis broker. This is the one place that sets such
  * connections up, for the queue and for the topic alike.
  * <p>
- * <strong>A broker outage:</strong> two settings belong together here, and neither works without
- * the other.
- * <ul>
- *   <li>The Artemis connections set themselves up again when the broker comes back, however long
- *       it was away.</li>
- *   <li>The pool that keeps connections and sessions open for sending is told so. Left to
- *       itself it closes a connection on the first error the connection reports, which here is
- *       the outage. Artemis would restore the connection while the pool has already dropped it,
- *       and the pool would hand out sessions that are dead.</li>
- * </ul>
- * With both set, a send that is under way when the broker goes away waits and goes through once
- * the broker is back.
+ * <strong>One connection for each user:</strong> everything that works on the broker for a
+ * service, a consumer, a producer, a topic reader or writer, and the management access of the
+ * resource, opens a connection of its own here and keeps it. Stopping one of them touches no
+ * other.
+ * <p>
+ * <strong>A broker outage:</strong> a connection that loses the broker is dead. Artemis does not
+ * restore it: it would hold every call on that connection until the broker is back, and nothing
+ * could then be stopped or closed. Instead every call on a dead connection fails at once, the
+ * owner opens a new connection, and waiting through the outage is done by the owner's own loop,
+ * which tries again after a pause and can be stopped at any time.
  * <p>
  * <strong>Thread Safety:</strong> safe for use by several threads.
  */
@@ -37,8 +34,8 @@ public final class BrokerConnections implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(BrokerConnections.class);
 
-    /** The value of Artemis' reconnect attempts that stands for no limit. */
-    private static final int RECONNECT_FOR_EVER = -1;
+    /** The value of Artemis' reconnect attempts with which it restores no connection. */
+    private static final int NO_RECONNECT = 0;
 
     private final String brokerUrl;
     private final String username;
@@ -47,8 +44,9 @@ public final class BrokerConnections implements AutoCloseable {
     private final int producerWindowSize;
 
     private final ActiveMQConnectionFactory connectionFactory;
-    private final JmsPoolConnectionFactory sendingPool;
     private final Set<Connection> openConnections = ConcurrentHashMap.newKeySet();
+    /** The connections that have lost the broker; nothing can be done on them any more. */
+    private final Set<Connection> deadConnections = ConcurrentHashMap.newKeySet();
 
     /**
      * Sets up the connections to a broker. No connection is opened yet.
@@ -59,36 +57,31 @@ public final class BrokerConnections implements AutoCloseable {
      * @param consumerWindowSize the bytes of messages a consumer fetches ahead of its work; 0 for none
      * @param producerWindowSize the bytes a producer may send before it asks the broker for
      *                           further credit; 0 leaves the size to Artemis
-     * @param sendingConnections the connections the pool keeps for sending
      */
     public BrokerConnections(String brokerUrl, String username, String password,
-                             int consumerWindowSize, int producerWindowSize, int sendingConnections) {
+                             int consumerWindowSize, int producerWindowSize) {
         this.brokerUrl = brokerUrl;
         this.username = username;
         this.password = password;
         this.consumerWindowSize = consumerWindowSize;
         this.producerWindowSize = producerWindowSize;
         this.connectionFactory = newConnectionFactory();
-
-        this.sendingPool = new JmsPoolConnectionFactory();
-        this.sendingPool.setConnectionFactory(connectionFactory);
-        // The second half of the pair the class comment describes
-        this.sendingPool.setFaultTolerantConnections(true);
-        this.sendingPool.setMaxConnections(sendingConnections);
-        this.sendingPool.start();
     }
 
     /**
      * Creates a connection factory for this broker, set up as every connection to it is: with
-     * the login, the window sizes, and connections that set themselves up again. For a caller
+     * the login, the window sizes, and connections that Artemis does not restore. For a caller
      * that needs a factory of its own, which it closes itself.
      *
      * @return the factory
      */
     public ActiveMQConnectionFactory newConnectionFactory() {
         ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory(brokerUrl, username, password);
-        // The first half of the pair the class comment describes
-        factory.setReconnectAttempts(RECONNECT_FOR_EVER);
+        factory.setReconnectAttempts(NO_RECONNECT);
+        // There is one broker and no cluster to look for another one in. With this left on,
+        // Artemis waits one retry interval for such a search before a connection attempt fails,
+        // and whoever is stopped meanwhile waits with it.
+        factory.setUseTopologyForLoadBalancing(false);
         factory.setConsumerWindowSize(consumerWindowSize);
         if (producerWindowSize > 0) {
             factory.setProducerWindowSize(producerWindowSize);
@@ -97,18 +90,26 @@ public final class BrokerConnections implements AutoCloseable {
     }
 
     /**
-     * Opens a connection of its own and starts it. It is closed with {@link #close()}, or
-     * earlier with {@link #release(Connection)}.
+     * Opens a connection for one user and starts it. It is closed with {@link #release(Connection)},
+     * or with {@link #close()} at the latest. When it loses the broker it is dead: the loss is
+     * reported, {@link #isGone(Connection)} says so, and its owner opens a new one.
      *
+     * @param disturbance where the loss of the broker is reported
      * @return the started connection
      * @throws JMSException if the broker cannot be reached
      */
-    public Connection open() throws JMSException {
+    public Connection open(Disturbance disturbance) throws JMSException {
         Connection connection = connectionFactory.createConnection();
         try {
+            ((ActiveMQConnection) connection).setFailoverListener(event -> {
+                if (event == FailoverEventType.FAILURE_DETECTED) {
+                    deadConnections.add(connection);
+                    disturbance.began("the connection to the broker is lost");
+                }
+            });
             connection.start();
         } catch (JMSException e) {
-            connection.close();
+            closeQuietly(connection);
             throw e;
         }
         openConnections.add(connection);
@@ -116,41 +117,40 @@ public final class BrokerConnections implements AutoCloseable {
     }
 
     /**
-     * Closes a connection that {@link #open()} returned.
+     * Whether a connection has lost the broker or was closed, so that nothing can be done on it
+     * any more.
+     *
+     * @param connection a connection {@link #open(Disturbance)} returned
+     * @return true if its owner has to open a new one
+     */
+    public boolean isGone(Connection connection) {
+        return deadConnections.contains(connection) || !openConnections.contains(connection);
+    }
+
+    /**
+     * Closes a connection that {@link #open(Disturbance)} returned.
      *
      * @param connection the connection
      * @throws JMSException if closing fails
      */
     public void release(Connection connection) throws JMSException {
         openConnections.remove(connection);
+        deadConnections.remove(connection);
         connection.close();
     }
 
     /**
-     * Borrows a connection for sending from the pool. Closing it gives it back.
+     * Drops a connection without asking the broker, also when the broker can be reached. For a
+     * connection on which a call was broken off: the answer to that call may still be on its
+     * way, and closing in the ordinary way would take it for the answer to the close.
      *
-     * @return the connection
-     * @throws JMSException if the broker cannot be reached
+     * @param connection a connection {@link #open(Disturbance)} returned
      */
-    public Connection borrowForSending() throws JMSException {
-        return sendingPool.createConnection();
-    }
-
-    /**
-     * Has a connection tell a resource when it loses the broker. Artemis knows that before any
-     * operation fails: a receive simply waits through an outage. That the broker is back the
-     * resource learns from the first operation that succeeds.
-     *
-     * @param connection a connection {@link #open()} returned
-     * @param disturbance where the resource keeps track of its disturbance
-     * @throws JMSException if the connection takes no listener
-     */
-    public void watch(Connection connection, Disturbance disturbance) throws JMSException {
-        ((ActiveMQConnection) connection).setFailoverListener(event -> {
-            if (event == FailoverEventType.FAILURE_DETECTED) {
-                disturbance.began("the connection to the broker is lost");
-            }
-        });
+    public void discard(Connection connection) {
+        openConnections.remove(connection);
+        deadConnections.remove(connection);
+        ((ActiveMQConnection) connection).getSessionFactory().cleanup();
+        closeQuietly(connection);
     }
 
     /**
@@ -163,8 +163,7 @@ public final class BrokerConnections implements AutoCloseable {
     }
 
     /**
-     * How long to wait before an operation that failed is tried again: the interval at which a
-     * lost connection is tried again.
+     * How long to wait before an operation that failed is tried again.
      *
      * @return the interval in milliseconds
      */
@@ -172,26 +171,26 @@ public final class BrokerConnections implements AutoCloseable {
         return connectionFactory.getRetryInterval();
     }
 
-    /** Stops the pool and closes every connection that is still open. */
+    /** Closes every connection that is still open. */
     @Override
     public void close() {
-        try {
-            sendingPool.stop();
-        } catch (RuntimeException e) {
-            log.debug("Error stopping the sending pool: {}", e.getMessage());
-        }
         for (Connection connection : openConnections) {
-            try {
-                connection.close();
-            } catch (JMSException | RuntimeException e) {
-                log.debug("Error closing a connection: {}", e.getMessage());
-            }
+            closeQuietly(connection);
         }
         openConnections.clear();
+        deadConnections.clear();
         try {
             connectionFactory.close();
         } catch (RuntimeException e) {
             log.debug("Error closing the connection factory: {}", e.getMessage());
+        }
+    }
+
+    private static void closeQuietly(Connection connection) {
+        try {
+            connection.close();
+        } catch (JMSException | RuntimeException e) {
+            log.debug("Error closing a connection: {}", e.getMessage());
         }
     }
 }

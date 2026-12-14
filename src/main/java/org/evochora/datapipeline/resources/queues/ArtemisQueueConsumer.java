@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.Message;
 
+import jakarta.jms.Connection;
 import jakarta.jms.BytesMessage;
 import jakarta.jms.JMSException;
 import jakarta.jms.MessageConsumer;
@@ -27,7 +28,7 @@ import jakarta.jms.Queue;
 import jakarta.jms.Session;
 
 /**
- * The consumer one service has on an {@link ArtemisQueueResource}: its own transacted session on
+ * The consumer one service has on an {@link ArtemisQueueResource}: its own connection with a transacted session on
  * the queue, through which it receives batches, acknowledges them and hands them back.
  * <p>
  * Every service bound to the queue for reading gets a consumer of its own. What a consumer
@@ -51,7 +52,14 @@ import jakarta.jms.Session;
  * waiting receive from outside, and has the session rolled back: what the receive had taken is
  * delivered again.
  * <p>
- * <strong>Closing:</strong> closing the consumer closes its session, which returns every message
+ * <strong>A connection of its own:</strong> the consumer opens its connection when it first
+ * takes, and closes it when it is closed. Stopping and starting a service therefore touches no
+ * other consumer of the queue. The connection is given up the moment it loses the broker: no
+ * call of this consumer then waits for the broker inside Artemis, so that the consumer can be
+ * stopped and closed at any time. What it held unconfirmed the broker puts back into the queue,
+ * and the next receive opens a new connection, trying again until the broker answers.
+ * <p>
+ * <strong>Closing:</strong> closing the consumer closes its connection, which returns every message
  * it has received and not committed. The queue resource and its other consumers stay untouched.
  * <p>
  * <strong>Thread Safety:</strong> a consumer belongs to one service and is used by that service's
@@ -66,8 +74,10 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueConsumer.class);
 
     private final ArtemisQueueResource<T> queue;
-    private final Session session;
-    private final Queue destination;
+    /** The consumer's connection, opened on first use and replaced after a loss; used on the consumer's thread. */
+    private Connection connection;
+    private Session session;
+    private Queue destination;
 
     /** The consumer's own thread, on which every call to the broker runs. */
     private final ExecutorService broker;
@@ -80,16 +90,13 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
     private volatile MessageConsumer waitingIn;
 
     /**
-     * Creates a consumer on the given queue.
+     * Creates a consumer on the given queue. The broker is not asked yet.
      *
      * @param queue the queue resource the consumer reads from
-     * @throws JMSException if a session cannot be created
      */
-    ArtemisQueueConsumer(ArtemisQueueResource<T> queue) throws JMSException {
+    ArtemisQueueConsumer(ArtemisQueueResource<T> queue) {
         super(queue.getResourceName(), queue.getOptions());
         this.queue = queue;
-        this.session = queue.createConsumerSession();
-        this.destination = session.createQueue(queue.getQueueName());
         this.broker = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "artemis-queue-consumer-" + queue.getQueueName());
             thread.setDaemon(true);
@@ -122,7 +129,7 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
             cancelTaking();
             awaitEndOf(taking);
             onBroker(() -> {
-                session.rollback();
+                handBack();
                 return null;
             }, "ROLLBACK_FAILED", "Failed to hand back the messages of an interrupted receive");
             throw new InterruptedException("receiveBatch() interrupted");
@@ -176,6 +183,11 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
             List<jakarta.jms.Message> messages = new ArrayList<>();
             try {
                 takeOnce(messages, maxSize, withoutWaiting, deadlineMs);
+                // A receive also returns nothing when its connection is given up under it, and
+                // what was taken on a connection that is gone can no longer be committed
+                if (!cancelled && queue.connections().isGone(connection)) {
+                    throw new JMSException("The connection to the broker is lost");
+                }
                 if (!cancelled) {
                     queue.disturbance().attemptSucceeded();
                 }
@@ -210,6 +222,7 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
      */
     private void takeOnce(List<jakarta.jms.Message> messages, int maxSize, boolean withoutWaiting, long deadlineMs)
             throws JMSException {
+        openConnectionIfNeeded();
         MessageConsumer consumer = session.createConsumer(destination);
         try {
             // Messages that are there already
@@ -246,9 +259,63 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
      */
     private void handBackAfterAFailedReceive() {
         try {
-            session.rollback();
+            handBack();
         } catch (JMSException | RuntimeException e) {
             log.debug("Rollback after a failed receive on queue '{}': {}", queue.getQueueName(), e.getMessage());
+        }
+    }
+
+    /**
+     * Opens the consumer's connection and its session, on first use and after the connection was
+     * given up for having lost the broker.
+     *
+     * @throws JMSException if the broker cannot be reached
+     */
+    private void openConnectionIfNeeded() throws JMSException {
+        if (connection != null && queue.connections().isGone(connection)) {
+            closeConnection();
+        }
+        if (connection == null) {
+            Connection opened = queue.connections().open(queue.disturbance());
+            try {
+                session = opened.createSession(true, Session.SESSION_TRANSACTED);
+                destination = session.createQueue(queue.getQueueName());
+                connection = opened;
+            } catch (JMSException | RuntimeException e) {
+                release(opened);
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * Rolls the session back, so that the queue delivers again what was received and not
+     * committed. A connection that is gone has nothing to roll back: the broker has put the
+     * messages back already.
+     *
+     * @throws JMSException if the broker refuses the rollback
+     */
+    private void handBack() throws JMSException {
+        if (connection != null && !queue.connections().isGone(connection)) {
+            session.rollback();
+        }
+    }
+
+    /** Closes the consumer's connection, if it has one; the next receive opens a new one. */
+    private void closeConnection() {
+        if (connection != null) {
+            release(connection);
+            connection = null;
+            session = null;
+            destination = null;
+        }
+    }
+
+    private void release(Connection released) {
+        try {
+            queue.connections().release(released);
+        } catch (JMSException | RuntimeException e) {
+            log.debug("Closing a connection of a consumer on queue '{}': {}", queue.getQueueName(), e.getMessage());
         }
     }
 
@@ -422,7 +489,7 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
     }
 
     /**
-     * Closes this consumer's session and ends its thread. Messages it has received and not
+     * Closes this consumer's connection and ends its thread. Messages it has received and not
      * committed go back to the queue and are delivered again. Closing it a second time does
      * nothing.
      */
@@ -433,9 +500,9 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
         }
         cancelTaking();
         onBroker(() -> {
-            session.close();
+            closeConnection();
             return null;
-        }, "CONSUMER_CLOSE_FAILED", "Failed to close the consumer's session");
+        }, "CONSUMER_CLOSE_FAILED", "Failed to close the consumer's connection");
         broker.shutdown();
         queue.consumerClosed(this);
     }
@@ -504,6 +571,10 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
         public void commit() {
             if (!committed && !messages.isEmpty()) {
                 Future<Void> committing = broker.submit(() -> {
+                    if (connection == null || queue.connections().isGone(connection)) {
+                        throw new jakarta.jms.IllegalStateException(
+                            "The consumer's connection lost the broker; the queue delivers the batch again");
+                    }
                     session.commit();
                     return null;
                 });
@@ -534,7 +605,7 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
             if (!committed && !messages.isEmpty()) {
                 // A failed rollback is not recoverable here; the messages go back when the session is closed
                 onBroker(() -> {
-                    session.rollback();
+                    handBack();
                     return null;
                 }, "ROLLBACK_FAILED", "Failed to rollback uncommitted batch of " + messages.size() + " messages");
             }

@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import jakarta.jms.Connection;
 import jakarta.jms.JMSException;
 
-import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
+import org.evochora.util.CauseChain;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
@@ -43,14 +43,10 @@ import com.typesafe.config.Config;
  * <strong>Persistence:</strong>
  * Uses Artemis Journal (Append-Only) for durability. Faster than SQL-based H2.
  * <p>
- * <strong>JMS Session Threading:</strong>
- * <ul>
- *   <li>Writer: Session pooling via {@link JmsPoolConnectionFactory} — each send borrows
- *       a pooled session, sends, then returns the session to the pool. This avoids TCP
- *       round-trips for session creation.</li>
- *   <li>Reader: Dedicated connection with {@code INDIVIDUAL_ACKNOWLEDGE} and long-lived
- *       session for durable subscriptions. Not pooled.</li>
- * </ul>
+ * <strong>Connections:</strong> every writer and every reader has a connection of its own with
+ * a session it keeps: a writer for sending, a reader with {@code INDIVIDUAL_ACKNOWLEDGE} for its
+ * durable subscription. What the resource asks its broker goes over the connection of its
+ * management access.
  * <p>
  * <strong>Competing Consumers:</strong>
  * Supported natively via JMS 2.0 Shared Subscriptions.
@@ -79,7 +75,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private final String baseTopicName; // Renamed from topicName
     private final int claimTimeoutSeconds;
 
-    // The connections to the broker: those of the resource and its readers, and pooled ones for sending
+    // The connections to the broker, of which every writer, reader and the management access opens its own
     private final BrokerConnections connections;
 
     /** Whether the broker is away, and the lines in the log that tell of it. */
@@ -131,13 +127,11 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         }
 
         this.connections = new BrokerConnections(brokerUrl, topicOptions.username(), topicOptions.password(),
-            topicOptions.consumerWindowSize(), 0, topicOptions.maxPoolConnections());
+            topicOptions.consumerWindowSize(), 0);
 
         try {
-            // Connection for what the resource asks its broker beyond sending and receiving
-            Connection ownConnection = connections.open();
-            connections.watch(ownConnection, disturbance);
-            this.broker = new BrokerManagement(ownConnection, connections.callTimeoutMs());
+            // What the resource asks its broker beyond sending and receiving
+            this.broker = new BrokerManagement(connections, disturbance);
 
             log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claimTimeout={}s)",
                 name, brokerUrl, effectiveTopicName, claimTimeoutSeconds);
@@ -246,22 +240,35 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * and long-lived sessions for durable subscriptions. Session pooling does not
      * apply to readers.
      *
+     * <p>
+     * The connection is given up the moment it loses the broker, so that no call of its reader
+     * waits for the broker inside Artemis; the reader then opens a new one.
+     *
      * @return a started JMS connection tracked for cleanup on close
-     * @throws JMSException if connection creation fails
+     * @throws JMSException if the broker cannot be reached
      */
     protected Connection createConnection() throws JMSException {
-        return connections.open();
+        return connections.open(disturbance);
     }
 
     /**
-     * Borrows a connection for one send from the pool the writers share. Closing it gives it
-     * back.
+     * Drops a connection of a reader or writer without asking the broker, after a call on it was
+     * broken off.
      *
-     * @return the connection
-     * @throws JMSException if the broker cannot be reached
+     * @param connection a connection {@link #createConnection()} returned
      */
-    Connection borrowForSending() throws JMSException {
-        return connections.borrowForSending();
+    void discardConnection(Connection connection) {
+        connections.discard(connection);
+    }
+
+    /**
+     * Whether a connection of a reader has been given up or closed.
+     *
+     * @param connection a connection {@link #createConnection()} returned
+     * @return true if the reader has to open a new one
+     */
+    boolean isGone(Connection connection) {
+        return connections.isGone(connection);
     }
 
     /**
@@ -333,14 +340,31 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     }
     
     @Override
-    protected void onSimulationRunSet(String simulationRunId) {
+    protected void onSimulationRunSet(String simulationRunId) throws InterruptedException {
         // Physically isolate topics by runId to prevent consumers from reading
         // messages from a different simulation run.
         if (simulationRunId != null && !simulationRunId.trim().isEmpty()) {
             this.effectiveTopicName = this.baseTopicName + "_" + simulationRunId.trim();
             log.debug("Artemis topic for '{}' is now physically isolated for runId '{}'. Effective topic name: {}",
                 baseTopicName, simulationRunId, effectiveTopicName);
-            storeMessagesSentBeforeTheFirstConsumerGroup();
+            // No message of the run may be sent before this has succeeded. A broker that cannot
+            // be reached is waited for; a broker that refuses is a failure.
+            while (true) {
+                try {
+                    storeMessagesSentBeforeTheFirstConsumerGroup();
+                    disturbance.attemptSucceeded();
+                    break;
+                } catch (BrokerManagementException e) {
+                    if (CauseChain.isInterruptInduced(e)) {
+                        throw new InterruptedException("Interrupted while setting the topic up for the run");
+                    }
+                    if (!e.brokerUnreachable()) {
+                        throw e;
+                    }
+                    disturbance.attemptFailed(e.getMessage());
+                    Thread.sleep(retryIntervalMs());
+                }
+            }
         } else {
             this.effectiveTopicName = this.baseTopicName;
             log.debug("Artemis topic for '{}' is using base topic name: {}", baseTopicName, effectiveTopicName);
@@ -521,11 +545,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             log.debug("Artemis watchdog stopped for '{}'", getResourceName());
         }
         
+        // The connections first: a connection that has lost the broker is given up, and every
+        // call that waits on it returns. What follows then finds its sessions closed already
+        // and waits for nothing.
+        connections.close();
+
         super.close(); // Closes delegates (readers/writers)
 
         broker.close();
 
         readerDelegates.clear();
-        connections.close();
     }
 }

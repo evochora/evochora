@@ -152,9 +152,6 @@ dependencies {
     implementation("org.apache.artemis:artemis-jakarta-server:2.57.0")
     implementation("org.apache.artemis:artemis-jakarta-client:2.57.0")
 
-    // JMS session pooling for producer sends (eliminates TCP session creation overhead)
-    implementation("org.messaginghub:pooled-jms:3.2.6")
-
     // Test fixtures: dependencies needed to compile the JUnit extension
     testFixturesImplementation(platform("org.junit:junit-bom:6.1.3"))
     testFixturesImplementation("org.junit.jupiter:junit-jupiter-api")

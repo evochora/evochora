@@ -62,7 +62,7 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
     }
     
     @Override
-    public final void setSimulationRun(String simulationRunId) {
+    public final void setSimulationRun(String simulationRunId) throws InterruptedException {
         if (simulationRunId == null || simulationRunId.isBlank()) {
             throw new IllegalArgumentException("Simulation run ID must not be null or blank");
         }

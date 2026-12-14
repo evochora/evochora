@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.broker;
 
+import org.slf4j.LoggerFactory;
+import org.evochora.datapipeline.resources.Disturbance;
 import org.apache.activemq.artemis.api.core.RoutingType;
 import org.apache.activemq.artemis.api.core.QueueConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +41,7 @@ class BrokerManagementTest {
     private static ActiveMQConnectionFactory connectionFactory;
 
     private Connection connection;
+    private BrokerConnections connections;
     private BrokerManagement broker;
     private Session session;
     private String queueName;
@@ -81,7 +84,9 @@ class BrokerManagementTest {
     void connect(TestInfo test) throws Exception {
         connection = connectionFactory.createConnection("tester", "secret");
         connection.start();
-        broker = new BrokerManagement(connection, 5000);
+        connections = new BrokerConnections(BROKER_URL, "tester", "secret", 0, 0);
+        broker = new BrokerManagement(connections, new Disturbance(
+            LoggerFactory.getLogger(BrokerManagementTest.class), "The broker of the test", (code, message, details) -> { }));
         session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
         queueName = "management-" + test.getTestMethod().orElseThrow().getName();
         queue = session.createQueue(queueName);
@@ -91,6 +96,7 @@ class BrokerManagementTest {
     @AfterEach
     void disconnect() throws Exception {
         broker.close();
+        connections.close();
         connection.close();
     }
 
@@ -191,7 +197,7 @@ class BrokerManagementTest {
     @Test
     @DisplayName("A broker that cannot be asked is a failure, not an answer")
     void aBrokerThatCannotBeAskedIsAFailure() throws Exception {
-        connection.close();
+        connections.close();
 
         assertThatThrownBy(() -> broker.messageCount(queueName)).isInstanceOf(BrokerManagementException.class);
         assertThatThrownBy(() -> broker.queueExists(queueName)).isInstanceOf(BrokerManagementException.class);

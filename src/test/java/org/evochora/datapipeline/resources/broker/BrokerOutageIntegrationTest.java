@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.broker;
 
+import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
+import org.evochora.datapipeline.api.resources.IResource;
 import java.util.concurrent.atomic.AtomicLong;
 import org.evochora.datapipeline.resources.AbstractResource;
 import java.util.concurrent.Future;
@@ -66,8 +68,21 @@ class BrokerOutageIntegrationTest {
 
     private final List<AutoCloseable> resources = new ArrayList<>();
 
+    /** The producers the tests send through, one for each queue, made on first use. */
+    private final Map<ArtemisQueueResource<BatchInfo>, IOutputQueueResource<BatchInfo>> producers =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    @SuppressWarnings("unchecked")
+    private IOutputQueueResource<BatchInfo> producerOf(ArtemisQueueResource<BatchInfo> sendingTo) {
+        return producers.computeIfAbsent(sendingTo, target -> (IOutputQueueResource<BatchInfo>) target.getWrappedResource(
+            new ResourceContext("simulation-engine", "output", "queue-out-direct", target.getResourceName(), Map.of())));
+    }
+
     /** Runs the call that waits for the broker, so that the test can bring the broker back meanwhile. */
     private final ExecutorService caller = Executors.newSingleThreadExecutor();
+
+    /** Runs the calls of the tests that stop, close and start while the broker is away. */
+    private final ExecutorService background = Executors.newCachedThreadPool();
 
     @BeforeAll
     static void startBroker(@TempDir Path dataDirectory) throws Exception {
@@ -117,6 +132,7 @@ class BrokerOutageIntegrationTest {
     void closeResources() throws Exception {
         // Ends a call that still waits for the broker, should a test have failed before it returned
         caller.shutdownNow();
+        background.shutdownNow();
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
         for (AutoCloseable resource : resources) {
             resource.close();
@@ -137,7 +153,7 @@ class BrokerOutageIntegrationTest {
         IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
 
         whileTheBrokerIsAway(queue, () -> {
-            queue.put(chunk(1));
+            producerOf(queue).put(chunk(1));
             return null;
         });
 
@@ -155,7 +171,7 @@ class BrokerOutageIntegrationTest {
     void aReceiveWhileTheBrokerIsAwayNeitherFailsNorReturnsEarly() throws Exception {
         ArtemisQueueResource<BatchInfo> queue = queue("outage-receive");
         IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
-        queue.put(chunk(1));
+        producerOf(queue).put(chunk(1));
 
         // The receive waits for the broker, beyond its own timeout if need be, and brings the
         // chunk once the broker is back, or returns empty at its timeout; it does not throw
@@ -187,7 +203,7 @@ class BrokerOutageIntegrationTest {
     void aReceiveWhoseWaitEndsWhileTheBrokerIsAwayReturnsWithoutAFailure() throws Exception {
         ArtemisQueueResource<BatchInfo> queue = queue("outage-receive-short");
         IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
-        queue.put(chunk(1));
+        producerOf(queue).put(chunk(1));
 
         // The receive returns empty when its wait has ended, or waits on for the broker and
         // brings the chunk; it does not throw
@@ -219,12 +235,12 @@ class BrokerOutageIntegrationTest {
     void aBatchHeldWhileTheBrokerWasAwayIsDeliveredAgain() throws Exception {
         ArtemisQueueResource<BatchInfo> queue = queue("outage-held");
         IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
-        queue.put(chunk(1));
+        producerOf(queue).put(chunk(1));
         StreamingBatch<BatchInfo> held = consumer.receiveBatch(10, 5, TimeUnit.SECONDS);
         assertThat(held.size()).isEqualTo(1);
 
         brokerAwayUntilNoticedBy(queue);
-        queue.put(chunk(2));
+        producerOf(queue).put(chunk(2));
 
         assertThatThrownBy(held::commit).isInstanceOf(RuntimeException.class);
         held.close();
@@ -318,6 +334,248 @@ class BrokerOutageIntegrationTest {
     }
 
     // =========================================================================
+    // Stopping, closing and starting while the broker is away
+    // =========================================================================
+
+    @Test
+    @DisplayName("A consumer stopped while the broker is away returns at once, and the other consumers go on")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'stop-consumer'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'stop-consumer'.* works again after .*")
+    void aConsumerStoppedWhileTheBrokerIsAwayReturnsAtOnce() throws Exception {
+        ArtemisQueueResource<BatchInfo> queue = queue("stop-consumer");
+        IInputQueueResource<BatchInfo> stopped = consumerOf(queue);
+        IInputQueueResource<BatchInfo> other = consumerOf(queue);
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        Running<StreamingBatch<BatchInfo>> receiving = inBackground(() -> stopped.receiveBatch(10, 30, TimeUnit.SECONDS));
+        awaitDisturbanceReportedBy(queue);
+
+        // What stopping a service does: it interrupts the receive, then closes the binding
+        receiving.thread().interrupt();
+        assertEndsAtOnce(receiving.outcome(), "the interrupted receive");
+        assertEndsAtOnce(inBackground(() -> {
+            ((AutoCloseable) stopped).close();
+            return null;
+        }).outcome(), "closing the stopped consumer");
+
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        producerOf(queue).put(chunk(1));
+        try (StreamingBatch<BatchInfo> batch = other.receiveBatch(10, 10, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(batch)).describedAs("what the other consumer receives").containsExactly(1L);
+            batch.commit();
+        }
+    }
+
+    @Test
+    @DisplayName("A batch held by a consumer that is closed while the broker is away goes to the next consumer, once")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'stop-holding'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'stop-holding'.* works again after .*")
+    void aBatchHeldByAConsumerClosedWhileTheBrokerIsAwayGoesToTheNextConsumer() throws Exception {
+        ArtemisQueueResource<BatchInfo> queue = queue("stop-holding");
+        IInputQueueResource<BatchInfo> stopped = consumerOf(queue);
+        producerOf(queue).put(chunk(1));
+        StreamingBatch<BatchInfo> held = stopped.receiveBatch(10, 5, TimeUnit.SECONDS);
+        assertThat(held.size()).isEqualTo(1);
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(queue);
+
+        assertEndsAtOnce(inBackground(() -> {
+            held.close();
+            ((AutoCloseable) stopped).close();
+            return null;
+        }).outcome(), "closing the batch and the consumer");
+
+        // The service is started again: it gets a new consumer
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        IInputQueueResource<BatchInfo> restarted = consumerOf(queue);
+        try (StreamingBatch<BatchInfo> batch = restarted.receiveBatch(10, 10, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(batch)).describedAs("what the restarted consumer receives").containsExactly(1L);
+            batch.commit();
+        }
+        try (StreamingBatch<BatchInfo> none = restarted.receiveBatch(10, 0, TimeUnit.MILLISECONDS)) {
+            assertThat(none.size()).describedAs("chunks left in the queue").isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("A consumer created while the broker is away receives once the broker is back")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'start-consumer'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'start-consumer'.* works again after .*")
+    void aConsumerCreatedWhileTheBrokerIsAwayReceivesOnceItIsBack() throws Exception {
+        ArtemisQueueResource<BatchInfo> queue = queue("start-consumer");
+        producerOf(queue).put(chunk(1));
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(queue);
+
+        Running<IInputQueueResource<BatchInfo>> creating = inBackground(() -> consumerOf(queue));
+        assertEndsAtOnce(creating.outcome(), "creating a consumer");
+        IInputQueueResource<BatchInfo> started = creating.outcome().get();
+        Running<StreamingBatch<BatchInfo>> receiving = inBackground(() -> started.receiveBatch(10, 30, TimeUnit.SECONDS));
+
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        try (StreamingBatch<BatchInfo> batch = receiving.outcome().get(10, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(batch)).containsExactly(1L);
+            batch.commit();
+        }
+    }
+
+    @Test
+    @DisplayName("A queue closed while the broker is away closes at once")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'close-queue'.* is disturbed and keeps trying: .*")
+    void aQueueClosedWhileTheBrokerIsAwayClosesAtOnce() throws Exception {
+        ArtemisQueueResource<BatchInfo> queue = queue("close-queue");
+        consumerOf(queue);
+        producerOf(queue).put(chunk(1));
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(queue);
+
+        assertEndsAtOnce(inBackground(() -> {
+            queue.close();
+            return null;
+        }).outcome(), "closing the queue");
+    }
+
+    @Test
+    @DisplayName("A topic reader stopped while the broker is away returns at once, and the group receives after a restart")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'stop-reader'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'stop-reader'.* works again after .*")
+    void aTopicReaderStoppedWhileTheBrokerIsAwayReturnsAtOnce() throws Exception {
+        ArtemisTopicResource<BatchInfo> topic = topic("stop-reader");
+        ITopicWriter<BatchInfo> writer = writerOf(topic);
+        ITopicReader<BatchInfo, jakarta.jms.Message> stopped = readerOf(topic);
+        topic.setSimulationRun("RUN");
+        writer.send(chunk(1));
+        assertThat(stopped.poll(5, TimeUnit.SECONDS)).describedAs("the message, left unacknowledged").isNotNull();
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        Running<TopicMessage<BatchInfo, jakarta.jms.Message>> polling = inBackground(() -> stopped.poll(30, TimeUnit.SECONDS));
+        awaitDisturbanceReportedBy(topic);
+
+        polling.thread().interrupt();
+        assertEndsAtOnce(polling.outcome(), "the interrupted poll");
+        assertEndsAtOnce(inBackground(() -> {
+            ((AutoCloseable) stopped).close();
+            return null;
+        }).outcome(), "closing the stopped reader");
+
+        // The service is started again while the broker is still away: it gets a new reader
+        Running<ITopicReader<BatchInfo, jakarta.jms.Message>> creating = inBackground(() -> readerOf(topic));
+        assertEndsAtOnce(creating.outcome(), "creating a reader");
+        ITopicReader<BatchInfo, jakarta.jms.Message> restarted = creating.outcome().get();
+        Running<TopicMessage<BatchInfo, jakarta.jms.Message>> again = inBackground(() -> restarted.poll(30, TimeUnit.SECONDS));
+
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        TopicMessage<BatchInfo, jakarta.jms.Message> message = again.outcome().get(10, TimeUnit.SECONDS);
+        if (message == null) {
+            message = restarted.poll(10, TimeUnit.SECONDS);
+        }
+        assertThat(message).describedAs("the unacknowledged message, delivered to the restarted reader").isNotNull();
+        assertThat(message.payload().getTickStart()).isEqualTo(1L);
+        restarted.ack(message);
+    }
+
+    @Test
+    @DisplayName("A topic closed while the broker is away closes at once")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'close-topic'.* is disturbed and keeps trying: .*")
+    void aTopicClosedWhileTheBrokerIsAwayClosesAtOnce() throws Exception {
+        ArtemisTopicResource<BatchInfo> topic = topic("close-topic");
+        ITopicWriter<BatchInfo> writer = writerOf(topic);
+        readerOf(topic);
+        topic.setSimulationRun("RUN");
+        writer.send(chunk(1));
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(topic);
+
+        assertEndsAtOnce(inBackground(() -> {
+            topic.close();
+            return null;
+        }).outcome(), "closing the topic");
+    }
+
+    @Test
+    @DisplayName("A queue asked for its state while the broker is away answers at once that it has failed")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'ask-queue'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'ask-queue'.* works again after .*")
+    void aQueueAskedForItsStateWhileTheBrokerIsAwayAnswersAtOnce() throws Exception {
+        ArtemisQueueResource<BatchInfo> queue = queue("ask-queue");
+        producerOf(queue).put(chunk(1));
+        assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(queue.getMetrics()).containsKeys("message_count", "address_size_bytes");
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(queue);
+
+        Running<IResource.UsageState> asking = inBackground(() -> queue.getUsageState("queue-in"));
+        assertEndsAtOnce(asking.outcome(), "asking the queue for its state");
+        assertThat(asking.outcome().get()).isEqualTo(IResource.UsageState.FAILED);
+        Running<Map<String, Number>> measuring = inBackground(queue::getMetrics);
+        assertEndsAtOnce(measuring.outcome(), "asking the queue for its metrics");
+        assertThat(measuring.outcome().get()).describedAs("the metrics that only the broker knows")
+            .doesNotContainKeys("message_count", "address_size_bytes");
+
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
+            .untilAsserted(() -> assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE));
+        assertThat(queue.getMetrics()).containsKeys("message_count", "address_size_bytes");
+    }
+
+    @Test
+    @DisplayName("A topic told its run while the broker is away waits, and keeps a message sent before the first consumer group")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'run-waits'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'run-waits'.* works again after .*")
+    void aTopicToldItsRunWhileTheBrokerIsAwayWaits() throws Exception {
+        ArtemisTopicResource<BatchInfo> topic = topic("run-waits");
+        ITopicWriter<BatchInfo> writer = writerOf(topic);
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(topic);
+
+        Running<Void> naming = inBackground(() -> {
+            writer.setSimulationRun("RUN");
+            return null;
+        });
+        // Not at once: nothing may be sent before the topic is set up for the run
+        assertThat(naming.outcome().isDone()).describedAs("the run was set while the broker was away").isFalse();
+
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        naming.outcome().get(10, TimeUnit.SECONDS);
+        writer.send(chunk(1));
+        TopicMessage<BatchInfo, jakarta.jms.Message> message = readerOf(topic).poll(10, TimeUnit.SECONDS);
+        assertThat(message).describedAs("the message sent before the first consumer group").isNotNull();
+        assertThat(message.payload().getTickStart()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("A service that waits to tell a topic its run can be stopped, whether it sets the topic up or waits for another that does")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'run-stopped'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'run-stopped'.* works again after .*")
+    void aServiceThatWaitsToTellATopicItsRunCanBeStopped() throws Exception {
+        ArtemisTopicResource<BatchInfo> topic = topic("run-stopped");
+        ITopicWriter<BatchInfo> first = writerOf(topic);
+        ITopicWriter<BatchInfo> second = writerOf(topic);
+        ITopicWriter<BatchInfo> third = writerOf(topic);
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(topic);
+        Running<Void> settingUp = inBackground(() -> {
+            first.setSimulationRun("RUN");
+            return null;
+        });
+        Running<Void> waitingForIt = inBackground(() -> {
+            second.setSimulationRun("RUN");
+            return null;
+        });
+
+        // What stopping the two services does
+        waitingForIt.thread().interrupt();
+        assertEndsAtOnce(waitingForIt.outcome(), "the service that waited for the other");
+        settingUp.thread().interrupt();
+        assertEndsAtOnce(settingUp.outcome(), "the service that set the topic up");
+
+        // The next service sets the topic up once the broker is back
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        third.setSimulationRun("RUN");
+        third.send(chunk(1));
+        TopicMessage<BatchInfo, jakarta.jms.Message> message = readerOf(topic).poll(10, TimeUnit.SECONDS);
+        assertThat(message).describedAs("the message sent before the first consumer group").isNotNull();
+    }
+
+    // =========================================================================
     // Helpers
     // =========================================================================
 
@@ -361,6 +619,25 @@ class BrokerOutageIntegrationTest {
         return waiting.get(10, TimeUnit.SECONDS);
     }
 
+    /** A call running on a thread of its own: the thread, to interrupt it, and what the call ends with. */
+    private record Running<R>(Thread thread, Future<R> outcome) { }
+
+    /** Starts a call on a thread of its own and returns once that thread runs it. */
+    private <R> Running<R> inBackground(Callable<R> call) throws Exception {
+        java.util.concurrent.CompletableFuture<Thread> thread = new java.util.concurrent.CompletableFuture<>();
+        Future<R> outcome = background.submit(() -> {
+            thread.complete(Thread.currentThread());
+            return call.call();
+        });
+        return new Running<>(thread.get(10, TimeUnit.SECONDS), outcome);
+    }
+
+    /** A call that does not wait for the broker ends within this bound; one that waits does not. */
+    private static void assertEndsAtOnce(Future<?> outcome, String what) {
+        await().atMost(2, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
+            .untilAsserted(() -> assertThat(outcome.isDone()).describedAs("%s has ended", what).isTrue());
+    }
+
     /** Stops the broker and starts it again once the resource has reported the disturbance. */
     private static void brokerAwayUntilNoticedBy(AbstractResource resource) throws Exception {
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
@@ -395,7 +672,6 @@ class BrokerOutageIntegrationTest {
             password = "secret"
             claimTimeout = 300
             consumerWindowSize = 0
-            maxPoolConnections = 1
             maxSizeBytesForEstimation = 20971520
             """).withFallback(ConfigFactory.parseMap(Map.of("brokerUrl", brokerUrl, "topicName", name))));
         resources.add(topic);

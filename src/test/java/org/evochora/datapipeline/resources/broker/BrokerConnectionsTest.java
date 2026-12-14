@@ -1,5 +1,11 @@
 package org.evochora.datapipeline.resources.broker;
 
+import org.evochora.junit.extensions.logging.ExpectLog;
+import jakarta.jms.JMSException;
+import org.slf4j.LoggerFactory;
+import org.evochora.datapipeline.resources.Disturbance;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Future;
 import java.util.concurrent.Executors;
@@ -34,10 +40,9 @@ import jakarta.jms.Session;
 import jakarta.jms.TextMessage;
 
 /**
- * Tests that the connections {@link BrokerConnections} sets up get through a broker outage: a
- * send that is under way when the broker goes away returns normally once it is back. That holds
- * only while the Artemis connections reconnect and the sending pool knows of it; with either
- * setting missing the send fails on a session the pool has closed.
+ * Tests what {@link BrokerConnections} promises about a broker outage: a connection that loses
+ * the broker is dead, a call that waits on it returns, nothing on it waits for the broker any
+ * more, and a new connection works once the broker is back.
  */
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
@@ -89,52 +94,46 @@ class BrokerConnectionsTest {
     }
 
     @Test
-    @DisplayName("A send that is under way while the broker is away returns normally")
-    void aSendUnderWayWhileTheBrokerIsAwayReturnsNormally() throws Exception {
-        ExecutorService sender = Executors.newSingleThreadExecutor();
-        try (BrokerConnections connections = new BrokerConnections(brokerUrl, "tester", "secret", 0, 0, 1)) {
-            // The pool hands the session of this send out again for the next one
-            send(connections, "before");
+    @DisplayName("A connection that loses the broker is dead, and a new one works once the broker is back")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "The broker of the test is disturbed and keeps trying: .*")
+    void aConnectionThatLosesTheBrokerIsDeadAndANewOneWorks() throws Exception {
+        ExecutorService waiter = Executors.newSingleThreadExecutor();
+        Disturbance disturbance = new Disturbance(LoggerFactory.getLogger(BrokerConnectionsTest.class),
+            "The broker of the test", (code, message, details) -> { });
+        try (BrokerConnections connections = new BrokerConnections(brokerUrl, "tester", "secret", 0, 0)) {
+            Connection lost = connections.open(disturbance);
+            Session session = lost.createSession(false, Session.AUTO_ACKNOWLEDGE);
+            MessageConsumer consumer = session.createConsumer(session.createQueue("connections-test"));
+            Future<Message> waiting = waiter.submit(() -> consumer.receive(30_000));
+
             EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
 
-            // The send starts while the broker is away and has to wait for it
-            CountDownLatch sending = new CountDownLatch(1);
-            Future<?> waiting = sender.submit(() -> {
-                sending.countDown();
-                send(connections, "during");
+            // The receive that waited returns, without a message and without waiting for the broker
+            assertThat(waiting.get(10, TimeUnit.SECONDS)).isNull();
+            await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
+                .until(() -> connections.isGone(lost));
+            assertThat(disturbance.isOngoing()).isTrue();
+            // Nothing on the dead connection waits for the broker: a call fails, and closing returns
+            assertThatThrownBy(() -> lost.createSession(false, Session.AUTO_ACKNOWLEDGE)).isInstanceOf(JMSException.class);
+            Future<?> closing = waiter.submit(() -> {
+                connections.release(lost);
                 return null;
             });
-            assertThat(sending.await(10, TimeUnit.SECONDS)).isTrue();
+            closing.get(10, TimeUnit.SECONDS);
+            // No connection can be opened while the broker is away
+            assertThatThrownBy(() -> connections.open(disturbance)).isInstanceOf(JMSException.class);
+
             EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
 
-            assertThatCode(() -> waiting.get(10, TimeUnit.SECONDS))
-                .describedAs("the send during the outage").doesNotThrowAnyException();
-            assertThat(received(connections, 2)).containsExactly("before", "during");
+            Connection renewed = connections.open(disturbance);
+            Session renewedSession = renewed.createSession(false, Session.AUTO_ACKNOWLEDGE);
+            renewedSession.createProducer(renewedSession.createQueue("connections-test"))
+                .send(renewedSession.createTextMessage("after"));
+            Message received = renewedSession.createConsumer(renewedSession.createQueue("connections-test")).receive(10_000);
+            assertThat(received).isNotNull();
+            assertThat(((TextMessage) received).getText()).isEqualTo("after");
         } finally {
-            sender.shutdownNow();
+            waiter.shutdownNow();
         }
-    }
-
-    private static void send(BrokerConnections connections, String text) throws Exception {
-        try (Connection connection = connections.borrowForSending();
-             Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-            session.createProducer(session.createQueue("connections-test")).send(session.createTextMessage(text));
-        }
-    }
-
-    /** Takes the given number of messages from the queue, in the order the broker delivers them. */
-    private static List<String> received(BrokerConnections connections, int count) throws Exception {
-        List<String> texts = new ArrayList<>();
-        Connection connection = connections.open();
-        Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
-        try (MessageConsumer consumer = session.createConsumer(session.createQueue("connections-test"))) {
-            while (texts.size() < count) {
-                Message message = consumer.receive(10_000);
-                assertThat(message).describedAs("message %d of %d", texts.size() + 1, count).isNotNull();
-                texts.add(((TextMessage) message).getText());
-            }
-            assertThat(consumer.receiveNoWait()).describedAs("a message beyond those sent").isNull();
-        }
-        return texts;
     }
 }

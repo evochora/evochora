@@ -16,12 +16,11 @@ import com.typesafe.config.Config;
  * @param claimTimeoutSeconds the seconds after which a message that was delivered and not
  *                            acknowledged is delivered again; 0 for never
  * @param consumerWindowSize the bytes of messages a consumer fetches ahead of its work; 0 for none
- * @param maxPoolConnections the connections the writers share for sending
  * @param maxSizeBytesForEstimation the bytes of messages the memory estimate assumes the topic's
  *                                  address holds in memory before the broker pages them to disk
  */
 record ArtemisTopicOptions(String brokerUrl, String username, String password, String topicName,
-                           int claimTimeoutSeconds, int consumerWindowSize, int maxPoolConnections,
+                           int claimTimeoutSeconds, int consumerWindowSize,
                            long maxSizeBytesForEstimation) {
 
     private static final String BROKER_URL = "brokerUrl";
@@ -30,7 +29,6 @@ record ArtemisTopicOptions(String brokerUrl, String username, String password, S
     private static final String TOPIC_NAME = "topicName";
     private static final String CLAIM_TIMEOUT = "claimTimeout";
     private static final String CONSUMER_WINDOW_SIZE = "consumerWindowSize";
-    private static final String MAX_POOL_CONNECTIONS = "maxPoolConnections";
     private static final String MAX_SIZE_BYTES_FOR_ESTIMATION = "maxSizeBytesForEstimation";
 
     /**
@@ -47,7 +45,7 @@ record ArtemisTopicOptions(String brokerUrl, String username, String password, S
         return new ArtemisTopicOptions(
             reader.requiredString(BROKER_URL), reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
             reader.requiredString(TOPIC_NAME), reader.requiredInt(CLAIM_TIMEOUT),
-            reader.requiredInt(CONSUMER_WINDOW_SIZE), reader.requiredInt(MAX_POOL_CONNECTIONS),
+            reader.requiredInt(CONSUMER_WINDOW_SIZE),
             reader.requiredLong(MAX_SIZE_BYTES_FOR_ESTIMATION));
     }
 }
