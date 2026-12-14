@@ -275,6 +275,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 connections.release(connection);
             } catch (JMSException e) {
                 log.warn("Error closing JMS connection");
+                recordError("CONNECTION_CLOSE_FAILED", "Failed to close a JMS connection", e.getMessage());
             }
         }
     }

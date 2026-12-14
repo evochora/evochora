@@ -208,6 +208,7 @@ public class H2TopicWriterDelegate<T extends Message> extends AbstractTopicDeleg
                 }
             } catch (SQLException e) {
                 log.warn("Failed to close PreparedStatement for topic '{}'", parent.getResourceName());
+                recordError("STATEMENT_CLOSE_FAILED", "Failed to close the insert statement", e.getMessage());
             }
         }
         

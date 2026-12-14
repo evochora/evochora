@@ -129,6 +129,8 @@ public class ArtemisTopicReaderDelegate<T extends Message>
             } catch (JMSException e) {
                 log.warn("Error closing invalidated Artemis consumer for subscription '{}': {}. A new consumer will be created anyway.",
                         activeSubscriptionName, CauseChain.messages(e));
+                recordError("CONSUMER_CLOSE_FAILED", "Failed to close an invalidated consumer",
+                    "Subscription: " + activeSubscriptionName + ", Cause: " + e.getMessage());
             } finally {
                 this.consumer = null;
                 this.activeTopicName = null;

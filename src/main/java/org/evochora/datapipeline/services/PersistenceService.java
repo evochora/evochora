@@ -248,6 +248,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
                         return chunk;
                     }
                     log.warn("Duplicate chunk detected: firstTick={}", key);
+                    recordError("DUPLICATE_CHUNK", "Chunk received a second time", "FirstTick: " + key);
                     duplicateTicksDetected.incrementAndGet();
                 }
                 return null;
