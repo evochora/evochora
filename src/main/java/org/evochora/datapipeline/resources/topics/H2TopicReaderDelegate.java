@@ -520,24 +520,24 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
         log.debug("Closing H2 reader delegate for topic '{}', consumerGroup='{}'",
             parent.getResourceName(), consumerGroup);
         
-        // Close all PreparedStatements
-        if (readStatementWithTimeout != null && !readStatementWithTimeout.isClosed()) {
-            readStatementWithTimeout.close();
-        }
-        // Note: readStatementNoTimeout was removed (only readStatementWithTimeout is used now)
-        if (insertClaimStatement != null && !insertClaimStatement.isClosed()) {
-            insertClaimStatement.close();
-        }
-        if (updateClaimStatement != null && !updateClaimStatement.isClosed()) {
-            updateClaimStatement.close();
-        }
-        if (ackStatement != null && !ackStatement.isClosed()) {
-            ackStatement.close();
-        }
-        
-        // Return connection to HikariCP pool
-        if (connection != null && !connection.isClosed()) {
-            connection.close();
+        try {
+            if (readStatementWithTimeout != null && !readStatementWithTimeout.isClosed()) {
+                readStatementWithTimeout.close();
+            }
+            if (insertClaimStatement != null && !insertClaimStatement.isClosed()) {
+                insertClaimStatement.close();
+            }
+            if (updateClaimStatement != null && !updateClaimStatement.isClosed()) {
+                updateClaimStatement.close();
+            }
+            if (ackStatement != null && !ackStatement.isClosed()) {
+                ackStatement.close();
+            }
+        } finally {
+            // The connection goes back to the pool also when a statement could not be closed
+            if (connection != null && !connection.isClosed()) {
+                connection.close();
+            }
         }
     }
 }
