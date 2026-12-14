@@ -320,6 +320,7 @@ public final class BrokerManagement implements AutoCloseable {
     public static final class BrokerManagementException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
+        /** Whether the request could not be sent or was not answered, as opposed to a rejection. */
         private final boolean brokerUnreachable;
 
         /**

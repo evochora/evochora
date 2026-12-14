@@ -20,8 +20,6 @@ import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
-import org.evochora.junit.extensions.logging.AllowLog;
-import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.runtime.isa.Instruction;
 import org.junit.jupiter.api.AfterEach;
@@ -77,7 +75,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testEndToEndMetadataPersistence() throws IOException {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -105,7 +102,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testMetadataCorrelatesWithTickData() throws IOException {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -145,7 +141,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testServiceStopsAfterProcessing() {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -171,7 +166,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testMetadataContentCompleteness() throws IOException {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -204,7 +198,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testGracefulShutdown() {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -273,6 +266,16 @@ class SimulationMetadataIntegrationTest {
                   className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
                   options {
                     jdbcUrl = "%s"
+                    username = "sa"
+                    password = ""
+                    claimTimeout = 300
+                  }
+                }
+
+                batch-topic {
+                  className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+                  options {
+                    jdbcUrl = "%2$s"
                     username = "sa"
                     password = ""
                     claimTimeout = 300
@@ -355,6 +358,7 @@ class SimulationMetadataIntegrationTest {
                   resources {
                     input = "queue-in:raw-tick-data"
                     storage = "storage-write:tick-storage"
+                    topic = "topic-write:batch-topic"
                     dlq = "queue-out:dlq-queue"
                   }
                   options {

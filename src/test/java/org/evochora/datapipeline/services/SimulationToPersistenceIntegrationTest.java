@@ -5,8 +5,6 @@ import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.services.IService.State;
-import org.evochora.junit.extensions.logging.ExpectLog;
-import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.runtime.isa.Instruction;
 import org.junit.jupiter.api.AfterEach;
@@ -72,8 +70,6 @@ class SimulationToPersistenceIntegrationTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testEndToEndPersistence() {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -86,8 +82,6 @@ class SimulationToPersistenceIntegrationTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!", occurrences = 2)
     void testMultiplePersistenceInstances() {
         Config config = createMultiInstanceConfig();
         serviceManager = new ServiceManager(config);
@@ -108,9 +102,6 @@ class SimulationToPersistenceIntegrationTest {
      * taken from the queue but not yet written.
      */
     @Test
-    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!",
-               occurrences = 2)
     void testGracefulShutdown() {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -251,6 +242,7 @@ class SimulationToPersistenceIntegrationTest {
                         "resources", Map.of(
                             "input", "queue-in:raw-tick-data",
                             "storage", "storage-write:storage-main",
+                            "topic", "topic-write:batch-topic",
                             "dlq", "queue-out:persistence-dlq",
                             "idempotencyTracker", "persistence-idempotency"
                         ),
@@ -264,7 +256,17 @@ class SimulationToPersistenceIntegrationTest {
                 ),
                 "startupSequence", java.util.List.of("simulation-engine", "persistence-1")
             )
-        ));
+        )).withFallback(ConfigFactory.parseString("""
+            pipeline.resources.batch-topic {
+              className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+              options {
+                jdbcUrl = "jdbc:h2:mem:test-batch-topic-%s"
+                username = "sa"
+                password = ""
+                claimTimeout = 300
+              }
+            }
+            """.formatted(java.util.UUID.randomUUID())));
     }
 
     private Config createMultiInstanceConfig() {
@@ -275,6 +277,7 @@ class SimulationToPersistenceIntegrationTest {
                 "resources", Map.of(
                     "input", "queue-in:raw-tick-data",
                     "storage", "storage-write:storage-main",
+                    "topic", "topic-write:batch-topic",
                     "dlq", "queue-out:persistence-dlq",
                     "idempotencyTracker", "persistence-idempotency"
                 ),
