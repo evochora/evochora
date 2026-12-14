@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.broker;
 
+import java.util.concurrent.ExecutionException;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.IResource;
 import java.util.concurrent.atomic.AtomicLong;
@@ -351,8 +353,8 @@ class BrokerOutageIntegrationTest {
 
         // What stopping a service does: it interrupts the receive, then closes the binding
         receiving.thread().interrupt();
-        assertEndsAtOnce(receiving.outcome(), "the interrupted receive");
-        assertEndsAtOnce(inBackground(() -> {
+        assertInterruptedAtOnce(receiving.outcome(), "the interrupted receive");
+        assertSucceedsAtOnce(inBackground(() -> {
             ((AutoCloseable) stopped).close();
             return null;
         }).outcome(), "closing the stopped consumer");
@@ -378,7 +380,7 @@ class BrokerOutageIntegrationTest {
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(queue);
 
-        assertEndsAtOnce(inBackground(() -> {
+        assertSucceedsAtOnce(inBackground(() -> {
             held.close();
             ((AutoCloseable) stopped).close();
             return null;
@@ -428,7 +430,7 @@ class BrokerOutageIntegrationTest {
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(queue);
 
-        assertEndsAtOnce(inBackground(() -> {
+        assertSucceedsAtOnce(inBackground(() -> {
             queue.close();
             return null;
         }).outcome(), "closing the queue");
@@ -450,8 +452,8 @@ class BrokerOutageIntegrationTest {
         awaitDisturbanceReportedBy(topic);
 
         polling.thread().interrupt();
-        assertEndsAtOnce(polling.outcome(), "the interrupted poll");
-        assertEndsAtOnce(inBackground(() -> {
+        assertInterruptedAtOnce(polling.outcome(), "the interrupted poll");
+        assertSucceedsAtOnce(inBackground(() -> {
             ((AutoCloseable) stopped).close();
             return null;
         }).outcome(), "closing the stopped reader");
@@ -484,7 +486,7 @@ class BrokerOutageIntegrationTest {
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(topic);
 
-        assertEndsAtOnce(inBackground(() -> {
+        assertSucceedsAtOnce(inBackground(() -> {
             topic.close();
             return null;
         }).outcome(), "closing the topic");
@@ -563,9 +565,9 @@ class BrokerOutageIntegrationTest {
 
         // What stopping the two services does
         waitingForIt.thread().interrupt();
-        assertEndsAtOnce(waitingForIt.outcome(), "the service that waited for the other");
+        assertInterruptedAtOnce(waitingForIt.outcome(), "the service that waited for the other");
         settingUp.thread().interrupt();
-        assertEndsAtOnce(settingUp.outcome(), "the service that set the topic up");
+        assertInterruptedAtOnce(settingUp.outcome(), "the service that set the topic up");
 
         // The next service sets the topic up once the broker is back
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
@@ -636,6 +638,19 @@ class BrokerOutageIntegrationTest {
     private static void assertEndsAtOnce(Future<?> outcome, String what) {
         await().atMost(2, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
             .untilAsserted(() -> assertThat(outcome.isDone()).describedAs("%s has ended", what).isTrue());
+    }
+
+    /** The call ends at once and without a failure: ending by an exception is not ending well. */
+    private static void assertSucceedsAtOnce(Future<?> outcome, String what) {
+        assertEndsAtOnce(outcome, what);
+        assertThatCode(outcome::get).describedAs(what).doesNotThrowAnyException();
+    }
+
+    /** The call ends at once as a stop ends it: by an InterruptedException and by nothing else. */
+    private static void assertInterruptedAtOnce(Future<?> outcome, String what) {
+        assertEndsAtOnce(outcome, what);
+        assertThatThrownBy(outcome::get).describedAs(what)
+            .isInstanceOf(ExecutionException.class).hasCauseInstanceOf(InterruptedException.class);
     }
 
     /** Stops the broker and starts it again once the resource has reported the disturbance. */
