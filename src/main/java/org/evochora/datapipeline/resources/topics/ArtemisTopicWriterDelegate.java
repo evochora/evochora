@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.resources.topics;
 
 import jakarta.jms.BytesMessage;
-import jakarta.jms.Connection;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
 import jakarta.jms.MessageProducer;
@@ -9,7 +8,7 @@ import jakarta.jms.Session;
 
 import org.evochora.datapipeline.api.contracts.TopicEnvelope;
 import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.util.CauseChain;
+import org.evochora.datapipeline.resources.broker.BrokerSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,25 +28,24 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicWriterDelegate.class);
 
-    /** The writer's connection with its session and JMS producer, opened on first use and replaced after a loss. */
-    private Connection connection;
-    private Session session;
+    private final BrokerSession connection;
+
+    /** The JMS producer with the session and the topic it was created for: another of either needs another producer. */
     private MessageProducer producer;
-    /** The topic the JMS producer sends to; the topic's name changes when the run is set. */
+    private Session producerSession;
     private String producerTopicName;
-    private boolean closed;
 
     /**
      * Creates a writer bound to the given topic resource.
      * <p>
-     * No JMS connection is opened here. The writer opens a connection of its own when it first
-     * sends and keeps it, with its session and its JMS producer, until it is closed.
+     * The broker is not asked here. The writer's connection is opened when it first sends.
      *
      * @param parent the Artemis topic resource the writer sends to
      * @param context the binding context (service name, usage type, parameters)
      */
     public ArtemisTopicWriterDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
+        this.connection = parent.newSession(false, Session.AUTO_ACKNOWLEDGE);
     }
 
     @Override
@@ -70,30 +68,34 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
         while (true) {
             try {
                 send(currentTopicName, envelope);
-                parent.disturbance().attemptSucceeded();
+                connection.attemptSucceeded();
                 return;
             } catch (JMSException e) {
-                forgetConnectionAfter(e);
-                // Check if this is caused by thread interruption (graceful shutdown)
-                if (CauseChain.isInterruptInduced(e)) {
+                if (connection.attemptFailed(e) == BrokerSession.Failure.INTERRUPTED) {
                     log.debug("JMS send interrupted during shutdown (topic: {})", currentTopicName);
                     throw new InterruptedException("JMS send interrupted");
                 }
-                parent.disturbance().attemptFailed(e.getMessage());
-                Thread.sleep(parent.retryIntervalMs());
+                connection.awaitRetry();
             }
         }
     }
 
     /**
-     * Sends an envelope in one attempt, over the writer's own connection.
+     * Sends an envelope in one attempt, over the writer's own connection. The JMS producer is
+     * created anew when the connection has been replaced or the topic's name has changed.
      *
      * @param topicName the topic to send to
      * @param envelope the envelope
      * @throws JMSException if the broker did not accept the message
      */
     private synchronized void send(String topicName, TopicEnvelope envelope) throws JMSException {
-        openConnectionIfNeeded(topicName);
+        Session session = connection.get();
+        if (session != producerSession || !topicName.equals(producerTopicName)) {
+            producer = session.createProducer(session.createTopic(topicName));
+            producer.setDeliveryMode(DeliveryMode.PERSISTENT);
+            producerSession = session;
+            producerTopicName = topicName;
+        }
         BytesMessage message = session.createBytesMessage();
         message.writeBytes(envelope.toByteArray());
 
@@ -107,68 +109,14 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
         parent.recordWrite();
     }
 
-    /**
-     * Opens the writer's connection with its session and JMS producer: on first use, after the
-     * connection was lost, and when the topic's name has changed with the run.
-     *
-     * @throws JMSException if the broker cannot be reached
-     */
-    private void openConnectionIfNeeded(String topicName) throws JMSException {
-        if (closed) {
-            throw new jakarta.jms.IllegalStateException("The writer of topic '" + topicName + "' is closed");
-        }
-        if (connection != null && (parent.isGone(connection) || !topicName.equals(producerTopicName))) {
-            closeConnection();
-        }
-        if (connection == null) {
-            Connection opened = parent.createConnection();
-            try {
-                session = opened.createSession(false, Session.AUTO_ACKNOWLEDGE);
-                producer = session.createProducer(session.createTopic(topicName));
-                producer.setDeliveryMode(DeliveryMode.PERSISTENT);
-                producerTopicName = topicName;
-                connection = opened;
-            } catch (JMSException | RuntimeException e) {
-                parent.closeConnection(opened);
-                throw e;
-            }
-        }
-    }
-
-    /**
-     * Drops the connection after a send that failed. A send can fail with its answer still on
-     * its way, and that answer would be taken for the answer to the next call on the same
-     * session. The next send opens a new connection.
-     */
-    private synchronized void forgetConnectionAfter(JMSException failure) {
-        log.debug("Send to topic failed, the writer's connection is replaced: {}", failure.getMessage());
-        if (connection != null) {
-            parent.discardConnection(connection);
-            connection = null;
-            session = null;
-            producer = null;
-            producerTopicName = null;
-        }
-    }
-
-    private synchronized void closeConnection() {
-        if (connection != null) {
-            parent.closeConnection(connection);
-            connection = null;
-            session = null;
-            producer = null;
-            producerTopicName = null;
-        }
-    }
-
     @Override
     public UsageState getUsageState(String usageType) {
         return UsageState.ACTIVE;
     }
 
     @Override
-    protected synchronized void closeDelegate() throws Exception {
-        closed = true;
-        closeConnection();
+    protected void closeDelegate() throws Exception {
+        // Not under the writer's monitor, which a send that waits for the broker's answer holds
+        connection.close();
     }
 }

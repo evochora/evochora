@@ -8,7 +8,6 @@ import org.apache.activemq.artemis.api.jms.management.JMSManagementHelper;
 
 import org.evochora.datapipeline.resources.Disturbance;
 
-import jakarta.jms.Connection;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
 import jakarta.jms.Message;
@@ -30,9 +29,8 @@ import jakarta.jms.TemporaryQueue;
  * cannot be sent, ends in a {@link BrokerManagementException}. The caller decides what that means
  * for its question; this class answers nothing on the broker's behalf.
  * <p>
- * <strong>A connection of its own:</strong> the requests go over a connection that belongs to
- * this object. It is given up the moment it loses the broker, so that no request waits for the
- * broker inside Artemis: a request made while the broker is away fails at once, and the next one
+ * <strong>A connection of its own:</strong> the requests go over this object's
+ * {@link BrokerSession}. A request made while the broker is away fails at once, and the next one
  * opens a new connection.
  * <p>
  * <strong>Thread Safety:</strong> safe for use by several threads; the requests are made one at a
@@ -44,11 +42,10 @@ public final class BrokerManagement implements AutoCloseable {
     /** The code with which the broker rejects a replay when it keeps no retention journal. */
     private static final String NO_RETENTION_CONFIGURED = "AMQ229239";
 
-    private final BrokerConnections connections;
-    private final Disturbance disturbance;
     private final long timeoutMs;
-    private Connection connection;
-    private Session session;
+    private final BrokerSession connection;
+    /** What the requests are made with, and the session it was created on: another session needs it anew. */
+    private Session requestSession;
     private MessageProducer requests;
     private TemporaryQueue replyQueue;
     private MessageConsumer replies;
@@ -61,52 +58,9 @@ public final class BrokerManagement implements AutoCloseable {
      * @throws JMSException if the broker cannot be reached
      */
     public BrokerManagement(BrokerConnections connections, Disturbance disturbance) throws JMSException {
-        this.connections = connections;
-        this.disturbance = disturbance;
         this.timeoutMs = connections.callTimeoutMs();
-        openConnectionIfNeeded();
-    }
-
-    /**
-     * Opens the connection and the session for the requests, at the start and after the
-     * connection was given up for having lost the broker.
-     */
-    private void openConnectionIfNeeded() throws JMSException {
-        if (connection != null && connections.isGone(connection)) {
-            closeConnection();
-        }
-        if (connection == null) {
-            Connection opened = connections.open(disturbance);
-            try {
-                session = opened.createSession(false, Session.AUTO_ACKNOWLEDGE);
-                requests = session.createProducer(session.createQueue(MANAGEMENT_ADDRESS));
-                // A request is worth nothing after a broker restart, so the broker need not store it
-                requests.setDeliveryMode(DeliveryMode.NON_PERSISTENT);
-                connection = opened;
-            } catch (JMSException | RuntimeException e) {
-                release(opened);
-                throw e;
-            }
-        }
-    }
-
-    private void closeConnection() {
-        if (connection != null) {
-            release(connection);
-            connection = null;
-            session = null;
-            requests = null;
-            replies = null;
-            replyQueue = null;
-        }
-    }
-
-    private void release(Connection released) {
-        try {
-            connections.release(released);
-        } catch (JMSException | RuntimeException e) {
-            // A connection that cannot be closed is dropped with the connections of the resource
-        }
+        this.connection = connections.session(disturbance, false, Session.AUTO_ACKNOWLEDGE);
+        connection.get();
     }
 
     /**
@@ -232,8 +186,12 @@ public final class BrokerManagement implements AutoCloseable {
 
     /** Closes the connection the requests are made on. */
     @Override
-    public synchronized void close() {
-        closeConnection();
+    public void close() {
+        try {
+            connection.close();
+        } catch (JMSException e) {
+            // A connection that cannot be closed is dropped with the connections of the resource
+        }
     }
 
     private long queueNumber(String queue, String attribute) {
@@ -267,7 +225,15 @@ public final class BrokerManagement implements AutoCloseable {
 
     private Message request(RequestContent content) {
         try {
-            openConnectionIfNeeded();
+            Session session = connection.get();
+            if (session != requestSession) {
+                requests = session.createProducer(session.createQueue(MANAGEMENT_ADDRESS));
+                // A request is worth nothing after a broker restart, so the broker need not store it
+                requests.setDeliveryMode(DeliveryMode.NON_PERSISTENT);
+                replies = null;
+                replyQueue = null;
+                requestSession = session;
+            }
             if (replies == null) {
                 replyQueue = session.createTemporaryQueue();
                 replies = session.createConsumer(replyQueue);
@@ -285,6 +251,9 @@ public final class BrokerManagement implements AutoCloseable {
             return answer;
         } catch (BrokerManagementException e) {
             throw e;
+        } catch (JMSException e) {
+            connection.failed(e);
+            throw BrokerManagementException.unreachable("The broker cannot be asked: " + e.getMessage(), e);
         } catch (Exception e) {
             abandonReplyQueue();
             throw BrokerManagementException.unreachable("The broker cannot be asked: " + e.getMessage(), e);

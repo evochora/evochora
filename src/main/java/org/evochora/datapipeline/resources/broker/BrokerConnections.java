@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.resources.broker;
 
+import org.apache.activemq.artemis.api.core.client.ClientSessionFactory;
+import org.apache.activemq.artemis.core.client.impl.ServerLocatorInternal;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -19,8 +21,8 @@ import jakarta.jms.JMSException;
  * <p>
  * <strong>One connection for each user:</strong> everything that works on the broker for a
  * service, a consumer, a producer, a topic reader or writer, and the management access of the
- * resource, opens a connection of its own here and keeps it. Stopping one of them touches no
- * other.
+ * resource, has a connection of its own, which it gets here as a {@link BrokerSession}.
+ * Stopping one of them touches no other.
  * <p>
  * <strong>A broker outage:</strong> a connection that loses the broker is dead. Artemis does not
  * restore it: it would hold every call on that connection until the broker is back, and nothing
@@ -93,6 +95,19 @@ public final class BrokerConnections implements AutoCloseable {
     }
 
     /**
+     * Gives one user its connection to the broker with a session. The broker is not asked yet;
+     * the user's holder opens the connection when the session is first needed.
+     *
+     * @param disturbance where the loss of the broker and failed attempts are reported
+     * @param transacted whether the session is a transacted one
+     * @param acknowledgeMode the acknowledge mode of a session that is not transacted
+     * @return the holder of the user's connection and session
+     */
+    public BrokerSession session(Disturbance disturbance, boolean transacted, int acknowledgeMode) {
+        return new BrokerSession(this, disturbance, transacted, acknowledgeMode);
+    }
+
+    /**
      * Opens a connection for one user and starts it. It is closed with {@link #release(Connection)},
      * or with {@link #close()} at the latest. When it loses the broker it is dead: the loss is
      * reported, {@link #isGone(Connection)} says so, and its owner opens a new one.
@@ -101,12 +116,19 @@ public final class BrokerConnections implements AutoCloseable {
      * @return the started connection
      * @throws JMSException if the broker cannot be reached
      */
-    public Connection open(Disturbance disturbance) throws JMSException {
+    Connection open(Disturbance disturbance) throws JMSException {
         Connection connection = connectionFactory.createConnection();
         try {
             ((ActiveMQConnection) connection).setFailoverListener(event -> {
                 if (event == FailoverEventType.FAILURE_DETECTED) {
-                    deadConnections.add(connection);
+                    // Artemis may report the loss of a connection that has been closed meanwhile;
+                    // that is no loss any more
+                    synchronized (this) {
+                        if (!openConnections.contains(connection)) {
+                            return;
+                        }
+                        deadConnections.add(connection);
+                    }
                     disturbance.began("the connection to the broker is lost");
                 }
             });
@@ -115,7 +137,9 @@ public final class BrokerConnections implements AutoCloseable {
             closeQuietly(connection);
             throw e;
         }
-        openConnections.add(connection);
+        synchronized (this) {
+            openConnections.add(connection);
+        }
         return connection;
     }
 
@@ -126,7 +150,7 @@ public final class BrokerConnections implements AutoCloseable {
      * @param connection a connection {@link #open(Disturbance)} returned
      * @return true if its owner has to open a new one
      */
-    public boolean isGone(Connection connection) {
+    synchronized boolean isGone(Connection connection) {
         return deadConnections.contains(connection) || !openConnections.contains(connection);
     }
 
@@ -136,10 +160,14 @@ public final class BrokerConnections implements AutoCloseable {
      * @param connection the connection
      * @throws JMSException if closing fails
      */
-    public void release(Connection connection) throws JMSException {
+    void release(Connection connection) throws JMSException {
+        forget(connection);
+        connection.close();
+    }
+
+    private synchronized void forget(Connection connection) {
         openConnections.remove(connection);
         deadConnections.remove(connection);
-        connection.close();
     }
 
     /**
@@ -149,10 +177,12 @@ public final class BrokerConnections implements AutoCloseable {
      *
      * @param connection a connection {@link #open(Disturbance)} returned
      */
-    public void discard(Connection connection) {
-        openConnections.remove(connection);
-        deadConnections.remove(connection);
-        ((ActiveMQConnection) connection).getSessionFactory().cleanup();
+    void discard(Connection connection) {
+        forget(connection);
+        ClientSessionFactory sessionFactory = ((ActiveMQConnection) connection).getSessionFactory();
+        sessionFactory.cleanup();
+        // A factory cleaned up this way does not take itself off its locator
+        ((ServerLocatorInternal) connectionFactory.getServerLocator()).factoryClosed(sessionFactory);
         closeQuietly(connection);
     }
 

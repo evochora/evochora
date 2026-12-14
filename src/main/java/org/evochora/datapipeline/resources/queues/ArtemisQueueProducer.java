@@ -7,6 +7,7 @@ import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
+import org.evochora.datapipeline.resources.broker.BrokerSession;
 import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,14 +25,13 @@ import jakarta.jms.Session;
  * The producer one service has on an {@link ArtemisQueueResource}: its own connection with a
  * session and a JMS producer, through which the service puts its messages into the queue.
  * <p>
- * <strong>A connection of its own:</strong> the producer opens its connection when it first
- * sends, keeps it with its session and its JMS producer for all further sends, and closes it
- * when it is closed. Stopping and starting a service therefore touches no other producer or
- * consumer of the queue. A connection that has lost the broker is replaced by a new one.
+ * <strong>A connection of its own:</strong> the producer has its {@link BrokerSession}, which
+ * is opened when it first sends and closed with it. Stopping and starting a service therefore
+ * touches no other producer or consumer of the queue.
  * <p>
  * <strong>A disturbance:</strong> {@link #put(Message)} returns once the broker has accepted the
- * message. A send that fails for the broker is tried again after a pause, however long the
- * broker is away; the pause is where a stop interrupts it. The queue reports the disturbance.
+ * message. A send that fails is tried again after a pause, however long the broker is away; a
+ * stop interrupts it there, and closing the producer ends it. The queue reports the disturbance.
  * <p>
  * <strong>Thread Safety:</strong> a producer belongs to one service. Its sends are made one at a
  * time.
@@ -45,11 +45,11 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
 
     private final ArtemisQueueResource<T> queue;
 
-    /** The producer's connection with its session and JMS producer, opened on first use and replaced after a loss. */
-    private Connection connection;
-    private Session session;
+    private final BrokerSession connection;
+
+    /** The JMS producer, and the session it was created on: another session needs another producer. */
     private MessageProducer producer;
-    private boolean closed;
+    private Session producerSession;
 
     /**
      * Creates a producer on the given queue. The broker is not asked yet.
@@ -59,6 +59,7 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
     ArtemisQueueProducer(ArtemisQueueResource<T> queue) {
         super(queue.getResourceName(), queue.getOptions());
         this.queue = queue;
+        this.connection = queue.connections().session(queue.disturbance(), false, Session.AUTO_ACKNOWLEDGE);
     }
 
     /**
@@ -76,12 +77,11 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
         byte[] data = queue.serialize(element);
         try {
             send(data);
-            queue.disturbance().attemptSucceeded();
+            connection.attemptSucceeded();
             queue.recordSent();
             return true;
         } catch (JMSException e) {
-            forgetConnectionAfter(e);
-            queue.disturbance().attemptFailed(e.getMessage());
+            connection.attemptFailed(e);
             return false;
         }
     }
@@ -99,16 +99,14 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
         while (true) {
             try {
                 send(data);
-                queue.disturbance().attemptSucceeded();
+                connection.attemptSucceeded();
                 queue.recordSent();
                 return;
             } catch (JMSException e) {
-                forgetConnectionAfter(e);
-                if (CauseChain.isInterruptInduced(e)) {
+                if (connection.attemptFailed(e) == BrokerSession.Failure.INTERRUPTED) {
                     throw new InterruptedException("put() interrupted");
                 }
-                queue.disturbance().attemptFailed(e.getMessage());
-                Thread.sleep(queue.retryIntervalMs());
+                connection.awaitRetry();
             }
         }
     }
@@ -121,6 +119,9 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
      */
     @Override
     public boolean offer(T element, long timeout, TimeUnit unit) throws InterruptedException {
+        if (connection.isClosed()) {
+            throw new IllegalStateException("The producer on queue '" + queue.getQueueName() + "' is closed");
+        }
         byte[] data = queue.serialize(element);
         try {
             sendWithTimeout(data, unit.toMillis(timeout));
@@ -165,75 +166,22 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
     }
 
     /**
-     * Sends a serialized message in one attempt, over the producer's own connection.
+     * Sends a serialized message in one attempt, over the producer's own connection. The JMS
+     * producer is created anew when the connection has been replaced.
      *
      * @param data the serialized message
      * @throws JMSException if the broker did not accept the message
      */
     private void send(byte[] data) throws JMSException {
-        openConnectionIfNeeded();
+        Session session = connection.get();
+        if (session != producerSession) {
+            producer = session.createProducer(session.createQueue(queue.getQueueName()));
+            producer.setDeliveryMode(DeliveryMode.PERSISTENT);
+            producerSession = session;
+        }
         BytesMessage message = session.createBytesMessage();
         message.writeBytes(data);
         producer.send(message);
-    }
-
-    /**
-     * Opens the producer's connection with its session and JMS producer, on first use and after
-     * the connection was lost.
-     *
-     * @throws JMSException if the broker cannot be reached
-     */
-    private void openConnectionIfNeeded() throws JMSException {
-        if (closed) {
-            throw new jakarta.jms.IllegalStateException("The producer on queue '" + queue.getQueueName() + "' is closed");
-        }
-        if (connection != null && queue.connections().isGone(connection)) {
-            closeConnection();
-        }
-        if (connection == null) {
-            Connection opened = queue.connections().open(queue.disturbance());
-            try {
-                session = opened.createSession(false, Session.AUTO_ACKNOWLEDGE);
-                producer = session.createProducer(session.createQueue(queue.getQueueName()));
-                producer.setDeliveryMode(DeliveryMode.PERSISTENT);
-                connection = opened;
-            } catch (JMSException | RuntimeException e) {
-                release(opened);
-                throw e;
-            }
-        }
-    }
-
-    /**
-     * Drops the connection after a send that failed. A send can fail with its answer still on
-     * its way, and that answer would be taken for the answer to the next call on the same
-     * session. The next send opens a new connection.
-     */
-    private void forgetConnectionAfter(JMSException failure) {
-        log.debug("Send to queue '{}' failed, its connection is replaced: {}", queue.getQueueName(), failure.getMessage());
-        if (connection != null) {
-            queue.connections().discard(connection);
-            connection = null;
-            session = null;
-            producer = null;
-        }
-    }
-
-    private void closeConnection() {
-        if (connection != null) {
-            release(connection);
-            connection = null;
-            session = null;
-            producer = null;
-        }
-    }
-
-    private void release(Connection released) {
-        try {
-            queue.connections().release(released);
-        } catch (JMSException | RuntimeException e) {
-            log.debug("Closing a connection of a producer on queue '{}': {}", queue.getQueueName(), e.getMessage());
-        }
     }
 
     /**
@@ -271,15 +219,17 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
     }
 
     /**
-     * Closes this producer's connection. Closing it a second time does nothing.
+     * Closes this producer's connection, which ends a put that waits for the broker. Closing it
+     * a second time does nothing.
      */
     @Override
-    public synchronized void close() {
-        if (closed) {
-            return;
+    public void close() {
+        // Not under the producer's monitor, which a put that waits for the broker holds
+        try {
+            connection.close();
+        } catch (JMSException e) {
+            log.debug("Closing the connection of a producer on queue '{}': {}", queue.getQueueName(), e.getMessage());
         }
-        closed = true;
-        closeConnection();
         queue.producerClosed(this);
     }
 }

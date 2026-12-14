@@ -10,7 +10,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import jakarta.jms.Connection;
 import jakarta.jms.JMSException;
 
 import org.evochora.util.CauseChain;
@@ -21,6 +20,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.Disturbance;
+import org.evochora.datapipeline.resources.broker.BrokerSession;
 import org.evochora.datapipeline.resources.broker.BrokerConnections;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
@@ -234,56 +234,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     }
     
     /**
-     * Opens a connection for a reader or a writer delegate, which keeps it with its session.
-     * <p>
-     * The connection is given up the moment it loses the broker, so that no call of its reader
-     * waits for the broker inside Artemis; the reader then opens a new one.
+     * Gives a reader or a writer delegate its connection to the broker with a session. The
+     * broker is not asked yet.
      *
-     * @return a started JMS connection tracked for cleanup on close
-     * @throws JMSException if the broker cannot be reached
+     * @param transacted whether the session is a transacted one
+     * @param acknowledgeMode the acknowledge mode of a session that is not transacted
+     * @return the holder of the delegate's connection and session
      */
-    protected Connection createConnection() throws JMSException {
-        return connections.open(disturbance);
-    }
-
-    /**
-     * Drops a connection of a reader or writer without asking the broker, after a call on it was
-     * broken off.
-     *
-     * @param connection a connection {@link #createConnection()} returned
-     */
-    void discardConnection(Connection connection) {
-        connections.discard(connection);
-    }
-
-    /**
-     * Whether a connection of a reader has been given up or closed.
-     *
-     * @param connection a connection {@link #createConnection()} returned
-     * @return true if the reader has to open a new one
-     */
-    boolean isGone(Connection connection) {
-        return connections.isGone(connection);
-    }
-
-    /**
-     * Closes a JMS connection opened by this resource and removes it from the set closed at
-     * shutdown.
-     * <p>
-     * A failing close is logged and swallowed, so the method can be used on a shutdown path
-     * without guarding it. A null connection is ignored.
-     *
-     * @param connection the connection to close, may be null
-     */
-    protected void closeConnection(Connection connection) {
-        if (connection != null) {
-            try {
-                connections.release(connection);
-            } catch (JMSException e) {
-                log.warn("Error closing JMS connection");
-                recordError("CONNECTION_CLOSE_FAILED", "Failed to close a JMS connection", e.getMessage());
-            }
-        }
+    BrokerSession newSession(boolean transacted, int acknowledgeMode) {
+        return connections.session(disturbance, transacted, acknowledgeMode);
     }
 
     /**

@@ -4,13 +4,13 @@ import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.jms.BytesMessage;
-import jakarta.jms.Connection;
 import jakarta.jms.JMSException;
 import jakarta.jms.MessageConsumer;
 import jakarta.jms.Session;
 import jakarta.jms.Topic;
 
 import org.apache.activemq.artemis.api.jms.ActiveMQJMSConstants;
+import org.evochora.datapipeline.resources.broker.BrokerSession;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.api.contracts.TopicEnvelope;
 import org.evochora.datapipeline.api.resources.ResourceContext;
@@ -48,12 +48,10 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     /** The timeout that stands for waiting until a message comes. */
     private static final long RECEIVE_FOR_EVER = -1;
     
-    /**
-     * The reader's connection and its session: opened on first use, given up when the connection
-     * loses the broker, and opened anew by the next receive. Guarded by this object's monitor.
-     */
-    private Connection connection;
-    private Session session;
+    /** The reader's connection, opened by the first receive and replaced after a loss. */
+    private final BrokerSession connection;
+    /** The session the consumer was created on: another session needs another consumer. */
+    private volatile Session consumerSession;
     private final String consumerGroup; // The base name for the subscription
     
     // Volatile and lazily initialized to ensure thread-safety and robustness
@@ -76,54 +74,14 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     public ArtemisTopicReaderDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
         this.consumerGroup = context.parameters().get("consumerGroup");
-        
-        // The connection, the session and the consumer are created on the first receive, so that
-        // a reader can be created also while the broker cannot be reached.
+        // INDIVIDUAL_ACKNOWLEDGE: each message is confirmed by itself, when it has been processed
+        this.connection = parent.newSession(false, ActiveMQJMSConstants.INDIVIDUAL_ACKNOWLEDGE);
 
         // Register with parent for watchdog monitoring
         parent.registerReader(this);
 
         log.debug("Created Artemis reader delegate for consumer group='{}', claimTimeout={}s",
             consumerGroup, parent.getClaimTimeoutSeconds());
-    }
-
-    /**
-     * Opens the reader's connection and session, on first use and after the connection was given
-     * up for having lost the broker. With the connection the consumer on it is gone as well.
-     *
-     * @throws JMSException if the broker cannot be reached
-     */
-    private synchronized void openConnectionIfNeeded() throws JMSException {
-        if (connection != null && parent.isGone(connection)) {
-            dropConnection();
-        }
-        if (connection == null) {
-            Connection opened = parent.createConnection();
-            try {
-                // Use INDIVIDUAL_ACKNOWLEDGE for precise message acknowledgment.
-                session = opened.createSession(false, ActiveMQJMSConstants.INDIVIDUAL_ACKNOWLEDGE);
-                connection = opened;
-            } catch (JMSException | RuntimeException e) {
-                parent.closeConnection(opened);
-                throw e;
-            }
-        }
-    }
-
-    private synchronized boolean connectionIsGone() {
-        return connection == null || parent.isGone(connection);
-    }
-
-    /** Closes the reader's connection, if it has one, and forgets the consumer that was on it. */
-    private synchronized void dropConnection() {
-        if (connection != null) {
-            parent.closeConnection(connection);
-            connection = null;
-            session = null;
-            consumer = null;
-            activeTopicName = null;
-            activeSubscriptionName = null;
-        }
     }
 
     @Override
@@ -135,9 +93,11 @@ public class ArtemisTopicReaderDelegate<T extends Message>
             ensureConsumerInitialized();
             log.debug("Artemis consumer for group '{}' was recreated for new runId '{}'. New subscription: '{}' on topic '{}'.",
                 this.consumerGroup, simulationRunId, this.activeSubscriptionName, this.activeTopicName);
-        } catch (JMSException | BrokerManagementException e) {
+        } catch (JMSException e) {
             // The broker did not answer. The next receive opens the connection and subscribes;
             // nothing is lost by waiting
+            connection.attemptFailed(e);
+        } catch (BrokerManagementException e) {
             parent.disturbance().attemptFailed(e.getMessage());
         }
     }
@@ -181,7 +141,14 @@ public class ArtemisTopicReaderDelegate<T extends Message>
      * @throws JMSException if consumer creation fails
      */
     private synchronized void ensureConsumerInitialized() throws JMSException {
-        openConnectionIfNeeded();
+        final Session session = connection.get();
+        if (session != consumerSession) {
+            // The consumer went with the connection it was on
+            this.consumer = null;
+            this.activeTopicName = null;
+            this.activeSubscriptionName = null;
+            this.consumerSession = null;
+        }
         final String targetTopicName = parent.getTopicName();
         final String runId = parent.getSimulationRunId();
 
@@ -226,6 +193,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // Create the JMS consumer (this creates the queue in broker if not exists)
         Topic topic = session.createTopic(targetTopicName);
         this.consumer = session.createSharedDurableConsumer(topic, targetSubscriptionName);
+        this.consumerSession = session;
         this.activeTopicName = targetTopicName;
         this.activeSubscriptionName = targetSubscriptionName;
 
@@ -262,21 +230,25 @@ public class ArtemisTopicReaderDelegate<T extends Message>
             try {
                 ReceivedEnvelope<jakarta.jms.Message> received =
                     receiveOnce(forEver ? RECEIVE_FOR_EVER : Math.max(1, deadlineMs - System.currentTimeMillis()));
-                parent.disturbance().attemptSucceeded();
+                connection.attemptSucceeded();
                 return received;
-            } catch (JMSException | BrokerManagementException e) {
-                // Check if this is caused by thread interruption (graceful shutdown)
-                if (CauseChain.isInterruptInduced(e)) {
+            } catch (JMSException e) {
+                if (connection.attemptFailed(e) == BrokerSession.Failure.INTERRUPTED) {
                     log.debug("JMS receive interrupted during shutdown (topic: {})", activeTopicName);
                     throw new InterruptedException("JMS receive interrupted");
                 }
-                parent.disturbance().attemptFailed(e.getMessage());
-                long leftMs = deadlineMs - System.currentTimeMillis();
-                if (leftMs <= 0) {
-                    return null;
+            } catch (BrokerManagementException e) {
+                // The replay goes over the topic's management access, which has a connection of its own
+                if (CauseChain.isInterruptInduced(e)) {
+                    throw new InterruptedException("JMS receive interrupted");
                 }
-                Thread.sleep(Math.min(parent.retryIntervalMs(), leftMs));
+                parent.disturbance().attemptFailed(e.getMessage());
             }
+            long leftMs = deadlineMs - System.currentTimeMillis();
+            if (leftMs <= 0) {
+                return null;
+            }
+            connection.awaitRetry(leftMs);
         }
     }
 
@@ -292,6 +264,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
             // Lazy initialization: ensure consumer exists and is on the correct topic
             ensureConsumerInitialized();
             
+            final Session session = this.consumerSession;
             final MessageConsumer receivingFrom = this.consumer;
             if (receivingFrom == null) {
                 throw new JMSException("The reader has no consumer: its connection was closed");
@@ -303,7 +276,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
             if (message == null) {
                 // A receive also returns nothing when its connection is given up under it. That
                 // is the broker gone, not a wait that ended without a message.
-                if (connectionIsGone()) {
+                if (connection.current() != session) {
                     throw new JMSException("The connection to the broker is lost");
                 }
                 return null;
@@ -440,8 +413,9 @@ public class ArtemisTopicReaderDelegate<T extends Message>
 
         // Session.recover() marks all unacknowledged messages for redelivery. Without a
         // connection the broker has put them back already.
-        if (connection != null && !parent.isGone(connection)) {
-            session.recover();
+        Session open = connection.current();
+        if (open != null && open == consumerSession) {
+            open.recover();
         }
         
         log.debug("Session recovered for Artemis reader (topic: {}, subscription: {})", activeTopicName, activeSubscriptionName);
@@ -457,8 +431,8 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // Unregister from parent watchdog
         parent.unregisterReader(this);
         
-        // The connection takes its session and its consumer with it. A connection that has lost
-        // the broker is given up, so that closing never waits for the broker.
-        dropConnection();
+        // The connection takes its session and its consumer with it, and a reader that waits
+        // for the next attempt stops waiting
+        connection.close();
     }
 }

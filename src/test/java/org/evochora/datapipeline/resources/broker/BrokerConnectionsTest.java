@@ -6,6 +6,7 @@ import jakarta.jms.JMSException;
 import org.slf4j.LoggerFactory;
 import org.evochora.datapipeline.resources.Disturbance;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.awaitility.Awaitility.await;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Future;
@@ -98,6 +99,70 @@ class BrokerConnectionsTest {
              ActiveMQConnectionFactory factory = connections.newConnectionFactory()) {
             assertThat(factory.isBlockOnDurableSend()).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("A user's connection is opened by the first use and replaced after a call that failed")
+    void aUsersConnectionIsOpenedByTheFirstUseAndReplacedAfterACallThatFailed() throws Exception {
+        Disturbance disturbance = quietDisturbance();
+        try (BrokerConnections connections = new BrokerConnections(brokerUrl, "tester", "secret", 0, 0);
+             BrokerSession holder = connections.session(disturbance, false, Session.AUTO_ACKNOWLEDGE)) {
+            assertThat(holder.current()).describedAs("the session before the first use").isNull();
+            Session first = holder.get();
+            assertThat(holder.get()).isSameAs(first);
+            assertThat(holder.current()).isSameAs(first);
+
+            // The broker refuses a call: a failed attempt, after which the connection is not used again
+            JMSException refusal = catchThrowableOfType(JMSException.class,
+                () -> first.createConsumer(first.createQueue("connections-test"), "neither a ( selector"));
+            assertThat(holder.attemptFailed(refusal)).isEqualTo(BrokerSession.Failure.BROKER_FAILED);
+            assertThat(disturbance.isOngoing()).describedAs("a refusal is a failed attempt").isTrue();
+            assertThat(holder.current()).isNull();
+            Session second = holder.get();
+            assertThat(second).isNotSameAs(first);
+            holder.attemptSucceeded();
+
+            // An interrupted call is a stop and no disturbance
+            JMSException interrupted = new JMSException("the call was interrupted");
+            interrupted.initCause(new InterruptedException());
+            assertThat(holder.attemptFailed(interrupted)).isEqualTo(BrokerSession.Failure.INTERRUPTED);
+            assertThat(disturbance.isOngoing()).describedAs("a stop is no disturbance").isFalse();
+            Session third = holder.get();
+            assertThat(third).isNotSameAs(second);
+            third.createProducer(third.createQueue("connections-test")).close();
+        }
+    }
+
+    @Test
+    @DisplayName("Closing a user's connection is final and ends its wait for the next attempt")
+    void closingAUsersConnectionIsFinalAndEndsItsWait() throws Exception {
+        ExecutorService waiter = Executors.newSingleThreadExecutor();
+        // An interval no test waits out: the wait ends by the close or not at all
+        try (BrokerConnections connections =
+                 new BrokerConnections(brokerUrl.replace("retryInterval=20", "retryInterval=600000"), "tester", "secret", 0, 0)) {
+            BrokerSession holder = connections.session(quietDisturbance(), false, Session.AUTO_ACKNOWLEDGE);
+            holder.get();
+            Future<?> waiting = waiter.submit(() -> {
+                holder.awaitRetry();
+                return null;
+            });
+
+            holder.close();
+
+            waiting.get(10, TimeUnit.SECONDS);
+            assertThat(holder.isClosed()).isTrue();
+            assertThat(holder.current()).isNull();
+            assertThatThrownBy(holder::get).isInstanceOf(IllegalStateException.class);
+            holder.awaitRetry();
+            holder.close();
+        } finally {
+            waiter.shutdownNow();
+        }
+    }
+
+    private static Disturbance quietDisturbance() {
+        // Reports to a logger that no test watches for what it says
+        return new Disturbance(org.slf4j.helpers.NOPLogger.NOP_LOGGER, "The broker of the test", (code, message, details) -> { });
     }
 
     @Test
