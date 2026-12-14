@@ -493,6 +493,32 @@ class BrokerOutageIntegrationTest {
     }
 
     @Test
+    @DisplayName("A topic says that it has failed while its broker is away, and that it works once a send has succeeded again")
+    @AllowLog(level = LogLevel.WARN, messagePattern = ".*'ask-topic'.* is disturbed and keeps trying: .*")
+    @AllowLog(level = LogLevel.INFO, messagePattern = ".*'ask-topic'.* works again after .*")
+    void aTopicSaysThatItHasFailedWhileItsBrokerIsAway() throws Exception {
+        ArtemisTopicResource<BatchInfo> topic = topic("ask-topic");
+        ITopicWriter<BatchInfo> writer = writerOf(topic);
+        ITopicReader<BatchInfo, jakarta.jms.Message> reader = readerOf(topic);
+        writer.setSimulationRun("RUN");
+        writer.send(chunk(1));
+        assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.ACTIVE);
+
+        EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
+        awaitDisturbanceReportedBy(topic);
+
+        // What the status of a service bound to the topic is taken from
+        assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.FAILED);
+        assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.FAILED);
+
+        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        writer.send(chunk(2));
+        assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.ACTIVE);
+    }
+
+    @Test
     @DisplayName("A queue asked for its state while the broker is away answers at once that it has failed")
     @AllowLog(level = LogLevel.WARN, messagePattern = ".*'ask-queue'.* is disturbed and keeps trying: .*")
     @AllowLog(level = LogLevel.INFO, messagePattern = ".*'ask-queue'.* works again after .*")

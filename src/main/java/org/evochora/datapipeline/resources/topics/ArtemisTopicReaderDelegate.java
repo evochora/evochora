@@ -421,9 +421,14 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         log.debug("Session recovered for Artemis reader (topic: {}, subscription: {})", activeTopicName, activeSubscriptionName);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The state is that of the topic.
+     */
     @Override
     public UsageState getUsageState(String usageType) {
-        return UsageState.ACTIVE;
+        return parent.getUsageState(usageType);
     }
 
     @Override

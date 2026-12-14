@@ -280,17 +280,26 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         return new ArtemisTopicWriterDelegate<>(this, context);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The topic has failed while its broker is disturbed. The broker is not asked for this: the
+     * topic knows of a disturbance from the attempts of its readers and writers, so one that
+     * nobody uses notices an outage only with the next attempt.
+     */
     @Override
     protected UsageState getWriteUsageState() {
-        // Lightweight check if we can create a session? 
-        // Or simply assume ACTIVE if brokerStarted.
-        // For now, assume ACTIVE if no recent errors.
-        return UsageState.ACTIVE;
+        return disturbance.isOngoing() ? UsageState.FAILED : UsageState.ACTIVE;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The same as for writing: a disturbance of the broker is one for readers and writers alike.
+     */
     @Override
     protected UsageState getReadUsageState() {
-        return UsageState.ACTIVE;
+        return getWriteUsageState();
     }
     
     @Override

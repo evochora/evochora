@@ -109,9 +109,14 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
         parent.recordWrite();
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The state is that of the topic.
+     */
     @Override
     public UsageState getUsageState(String usageType) {
-        return UsageState.ACTIVE;
+        return parent.getUsageState(usageType);
     }
 
     @Override
