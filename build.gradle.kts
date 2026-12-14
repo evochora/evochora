@@ -21,6 +21,12 @@ tasks.withType<JavaCompile>().configureEach {
     }
 }
 
+// A warning of the compiler fails the build: among the lines of a build nobody reads it, and the
+// use of something marked for removal would stay until the dependency drops it.
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Werror")
+}
+
 
 plugins {
     java
