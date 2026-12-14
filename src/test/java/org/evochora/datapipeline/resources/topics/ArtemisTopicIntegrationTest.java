@@ -592,6 +592,55 @@ class ArtemisTopicIntegrationTest {
     }
 
     @Test
+    @DisplayName("A broker without a retention journal makes the topic say that a new consumer group gets no earlier messages")
+    @ExpectLog(level = LogLevel.WARN,
+        messagePattern = "The broker of topic 'no-retention-test_RUN' keeps no retention journal: .*")
+    void aBrokerWithoutRetentionMakesTheTopicSayThatANewGroupGetsNoEarlierMessages() throws Exception {
+        String dataDirectory = new File(testDir, "no-retention").getAbsolutePath().replace("\\", "/");
+        EmbeddedBrokerRegistry.ensureStarted(ConfigFactory.parseString("""
+            enabled = true
+            serverId = 5
+            username = "tester"
+            password = "secret"
+            network { enabled = false }
+            dataDirectory = "%s"
+            persistenceEnabled = true
+            forceWritesToDisk = false
+            journalRetention { enabled = false }
+            maxDiskUsage = -1
+            addressSettings {
+                redeliveryDelayMs = 100
+                redeliveryMultiplier = 1.0
+                maxRedeliveryDelayMs = 100
+                maxSizeBytes = 20971520
+                pageSizeBytes = 104857600
+            }
+            """.formatted(dataDirectory)));
+        this.topic = newTopic("no-retention-test",
+            ConfigFactory.parseString("brokerUrl = \"vm://5\"").withFallback(sharedConfig));
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "w", "topic-write", "no-retention-test", Map.of()));
+        this.topic.setSimulationRun("RUN");
+        writer.send(BatchInfo.newBuilder().setSimulationRunId("RUN").setTickStart(1).build());
+
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> late =
+            (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+                new ResourceContext("indexer", "i", "topic-read", "no-retention-test",
+                    Map.of("consumerGroup", "late-group")));
+        assertThat(late.poll(200, TimeUnit.MILLISECONDS))
+            .describedAs("the message sent before the group subscribed").isNull();
+        assertThat(this.topic.getErrors()).extracting(error -> error.errorType()).contains("NO_RETENTION_JOURNAL");
+
+        // What is sent from now on reaches the group
+        writer.send(BatchInfo.newBuilder().setSimulationRunId("RUN").setTickStart(2).build());
+        TopicMessage<BatchInfo, jakarta.jms.Message> received = late.poll(5, TimeUnit.SECONDS);
+        assertThat(received).isNotNull();
+        assertThat(received.payload().getTickStart()).isEqualTo(2L);
+    }
+
+    @Test
     @DisplayName("New consumer group should receive all historical messages via journal retention replay")
 
     void shouldReplayHistoricalMessagesForNewConsumerGroup() throws Exception {

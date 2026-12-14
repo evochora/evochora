@@ -484,9 +484,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         log.debug("Replaying retained messages from address '{}' to queue '{}'...", addressName, queueName);
         long startTime = System.currentTimeMillis();
         boolean replayed = broker.replay(addressName, queueName);
-        log.debug("Replay for queue '{}' {} after {} ms", queueName,
-            replayed ? "completed" : "skipped, the broker keeps no retention journal",
-            System.currentTimeMillis() - startTime);
+        if (replayed) {
+            log.debug("Replay for queue '{}' completed after {} ms", queueName, System.currentTimeMillis() - startTime);
+        } else {
+            log.warn("The broker of topic '{}' keeps no retention journal: consumer group queue '{}' receives only "
+                + "the messages sent from now on, none that were sent before it subscribed", addressName, queueName);
+            recordError("NO_RETENTION_JOURNAL", "The broker keeps no retention journal",
+                "Topic: " + addressName + ", Queue: " + queueName
+                    + ". Messages sent before the consumer group subscribed are not delivered to it.");
+        }
         return replayed;
     }
 
