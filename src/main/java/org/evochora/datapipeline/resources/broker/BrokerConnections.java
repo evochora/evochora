@@ -137,8 +137,9 @@ public final class BrokerConnections implements AutoCloseable {
     }
 
     /**
-     * Has a connection tell a resource when it loses the broker and when it has it back. Artemis
-     * knows that before any operation fails: a receive simply waits through an outage.
+     * Has a connection tell a resource when it loses the broker. Artemis knows that before any
+     * operation fails: a receive simply waits through an outage. That the broker is back the
+     * resource learns from the first operation that succeeds.
      *
      * @param connection a connection {@link #open()} returned
      * @param disturbance where the resource keeps track of its disturbance
@@ -148,8 +149,6 @@ public final class BrokerConnections implements AutoCloseable {
         ((ActiveMQConnection) connection).setFailoverListener(event -> {
             if (event == FailoverEventType.FAILURE_DETECTED) {
                 disturbance.began("the connection to the broker is lost");
-            } else if (event == FailoverEventType.FAILOVER_COMPLETED) {
-                disturbance.ended();
             }
         });
     }

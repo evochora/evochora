@@ -9,15 +9,16 @@ import org.slf4j.Logger;
  * reach: whether one is going on, and the two lines in the log that tell of it.
  * <p>
  * A resource sits a disturbance out: an operation that fails for it is tried again and not
- * handed to the service as a failure. The disturbance is announced once, as a warning with a
- * recorded error, and its end once, at INFO. Between the two the resource logs its failed
- * attempts at DEBUG only, so that one cause stands in the log once.
- * <p>
- * A resource that is told when what lies behind it goes away and comes back, as by a connection,
- * passes that on with {@link #began(String)} and {@link #ended()}. Beside that it reports every
- * attempt of an operation: an attempt that fails after a failed one announces a disturbance
- * nobody told of, and the first that succeeds ends it. A single failed attempt that the next one
- * makes good is what retrying is for and is not announced.
+ * handed to the service as a failure. Nothing of that is hidden, and nothing is said twice:
+ * <ul>
+ *   <li>The first attempt that fails announces the disturbance, as a warning with a recorded
+ *       error. So does a connection that reports its loss, whichever comes first.</li>
+ *   <li>While the disturbance lasts, further failed attempts are logged at DEBUG: the cause
+ *       stands in the log once.</li>
+ *   <li>The first attempt that succeeds ends it, with one line at INFO. Only a success ends it:
+ *       a connection that is back proves nothing yet, and an attempt that still fails after it
+ *       belongs to the same disturbance.</li>
+ * </ul>
  * <p>
  * <strong>Thread Safety:</strong> safe for use by the threads of all services bound to the
  * resource.
@@ -41,7 +42,6 @@ public final class Disturbance {
     private final String subject;
     private final ErrorRecorder errors;
 
-    private int failedInARow;
     private long ongoingSinceNanos;
     private volatile boolean ongoing;
 
@@ -60,7 +60,7 @@ public final class Disturbance {
     }
 
     /**
-     * Tells that what lies behind the resource has gone away.
+     * Tells that what lies behind the resource has gone away, as a connection reports it.
      *
      * @param cause what is known about it
      */
@@ -70,30 +70,21 @@ public final class Disturbance {
         }
     }
 
-    /** Tells that what lies behind the resource is back. */
-    public synchronized void ended() {
-        attemptSucceeded();
-    }
-
     /**
      * Tells of an attempt that failed for a reason that lies behind the resource.
      *
      * @param cause what the failure said
      */
     public synchronized void attemptFailed(String cause) {
-        failedInARow++;
         if (ongoing) {
             log.debug("{} is still disturbed: {}", subject, cause);
-        } else if (failedInARow > 1) {
-            announce(cause);
         } else {
-            log.debug("{}: an attempt failed and is repeated: {}", subject, cause);
+            announce(cause);
         }
     }
 
     /** Tells of an attempt that succeeded, which ends a disturbance that was going on. */
     public synchronized void attemptSucceeded() {
-        failedInARow = 0;
         if (ongoing) {
             ongoing = false;
             log.info("{} works again after {} s", subject,

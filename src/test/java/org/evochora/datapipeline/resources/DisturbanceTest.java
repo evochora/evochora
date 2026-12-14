@@ -31,59 +31,55 @@ class DisturbanceTest {
         (code, message, details) -> recorded.add(code));
 
     @Test
-    @DisplayName("One failed attempt that the next one makes good is not a disturbance")
-    void oneFailedAttemptThatTheNextMakesGoodIsNotADisturbance() {
+    @DisplayName("The first failed attempt announces the disturbance, and the first success its end")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Queue 'chunks' is disturbed and keeps trying: connection reset")
+    @ExpectLog(level = LogLevel.INFO, messagePattern = "Queue 'chunks' works again after \\d+ s")
+    void theFirstFailedAttemptAnnouncesTheDisturbanceAndTheFirstSuccessItsEnd() {
         disturbance.attemptFailed("connection reset");
+        assertThat(disturbance.isOngoing()).isTrue();
+
+        disturbance.attemptSucceeded();
+
+        assertThat(disturbance.isOngoing()).isFalse();
+        assertThat(recorded).containsExactly("DISTURBED");
+    }
+
+    @Test
+    @DisplayName("Attempts that fail while the disturbance lasts do not announce it again")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Queue 'chunks' is disturbed and keeps trying: connection reset")
+    @ExpectLog(level = LogLevel.INFO, messagePattern = "Queue 'chunks' works again after \\d+ s")
+    void attemptsThatFailWhileTheDisturbanceLastsDoNotAnnounceItAgain() {
+        disturbance.attemptFailed("connection reset");
+        disturbance.attemptFailed("connection refused");
+        disturbance.attemptFailed("connection refused");
+
+        disturbance.attemptSucceeded();
+        disturbance.attemptSucceeded();
+
+        assertThat(recorded).containsExactly("DISTURBED");
+    }
+
+    @Test
+    @DisplayName("A loss the connection reports and the attempts that fail for it are one disturbance")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Queue 'chunks' is disturbed and keeps trying: the connection is lost")
+    @ExpectLog(level = LogLevel.INFO, messagePattern = "Queue 'chunks' works again after \\d+ s")
+    void aLossTheConnectionReportsAndTheAttemptsThatFailForItAreOneDisturbance() {
+        disturbance.began("the connection is lost");
+        disturbance.began("the connection is lost");
+        disturbance.attemptFailed("session is closed");
+        disturbance.attemptFailed("session is closed");
+
+        disturbance.attemptSucceeded();
+
+        assertThat(recorded).containsExactly("DISTURBED");
+    }
+
+    @Test
+    @DisplayName("A success without a disturbance says nothing")
+    void aSuccessWithoutADisturbanceSaysNothing() {
         disturbance.attemptSucceeded();
 
         assertThat(disturbance.isOngoing()).isFalse();
         assertThat(recorded).isEmpty();
-    }
-
-    @Test
-    @DisplayName("A second failed attempt in a row announces the disturbance, and the first success its end")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Queue 'chunks' is disturbed and keeps trying: connection refused")
-    @ExpectLog(level = LogLevel.INFO, messagePattern = "Queue 'chunks' works again after \\d+ s")
-    void aSecondFailedAttemptAnnouncesTheDisturbanceAndTheFirstSuccessItsEnd() {
-        disturbance.attemptFailed("connection reset");
-        disturbance.attemptFailed("connection refused");
-        disturbance.attemptFailed("connection refused");
-        assertThat(disturbance.isOngoing()).isTrue();
-
-        disturbance.attemptSucceeded();
-        disturbance.attemptSucceeded();
-
-        assertThat(disturbance.isOngoing()).isFalse();
-        assertThat(recorded).containsExactly("DISTURBED");
-    }
-
-    @Test
-    @DisplayName("A disturbance the resource is told of is announced at once, and not again by failing attempts")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Queue 'chunks' is disturbed and keeps trying: the connection is lost")
-    @ExpectLog(level = LogLevel.INFO, messagePattern = "Queue 'chunks' works again after \\d+ s")
-    void aDisturbanceToldOfIsAnnouncedAtOnceAndNotAgainByFailingAttempts() {
-        disturbance.began("the connection is lost");
-        disturbance.began("the connection is lost");
-        disturbance.attemptFailed("session is closed");
-        disturbance.attemptFailed("session is closed");
-
-        disturbance.ended();
-
-        assertThat(recorded).containsExactly("DISTURBED");
-    }
-
-    @Test
-    @DisplayName("An attempt that still fails right after the end does not announce the disturbance again")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Queue 'chunks' is disturbed and keeps trying: the connection is lost")
-    @ExpectLog(level = LogLevel.INFO, messagePattern = "Queue 'chunks' works again after \\d+ s")
-    void anAttemptThatStillFailsRightAfterTheEndDoesNotAnnounceAgain() {
-        disturbance.began("the connection is lost");
-        disturbance.attemptFailed("session is closed");
-        disturbance.ended();
-
-        disturbance.attemptFailed("session is closed");
-        disturbance.attemptSucceeded();
-
-        assertThat(recorded).containsExactly("DISTURBED");
     }
 }
