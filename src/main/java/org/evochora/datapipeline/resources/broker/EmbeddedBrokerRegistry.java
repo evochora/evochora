@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.broker;
 
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.ArrayList;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -139,7 +140,16 @@ public final class EmbeddedBrokerRegistry {
                 EmbeddedActiveMQ broker = new EmbeddedActiveMQ();
                 broker.setConfiguration(EmbeddedBrokerConfiguration.of(options));
                 broker.setSecurityManager(EmbeddedBrokerConfiguration.loginOf(options));
+                // Artemis does not throw what goes wrong while the broker activates, such as a
+                // network port that is taken; it tells its listeners and returns from start()
+                AtomicReference<Exception> activationFailure = new AtomicReference<>();
+                broker.createActiveMQServer();
+                broker.getActiveMQServer().registerActivationFailureListener(activationFailure::set);
                 broker.start();
+                if (activationFailure.get() != null) {
+                    stopAfterFailedActivation(broker, activationFailure.get());
+                    throw activationFailure.get();
+                }
 
                 brokerRegistry.put(id, broker);
                 log.debug("Embedded ActiveMQ Artemis Broker (serverId={}) started successfully.", id);
@@ -149,6 +159,14 @@ public final class EmbeddedBrokerRegistry {
                 log.error("Failed to start Embedded Artemis Broker (serverId={})", id);
                 throw new RuntimeException("Failed to start Embedded Artemis Broker (serverId=" + id + ")", e);
             }
+        }
+    }
+
+    private static void stopAfterFailedActivation(EmbeddedActiveMQ broker, Exception failure) {
+        try {
+            broker.stop();
+        } catch (Exception stopping) {
+            failure.addSuppressed(stopping);
         }
     }
 

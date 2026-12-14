@@ -92,6 +92,22 @@ class BrokerConnectionsTest {
     }
 
     @Test
+    @DisplayName("A broker whose network port is taken does not count as started")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start Embedded Artemis Broker \\(serverId=8\\)")
+    void aBrokerWhoseNetworkPortIsTakenDoesNotCountAsStarted(@TempDir Path dataDirectory) throws Exception {
+        try (ServerSocket taken = new ServerSocket(0)) {
+            Config onATakenPort = ConfigFactory.parseString("serverId = 8, network.port = " + taken.getLocalPort()
+                + ", dataDirectory = \"" + dataDirectory.toString().replace("\\", "/") + "\"")
+                .withFallback(brokerConfig);
+
+            assertThatThrownBy(() -> EmbeddedBrokerRegistry.ensureStarted(onATakenPort))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("Failed to start Embedded Artemis Broker (serverId=8)");
+            assertThat(EmbeddedBrokerRegistry.isBrokerStarted(8)).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("A send waits for the broker's confirmation also when the URL says otherwise")
     void aSendWaitsForTheBrokersConfirmationAlsoWhenTheUrlSaysOtherwise() {
         try (BrokerConnections connections =
