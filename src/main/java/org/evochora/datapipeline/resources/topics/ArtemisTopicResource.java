@@ -310,8 +310,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             this.effectiveTopicName = this.baseTopicName + "_" + simulationRunId.trim();
             log.debug("Artemis topic for '{}' is now physically isolated for runId '{}'. Effective topic name: {}",
                 baseTopicName, simulationRunId, effectiveTopicName);
-            // No message of the run may be sent before this has succeeded. A broker that cannot
-            // be reached is waited for; a broker that refuses is a failure.
+            // No message of the run may be sent before this has succeeded. The broker is waited
+            // for, whether it cannot be reached or refuses: what it refuses for is put right at
+            // the broker, and the service then goes on.
             while (true) {
                 try {
                     storeMessagesSentBeforeTheFirstConsumerGroup();
@@ -320,9 +321,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 } catch (BrokerManagementException e) {
                     if (CauseChain.isInterruptInduced(e)) {
                         throw new InterruptedException("Interrupted while setting the topic up for the run");
-                    }
-                    if (!e.brokerUnreachable()) {
-                        throw e;
                     }
                     disturbance.attemptFailed(e.getMessage());
                     Thread.sleep(retryIntervalMs());

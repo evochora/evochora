@@ -246,17 +246,17 @@ public final class BrokerManagement implements AutoCloseable {
             if (answer == null) {
                 // The answer may still arrive; the next request must not take it for its own
                 abandonReplyQueue();
-                throw BrokerManagementException.unreachable("The broker did not answer within " + timeoutMs + " ms", null);
+                throw new BrokerManagementException("The broker did not answer within " + timeoutMs + " ms", null);
             }
             return answer;
         } catch (BrokerManagementException e) {
             throw e;
         } catch (JMSException e) {
             connection.failed(e);
-            throw BrokerManagementException.unreachable("The broker cannot be asked: " + e.getMessage(), e);
+            throw new BrokerManagementException("The broker cannot be asked: " + e.getMessage(), e);
         } catch (Exception e) {
             abandonReplyQueue();
-            throw BrokerManagementException.unreachable("The broker cannot be asked: " + e.getMessage(), e);
+            throw new BrokerManagementException("The broker cannot be asked: " + e.getMessage(), e);
         }
     }
 
@@ -289,52 +289,24 @@ public final class BrokerManagement implements AutoCloseable {
     public static final class BrokerManagementException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
-        /** Whether the request could not be sent or was not answered, as opposed to a rejection. */
-        private final boolean brokerUnreachable;
-
         /**
          * Creates the exception for a request the broker answered with a rejection.
          *
          * @param message what was asked and what the broker said
          */
         BrokerManagementException(String message) {
-            this(message, null, false);
+            super(message);
         }
 
         /**
-         * Creates the exception for an answer of the broker that cannot be read.
-         *
-         * @param message what was asked
-         * @param cause the exception the reading failed with
-         */
-        BrokerManagementException(String message, Throwable cause) {
-            this(message, cause, false);
-        }
-
-        private BrokerManagementException(String message, Throwable cause, boolean brokerUnreachable) {
-            super(message, cause);
-            this.brokerUnreachable = brokerUnreachable;
-        }
-
-        /**
-         * Creates the exception for a request that could not be sent or was not answered.
+         * Creates the exception for a request that could not be sent or was not answered, or
+         * whose answer cannot be read.
          *
          * @param message what happened
-         * @param cause the exception the request failed with, or null
-         * @return the exception
+         * @param cause the exception it failed with, or null
          */
-        static BrokerManagementException unreachable(String message, Throwable cause) {
-            return new BrokerManagementException(message, cause, true);
-        }
-
-        /**
-         * Whether the broker could not be reached, as opposed to a broker that answered with a
-         * rejection. Only the first is a disturbance that asking again can get past.
-         *
-         * @return true if the request could not be sent or was not answered
-         */
-        public boolean brokerUnreachable() {
-            return brokerUnreachable;
+        BrokerManagementException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 }
