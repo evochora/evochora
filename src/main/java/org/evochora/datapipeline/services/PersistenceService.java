@@ -40,9 +40,8 @@ import com.typesafe.config.Config;
  * <p>
  * A batch counts as persisted once it is written to storage and announced on the topic. When
  * either fails, its messages are not committed, and the queue delivers them again: the batch is
- * then written and announced anew. Whether a queue ever gives a message up is the queue's
- * setting; as long as it does not, a batch that cannot be persisted stays in the queue, the
- * queue fills, and the producer waits.
+ * then written and announced anew. The Artemis queue never gives a message up: a batch that
+ * cannot be persisted stays in it, the queue fills, and the producer waits.
  * <p>
  * Multiple instances can run concurrently as competing consumers on the same queue.
  * <p>
