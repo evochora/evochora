@@ -50,7 +50,7 @@ public class DefineHandler implements IPreProcessorHandler {
             return;
         }
 
-        String error = null;
+        String error;
         boolean isDefault = FlagDefinition.isDefault(line.operands());
         String form = isDefault ? ".DEFINE " + FlagDefinition.DEFAULT_OPTION : ".DEFINE";
         List<Token> operands = isDefault

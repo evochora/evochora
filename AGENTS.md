@@ -29,7 +29,7 @@ Evochora is an artificial life simulator for research into digital evolution. It
 - `build.gradle.kts` – Gradle build configuration
 - `package.json`, `package-lock.json` – The web frontend's npm packages; Gradle installs them
 - `gradlew`, `gradlew.bat`, `gradle/wrapper/` – Gradle wrapper
-- `gradle/pmd/ruleset.xml` – PMD rules for the static dead-code check
+- `gradle/pmd/ruleset.xml` – PMD rules for the static check of dead code and known defect patterns
 
 ## Build & Run (Java/Gradle)
 

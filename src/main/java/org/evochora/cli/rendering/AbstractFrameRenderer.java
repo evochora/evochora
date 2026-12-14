@@ -223,6 +223,7 @@ public abstract class AbstractFrameRenderer implements IVideoFrameRenderer, Call
      *
      * @return Reusable BGRA buffer.
      */
+    @Override
     public byte[] getBgraBuffer() {
         if (bgraBuffer == null) {
             bgraBuffer = new byte[getImageWidth() * getImageHeight() * 4];

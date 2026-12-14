@@ -205,7 +205,7 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
 
     @Override
     protected void run() throws InterruptedException {
-        String runId = null;
+        String runId;
         
         // Phase 1: Discover run ID
         try {

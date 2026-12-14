@@ -117,6 +117,7 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
      * <p>
      * Connection will be re-acquired automatically on next operation.
      */
+    @Override
     public void releaseConnection() {
         if (cachedConnection != null) {
             try {
