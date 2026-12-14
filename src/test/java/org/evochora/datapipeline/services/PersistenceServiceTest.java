@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.services;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -83,6 +84,7 @@ class PersistenceServiceTest {
         resources = new HashMap<>();
         resources.put("input", Collections.singletonList(mockInputQueue));
         resources.put("storage", Collections.singletonList(mockStorage));
+        resources.put("topic", Collections.singletonList(mockBatchTopic));
         // topic is optional - add it per test as needed
 
         config = ConfigFactory.parseMap(Map.of(
@@ -101,6 +103,15 @@ class PersistenceServiceTest {
         assertEquals("test-persistence", service.serviceName);
         assertTrue(service.isHealthy());
         assertEquals(0, service.getErrors().size());
+    }
+
+    @Test
+    void testConstructorWithoutTheTopicFails() {
+        resources.remove("topic");
+
+        assertThatThrownBy(() -> new PersistenceService("test-persistence", config, resources))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("'topic'");
     }
 
     @Test

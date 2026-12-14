@@ -81,10 +81,11 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * <ul>
      *   <li>{@code input}: {@link IInputQueueResource} for TickDataChunk messages</li>
      *   <li>{@code storage}: {@link IBatchStorageWrite} for writing chunk batches</li>
+     *   <li>{@code topic}: {@link ITopicWriter} on which every written batch is announced; the
+     *       indexers learn of a batch from nowhere else</li>
      * </ul>
      * <strong>Optional resources:</strong>
      * <ul>
-     *   <li>{@code topic}: {@link ITopicWriter} for batch notifications (enables event-driven indexing)</li>
      *   <li>{@code idempotencyTracker}: {@link IIdempotencyTracker} for duplicate chunk detection</li>
      * </ul>
      *
@@ -106,17 +107,12 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
 
         // Optional resources
         @SuppressWarnings("unchecked")
-        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) getOptionalResource("topic", ITopicWriter.class).orElse(null);
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) getRequiredResource("topic", ITopicWriter.class);
         this.batchTopic = writer;
 
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<Long> tracker = (IIdempotencyTracker<Long>) getOptionalResource("idempotencyTracker", IIdempotencyTracker.class).orElse(null);
         this.idempotencyTracker = tracker;
-
-        // Warn if batch topic is not configured (event-driven indexing disabled)
-        if (batchTopic == null) {
-            log.warn("PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!");
-        }
 
         // Configuration with defaults
         this.maxBatchSize = options.hasPath("maxBatchSize") ? options.getInt("maxBatchSize") : 10;
@@ -186,7 +182,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
                     // Stream-write to storage (one chunk at a time on heap)
                     StreamingWriteResult result = storage.writeChunkBatchStreaming(chunks);
 
-                    // Send batch notification to topic (if configured)
+                    // Announce the batch on the topic
                     sendBatchNotification(result);
 
                     // ACK: broker deletes messages
@@ -292,20 +288,15 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
     }
 
     /**
-     * Sends a batch notification to the topic if configured.
+     * Announces a written batch on the topic, from which the indexers learn of it.
      * <p>
      * Initializes the topic with the simulation run ID on the first notification.
-     * If the topic is not configured, this method is a no-op.
      *
      * @param result the streaming write result containing batch metadata
      * @throws InterruptedException if interrupted during topic send
      * @throws RuntimeException if the notification cannot be sent; the batch is then not persisted
      */
     private void sendBatchNotification(StreamingWriteResult result) throws InterruptedException {
-        if (batchTopic == null) {
-            return;
-        }
-
         String simulationRunId = result.simulationRunId();
         if (!topicInitialized) {
             log.debug("Initializing topic with runId: {}", simulationRunId);
