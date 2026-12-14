@@ -234,12 +234,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     }
     
     /**
-     * Creates a raw JMS connection for reader delegates.
-     * <p>
-     * Readers need dedicated connections with {@code INDIVIDUAL_ACKNOWLEDGE} mode
-     * and long-lived sessions for durable subscriptions. Session pooling does not
-     * apply to readers.
-     *
+     * Opens a connection for a reader or a writer delegate, which keeps it with its session.
      * <p>
      * The connection is given up the moment it loses the broker, so that no call of its reader
      * waits for the broker inside Artemis; the reader then opens a new one.

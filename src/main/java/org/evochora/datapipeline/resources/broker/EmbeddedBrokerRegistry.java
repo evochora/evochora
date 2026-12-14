@@ -73,9 +73,9 @@ public final class EmbeddedBrokerRegistry {
      * <p>
      * An InVM URL that carries no usable ID is rejected rather than answered with -1. That value
      * means "not an InVM URL", so a typo would otherwise make a resource believe it talks to an
-     * external broker: it would skip its address settings, run without a byte limit, and leave
-     * messages from an earlier run in the queue — all without a word above debug level. Artemis does
-     * not catch the typo either; its connection factory accepts {@code vm://abc}. Note that
+     * external broker: it would skip the check that its InVM broker has been started, and fail
+     * later on the connection with a message that does not name the cause. Artemis does not
+     * catch the typo either; its connection factory accepts {@code vm://abc}. Note that
      * {@code vm://-1} is rejected as well, since it would parse straight onto the sentinel.
      * <p>
      * The ID is read the way Artemis reads it, as the host component of the URI, so that the ID

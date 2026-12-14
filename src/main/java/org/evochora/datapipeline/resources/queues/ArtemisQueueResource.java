@@ -255,7 +255,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     // =========================================================================
-    // Connection Management
+    // Serialization
     // =========================================================================
 
     /**
@@ -582,6 +582,13 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // Metrics & Monitoring
     // =========================================================================
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Adds the queue's byte limit and its throughput, which the resource knows itself, and the
+     * bytes and messages the queue holds ({@code address_size_bytes}, {@code message_count}),
+     * which only the broker knows. The last two are missing while the broker cannot be asked.
+     */
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
         super.addCustomMetrics(metrics);
@@ -620,7 +627,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // =========================================================================
 
     /**
-     * Closes all JMS resources: producer pool, connections, and connection factory.
+     * Closes the queue's connections to its broker, and with them its consumers, its producers
+     * and its management access.
      */
     @Override
     public void close() throws Exception {
