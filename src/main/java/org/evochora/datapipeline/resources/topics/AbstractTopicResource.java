@@ -76,6 +76,9 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
 
     /** Held by the caller that sets the topic up for the run; the others wait for it, and can be interrupted. */
     private final ReentrantLock runLock = new ReentrantLock();
+
+    /** Whether every delegate that existed when the run was named has taken it on. Guarded by {@link #runLock}. */
+    private boolean delegatesHaveTheRun;
     
     // Aggregate metrics (across ALL delegates/services)
     /** Messages published across all writer delegates, reported as the {@code messages_published} metric. */
@@ -173,9 +176,19 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
         if (simulationRunId != null && delegate instanceof ISimulationRunAwareTopic aware) {
             try {
                 aware.setSimulationRun(simulationRunId);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while binding to topic '" + getResourceName() + "'", e);
+            } catch (InterruptedException | RuntimeException e) {
+                // Nobody gets hold of a delegate that could not take the run on, so it is closed here
+                activeDelegates.remove(delegate);
+                try {
+                    ((AutoCloseable) delegate).close();
+                } catch (Exception closing) {
+                    e.addSuppressed(closing);
+                }
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while binding to topic '" + getResourceName() + "'", e);
+                }
+                throw (RuntimeException) e;
             }
         }
         
@@ -293,29 +306,28 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
         // be interrupted, which a caller waiting for a monitor cannot.
         runLock.lockInterruptibly();
         try {
-            // Idempotent: skip if already set to the same run ID
-            if (this.simulationRunId != null) {
-                if (this.simulationRunId.equals(simulationRunId)) {
-                    log.debug("Simulation run '{}' already set for topic '{}'", simulationRunId, getResourceName());
-                    return;
-                } else {
-                    throw new IllegalStateException(String.format(
-                        "Cannot change simulation run ID from '%s' to '%s' for topic '%s'. " +
-                        "Run ID is immutable once set.",
-                        this.simulationRunId, simulationRunId, getResourceName()));
-                }
+            if (this.simulationRunId != null && !this.simulationRunId.equals(simulationRunId)) {
+                throw new IllegalStateException(String.format(
+                    "Cannot change simulation run ID from '%s' to '%s' for topic '%s'. " +
+                    "Run ID is immutable once set.",
+                    this.simulationRunId, simulationRunId, getResourceName()));
             }
 
-            // Template method: Let subclass perform technology-specific setup
-            onSimulationRunSet(simulationRunId);
+            if (this.simulationRunId == null) {
+                // Template method: Let subclass perform technology-specific setup
+                onSimulationRunSet(simulationRunId);
 
-            // Only now: a setup that failed or was interrupted is done again when the run is named again
-            this.simulationRunId = simulationRunId;
+                // Only now: a setup that failed or was interrupted is done again when the run is named again
+                this.simulationRunId = simulationRunId;
+            }
 
-            // Propagate run-ID to all existing delegates (created before setSimulationRun was called)
-            propagateSimulationRunToDelegates(simulationRunId);
-
-            log.debug("Simulation run '{}' set for topic '{}'", simulationRunId, getResourceName());
+            // The delegates created before the run was named take it on now. One that fails
+            // keeps the others from being marked done, so that naming the run again reaches it.
+            if (!delegatesHaveTheRun) {
+                applySimulationRunToDelegates(simulationRunId);
+                delegatesHaveTheRun = true;
+                log.debug("Simulation run '{}' set for topic '{}'", simulationRunId, getResourceName());
+            }
         } finally {
             runLock.unlock();
         }
@@ -346,29 +358,22 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     }
     
     /**
-     * Propagates the simulation run ID to all existing delegates.
+     * Has the delegates that exist take the run on.
      * <p>
-     * This is necessary because delegates are created by the ServiceManager BEFORE
-     * the service calls setSimulationRun() on the parent resource. Each delegate
-     * needs to be notified so it can switch its connection/state to the correct run.
+     * Delegates are created by the ServiceManager before a service names the run, so each of them
+     * has to switch to the run once the topic is set up for it. A delegate that has taken the run
+     * on already is left alone.
      *
-     * @param simulationRunId The simulation run ID to propagate.
+     * @param simulationRunId the run the topic has been set up for
      */
-    private void propagateSimulationRunToDelegates(String simulationRunId) throws InterruptedException {
-        int delegateCount = 0;
+    private void applySimulationRunToDelegates(String simulationRunId) {
         for (AutoCloseable delegate : activeDelegates) {
-            if (delegate instanceof ISimulationRunAwareTopic aware) {
-                aware.setSimulationRun(simulationRunId);
-                delegateCount++;
+            if (delegate instanceof AbstractTopicDelegate<?> aware) {
+                aware.applySimulationRun(simulationRunId);
             }
         }
-        
-        if (delegateCount > 0) {
-            log.debug("Propagated simulation run '{}' to {} delegate(s) for topic '{}'",
-                simulationRunId, delegateCount, getResourceName());
-        }
     }
-    
+
     /**
      * Takes a delegate that has been closed off the delegates this resource holds.
      *

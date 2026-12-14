@@ -66,13 +66,26 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
         if (simulationRunId == null || simulationRunId.isBlank()) {
             throw new IllegalArgumentException("Simulation run ID must not be null or blank");
         }
-        this.simulationRunId = simulationRunId;
-        
-        // CRITICAL: Forward to parent to ensure schema/tables are created
-        // The parent resource is responsible for schema setup, delegates only switch their connections
+
+        // The parent sets itself up for the run first: delegates only switch to what it has prepared
         parent.setSimulationRun(simulationRunId);
-        
+
+        applySimulationRun(simulationRunId);
+    }
+
+    /**
+     * Has this delegate take the run on, once. The run counts as taken on only when the
+     * delegate's own setup has succeeded; until then the delegate does not work for the run, and
+     * naming the run again tries the setup again.
+     *
+     * @param simulationRunId the run the parent has been set up for
+     */
+    final synchronized void applySimulationRun(String simulationRunId) {
+        if (simulationRunId.equals(this.simulationRunId)) {
+            return;
+        }
         onSimulationRunSet(simulationRunId);
+        this.simulationRunId = simulationRunId;
     }
     
     /**
