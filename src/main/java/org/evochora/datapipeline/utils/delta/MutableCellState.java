@@ -153,6 +153,7 @@ public class MutableCellState implements ICellStateSource {
      *
      * @return the total cell count
      */
+    @Override
     public int getTotalCells() {
         return totalCells;
     }

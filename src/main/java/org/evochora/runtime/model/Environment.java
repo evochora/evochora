@@ -531,6 +531,7 @@ public class Environment implements IEnvironmentReader {
      * @param coord The coordinate to get the molecule from.
      * @return The molecule at the specified coordinate.
      */
+    @Override
     public Molecule getMolecule(int... coord) {
         int index = getLayoutIndex(coord);
         if (index == -1) {
@@ -643,6 +644,7 @@ public class Environment implements IEnvironmentReader {
      * Gets the shape of the environment.
      * @return The shape of the environment.
      */
+    @Override
     public int[] getShape() {
         return Arrays.copyOf(this.shape, this.shape.length);
     }

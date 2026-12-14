@@ -84,7 +84,7 @@ public class ScopedIncludeTest {
         ));
 
         // === Compile ===
-        ProgramArtifact artifact = null;
+        ProgramArtifact artifact;
         try {
             EnvironmentProperties envProps = new EnvironmentProperties(new int[]{100, 100}, true);
             artifact = compiler.compile(Files.readAllLines(mainFile), mainFile.toAbsolutePath().toString(), envProps);

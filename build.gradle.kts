@@ -1181,8 +1181,9 @@ tasks.named("build") {
 }
 
 
-// Code that is written but never reached: the compiler accepts it and the tests pass over it, so
-// nothing else in this build would ever report it.
+// Code that is written but never reached, and patterns known to be defects, such as a return from a
+// finally block: the compiler accepts them and the tests pass over them, so nothing else in this
+// build would ever report them.
 pmd {
     toolVersion = "7.30.0"
     threads = 4
