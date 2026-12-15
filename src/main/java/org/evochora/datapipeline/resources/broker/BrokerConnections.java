@@ -106,9 +106,11 @@ public final class BrokerConnections implements AutoCloseable {
                         if (!openConnections.contains(connection)) {
                             return;
                         }
+                        // Reported before the connection counts as dead: its owner replaces a
+                        // dead connection, and a success on the new one ends the disturbance
+                        disturbance.began("the connection to the broker is lost");
                         deadConnections.add(connection);
                     }
-                    disturbance.began("the connection to the broker is lost");
                 }
             });
             connection.start();

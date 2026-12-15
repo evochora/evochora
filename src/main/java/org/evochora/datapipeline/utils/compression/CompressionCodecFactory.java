@@ -105,7 +105,8 @@ public class CompressionCodecFactory {
         }
 
         String codecName = compressionConfig.getString("codec");
-        return compressionConfig.hasPath("level")
+        // "none" has no level: the setting is not read for it
+        return !"none".equalsIgnoreCase(codecName) && compressionConfig.hasPath("level")
             ? create(codecName, compressionConfig.getInt("level"))
             : byName(codecName, null);
     }

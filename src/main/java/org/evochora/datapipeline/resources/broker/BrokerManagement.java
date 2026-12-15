@@ -158,15 +158,14 @@ public final class BrokerManagement implements AutoCloseable {
     /**
      * Has the broker deliver the messages its retention journal keeps for an address once more,
      * into one queue of that address.
-     *
-     * @param address the address whose retained messages to deliver again
-     * @param queue the queue of that address to deliver them into
      * <p>
      * The broker answers when it has delivered them all, which takes the longer the more its
      * journal keeps. The answer is therefore waited for without a time limit: a replay taken
      * for failed while it still runs would be started a second time. The wait ends when the
      * connection loses the broker.
      *
+     * @param address the address whose retained messages to deliver again
+     * @param queue the queue of that address to deliver them into
      * @return true if the broker replays; false if it keeps no retention journal
      * @throws BrokerManagementException if the replay fails or the broker cannot be asked
      */
@@ -294,8 +293,15 @@ public final class BrokerManagement implements AutoCloseable {
         return names != null && Arrays.asList(names).contains(name);
     }
 
+    /** What a request asks of the broker's management. */
     @FunctionalInterface
     private interface RequestContent {
+        /**
+         * Writes the resource, the operation or attribute and the arguments into a request.
+         *
+         * @param request the message to fill, before it is sent
+         * @throws Exception if the request cannot be written
+         */
         void putInto(Message request) throws Exception;
     }
 

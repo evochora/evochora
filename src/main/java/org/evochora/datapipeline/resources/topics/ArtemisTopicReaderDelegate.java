@@ -326,6 +326,9 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 int deliveryCount = getDeliveryCount(message);
                 log.warn("Received non-BytesMessage in Artemis topic '{}': {} (delivery #{})",
                     activeTopicName, message.getClass().getName(), deliveryCount);
+                recordError("UNEXPECTED_MESSAGE_TYPE", "Message is not a BytesMessage",
+                    "Topic: " + activeTopicName + ", Delivery: " + deliveryCount
+                        + ", Type: " + message.getClass().getName());
                 parent.recordUnreadableMessage();
                 session.recover();
                 clearClaimTracking();
