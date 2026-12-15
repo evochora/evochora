@@ -244,7 +244,7 @@ util         →  (nothing)
 - **Abstract Base**: Services extend `AbstractService` for common lifecycle, thread management, error tracking
 - **Resource Helpers**: Use `getRequiredResource()` and `getOptionalResource()` from AbstractService
 - **Config Validation**: Validate all config parameters in constructor with clear error messages
-- **Contextual Resources**: Resources may implement `IContextualResource` for service-specific wrapping
+- **Bindings**: A resource that implements `IContextualResource` hands each service one object for its binding (`getWrappedResource`); the status API shows that object. It is a general wrapper when it needs only the resource's interface, and a class of the implementation under a shared base class when it has to call the implementation itself. It is never placed in front of another object made for the same service
 - **Monitoring**: All services and resources expose operational state via `IMonitorable`
 - **Competing Consumers**: All services except SimulationEngine must have the capability to operate as competing consumers
 - **Atomic Artifacts**: All created artifacts must be created atomically to ensure resume functionality can always start from final artifacts
@@ -264,6 +264,7 @@ util         →  (nothing)
 - **Use utils.monitoring**: `SlidingWindowCounter` for throughput/counts, `PercentileTracker` for latencies
 - **AtomicLong Counters**: For simple counts (messages processed, bytes transferred, errors)
 - **No Overhead**: Metric collection must not impact critical path performance
+- **Reading Does Not Wait**: `getMetrics()`, `getErrors()`, `isHealthy()` and `getUsageState()` run in the thread of the status API and never wait for anything outside the JVM; a figure only a broker or a database knows is sampled in the background
 
 ## Node (`src/main/java/org/evochora/node/`)
 
