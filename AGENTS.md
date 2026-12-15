@@ -264,7 +264,7 @@ util         →  (nothing)
 - **Use utils.monitoring**: `SlidingWindowCounter` for throughput/counts, `PercentileTracker` for latencies
 - **AtomicLong Counters**: For simple counts (messages processed, bytes transferred, errors)
 - **No Overhead**: Metric collection must not impact critical path performance
-- **Reading Does Not Wait**: `getMetrics()`, `getErrors()`, `isHealthy()` and `getUsageState()` run in the thread of the status API and never wait for anything outside the JVM; a figure only a broker or a database knows is sampled in the background
+- **Reading Does Not Wait**: `getMetrics()`, `getErrors()` and `isHealthy()` run in the thread of the status API, and `getUsageState()` in the thread of whoever asks; none of them waits for anything outside the JVM; a figure only a broker or a database knows is sampled in the background
 
 ## Node (`src/main/java/org/evochora/node/`)
 
