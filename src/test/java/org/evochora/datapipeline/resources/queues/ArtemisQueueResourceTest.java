@@ -165,6 +165,7 @@ class ArtemisQueueResourceTest {
             coalescingDelayMs = 0
             producerWindowSize = 0
             metricsWindowSeconds = 30
+            metricsRefreshIntervalSeconds = 1
             estimatedBytesPerItem = 0
             compression { enabled = false }
             emptyOnStart = true
@@ -761,12 +762,25 @@ class ArtemisQueueResourceTest {
         return full;
     }
 
-    /** Puts messages into the queue until it says that a writer has to wait. */
+    /**
+     * Puts messages into the queue until it says that a writer has to wait. The queue tells that
+     * from the broker figures it refreshes in the background, so every put is followed by a wait
+     * for the figures that show it: a put into a queue that is full already would block.
+     */
     private void fill(ArtemisQueueResource<BatchInfo> queue) throws InterruptedException {
         IOutputQueueResource<BatchInfo> producer = producerOf(queue);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> addressSizeOf(queue) >= 0);
         while (queue.getUsageState("queue-out") != UsageState.WAITING) {
+            long sizeBefore = addressSizeOf(queue);
             producer.put(BatchInfo.newBuilder().setTickStart(0).build());
+            await().atMost(10, TimeUnit.SECONDS).until(() -> addressSizeOf(queue) > sizeBefore);
         }
+    }
+
+    /** The bytes the queue holds as its last refresh of the broker figures read them, -1 while it has none. */
+    private static long addressSizeOf(ArtemisQueueResource<BatchInfo> queue) {
+        Number size = queue.getMetrics().get("address_size_bytes");
+        return size == null ? -1 : size.longValue();
     }
 
     // =========================================================================
@@ -993,7 +1007,8 @@ class ArtemisQueueResourceTest {
 
         producerOf(queue).put(sent);
 
-        assertThat(queue.getMetrics().get("address_size_bytes").longValue())
+        await().atMost(10, TimeUnit.SECONDS).until(() -> addressSizeOf(queue) > 0);
+        assertThat(addressSizeOf(queue))
             .describedAs("bytes the broker holds for a chunk of %d bytes", sent.getSerializedSize())
             .isLessThan(sent.getSerializedSize() / 2);
         try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
@@ -1036,7 +1051,8 @@ class ArtemisQueueResourceTest {
         queue = newQueue("test-network", overNetwork.withFallback(baseConfig));
         producerOf(queue).put(chunk(1));
         producerOf(queue).put(chunk(2));
-        assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE);
+        await().atMost(10, TimeUnit.SECONDS)
+            .untilAsserted(() -> assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE));
 
         try (StreamingBatch<BatchInfo> handedBack = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
             assertThat(ticksOf(handedBack)).containsExactly(1L, 2L);
@@ -1045,7 +1061,8 @@ class ArtemisQueueResourceTest {
             assertThat(ticksOf(again)).describedAs("the batch handed back comes again").containsExactly(1L, 2L);
             again.commit();
         }
-        assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.WAITING);
+        await().atMost(10, TimeUnit.SECONDS)
+            .untilAsserted(() -> assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.WAITING));
     }
 
     /**
@@ -1228,16 +1245,48 @@ class ArtemisQueueResourceTest {
     void shouldReturnCorrectUsageState() throws Exception {
         queue = newQueue("test-usage", baseConfig);
 
-        // Empty queue: input waits for data, output has space
-        assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.WAITING);
-        assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.ACTIVE);
+        // Empty queue: input waits for data, output has space, once the broker figures are read
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.WAITING);
+            assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.ACTIVE);
+        });
 
         // Add a message: input is active, output still has space
         producerOf(queue).put(BatchInfo.newBuilder().setTickStart(1).build());
-        await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
             assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.ACTIVE);
             assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.ACTIVE);
         });
+    }
+
+    @Test
+    @DisplayName("The bytes and messages the queue holds appear in its metrics after a refresh of the broker figures")
+    void theBrokerFiguresAppearInTheMetricsAfterARefresh() throws Exception {
+        queue = newQueue("test-broker-figures", baseConfig);
+
+        producerOf(queue).put(chunk(1));
+        producerOf(queue).put(chunk(2));
+
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            Map<String, Number> metrics = queue.getMetrics();
+            assertThat(metrics.get("message_count")).isEqualTo(2L);
+            assertThat(metrics.get("address_size_bytes").longValue()).isPositive();
+        });
+    }
+
+    @Test
+    @DisplayName("A closed queue keeps no broker figures: the two metrics are left out and its state is FAILED")
+    void aClosedQueueKeepsNoBrokerFigures() throws Exception {
+        ArtemisQueueResource<BatchInfo> closed = newQueue("test-closed-figures", baseConfig);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> addressSizeOf(closed) >= 0);
+
+        closed.close();
+
+        assertThat(closed.getMetrics()).doesNotContainKeys("message_count", "address_size_bytes");
+        assertThat(closed.getUsageState("queue-in")).isEqualTo(UsageState.FAILED);
+        assertThat(closed.getUsageState("queue-out")).isEqualTo(UsageState.FAILED);
+        await().atMost(5, TimeUnit.SECONDS).until(() -> Thread.getAllStackTraces().keySet().stream()
+            .noneMatch(thread -> thread.getName().equals("artemis-queue-figures-test-closed-figures")));
     }
 
     @Test

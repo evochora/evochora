@@ -519,24 +519,30 @@ class BrokerOutageIntegrationTest {
     }
 
     @Test
-    @DisplayName("A queue asked for its state while the broker is away answers at once that it has failed")
+    @DisplayName("A queue asked for its state while the broker is away answers at once, and says that it has failed once its figures are refreshed")
     @AllowLog(level = LogLevel.WARN, messagePattern = ".*'ask-queue'.* is disturbed and keeps trying: .*")
     @AllowLog(level = LogLevel.INFO, messagePattern = ".*'ask-queue'.* works again after .*")
     void aQueueAskedForItsStateWhileTheBrokerIsAwayAnswersAtOnce() throws Exception {
         ArtemisQueueResource<BatchInfo> queue = queue("ask-queue");
         producerOf(queue).put(chunk(1));
-        assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE);
-        assertThat(queue.getMetrics()).containsKeys("message_count", "address_size_bytes");
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS).untilAsserted(() -> {
+            assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE);
+            assertThat(queue.getMetrics()).containsKeys("message_count", "address_size_bytes");
+        });
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(queue);
 
         Running<IResource.UsageState> asking = inBackground(() -> queue.getUsageState("queue-in"));
         assertEndsAtOnce(asking.outcome(), "asking the queue for its state");
-        assertThat(asking.outcome().get()).isEqualTo(IResource.UsageState.FAILED);
         Running<Map<String, Number>> measuring = inBackground(queue::getMetrics);
         assertEndsAtOnce(measuring.outcome(), "asking the queue for its metrics");
-        assertThat(measuring.outcome().get()).describedAs("the metrics that only the broker knows")
-            .doesNotContainKeys("message_count", "address_size_bytes");
+        // The answers come from the figures the queue refreshes in the background; the first
+        // refresh while the broker is away leaves none
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS).untilAsserted(() -> {
+            assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.FAILED);
+            assertThat(queue.getMetrics()).describedAs("the metrics that only the broker knows")
+                .doesNotContainKeys("message_count", "address_size_bytes");
+        });
 
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
         await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
@@ -699,6 +705,7 @@ class BrokerOutageIntegrationTest {
             coalescingDelayMs = 0
             producerWindowSize = 0
             metricsWindowSeconds = 30
+            metricsRefreshIntervalSeconds = 1
             estimatedBytesPerItem = 0
             compression { enabled = false }
             emptyOnStart = true

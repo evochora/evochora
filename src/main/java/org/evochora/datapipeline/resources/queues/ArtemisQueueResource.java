@@ -8,6 +8,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.jms.BytesMessage;
 import jakarta.jms.JMSException;
@@ -76,6 +79,13 @@ import com.typesafe.config.Config;
  * <strong>Connections:</strong> every producer and every consumer has a connection of its own
  * with a session it keeps, a consumer a {@code SESSION_TRANSACTED} one that only its own thread
  * uses. What the resource asks its broker goes over the connection of its management access.
+ * <p>
+ * <strong>Broker figures:</strong> how many bytes and messages the queue holds only the broker
+ * knows. A thread of the resource asks for both at the interval of
+ * {@code metricsRefreshIntervalSeconds} and keeps the last answer; the metrics and the usage
+ * states read that answer and never ask the broker themselves. They are therefore up to one
+ * interval old. While no answer is kept, before the first one and while the broker cannot be
+ * asked, the two metrics are left out and the usage state is {@code FAILED}.
  *
  * @param <T> Protobuf message type held in the queue
  */
@@ -105,6 +115,12 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
 
     // What the resource asks its broker beyond sending and receiving
     private final BrokerManagement broker;
+
+    /** The thread that asks the broker for the queue's figures; absent while the construction has not reached it. */
+    private final ScheduledExecutorService figuresRefresh;
+
+    /** The figures of the last refresh, or null while the broker could not be asked. */
+    private volatile BrokerFigures figures;
 
     /**
      * Creates a new Artemis-backed queue resource.
@@ -157,6 +173,14 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             if (queueOptions.emptyOnStart()) {
                 purgeStaleMessages();
             }
+
+            this.figuresRefresh = Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "artemis-queue-figures-" + name);
+                thread.setDaemon(true);
+                return thread;
+            });
+            figuresRefresh.scheduleWithFixedDelay(this::refreshFigures,
+                0, queueOptions.metricsRefreshIntervalSeconds(), TimeUnit.SECONDS);
 
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
@@ -417,39 +441,72 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     }
 
     // =========================================================================
+    // Broker figures
+    // =========================================================================
+
+    /**
+     * How many bytes and messages the queue held when the broker was asked, from one refresh.
+     *
+     * @param addressSizeBytes the bytes the queue's messages take up in the broker
+     * @param messageCount     the messages the queue holds
+     */
+    private record BrokerFigures(long addressSizeBytes, long messageCount) {
+    }
+
+    /**
+     * Asks the broker how many bytes and messages the queue holds and keeps the answer. A broker
+     * that cannot be asked leaves no figures. That says nothing in the log and records no error:
+     * the disturbance is reported by the resource's connections and by the consumers and
+     * producers that try again.
+     */
+    private void refreshFigures() {
+        try {
+            figures = new BrokerFigures(broker.addressSize(queueName), broker.messageCount(queueName));
+        } catch (BrokerManagementException e) {
+            figures = null;
+        } catch (RuntimeException e) {
+            // An exception that left this method would stop every later refresh
+            figures = null;
+            log.error("Queue resource '{}' cannot read the figures of its broker", getResourceName(), e);
+            recordError("FIGURES_REFRESH_FAILED", "The figures of the broker cannot be read",
+                "Queue: " + queueName + ", " + e);
+        }
+    }
+
+    // =========================================================================
     // IContextualResource
     // =========================================================================
 
     /**
      * {@inheritDoc}
      * <p>
-     * {@code WAITING} while the queue holds no message, {@code FAILED} while the broker cannot be
-     * asked, else {@code ACTIVE}.
+     * {@code WAITING} while the queue holds no message, {@code FAILED} while no figures of the
+     * broker are kept, else {@code ACTIVE}. Read from the last refresh of the broker figures.
      */
     @Override
     protected UsageState getReadUsageState() {
-        try {
-            return broker.messageCount(queueName) == 0 ? UsageState.WAITING : UsageState.ACTIVE;
-        } catch (BrokerManagementException e) {
+        BrokerFigures known = figures;
+        if (known == null) {
             // A queue whose broker cannot be asked is neither waiting nor active
             return UsageState.FAILED;
         }
+        return known.messageCount() == 0 ? UsageState.WAITING : UsageState.ACTIVE;
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * {@code WAITING} while the queue holds its byte limit, {@code FAILED} while the broker cannot
-     * be asked, else {@code ACTIVE}.
+     * {@code WAITING} while the queue holds its byte limit, {@code FAILED} while no figures of the
+     * broker are kept, else {@code ACTIVE}. Read from the last refresh of the broker figures.
      */
     @Override
     protected UsageState getWriteUsageState() {
-        try {
-            return broker.addressSize(queueName) >= maxSizeBytes ? UsageState.WAITING : UsageState.ACTIVE;
-        } catch (BrokerManagementException e) {
+        BrokerFigures known = figures;
+        if (known == null) {
             // A queue whose broker cannot be asked is neither waiting nor active
             return UsageState.FAILED;
         }
+        return known.addressSizeBytes() >= maxSizeBytes ? UsageState.WAITING : UsageState.ACTIVE;
     }
 
     /**
@@ -511,8 +568,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      * {@inheritDoc}
      * <p>
      * Adds the queue's byte limit, which the resource knows itself, and the bytes and messages the
-     * queue holds ({@code address_size_bytes}, {@code message_count}), which only the broker knows.
-     * The last two are missing while the broker cannot be asked.
+     * queue holds ({@code address_size_bytes}, {@code message_count}), which only the broker knows,
+     * as the last refresh of the broker figures read them. The last two are missing while no
+     * figures are kept.
      */
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
@@ -520,11 +578,10 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         metrics.put("max_size_bytes", maxSizeBytes);
         // Only the broker knows these two. While it cannot be asked they are left out: a number
         // in their place would be read as the state of the queue.
-        try {
-            metrics.put("address_size_bytes", broker.addressSize(queueName));
-            metrics.put("message_count", broker.messageCount(queueName));
-        } catch (BrokerManagementException e) {
-            metrics.remove("address_size_bytes");
+        BrokerFigures known = figures;
+        if (known != null) {
+            metrics.put("address_size_bytes", known.addressSizeBytes());
+            metrics.put("message_count", known.messageCount());
         }
     }
 
@@ -542,12 +599,14 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     // =========================================================================
 
     /**
-     * Closes the queue's connections to its broker, and with them its consumers, its producers
-     * and its management access.
+     * Stops the refresh of the broker figures, then closes the queue's connections to its broker,
+     * and with them its consumers, its producers and its management access.
      */
     @Override
     public void close() throws Exception {
-        // The connections first: a connection that has lost the broker is given up, and every
+        stopFiguresRefresh();
+
+        // Then the connections: a connection that has lost the broker is given up, and every
         // call that waits on it returns. What follows then finds its sessions closed already
         // and waits for nothing.
         connections.close();
@@ -560,5 +619,30 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         }
 
         log.debug("ArtemisQueueResource '{}' closed", getResourceName());
+    }
+
+    /**
+     * Stops the refresh of the broker figures and waits for a refresh under way to end, so that
+     * none uses the management access once it is closed. A refresh under way is interrupted: its
+     * request fails, and the figures are dropped all the same.
+     */
+    private void stopFiguresRefresh() {
+        // Absent when the construction failed before the refresh was started
+        if (figuresRefresh == null) {
+            return;
+        }
+        figuresRefresh.shutdownNow();
+        try {
+            if (!figuresRefresh.awaitTermination(5, TimeUnit.SECONDS)) {
+                log.warn("Queue resource '{}' is closed while a refresh of its broker figures still runs",
+                    getResourceName());
+                recordError("FIGURES_REFRESH_NOT_STOPPED", "The refresh of the broker figures did not end",
+                    "Queue: " + queueName);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.debug("Interrupted while the refresh of the broker figures of '{}' ends", getResourceName());
+        }
+        figures = null;
     }
 }

@@ -27,6 +27,7 @@ class ArtemisQueueOptionsTest {
         producerWindowSize = 0
         coalescingDelayMs = 500
         metricsWindowSeconds = 30
+        metricsRefreshIntervalSeconds = 5
         estimatedBytesPerItem = 0
         compression {
             enabled = true
@@ -48,6 +49,7 @@ class ArtemisQueueOptionsTest {
         assertThat(options.producerWindowSize()).isZero();
         assertThat(options.coalescingDelayMs()).isEqualTo(500);
         assertThat(options.metricsWindowSeconds()).isEqualTo(30);
+        assertThat(options.metricsRefreshIntervalSeconds()).isEqualTo(5);
         assertThat(options.estimatedBytesPerItem()).isZero();
         assertThat(options.compression().getName()).isEqualTo("zstd");
         assertThat(options.compression().getLevel()).isEqualTo(5);
@@ -56,8 +58,8 @@ class ArtemisQueueOptionsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"brokerUrl", "username", "password", "queueName", "maxSizeBytes",
-        "producerWindowSize", "coalescingDelayMs", "metricsWindowSeconds", "estimatedBytesPerItem",
-        "compression.enabled", "compression.codec", "compression.level", "emptyOnStart"})
+        "producerWindowSize", "coalescingDelayMs", "metricsWindowSeconds", "metricsRefreshIntervalSeconds",
+        "estimatedBytesPerItem", "compression.enabled", "compression.codec", "compression.level", "emptyOnStart"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> ArtemisQueueOptions.fromConfig("tick-queue", COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)
@@ -86,6 +88,15 @@ class ArtemisQueueOptionsTest {
                 ConfigFactory.parseString("maxSizeBytes = 0").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("maxSizeBytes must be positive for resource 'tick-queue'.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void aRefreshIntervalHasToBePositive(int seconds) {
+        assertThatThrownBy(() -> ArtemisQueueOptions.fromConfig("tick-queue",
+                ConfigFactory.parseString("metricsRefreshIntervalSeconds = " + seconds).withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("metricsRefreshIntervalSeconds must be positive for resource 'tick-queue'.");
     }
 
     @ParameterizedTest
