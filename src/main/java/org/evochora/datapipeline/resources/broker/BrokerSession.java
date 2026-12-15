@@ -88,7 +88,12 @@ public final class BrokerSession implements AutoCloseable {
                     session = opened.createSession(transacted, acknowledgeMode);
                     connection = opened;
                 } catch (JMSException | RuntimeException e) {
-                    connections.release(opened);
+                    try {
+                        connections.release(opened);
+                    } catch (JMSException | RuntimeException releaseFailure) {
+                        // The caller acts on why the session could not be created
+                        e.addSuppressed(releaseFailure);
+                    }
                     throw e;
                 }
             }
@@ -200,17 +205,20 @@ public final class BrokerSession implements AutoCloseable {
      */
     @Override
     public void close() throws JMSException {
+        Connection open;
         synchronized (lock) {
             if (closed) {
                 return;
             }
             closed = true;
             lock.notifyAll();
-            Connection open = connection;
+            open = connection;
             forget();
-            if (open != null) {
-                connections.release(open);
-            }
+        }
+        // Outside the lock: a waiter that was woken needs the lock to return, and closing at
+        // the broker can take as long as the broker takes to answer
+        if (open != null) {
+            connections.release(open);
         }
     }
 
