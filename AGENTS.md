@@ -487,8 +487,8 @@ throw new InterruptedException();
 /**
  * Sends a message to the topic.
  * <p>
- * This method may block briefly during internal buffering. The blocking behavior
- * depends on the underlying implementation (Chronicle Queue, Kafka, cloud).
+ * This method may block while the topic cannot take the message, and returns once
+ * it has taken it.
  * <p>
  * <strong>Thread Safety:</strong> This method is thread-safe and can be called
  * concurrently by multiple threads.

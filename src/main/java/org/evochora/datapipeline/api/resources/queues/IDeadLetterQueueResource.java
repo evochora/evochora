@@ -3,26 +3,13 @@ package org.evochora.datapipeline.api.resources.queues;
 import org.evochora.datapipeline.api.contracts.SystemContracts;
 
 /**
- * Marker interface for queue resources that serve as Dead Letter Queues (DLQs).
- * A Dead Letter Queue is a specialized output queue that receives messages that have
- * failed processing after multiple retry attempts. DLQs enable:
- * <ul>
- *   <li>Quarantine of poison messages that would otherwise block processing</li>
- *   <li>Preservation of failed messages for debugging and analysis</li>
- *   <li>Manual or automated reprocessing after fixes are applied</li>
- *   <li>Compliance and audit trail for data loss prevention</li>
- * </ul>
- *
- * <p>This interface extends {@link IOutputQueueResource} because DLQs are typically
- * write-only from the perspective of the main data pipeline. Messages are written to
- * the DLQ when they cannot be processed, and separate monitoring/remediation processes
- * may read from the DLQ.</p>
- *
- * <p><strong>Architectural Note:</strong> This interface supports dual-mode deployment:
- * <ul>
- *   <li>In-process mode: Can be backed by in-memory queues or local files</li>
- *   <li>Cloud mode: Can be backed by managed services like AWS SQS DLQ, Azure Service Bus DLQ, etc.</li>
- * </ul>
+ * A queue that takes the messages a service has given up on.
+ * <p>
+ * A service that still cannot process a message after repeated attempts hands it to its dead
+ * letter queue, together with what is known about the failure, and goes on with the messages
+ * behind it. The pipeline only ever writes to a dead letter queue, which is why this interface is
+ * an output queue; what becomes of the messages collected there is up to whoever operates the
+ * node.
  *
  * @param <T> The type of original message elements this DLQ handles (used for type safety in service code).
  */

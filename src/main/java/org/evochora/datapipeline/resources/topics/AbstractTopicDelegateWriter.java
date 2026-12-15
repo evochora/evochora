@@ -98,8 +98,8 @@ public abstract class AbstractTopicDelegateWriter<P extends AbstractTopicResourc
     /**
      * Sends a topic envelope to the underlying topic implementation.
      * <p>
-     * This method must be implemented by concrete subclasses to handle the
-     * technology-specific writing logic (H2, Chronicle, Kafka, etc.).
+     * The subclass writes the envelope to the topic of the delegate's simulation run and returns
+     * once the topic has taken it.
      * <p>
      * <strong>Thread Safety:</strong>
      * This method MUST be thread-safe for concurrent writers.
@@ -110,6 +110,6 @@ public abstract class AbstractTopicDelegateWriter<P extends AbstractTopicResourc
     protected abstract void sendEnvelope(TopicEnvelope envelope) throws InterruptedException;
     
     // Note: getUsageState(String) is inherited from IResource and MUST be implemented
-    // by concrete subclasses (H2TopicWriterDelegate, ChronicleTopicWriterDelegate, etc.)
+    // by concrete subclasses.
     // Each implementation checks its own delegate-specific state (connection, queue, etc.)
 }

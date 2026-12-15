@@ -58,8 +58,8 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
      * Creates a new reader delegate.
      * <p>
      * <strong>Single Validation Point:</strong>
-     * This is the ONLY place where consumerGroup validation occurs. All concrete implementations
-     * (H2, Chronicle, Kafka) delegate validation to this abstract class to ensure consistency.
+     * The consumer group is validated here and nowhere else, so that every reader rejects a
+     * missing one in the same way.
      *
      * @param parent The parent topic resource.
      * @param context The resource context (must include consumerGroup parameter).
@@ -142,12 +142,9 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
     /**
      * Receives a wrapped envelope from the underlying topic implementation.
      * <p>
-     * <strong>Subclass Implementation:</strong>
-     * <ul>
-     *   <li>H2: Execute SQL SELECT ... FOR UPDATE, return ReceivedEnvelope with row ID</li>
-     *   <li>Chronicle: Read from tailer, return ReceivedEnvelope with queue index</li>
-     *   <li>Kafka: Poll consumer, return ReceivedEnvelope with offset</li>
-     * </ul>
+     * The subclass reads the next message that is due for this reader's consumer group and
+     * returns it together with the token by which {@link #acknowledgeMessage(Object)} will
+     * identify it later.
      * <p>
      * <strong>Blocking Behavior:</strong>
      * <ul>
@@ -165,12 +162,8 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
     /**
      * Acknowledges a message using the implementation-specific token.
      * <p>
-     * <strong>Subclass Implementation:</strong>
-     * <ul>
-     *   <li>H2: Execute SQL DELETE WHERE id = ?</li>
-     *   <li>Chronicle: No-op (implicit acknowledgment via tailer advance)</li>
-     *   <li>Kafka: Commit offset</li>
-     * </ul>
+     * The subclass records that this reader's consumer group has processed the message the token
+     * identifies, so that the group does not receive it again.
      *
      * @param acknowledgeToken The acknowledgment token.
      */
@@ -238,7 +231,7 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
     }
     
     // Note: getUsageState(String) is inherited from IResource and MUST be implemented
-    // by concrete subclasses (H2TopicReaderDelegate, ChronicleTopicReaderDelegate, etc.)
+    // by concrete subclasses.
     // Each implementation checks its own delegate-specific state (connection, queue, notification availability, etc.)
 }
 

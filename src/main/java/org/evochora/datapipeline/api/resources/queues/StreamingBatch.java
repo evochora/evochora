@@ -3,23 +3,23 @@ package org.evochora.datapipeline.api.resources.queues;
 /**
  * A batch of messages received from a queue, supporting lazy iteration and explicit acknowledgment.
  * <p>
- * This interface models the universal receive-process-acknowledge pattern used by all
- * message brokers (JMS, Kafka, SQS, etc.):
+ * A batch passes through three steps:
  * <ol>
- *   <li><strong>Receive:</strong> Messages are fetched from the broker and held in-flight</li>
+ *   <li><strong>Receive:</strong> The queue hands the messages out; no other consumer receives
+ *       them while the batch is open</li>
  *   <li><strong>Process:</strong> Caller iterates messages one at a time via {@link #iterator()}</li>
- *   <li><strong>Acknowledge:</strong> {@link #commit()} confirms processing; broker deletes messages</li>
+ *   <li><strong>Acknowledge:</strong> {@link #commit()} confirms processing; the queue drops the
+ *       messages</li>
  * </ol>
  * <p>
- * <strong>Streaming semantics:</strong> The {@link #iterator()} lazily deserializes messages
- * one at a time. For brokers that store messages off-heap (e.g., Artemis journal files),
- * only one <em>deserialized</em> message resides on the Java heap at any time. Note that
- * Artemis requires eager body download ({@code reset()}) during the receive phase to prevent
- * body eviction, so N <em>serialized</em> message bodies are on heap simultaneously.
- * Peak memory is {@code N × serializedSize + 1 × deserializedSize}.
+ * <strong>Streaming semantics:</strong> A queue that holds its messages in serialized form
+ * deserializes them in {@link #iterator()}, one at a time, so that only one
+ * <em>deserialized</em> message resides on the Java heap at any time. How many
+ * <em>serialized</em> message bodies are on the heap meanwhile is up to the implementation.
  * <p>
  * <strong>Failure handling:</strong> If {@link #close()} is called without a prior
- * {@link #commit()}, messages are released back to the broker for redelivery.
+ * {@link #commit()}, the batch is rolled back: the queue takes its messages back and delivers
+ * them again.
  * Using try-with-resources ensures automatic rollback on exceptions:
  * <pre>
  * try (StreamingBatch&lt;T&gt; batch = queue.receiveBatch(10, 30, SECONDS)) {
@@ -40,7 +40,7 @@ public interface StreamingBatch<T> extends Iterable<T>, AutoCloseable {
      * Returns the number of messages in this batch.
      * <p>
      * This count is known immediately after {@link IInputQueueResource#receiveBatch} returns,
-     * before any iteration begins. It reflects the number of messages received from the broker,
+     * before any iteration begins. It reflects the number of messages received from the queue,
      * not the number of messages already iterated.
      *
      * @return the number of messages in this batch (0 if empty)
@@ -48,41 +48,25 @@ public interface StreamingBatch<T> extends Iterable<T>, AutoCloseable {
     int size();
 
     /**
-     * Acknowledges all messages in this batch, instructing the broker to delete them.
+     * Acknowledges all messages in this batch: the queue drops them and delivers none of them
+     * again.
      * <p>
      * This must be called exactly once, after all messages have been successfully processed.
      * After commit, {@link #close()} becomes a no-op.
-     * <p>
-     * Broker-specific behavior:
-     * <ul>
-     *   <li>JMS (Artemis): {@code session.commit()}</li>
-     *   <li>Kafka: {@code consumer.commitSync()}</li>
-     *   <li>SQS: {@code deleteMessageBatch()}</li>
-     *   <li>In-memory: no-op (no crash recovery)</li>
-     * </ul>
      *
-     * @throws RuntimeException if the acknowledgment fails
-     *         (broker communication error). Callers should let this propagate — the batch will be
-     *         rolled back on {@link #close()}, and the broker will redeliver the messages.
+     * @throws RuntimeException if the acknowledgment does not reach the queue. Callers should let
+     *         this propagate: the batch is rolled back on {@link #close()}, and the queue delivers
+     *         the messages again.
      */
     void commit();
 
     /**
      * Releases this batch, rolling back unacknowledged messages for redelivery.
      * <p>
-     * If {@link #commit()} was called, this is a no-op. Otherwise, all messages in this
-     * batch are returned to the broker and will be redelivered to any consumer.
+     * If {@link #commit()} was called, this is a no-op. Otherwise the queue takes all messages
+     * of this batch back and delivers them again, to this consumer or to another one.
      * <p>
-     * Broker-specific behavior:
-     * <ul>
-     *   <li>JMS (Artemis): {@code session.rollback()}</li>
-     *   <li>Kafka: no action (uncommitted offsets are re-fetched after rebalance)</li>
-     *   <li>SQS: no action (visibility timeout expires, messages become visible)</li>
-     *   <li>In-memory: no-op</li>
-     * </ul>
-     * <p>
-     * Rollback failures are logged but not thrown — they are not recoverable by callers.
-     * The broker will eventually clean up via session timeout.
+     * Rollback failures are logged but not thrown: a caller cannot recover from them.
      */
     @Override
     void close();

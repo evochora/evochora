@@ -19,18 +19,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * An in-memory implementation of a Dead Letter Queue for the in-process deployment mode.
- * This implementation wraps an {@link InMemoryBlockingQueue} and adds DLQ-specific functionality
- * such as capacity monitoring and primary queue tracking.
- *
- * <p>This implementation is suitable for:</p>
- * <ul>
- *   <li>Local development and testing</li>
- *   <li>In-process deployment mode</li>
- *   <li>Single-instance applications</li>
- * </ul>
- * <p>For distributed/cloud deployments, use a cloud-native DLQ implementation
- * (e.g., SQS-backed DLQ for AWS deployments).</p>
+ * A dead letter queue that keeps its messages on the heap.
+ * <p>
+ * It wraps an {@link InMemoryBlockingQueue} of limited capacity and counts the messages it had to
+ * drop once that capacity was reached. What it holds does not outlive the process.
  *
  * @param <T> The type of the original message contained in the DeadLetterMessage.
  */
@@ -225,8 +217,8 @@ public class InMemoryDeadLetterQueue<T> extends AbstractResource implements IDea
      * Estimates memory for the DLQ at full capacity.
      * <p>
      * DLQ messages are DeadLetterMessage wrappers containing the original message
-     * plus metadata (error reason, timestamp, retry count). Each message is estimated
-     * at ~5 KB (original batch reference + metadata).
+     * plus metadata (error reason, timestamp, retry count). The estimate multiplies the capacity by
+     * a fixed size per message.
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {

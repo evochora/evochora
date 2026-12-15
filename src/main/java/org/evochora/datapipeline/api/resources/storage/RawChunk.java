@@ -5,7 +5,6 @@ package org.evochora.datapipeline.api.resources.storage;
  * message with minimal metadata extracted via partial parse.
  * <p>
  * Used by the raw-byte streaming path to avoid the heap cost of full protobuf parsing.
- * For a 4000x3000 environment, one raw chunk is ~25 MB (vs ~700 MB for parsed Java objects).
  * <p>
  * The {@code data} field contains the complete uncompressed protobuf bytes, including organism
  * data. Consumers that need organism-free data should filter at read time (e.g., wire-level

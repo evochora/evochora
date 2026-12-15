@@ -15,12 +15,6 @@ package org.evochora.datapipeline.api.resources;
  * <strong>Use Case:</strong> Prevents poison messages from blocking pipeline
  * by tracking failures across all competing consumers and moving messages
  * to DLQ after shared retry limit is exceeded.
- * <p>
- * <strong>Architectural Note:</strong> This interface supports dual-mode deployment:
- * <ul>
- *   <li>In-process mode: Can use in-memory data structures (with FIFO eviction)</li>
- *   <li>Cloud mode: Can use distributed caches like Redis or DynamoDB</li>
- * </ul>
  */
 public interface IRetryTracker extends IResource {
     

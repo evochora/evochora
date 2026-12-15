@@ -19,8 +19,8 @@ import org.slf4j.LoggerFactory;
  * </ul>
  * <p>
  * <strong>H2-Specific Design:</strong>
- * Other databases (PostgreSQL, MySQL) have different schema naming rules and SQL syntax.
- * This utility is intentionally H2-specific and should NOT be used for other databases.
+ * The names and statements this utility produces follow the rules of H2 and are not meant for
+ * any other database.
  * <p>
  * <strong>Usage:</strong>
  * <pre>

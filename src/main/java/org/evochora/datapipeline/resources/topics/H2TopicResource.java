@@ -46,7 +46,9 @@ record AckToken(long rowId, int claimVersion) {}
  *   <li><strong>Connection Pooling:</strong> HikariCP for efficient connection management</li>
  *   <li><strong>Explicit ACK:</strong> Junction table tracks acknowledgments per consumer group</li>
  *   <li><strong>Consumer Groups:</strong> Junction table ensures proper isolation</li>
- *   <li><strong>Competing Consumers:</strong> FOR UPDATE SKIP LOCKED for automatic load balancing</li>
+ *   <li><strong>Competing Consumers:</strong> A reader claims a message for its consumer group
+ *       with a row in the junction table; a claim not acknowledged within {@code claimTimeout}
+ *       can be taken over</li>
  *   <li><strong>Permanent Storage:</strong> Messages never deleted (historical replay support)</li>
  *   <li><strong>Type Agnostic:</strong> Dynamic type resolution from google.protobuf.Any (no config needed)</li>
  *   <li><strong>Simplicity:</strong> Standard JDBC, no API limitations</li>
@@ -224,7 +226,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * Creates two shared tables in the current schema that are used by ALL topics in this simulation run:
      * <ul>
      *   <li>{@code topic_messages} - Stores messages from all topics</li>
-     *   <li>{@code topic_consumer_group_acks} - Tracks acknowledgments across all topics</li>
+     *   <li>{@code topic_consumer_group} - Tracks the claims and acknowledgments of every
+     *       consumer group across all topics</li>
      * </ul>
      * <p>
      * The {@code topic_name} column enables logical partitioning within these shared tables.
@@ -386,8 +389,9 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * <p>
      * Components:
      * <ul>
-     *   <li><b>Connection overhead</b>: ~5 MB per connection (topic queries are lighter than DB)</li>
-     *   <li><b>Message buffer</b>: ~10 MB for pending messages</li>
+     *   <li><b>Connection overhead</b>: a fixed size per connection of the pool
+     *       ({@code maxPoolSize})</li>
+     *   <li><b>Message buffer</b>: a fixed size for pending messages</li>
      * </ul>
      *
      * @param params Simulation parameters (not used for topic estimation)

@@ -23,7 +23,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * Abstract base class for all topic resource implementations.
  * <p>
  * This class provides the Template Method pattern for creating reader and writer delegates,
- * ensuring consistent behavior across all topic implementations (H2, Chronicle, Kafka, Cloud).
+ * so that every topic implementation creates, tracks and closes them in the same way.
  * <p>
  * <strong>Delegate Pattern:</strong>
  * Topics use delegate classes (not inner classes) because each delegate instance needs its own state:
@@ -50,15 +50,14 @@ import java.util.concurrent.locks.ReentrantLock;
  * <strong>Simulation Run Awareness:</strong>
  * This class implements {@link ISimulationRunAwareTopic} and automatically propagates the simulation run ID
  * to all delegates when {@link #setSimulationRun(String)} is called. Subclasses can override
- * {@link #onSimulationRunSet(String)} to perform technology-specific setup (e.g., schema creation for H2,
- * queue directory creation for Chronicle).
+ * {@link #onSimulationRunSet(String)} to prepare whatever keeps the messages of that run.
  * <p>
  * <strong>Subclass Responsibilities:</strong>
  * Implement {@link #createReaderDelegate(ResourceContext)} and {@link #createWriterDelegate(ResourceContext)}
- * to provide technology-specific readers and writers (H2, Chronicle, Kafka, etc.).
+ * to provide the readers and writers of the implementation.
  *
  * @param <T> The message type (must be a Protobuf {@link Message}).
- * @param <ACK> The acknowledgment token type (implementation-specific, e.g., {@code Long} for H2/Chronicle).
+ * @param <ACK> The acknowledgment token type, chosen by the implementation.
  */
 public abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractResource implements IContextualResource, ISimulationRunAwareTopic, AutoCloseable {
     
@@ -337,15 +336,11 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     /**
      * Template method called after simulation run ID is set.
      * <p>
-     * Subclasses should override this to perform technology-specific setup:
-     * <ul>
-     *   <li><strong>H2:</strong> Create schema, tables, and register triggers</li>
-     *   <li><strong>Chronicle:</strong> Create run-specific queue directory</li>
-     *   <li><strong>Kafka:</strong> Create run-specific topic partitions</li>
-     * </ul>
+     * Subclasses override this to create whatever keeps the messages of the run apart from those
+     * of other runs.
      * <p>
-     * <strong>Note:</strong> This method is called BEFORE delegates are notified, so subclasses
-     * can prepare the infrastructure (schema, directories, etc.) that delegates will need.
+     * <strong>Note:</strong> This method is called BEFORE delegates are notified, so that what a
+     * subclass creates here exists when its delegates switch to the run.
      *
      * <p>
      * An implementation waits here through a disturbance of what lies behind the topic, as the

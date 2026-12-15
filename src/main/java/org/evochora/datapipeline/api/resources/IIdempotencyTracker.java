@@ -8,12 +8,6 @@ package org.evochora.datapipeline.api.resources;
  * <p>Implementations of this interface maintain a record of processed message identifiers
  * and provide methods to check whether a message has already been processed.</p>
  *
- * <p><strong>Architectural Note:</strong> This interface supports dual-mode deployment:
- * <ul>
- *   <li>In-process mode: Can use in-memory data structures (with TTL-based cleanup)</li>
- *   <li>Cloud mode: Can use distributed caches like Redis, DynamoDB, or Memcached</li>
- * </ul>
- *
  * @param <K> The type of the idempotency key (typically String, Long, or UUID).
  */
 public interface IIdempotencyTracker<K> extends IResource {

@@ -102,12 +102,8 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
     /**
      * Template method called after {@link #setSimulationRun(String)} is invoked.
      * <p>
-     * Subclasses can override this to perform run-specific initialization:
-     * <ul>
-     *   <li>H2: Set database schema to run-specific schema</li>
-     *   <li>Chronicle: Open run-specific queue directory</li>
-     *   <li>Kafka: Subscribe to run-specific topic partition</li>
-     * </ul>
+     * Subclasses can override this to switch the delegate to the messages of the run, using what
+     * the parent resource has prepared for it.
      * <p>
      * Default implementation is a no-op.
      *

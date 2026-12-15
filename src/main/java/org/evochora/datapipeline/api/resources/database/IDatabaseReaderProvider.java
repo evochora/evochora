@@ -5,8 +5,8 @@ import java.sql.SQLException;
 /**
  * Factory interface for creating per-request database readers.
  * <p>
- * Implementations (H2Database, PostgresDatabase) create readers with dedicated
- * connections and schema pre-set, enabling concurrent requests with isolation.
+ * Every reader has a connection of its own and is bound to the data of one simulation run, so
+ * that concurrent requests neither share a connection nor see each other's run.
  */
 public interface IDatabaseReaderProvider {
     /**

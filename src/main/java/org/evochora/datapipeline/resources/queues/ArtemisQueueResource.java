@@ -39,14 +39,13 @@ import com.google.protobuf.Message;
 import com.typesafe.config.Config;
 
 /**
- * Artemis JMS-backed queue that stores messages off-heap (journal/memory-mapped files),
- * providing bounded capacity with backpressure and streaming batch consumption.
+ * A queue kept by an ActiveMQ Artemis broker. It limits how much it holds and hands messages out
+ * in batches that are read one message at a time.
  * <p>
- * <strong>Motivation:</strong> InMemoryBlockingQueue stores all queued items on the Java heap.
- * For large environments (e.g. 4000x3000 = 12M cells), each TickDataChunk is ~1.1 GB,
- * resulting in ~10 GB heap for a queue of capacity 10. ArtemisQueueResource moves queue
- * contents off-heap into Artemis journal files, reducing heap to ~2-3 GB (only in-flight
- * serialization/deserialization buffers).
+ * <strong>Heap use:</strong> A broker that keeps a journal stores the queued messages in its
+ * files on disk rather than on the Java heap. What is on the heap besides is what is being sent
+ * or received at that moment: the serialized form of a message while it is sent, and the
+ * messages of the batch a consumer is working on.
  * <p>
  * <strong>Backpressure:</strong> Uses Artemis BLOCK address policy with {@code maxSizeBytes}
  * for native byte-based backpressure. When the address size exceeds the configured byte limit,
@@ -67,8 +66,9 @@ import com.typesafe.config.Config;
  * breaks ends its turn with it. The consumers process their batches after they have left, in
  * parallel.
  * <p>
- * <strong>Dual-Mode Deployment:</strong> Works both in-process ({@code vm://0}) with
- * zero-copy InVM transport and distributed ({@code tcp://host:port}) for cloud deployment.
+ * <strong>Dual-Mode Deployment:</strong> The broker is reached either in the same process,
+ * over the in-VM transport ({@code vm://<serverId>}), or on another machine over TCP
+ * ({@code tcp://host:port}).
  * <p>
  * <strong>Serialization:</strong> Uses {@code google.protobuf.Any} to wrap messages,
  * embedding the type URL for dynamic deserialization without requiring a parser parameter.

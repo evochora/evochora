@@ -1223,13 +1223,13 @@ public class H2Database extends AbstractDatabaseResource
     /**
      * Estimates worst-case heap memory usage for this H2 database resource.
      * <p>
-     * H2 heap components (worst-case estimates):
+     * H2 heap components (worst-case estimates, each a fixed size or share this method holds):
      * <ul>
-     *   <li><b>Connection overhead</b>: ~10 MB per connection (with active query + large ResultSet)</li>
-     *   <li><b>MVStore base</b>: ~150 MB (internal data structures, grows with DB size)</li>
-     *   <li><b>CACHE_SIZE on-heap</b>: ~30% of CACHE_SIZE (rest is off-heap DirectByteBuffer)</li>
-     *   <li><b>Query buffer</b>: ~100 MB (concurrent queries, temporary objects)</li>
-     *   <li><b>BLOB decompression</b>: ~50 MB per concurrent read (environment BLOBs)</li>
+     *   <li><b>Connection overhead</b>: per connection of the pool ({@code maxPoolSize})</li>
+     *   <li><b>MVStore base</b>: internal data structures</li>
+     *   <li><b>CACHE_SIZE on-heap</b>: a share of CACHE_SIZE (rest is off-heap DirectByteBuffer)</li>
+     *   <li><b>Query buffer</b>: concurrent queries, temporary objects</li>
+     *   <li><b>BLOB decompression</b>: per concurrent read (environment BLOBs)</li>
      * </ul>
      * <p>
      * Note: CACHE_SIZE is primarily off-heap but has on-heap components for page metadata.

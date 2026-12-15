@@ -32,16 +32,14 @@ import com.google.protobuf.Message;
 import com.typesafe.config.Config;
 
 /**
- * ActiveMQ Artemis-based topic implementation.
+ * A topic kept by an ActiveMQ Artemis broker.
  * <p>
- * Provides high-performance, persistent messaging using either:
- * <ul>
- *   <li>In-VM transport (vm://0) - Ultra low latency, in-process</li>
- *   <li>TCP transport (tcp://host:port) - Networked, distributed</li>
- * </ul>
+ * The broker is reached either in the same process, over the in-VM transport
+ * ({@code vm://0}), or on another machine over TCP ({@code tcp://host:port}).
  * <p>
  * <strong>Persistence:</strong>
- * Uses Artemis Journal (Append-Only) for durability. Faster than SQL-based H2.
+ * Messages are sent as persistent. A broker that keeps a journal holds each of them across a
+ * restart until every consumer group has acknowledged it.
  * <p>
  * <strong>Connections:</strong> every writer and every reader has a connection of its own with
  * a session it keeps: a writer for sending, a reader with {@code INDIVIDUAL_ACKNOWLEDGE} for its
@@ -72,7 +70,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     
     private final String brokerUrl;
     private final int serverId;
-    private final String baseTopicName; // Renamed from topicName
+    private final String baseTopicName;
     private final int claimTimeoutSeconds;
 
     // The connections to the broker, of which every writer, reader and the management access opens its own

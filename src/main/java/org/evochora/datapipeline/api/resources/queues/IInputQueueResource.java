@@ -13,11 +13,7 @@ import java.util.concurrent.TimeUnit;
  * {@link StreamingBatch#close() close} (rollback) the batch.
  * <p>
  * <strong>Consecutive batch guarantee:</strong> Each batch contains consecutive messages
- * from the queue. Competing consumers receive non-overlapping batches. This is enforced
- * by implementation-specific mechanisms (e.g., drain locks, token queues).
- * <p>
- * <strong>Broker-agnostic:</strong> This interface works with any message broker:
- * Artemis (JMS), Kafka, SQS, Apache Bookkeeper, or in-memory queues.
+ * from the queue. Competing consumers receive non-overlapping batches.
  *
  * @param <T> The type of data this resource can provide.
  */
@@ -27,9 +23,10 @@ public interface IInputQueueResource<T> extends IResource {
      * Receives a batch of up to {@code maxSize} messages from the queue.
      * <p>
      * Blocks until at least one message is available or the timeout expires.
-     * Returns a {@link StreamingBatch} that lazily deserializes messages during iteration,
-     * keeping only one <em>deserialized</em> message on the heap at a time. Serialized
-     * message bodies may be held on heap depending on the broker implementation.
+     * Returns a {@link StreamingBatch}. A queue that holds its messages in serialized form
+     * deserializes them during iteration, one at a time, so that only one <em>deserialized</em>
+     * message is on the heap at a time. How many serialized message bodies are held on the heap
+     * meanwhile is up to the implementation.
      * <p>
      * <strong>Usage pattern:</strong>
      * <pre>

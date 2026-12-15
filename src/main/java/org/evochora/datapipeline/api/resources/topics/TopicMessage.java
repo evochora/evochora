@@ -21,12 +21,9 @@ import java.util.Objects;
  * This enables idempotency checks and duplicate detection.
  * <p>
  * <strong>Acknowledgment Token:</strong>
- * The {@code acknowledgeToken} is implementation-specific and opaque to clients:
- * <ul>
- *   <li>H2: AckToken(rowId, claimVersion)</li>
- *   <li>Chronicle: Long (tailer index)</li>
- *   <li>Kafka: Long (offset)</li>
- * </ul>
+ * The {@code acknowledgeToken} identifies this delivery to the topic it came from. Its type and
+ * its content belong to the topic implementation; a client never reads it and hands the whole
+ * message back to {@link ITopicReader#ack(TopicMessage)}.
  *
  * @param <T> The message type (must be a Protobuf {@link Message}).
  * @param <ACK> The acknowledgment token type (implementation-specific).
@@ -94,13 +91,6 @@ public class TopicMessage<T extends Message, ACK> {
      * <strong>DO NOT USE THIS METHOD DIRECTLY IN CLIENT CODE!</strong>
      * The acknowledgment token is an internal implementation detail. Services should only call
      * {@link ITopicReader#ack(TopicMessage)}, which uses this token internally.
-     * <p>
-     * This token is implementation-specific and opaque:
-     * <ul>
-     *   <li>H2: {@code AckToken(rowId, claimVersion)}</li>
-     *   <li>Chronicle: {@code Long} (tailer index)</li>
-     *   <li>Kafka: {@code Long} (offset)</li>
-     * </ul>
      *
      * @return The acknowledgment token (for internal use by topic delegates only).
      */

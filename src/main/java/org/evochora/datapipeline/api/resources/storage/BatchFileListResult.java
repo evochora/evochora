@@ -8,8 +8,8 @@ import java.util.Objects;
  * Result of a paginated batch file listing operation.
  * <p>
  * This immutable class represents one page of results from {@link IBatchStorageRead#listBatchFiles}.
- * It supports S3-style pagination where clients can iterate through large result sets without
- * loading all filenames into memory at once.
+ * A caller pages through a large listing: each call returns one page and the token for the
+ * next, so that the file names never have to be in memory all at once.
  * <p>
  * Example usage:
  * <pre>

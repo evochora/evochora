@@ -9,8 +9,7 @@ package org.evochora.datapipeline.api.resources.storage;
  * <p>
  * <strong>Memory impact:</strong> Skipping a field at the wire level means the bytes are
  * discarded from the {@link com.google.protobuf.CodedInputStream} without allocating Java
- * objects. For a 4000x3000 environment with ~580 organisms, skipping organisms saves ~730 MB
- * per chunk and skipping cells saves ~550 MB per snapshot.
+ * objects.
  *
  * <p>
  * <strong>The other axis.</strong> A filter speaks for a whole chunk and only about categories:

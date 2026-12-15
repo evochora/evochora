@@ -79,19 +79,9 @@ public interface IBatchStorageRead extends IResource {
      * <p>
      * Used by indexers for run discovery in parallel mode.
      * <p>
-     * Implementation notes:
-     * <ul>
-     *   <li>Returns empty list if no matching runs</li>
-     *   <li>Never blocks - returns immediately</li>
-     *   <li>Run timestamp can be determined from:
-     *     <ul>
-     *       <li>The start its run id states, as
-     *           {@link org.evochora.datapipeline.utils.RunIds#startTime(String)} reads it</li>
-     *       <li>Directory creation time (filesystem)</li>
-     *       <li>Object metadata (S3/Azure)</li>
-     *     </ul>
-     *   </li>
-     * </ul>
+     * A run counts as started at the time its run id states, as
+     * {@link org.evochora.datapipeline.utils.RunIds#startTime(String)} reads it. The list is empty
+     * when no run started after the timestamp; the call does not wait for one.
      *
      * @param afterTimestamp Only return runs that started after this time
      * @return List of simulation run IDs, sorted by timestamp (oldest first)
@@ -131,7 +121,7 @@ public interface IBatchStorageRead extends IResource {
     /**
      * Finds the metadata file path for a given simulation run ID.
      * <p>
-     * This method searches for metadata files matching the pattern {@code {runId}/metadata.pb}
+     * This method searches for metadata files matching the pattern {@code {runId}/raw/metadata.pb}
      * and returns the physical storage path, including compression extensions if present.
      * The method is compression-transparent and will find both uncompressed ({@code metadata.pb})
      * and compressed variants ({@code metadata.pb.zst}, etc.).
@@ -150,13 +140,6 @@ public interface IBatchStorageRead extends IResource {
      *     // Metadata not found for this run
      * }
      * </pre>
-     * <p>
-     * <strong>Storage Backend Compatibility:</strong>
-     * <ul>
-     *   <li>Filesystem: Uses directory traversal to find metadata files</li>
-     *   <li>S3/Azure: Uses object listing with prefix matching</li>
-     *   <li>All backends: Compression-transparent (finds .pb and .pb.zst variants)</li>
-     * </ul>
      *
      * @param runId The simulation run ID (must not be null)
      * @return Optional containing the physical storage path if found, empty otherwise
@@ -283,12 +266,8 @@ public interface IBatchStorageRead extends IResource {
     /**
      * Finds the last (most recent by tick number) batch file for a given run prefix.
      * <p>
-     * This method is optimized for efficiently finding the last batch file without loading
-     * all batch file names. Each storage backend can implement this optimally:
-     * <ul>
-     *   <li>Filesystem: Traverse folder hierarchy from highest-numbered folders</li>
-     *   <li>S3: Use reverse listing or folder-based traversal</li>
-     * </ul>
+     * An implementation finds it without reading the names of all batch files of the run, so
+     * that the cost does not grow with the length of the run.
      * <p>
      * <strong>Primary use case:</strong> Resume operations that need to find the last
      * checkpoint to restore simulation state.
@@ -349,8 +328,7 @@ public interface IBatchStorageRead extends IResource {
      * This is the primary read primitive. Each chunk's uncompressed protobuf bytes are read
      * from storage, wrapped in a {@link RawChunk} with metadata extracted via partial parse
      * (firstTick, lastTick, tickCount, samplingInterval), and passed to the consumer. The raw
-     * bytes are discarded before the next chunk is read. Peak heap usage is O(rawChunkSize)
-     * (~25 MB for 4000x3000).
+     * bytes are discarded before the next chunk is read. Peak heap usage is O(rawChunkSize).
      * <p>
      * A chunk has to state the sampling interval it was recorded at; one that does not is read
      * with an interval of 0, which every consumer that needs the run's step rejects.

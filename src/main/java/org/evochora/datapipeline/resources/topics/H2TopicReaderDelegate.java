@@ -28,26 +28,30 @@ import com.typesafe.config.Config;
  * <strong>Consumer Group Logic (Junction Table):</strong>
  * <ul>
  *   <li>Messages are read from {@code topic_messages} table</li>
- *   <li>Acknowledgments tracked in {@code topic_consumer_group_acks} table</li>
- *   <li>Each consumer group sees only messages NOT in their acks table</li>
+ *   <li>Claims and acknowledgments tracked in {@code topic_consumer_group} table</li>
+ *   <li>Each consumer group sees only messages it has not acknowledged and that none of its
+ *       readers has claimed within the last {@code claimTimeout}</li>
  *   <li>Acknowledgment by one group does NOT affect other groups</li>
  * </ul>
  * <p>
  * <strong>Competing Consumers:</strong>
- * Multiple consumers in the same consumer group use {@code FOR UPDATE SKIP LOCKED}
- * to automatically distribute work without coordination overhead.
+ * Multiple consumers in the same consumer group claim a message by inserting its row into
+ * {@code topic_consumer_group}, or by taking over an expired claim with a conditional update. Only
+ * one consumer's claim succeeds; the others go on to the next candidate.
  * <p>
  * <strong>Acknowledgment:</strong>
- * Acknowledged messages are recorded in {@code topic_consumer_group_acks} table.
+ * Acknowledged messages are recorded in {@code topic_consumer_group} table, and only for the
+ * claim the token names: an acknowledgment for a claim that has since been taken over is
+ * rejected.
  * Messages remain in {@code topic_messages} permanently (no deletion).
  * <p>
  * <strong>PreparedStatement Pooling:</strong>
- * Each delegate holds a HikariCP connection and prepares SQL statements once during
- * construction. Read and ACK operations reuse these statements, improving performance.
+ * Each delegate holds a HikariCP connection and prepares its SQL statements once, when its
+ * simulation run is set. Read and ACK operations reuse these statements.
  * <p>
  * <strong>Thread Safety:</strong>
  * Safe for concurrent readers in the same consumer group (competing consumers).
- * Lock conflicts are handled via {@code SKIP LOCKED}.
+ * A claim conflict sends the reader on to the next candidate message.
  *
  * @param <T> The message type.
  */
@@ -226,7 +230,9 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
     /**
      * Attempts to claim and read one message from the database.
      * <p>
-     * Uses atomic UPDATE...RETURNING to claim a message for this consumer group.
+     * Selects candidate messages and claims the first one it can for this consumer group, with an
+     * INSERT for a message the group has not claimed yet and a conditional UPDATE for a claim
+     * that has expired.
      * Handles both normal claims and stuck message reassignment.
      *
      * @return The received envelope with AckToken, or null if no message available.

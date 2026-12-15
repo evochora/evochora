@@ -14,16 +14,12 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Fixed-size in-memory idempotency tracker with GUARANTEED memory bounds.
+ * Idempotency tracker that keeps a fixed number of keys on the heap.
  * <p>
  * This implementation uses a ring buffer (Object array) for FIFO eviction combined with
- * a {@link HashSet} for O(1) duplicate detection. This hybrid approach provides:
- * <ul>
- *   <li>50% memory savings compared to LinkedHashSet (no linked-list overhead)</li>
- *   <li>Clear FIFO semantics via explicit ring buffer</li>
- *   <li>O(1) operations for insert/lookup/evict</li>
- *   <li>GUARANTEED memory limit (no surprises!)</li>
- * </ul>
+ * a {@link HashSet} for O(1) duplicate detection. The ring buffer holds the keys in the order
+ * they were marked, so that the oldest key is the one evicted and the tracker never holds more
+ * than {@code maxKeys} keys.
  * <p>
  * <strong>Characteristics:</strong>
  * <ul>
@@ -34,16 +30,12 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>Memory-optimized: Ring buffer + HashSet</li>
  * </ul>
  * <p>
- * <strong>Window Size:</strong><br>
- * At 100k TPS with maxKeys=5M: window = 50 seconds<br>
- * At 163k TPS with maxKeys=5M: window = 30 seconds<br>
- * At 200k TPS with maxKeys=5M: window = 25 seconds<br>
- * At 100k TPS with maxKeys=50M: window = 500 seconds (8.3 minutes)
+ * <strong>Window Size:</strong> a duplicate is detected only while its key is still tracked, that
+ * is, within the last {@code maxKeys} keys marked; how long that window lasts follows from the rate
+ * at which keys are marked.
  * <p>
- * <strong>Memory Usage (Long keys):</strong><br>
- * 5M keys ≈ 160 MB RAM (~32 bytes per entry, 50% less than LinkedHashSet)<br>
- * 10M keys ≈ 320 MB RAM (~32 bytes per entry)<br>
- * 50M keys ≈ 1.6 GB RAM (~32 bytes per entry)
+ * <strong>Memory Usage:</strong> {@link #estimateWorstCaseMemory(SimulationParameters)} reports
+ * the memory the tracker takes with {@code maxKeys} keys tracked.
  * <p>
  * <strong>Configuration Options:</strong>
  * <ul>
@@ -57,8 +49,6 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>Data lost on process restart</li>
  *   <li>False negatives possible if same key appears after &gt;maxKeys messages</li>
  * </ul>
- * <p>
- * For distributed deployments, use a Redis-based or DynamoDB-based implementation.
  *
  * @param <K> The type of the idempotency key.
  */
@@ -92,7 +82,7 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
 
         // Set defaults
         Config defaults = ConfigFactory.parseMap(Map.of(
-            "maxKeys", 5_000_000,  // 5M keys ≈ 160 MB RAM (Long keys with ring buffer)
+            "maxKeys", 5_000_000,
             "initialCapacity", 5_000_000
         ));
         Config config = options.withFallback(defaults);
@@ -254,19 +244,15 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
      * <p>
      * Estimates memory for the idempotency tracker at full capacity.
      * <p>
-     * <strong>Memory structure:</strong>
-     * <ul>
-     *   <li>Ring buffer: Object[] with maxKeys entries (8 bytes per reference)</li>
-     *   <li>HashSet: Keys + linked entries (~24 bytes per entry)</li>
-     *   <li>Total: ~32 bytes per key</li>
-     * </ul>
+     * The estimate multiplies {@code maxKeys} by a fixed size per key, made up of one ring buffer
+     * reference and one {@link HashSet} entry.
      * <p>
      * This estimate is independent of simulation parameters since the tracker
      * has a fixed maximum size regardless of environment size.
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // ~32 bytes per key: 8B ring buffer reference + 24B HashSet entry
+        // One ring buffer reference and one HashSet entry per key
         long bytesPerKey = 32;
         long totalBytes = (long) maxKeys * bytesPerKey;
         

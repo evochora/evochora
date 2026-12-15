@@ -66,7 +66,7 @@ import com.typesafe.config.Config;
  * </ul>
  * <p>
  * Subclasses only need to implement low-level I/O primitives for their specific
- * storage backend (filesystem, S3, etc.). Inherits IMonitorable infrastructure
+ * storage backend. Inherits IMonitorable infrastructure
  * from {@link AbstractResource}, with a hook method {@link #addCustomMetrics(Map)}
  * for implementation-specific metrics.
  */
@@ -255,7 +255,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * Efficient implementation that reads raw protobuf bytes without full parsing.
      * For each chunk in the batch file, reads the raw message bytes and extracts only
      * the four metadata fields (firstTick, lastTick, tickCount, samplingInterval) via
-     * partial parse. Peak heap: one raw chunk (~25 MB for 4000x3000 environment).
+     * partial parse. Peak heap: one raw chunk.
      * <p>
      * <strong>Thread Safety:</strong> Thread-safe. Multiple callers can read concurrently.
      */
@@ -1769,12 +1769,6 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *   <li>Ensure atomic writes (temp-then-move pattern or backend-native atomics)</li>
      *   <li>Only perform I/O - metrics are tracked by caller (put() method)</li>
      * </ul>
-     * <p>
-     * Example implementations:
-     * <ul>
-     *   <li>FileSystem: temp file + Files.move(ATOMIC_MOVE)</li>
-     *   <li>S3: Direct putObject (inherently atomic)</li>
-     * </ul>
      *
      * @param physicalPath physical path including compression extension
      * @param data raw bytes (already compressed by caller)
@@ -1825,8 +1819,6 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *   <li>Return a buffered InputStream (callers should not need to wrap)</li>
      *   <li>Only perform I/O - metrics are tracked by caller</li>
      * </ul>
-     * <p>
-     * S3 mapping: {@code GetObjectRequest} returning the response input stream.
      *
      * @param physicalPath physical path including compression extension
      * @return InputStream of raw compressed bytes (caller closes)
@@ -1857,7 +1849,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * This method works for three use cases:
      * <ul>
-     *   <li>Finding file variants: listRaw("runId/metadata.pb", false, null, 1, null, null)</li>
+     *   <li>Finding file variants: listRaw("runId/raw/metadata.pb", false, null, 1, null, null)</li>
      *   <li>Listing batches: listRaw("runId/", false, token, 1000, null, null)</li>
      *   <li>Listing batches from tick: listRaw("runId/", false, token, 1000, 5000L, null)</li>
      *   <li>Listing batches in range: listRaw("runId/", false, token, 1000, 1000L, 5000L)</li>
@@ -1868,8 +1860,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * Implementation must:
      * <ul>
-     *   <li>If listDirectories=false: Recursively scan for files (Files.walk)</li>
-     *   <li>If listDirectories=true: List immediate subdirectory prefixes (Files.list)</li>
+     *   <li>If listDirectories=false: Return the files under the prefix at every depth</li>
+     *   <li>If listDirectories=true: Return the immediate subdirectory prefixes only</li>
      *   <li>Return physical paths with compression extensions (files) or directory prefixes ending with "/"</li>
      *   <li>Filter out .tmp files to avoid race conditions</li>
      *   <li>Apply tick filtering if startTick/endTick are non-null (only relevant for batch files)</li>
@@ -1877,14 +1869,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *   <li>Enforce maxResults limit (prevent runaway queries)</li>
      *   <li>Return results in lexicographic order</li>
      * </ul>
-     * <p>
-     * S3 mapping: ListObjectsV2 with prefix, delimiter="/", maxKeys, continuationToken
-     * <ul>
-     *   <li>listDirectories=true → delimiter="/" (returns CommonPrefixes)</li>
-     *   <li>listDirectories=false → delimiter=null (returns Contents)</li>
-     * </ul>
      *
-     * @param prefix prefix to match (e.g., "runId/metadata.pb", "runId/", or "")
+     * @param prefix prefix to match (e.g., "runId/raw/metadata.pb", "runId/", or "")
      * @param listDirectories if true, return directory prefixes; if false, return files
      * @param continuationToken pagination token from previous call, or null
      * @param maxResults hard limit on results

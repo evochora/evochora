@@ -29,22 +29,14 @@ import com.typesafe.config.Config;
 /**
  * SingleBlobOrgStrategy: Stores all organisms of a tick in a single BLOB.
  * <p>
- * <strong>Storage:</strong> ~10-50 KB per tick (with compression)
- * <ul>
- *   <li>100 organisms × 500 bytes (protobuf) = 50 KB raw</li>
- *   <li>With compression: ~10-20 KB per tick</li>
- *   <li>200k ticks = 2-4 GB total ✅</li>
- * </ul>
+ * <strong>Storage:</strong> one row per tick, its BLOB compressed with the configured codec.
  * <p>
- * <strong>Comparison with Row-per-Organism:</strong>
- * <ul>
- *   <li>Row-per-organism: 100 organisms × 200k ticks = 20 MILLION rows</li>
- *   <li>BLOB strategy: 200k ticks = 200k rows (~100× fewer!)</li>
- * </ul>
+ * <strong>Comparison with {@link RowPerOrganismStrategy}:</strong> that strategy writes one row
+ * per organism and tick, this one a row per tick, whatever the number of organisms.
  * <p>
  * <strong>Query Performance:</strong> Must deserialize entire tick for single organism lookup.
  * <p>
- * <strong>Write Performance:</strong> Excellent (one row per tick, single MERGE).
+ * <strong>Write Performance:</strong> one row per tick, written with a single MERGE.
  * <p>
  * <strong>Best For:</strong> Large runs where row count causes H2 MERGE slowdown.
  * 

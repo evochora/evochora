@@ -172,9 +172,9 @@ public class H2DatabaseReader implements IDatabaseReader {
     /**
      * {@inheritDoc}
      * <p>
-     * One statement on the primary key of {@code organisms}. Keyset paging with {@code LIMIT}
-     * reads the same on H2, PostgreSQL and SQLite; H2 materializes a result set completely unless
-     * lazy execution is on, which the limit keeps to one page.
+     * One statement on the primary key of {@code organisms}, paged by key with {@code LIMIT}:
+     * H2 materializes a result set completely unless lazy execution is on, which the limit keeps
+     * to one page.
      * <p>
      * Not thread-safe — each {@link H2DatabaseReader} instance holds a dedicated connection
      * and must not be shared across threads.

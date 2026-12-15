@@ -6,13 +6,8 @@ import org.evochora.datapipeline.api.resources.IResource;
 /**
  * Interface for writing messages to a topic.
  * <p>
- * This interface is technology-agnostic and can be implemented using:
- * <ul>
- *   <li>H2 Database (in-process, persistent)</li>
- *   <li>Chronicle Queue (in-process, memory-mapped files)</li>
- *   <li>Apache Kafka (distributed)</li>
- *   <li>AWS SQS/SNS (cloud-managed)</li>
- * </ul>
+ * A writer does not address its readers: which consumer groups receive a message depends on who
+ * reads the topic through an {@link ITopicReader}.
  * <p>
  * <strong>Thread Safety:</strong> Implementations MUST be thread-safe for concurrent writers.
  * <p>
@@ -44,8 +39,7 @@ public interface ITopicWriter<T extends Message> extends ISimulationRunAwareTopi
      * <strong>Thread Safety:</strong> This method is thread-safe and can be called
      * concurrently by multiple threads.
      * <p>
-     * <strong>Blocking:</strong> May block briefly if the underlying implementation
-     * applies backpressure (e.g., H2 transaction lock, Kafka buffer full).
+     * <strong>Blocking:</strong> May block while the topic cannot take the message.
      * <p>
      * <strong>Disturbance:</strong> the call returns once the topic has accepted the message. A
      * disturbance of what lies behind the topic, such as a broker that cannot be reached, is not

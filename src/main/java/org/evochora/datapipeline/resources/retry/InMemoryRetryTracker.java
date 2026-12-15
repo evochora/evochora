@@ -18,43 +18,36 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * In-memory implementation of retry tracker with bounded memory guarantee.
+ * Retry tracker that keeps its counts on the heap. The services of the process that are bound to
+ * the same tracker share its counts.
  * <p>
- * Suitable for single-instance and multi-instance deployments with in-process coordination.
- * <p>
- * <strong>Memory Management (Defense in Depth):</strong>
+ * <strong>Memory Management:</strong>
  * <ul>
- *   <li><strong>Active Cleanup:</strong> {@code resetRetryCount()} and {@code markMovedToDlq()} 
- *       remove entries immediately (normal case: ~0 MB usage)</li>
- *   <li><strong>FIFO Safety Net:</strong> Ring buffer with maxKeys ensures bounded memory 
- *       even if cleanup is forgotten or fails</li>
- *   <li><strong>Guaranteed maximum:</strong> 100k entries × 232 bytes = ~23 MB worst-case</li>
+ *   <li><strong>Active Cleanup:</strong> {@code resetRetryCount()} and {@code markMovedToDlq()}
+ *       remove the count of a message at once, so that a message that succeeds after a retry
+ *       leaves no count behind</li>
+ *   <li><strong>FIFO Eviction:</strong> every count takes a slot in a ring buffer of
+ *       {@code maxKeys} slots; once the buffer is full, the message in the oldest slot is dropped
+ *       from all maps, even if its cleanup never happened</li>
  * </ul>
- * <p>
- * <strong>Typical Memory Usage:</strong>
- * <ul>
- *   <li>Normal (99% success): ~0 MB (entries removed via cleanup)</li>
- *   <li>1% failure rate, 100k batches/day: ~0.23 MB (transient retries)</li>
- *   <li>10k poison messages/year: ~2.3 MB (movedToDlq tracking)</li>
- *   <li>Worst-case guarantee: ~23 MB maximum (FIFO protection)</li>
- * </ul>
+ * {@link #estimateWorstCaseMemory(SimulationParameters)} reports the memory the tracker takes
+ * when every slot of the ring buffer holds a different message.
  * <p>
  * <strong>Thread Safety:</strong> All methods are synchronized for thread-safe access
  * from multiple competing consumers.
  * <p>
  * <strong>Limitation:</strong> Retry counts are lost on restart.
- * For production with persistence requirements, use H2RetryTracker.
  */
 public class InMemoryRetryTracker extends AbstractResource implements IRetryTracker, IMemoryEstimatable {
     
     private static final Logger log = LoggerFactory.getLogger(InMemoryRetryTracker.class);
     
-    // Ring buffer for FIFO eviction (Safety Net - Option B)
+    // Ring buffer for FIFO eviction
     private final Object[] ringBuffer;
     private int writeIndex = 0;
     private final int maxKeys;
     
-    // Active tracking (Option A - with active cleanup)
+    // Counts and marks per message, removed by active cleanup or by FIFO eviction
     private final ConcurrentHashMap<String, AtomicInteger> retryCounts;
     private final ConcurrentHashMap<String, Long> lastRetryAt;
     private final ConcurrentHashMap<String, Boolean> movedToDlq;
@@ -75,7 +68,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         
         // Set defaults
         Config defaults = ConfigFactory.parseMap(Map.of(
-            "maxKeys", 100_000,  // 100k keys ≈ 23 MB RAM (worst-case with ring buffer)
+            "maxKeys", 100_000,
             "initialCapacity", 100_000
         ));
         Config config = options.withFallback(defaults);
@@ -84,7 +77,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         this.maxKeys = config.getInt("maxKeys");
         int initialCapacity = config.getInt("initialCapacity");
         
-        // Create ring buffer for FIFO eviction (Safety Net)
+        // Create ring buffer for FIFO eviction
         this.ringBuffer = new Object[maxKeys];
         
         // Create HashMaps with configured capacity
@@ -121,7 +114,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         int newCount = retryCounts.computeIfAbsent(messageId, k -> new AtomicInteger(0))
             .incrementAndGet();
         
-        // Track in ring buffer for FIFO eviction (Safety Net)
+        // Track in ring buffer for FIFO eviction
         evictOldestIfNeeded(messageId);
         
         totalRetries.incrementAndGet();
@@ -147,7 +140,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         // Mark as moved (useful for monitoring)
         movedToDlq.put(messageId, true);
         
-        // CRITICAL: Active cleanup to prevent memory growth (Option A)
+        // Active cleanup, so that the count does not wait for FIFO eviction
         retryCounts.remove(messageId);
         lastRetryAt.remove(messageId);
     }
@@ -158,13 +151,13 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
             throw new IllegalArgumentException("messageId must not be null");
         }
         
-        // Active cleanup (Option A)
+        // Active cleanup
         retryCounts.remove(messageId);
         lastRetryAt.remove(messageId);
     }
     
     /**
-     * FIFO eviction helper (Safety Net - Option B).
+     * FIFO eviction helper.
      * <p>
      * Called by incrementAndGetRetryCount to ensure bounded memory.
      * Evicts oldest entry if ring buffer is full.
@@ -217,21 +210,16 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      * <p>
      * Estimates memory for the retry tracker at full capacity.
      * <p>
-     * <strong>Memory structure:</strong>
-     * <ul>
-     *   <li>Ring buffer: Object[] with maxKeys entries (8 bytes per reference)</li>
-     *   <li>retryCounts: ConcurrentHashMap with AtomicInteger values (~100 bytes per entry)</li>
-     *   <li>lastRetryAt: ConcurrentHashMap with Long values (~80 bytes per entry)</li>
-     *   <li>movedToDlq: ConcurrentHashMap with Boolean values (~80 bytes per entry)</li>
-     *   <li>Total: ~232 bytes per key (worst-case when all maps have same keys)</li>
-     * </ul>
+     * The estimate multiplies {@code maxKeys} by a fixed size per key, made up of one ring buffer
+     * reference and one entry in each of {@code retryCounts}, {@code lastRetryAt} and
+     * {@code movedToDlq}: the worst case, in which all three maps hold the same keys.
      * <p>
      * This estimate is independent of simulation parameters since the tracker
      * has a fixed maximum size regardless of environment size.
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // ~232 bytes per key: ring buffer + 3x ConcurrentHashMap entries
+        // One ring buffer reference and one entry in each of the three maps per key
         long bytesPerKey = 232;
         long totalBytes = (long) maxKeys * bytesPerKey;
         

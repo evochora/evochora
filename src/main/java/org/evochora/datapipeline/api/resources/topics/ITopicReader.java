@@ -8,14 +8,6 @@ import java.util.concurrent.TimeUnit;
 /**
  * Interface for reading messages from a topic with consumer group semantics.
  * <p>
- * This interface is technology-agnostic and can be implemented using:
- * <ul>
- *   <li>H2 Database (in-process, persistent, SQL-based consumer groups)</li>
- *   <li>Chronicle Queue (in-process, memory-mapped files, tailer-based)</li>
- *   <li>Apache Kafka (distributed, built-in consumer groups)</li>
- *   <li>AWS SQS (cloud-managed, queue-based)</li>
- * </ul>
- * <p>
  * <strong>Consumer Groups:</strong>
  * Multiple readers with the same consumer group share the workload (competing consumers).
  * Multiple readers with different consumer groups each receive all messages (pub/sub).
@@ -90,13 +82,6 @@ public interface ITopicReader<T extends Message, ACK> extends ISimulationRunAwar
      * <p>
      * <strong>Idempotency:</strong>
      * Acknowledging the same message multiple times is safe (idempotent operation).
-     * <p>
-     * <strong>Implementation Notes:</strong>
-     * <ul>
-     *   <li>H2: INSERT into consumer_group_acks table, release claim</li>
-     *   <li>Chronicle: Advance tailer position</li>
-     *   <li>Kafka: Commit offset</li>
-     * </ul>
      *
      * @param message The message to acknowledge (must not be null).
      * @throws NullPointerException if message is null.
