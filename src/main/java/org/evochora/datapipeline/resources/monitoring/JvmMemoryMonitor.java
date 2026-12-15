@@ -1,74 +1,72 @@
 package org.evochora.datapipeline.resources.monitoring;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryUsage;
 import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Monitoring resource that exposes JVM-wide memory and runtime metrics with optional historical tracking.
+ * Monitoring resource that exposes JVM-wide memory and runtime metrics with optional historical tracking,
+ * and warns once when garbage collection takes too much of the time.
  * <p>
  * This resource provides both live JVM statistics and optional historical aggregates (max/avg) over a
  * configurable time window using {@link SlidingWindowCounter}. Historical tracking can be enabled
  * via background sampling or on-demand during metrics collection.
  * <p>
- * <strong>Usage in evochora.conf:</strong>
- * <pre>
- * pipeline {
- *   resources {
- *     jvm-memory {
- *       className = "org.evochora.datapipeline.resources.monitoring.JvmMemoryMonitor"
- *       options {
- *         # Time window for historical metrics (default: 60 seconds)
- *         # Set to 0 to disable historical tracking (live metrics only)
- *         windowSeconds = 60
- *         
- *         # Sampling interval for background thread (default: 0 = disabled)
- *         # Set to 1+ to enable background sampling for accurate historical data
- *         # Set to 0 to use on-demand sampling (during getMetrics() calls only)
- *         sampleIntervalSeconds = 0
- *       }
- *     }
- *   }
- * }
- * </pre>
+ * <strong>Options</strong> (all required, read by {@link JvmMemoryMonitorOptions}, shipped values in
+ * {@code reference.conf}):
+ * <ul>
+ *   <li><strong>window-seconds:</strong> time window for historical metrics and for the garbage-collection
+ *       warning; 0 disables both</li>
+ *   <li><strong>sample-interval-seconds:</strong> interval of the background sampler; 0 samples on demand,
+ *       during {@link #getMetrics()} calls only, and disables the garbage-collection warning</li>
+ *   <li><strong>gc-time-warn-threshold:</strong> share of a window, between 0 and 1 exclusive, that garbage
+ *       collection may hold the node stopped before the warning is logged</li>
+ * </ul>
  * <p>
  * <strong>Sampling Modes:</strong>
  * <ul>
- *   <li><strong>Background Sampling (sampleIntervalSeconds > 0):</strong> Dedicated thread samples
+ *   <li><strong>Background Sampling (sample-interval-seconds > 0):</strong> Dedicated thread samples
  *       metrics at regular intervals. Provides accurate historical data independent of API polling.</li>
- *   <li><strong>On-Demand Sampling (sampleIntervalSeconds = 0):</strong> Metrics are sampled only
+ *   <li><strong>On-Demand Sampling (sample-interval-seconds = 0):</strong> Metrics are sampled only
  *       when {@link #getMetrics()} is called. Historical data reflects API polling frequency.</li>
- *   <li><strong>Live Only (windowSeconds = 0):</strong> No historical tracking, only live metrics.</li>
+ *   <li><strong>Live Only (window-seconds = 0):</strong> No historical tracking, only live metrics.</li>
  * </ul>
+ * <p>
+ * <strong>Garbage-Collection Warning:</strong> With background sampling, each sample also reads the total
+ * pause time of the garbage collectors (see {@link GcPauseShare#reportsPauses(String)}). Once a whole window
+ * has passed, the share of it spent in pauses is compared with {@code gc-time-warn-threshold}; the first
+ * window above it is logged as a WARN and recorded as an error, later ones are not.
  * <p>
  * <strong>Exposed Metrics:</strong>
  * <ul>
  *   <li><strong>Live Heap:</strong> jvm_heap_used_mb, jvm_heap_used_percent, jvm_heap_committed_mb</li>
  *   <li><strong>Historical Heap:</strong> jvm_heap_used_mb_max, jvm_heap_used_mb_avg, 
- *       jvm_heap_used_percent_max, jvm_heap_used_percent_avg (if windowSeconds > 0)</li>
+ *       jvm_heap_used_percent_max, jvm_heap_used_percent_avg (if window-seconds > 0)</li>
  *   <li><strong>Threads:</strong> jvm_thread_count, jvm_thread_count_max, jvm_thread_count_avg</li>
  *   <li><strong>File Descriptors:</strong> os_open_file_descriptors, os_fd_usage_percent, 
  *       os_fd_usage_percent_max, os_fd_usage_percent_avg</li>
  * </ul>
  * <p>
  * <strong>Performance:</strong> O(1) recording. Metrics retrieval is O(1) for live metrics,
- * O(windowSeconds) for historical aggregates (typically fast, O(60) for 60-second window).
+ * O(window-seconds) for historical aggregates.
  * <p>
  * <strong>Thread Safety:</strong> All operations are thread-safe. Background sampler thread
  * (if enabled) runs at low priority and is automatically stopped on {@link #close()}.
  * <p>
- * <strong>Health Check:</strong> Always healthy (never records errors). Monitor thread failures
- * are logged but don't affect resource health.
+ * <strong>Health Check:</strong> Unhealthy once the garbage-collection warning, a failed sample or a
+ * sampler that did not stop has been recorded.
  */
 public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable {
     
@@ -79,8 +77,12 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
     private final long startTime;
     private final int windowSeconds;
     private final int sampleIntervalSeconds;
+
+    // Garbage-collection warning: the collectors whose time is pause time, and the window over it
+    private final GarbageCollectorMXBean[] pauseCollectors;
+    private final GcPauseShare gcPauseShare;
     
-    // Historical tracking for key metrics (O(1) recording, O(windowSeconds) retrieval)
+    // Historical tracking for key metrics (O(1) recording, O(window-seconds) retrieval)
     private final SlidingWindowCounter heapUsedMbTracker;
     private final SlidingWindowCounter heapUsedPercentTracker;
     private final SlidingWindowCounter threadCountTracker;
@@ -94,24 +96,15 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * Creates a new JVM memory monitor with optional historical tracking.
      *
      * @param name The resource name (from configuration).
-     * @param options Configuration options:
-     *                <ul>
-     *                  <li>windowSeconds: Time window for historical metrics (default: 60, 0 = disabled)</li>
-     *                  <li>sampleIntervalSeconds: Background sampling interval (default: 0 = on-demand only)</li>
-     *                </ul>
+     * @param options Configuration options, all required, as {@link JvmMemoryMonitorOptions} reads them.
+     * @throws IllegalArgumentException if an option is missing or out of range.
      */
     public JvmMemoryMonitor(String name, Config options) {
         super(name, options);
-        
-        // Set defaults
-        Config defaults = ConfigFactory.parseMap(Map.of(
-            "windowSeconds", 60,  // Default: track last 60 seconds
-            "sampleIntervalSeconds", 0  // Default: on-demand sampling (no background thread)
-        ));
-        Config finalConfig = options.withFallback(defaults);
-        
-        this.windowSeconds = finalConfig.getInt("windowSeconds");
-        this.sampleIntervalSeconds = finalConfig.getInt("sampleIntervalSeconds");
+
+        JvmMemoryMonitorOptions monitorOptions = JvmMemoryMonitorOptions.fromConfig(name, options);
+        this.windowSeconds = monitorOptions.windowSeconds();
+        this.sampleIntervalSeconds = monitorOptions.sampleIntervalSeconds();
         this.runtime = Runtime.getRuntime();
         this.memoryBean = ManagementFactory.getMemoryMXBean();
         this.startTime = ManagementFactory.getRuntimeMXBean().getStartTime();
@@ -129,8 +122,14 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
             this.fdUsagePercentTracker = null;
         }
         
+        this.pauseCollectors = ManagementFactory.getGarbageCollectorMXBeans().stream()
+            .filter(collector -> GcPauseShare.reportsPauses(collector.getName()))
+            .toArray(GarbageCollectorMXBean[]::new);
+
         // Start background sampler thread (only if configured)
         if (sampleIntervalSeconds > 0 && windowSeconds > 0) {
+            this.gcPauseShare = new GcPauseShare(TimeUnit.SECONDS.toNanos(windowSeconds),
+                monitorOptions.gcTimeWarnThreshold(), System.nanoTime(), pauseMillis());
             this.samplerThread = new Thread(this::samplerLoop, "JvmMemoryMonitor-Sampler");
             this.samplerThread.setDaemon(true);
             this.samplerThread.setPriority(Thread.MIN_PRIORITY);  // Low priority, don't interfere with main work
@@ -138,12 +137,39 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
             log.debug("JVM memory monitor '{}' started with background sampling (window={}s, sampleInterval={}s)", 
                 name, windowSeconds, sampleIntervalSeconds);
         } else if (windowSeconds > 0) {
+            this.gcPauseShare = null;
             this.samplerThread = null;
             log.debug("JVM memory monitor '{}' started with on-demand sampling (window={}s)", 
                 name, windowSeconds);
         } else {
+            this.gcPauseShare = null;
             this.samplerThread = null;
             log.debug("JVM memory monitor '{}' started (live metrics only)", name);
+        }
+    }
+
+    /** The time the garbage collectors have held the node stopped since the JVM started. */
+    private long pauseMillis() {
+        long total = 0;
+        for (GarbageCollectorMXBean collector : pauseCollectors) {
+            long millis = collector.getCollectionTime();
+            // A collector that does not know its time reports a negative value
+            if (millis > 0) {
+                total += millis;
+            }
+        }
+        return total;
+    }
+
+    /** Warns once when a whole window has passed in which garbage collection took too much time. */
+    private void checkGcPauseShare() {
+        OptionalDouble share = gcPauseShare.sample(System.nanoTime(), pauseMillis());
+        if (share.isPresent()) {
+            long percent = Math.round(share.getAsDouble() * 100);
+            log.warn("JVM memory monitor '{}': garbage collection takes {} % of the time; a larger heap (-Xmx) makes the node faster",
+                getResourceName(), percent);
+            recordError("GC_TIME_HIGH", "Garbage collection takes too much of the time",
+                "Share: " + percent + " % of " + windowSeconds + " s");
         }
     }
     
@@ -151,7 +177,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * Background sampler loop that records JVM metrics at regular intervals.
      * <p>
      * This method runs in a separate daemon thread and samples heap, thread, and FD metrics
-     * every {@code sampleIntervalSeconds}. The loop terminates gracefully when {@link #close()}
+     * every {@code sample-interval-seconds}. The loop terminates gracefully when {@link #close()}
      * is called or the thread is interrupted.
      */
     private void samplerLoop() {
@@ -161,6 +187,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
             try {
                 // Sample current JVM state
                 sampleJvmMetrics();
+                checkGcPauseShare();
                 
                 // Sleep until next sample
                 Thread.sleep(sampleIntervalSeconds * 1000L);
@@ -171,6 +198,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
             } catch (Exception e) {
                 log.warn("JVM memory monitor '{}' failed to sample metrics: {}", 
                     getResourceName(), e.getMessage());
+                recordError("SAMPLING_FAILED", "Failed to sample JVM metrics", String.valueOf(e.getMessage()));
                 // Continue sampling despite errors
             }
         }
@@ -350,9 +378,10 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
             samplerThread.interrupt();
             
             try {
-                samplerThread.join(2000);  // Wait up to 2 seconds for clean shutdown
+                samplerThread.join(2000);  // Bounded wait for a clean shutdown
                 if (samplerThread.isAlive()) {
                     log.warn("JVM memory monitor '{}' sampler thread did not stop within timeout", getResourceName());
+                    recordError("SAMPLER_STOP_TIMEOUT", "Sampler thread did not stop within timeout", getResourceName());
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

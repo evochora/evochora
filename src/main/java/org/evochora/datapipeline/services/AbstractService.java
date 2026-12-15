@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IMonitorable;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
@@ -295,6 +296,8 @@ public abstract class AbstractService implements IService, IMonitorable {
      * <ul>
      *   <li><strong>Transient errors</strong>: Catch, log, collect in error collections, continue running</li>
      *   <li><strong>Fatal errors</strong>: Throw exception → automatically transitions to ERROR state</li>
+     *   <li><strong>Out of memory</strong>: an {@link OutOfMemoryError} at the root of the cause chain ends
+     *       the service the same way, logged as one line with the heap size and without stack trace</li>
      * </ul>
      * <p>
      * Services can handle exceptions before rethrowing:
@@ -319,6 +322,15 @@ public abstract class AbstractService implements IService, IMonitorable {
             if (CauseChain.isInterruptInduced(e)) {
                 log.debug("Service thread interrupted, shutting down.");
                 Thread.currentThread().interrupt();
+            } else if (CauseChain.root(e) instanceof OutOfMemoryError) {
+                // A full heap is a known cause: the line says what to do, a trace would only hide it
+                String message = String.format("%s ran out of memory (heap %s): start with a larger -Xmx",
+                        this.getClass().getSimpleName(),
+                        SimulationParameters.formatBytes(Runtime.getRuntime().maxMemory()));
+                log.error(message);
+                addError(new OperationalError(Instant.now(), OperationalError.SERVICE_FAILED, message,
+                        OutOfMemoryError.class.getName()));
+                currentState.set(State.ERROR);
             } else {
                 // The service's own loop let the exception or error through: a defect, or a failure
                 // it ends on, and the trace is what tells them apart. It is recorded before the

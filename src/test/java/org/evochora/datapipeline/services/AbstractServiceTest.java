@@ -3,6 +3,7 @@ package org.evochora.datapipeline.services;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.services.IService;
@@ -110,6 +111,7 @@ public class AbstractServiceTest {
      */
     private static class ErrorCallRecorder extends TurboFilter {
         volatile String message;
+        volatile Object[] params;
         volatile Throwable throwable;
 
         @Override
@@ -119,6 +121,7 @@ public class AbstractServiceTest {
                 return FilterReply.NEUTRAL;
             }
             message = format;
+            this.params = params;
             if (t != null) {
                 throwable = t;
             } else if (params != null && params.length > 0 && params[params.length - 1] instanceof Throwable last) {
@@ -241,6 +244,38 @@ public class AbstractServiceTest {
     @Test
     void anErrorFromRunIsLoggedWithItsStackTraceAndStopsTheServiceWithError() throws InterruptedException {
         assertTheDefectIsLoggedAndStopsTheServiceWithError(new LinkageError("test-induced defect"));
+    }
+
+    @Test
+    void anOutOfMemoryErrorFromRunIsLoggedAsOneLineWithTheHeapAndNoStackTrace() throws InterruptedException {
+        RuntimeException wrapped = new IllegalStateException("chunk could not be built",
+                new OutOfMemoryError("Java heap space"));
+        FailingService service = new FailingService("failing-service", config, resources, wrapped);
+        LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
+        ErrorCallRecorder recorder = new ErrorCallRecorder();
+        recorder.start();
+        loggerContext.getTurboFilterList().add(0, recorder);
+        try {
+            service.start();
+            assertTrue(service.terminated.await(5, TimeUnit.SECONDS));
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                assertEquals(IService.State.ERROR, service.getCurrentState()));
+
+            String expected = "FailingService ran out of memory (heap "
+                    + SimulationParameters.formatBytes(Runtime.getRuntime().maxMemory())
+                    + "): start with a larger -Xmx";
+            assertEquals(expected, recorder.message);
+            assertNull(recorder.throwable, "a full heap is a known cause: no stack trace");
+            assertTrue(recorder.params == null || recorder.params.length == 0, "the line is logged as it stands");
+
+            assertEquals(1, service.getErrors().size());
+            OperationalError failure = service.getErrors().get(0);
+            assertEquals(OperationalError.SERVICE_FAILED, failure.errorType());
+            assertEquals(expected, failure.message());
+            assertEquals(OutOfMemoryError.class.getName(), failure.details());
+        } finally {
+            loggerContext.getTurboFilterList().remove(recorder);
+        }
     }
 
     private void assertTheDefectIsLoggedAndStopsTheServiceWithError(Throwable defect) throws InterruptedException {
