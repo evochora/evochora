@@ -43,7 +43,8 @@ public class InMemoryBlockingQueueTest {
 
     @BeforeEach
     void setUp() {
-        Config config = ConfigFactory.parseMap(Map.of("capacity", 10));
+        Config config = ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30,
+                "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0));
         queue = new InMemoryBlockingQueue<>("test-queue", config);
 
         ResourceContext producerContext = new ResourceContext("test-service", "out", "queue-out", "test-queue", Collections.emptyMap());
@@ -298,7 +299,8 @@ public class InMemoryBlockingQueueTest {
     @Test
     void anInterruptDuringTheCoalescingDelayReturnsTheElementAlreadyTaken() throws Exception {
         InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing",
-                ConfigFactory.parseMap(Map.of("capacity", 10, "coalescingDelayMs", 60_000)));
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30, "coalescingDelayMs", 60_000,
+                        "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         AtomicReference<List<String>> received = new AtomicReference<>();
         AtomicBoolean interruptFlagSet = new AtomicBoolean();
         Thread consumer = new Thread(() -> {
@@ -330,7 +332,8 @@ public class InMemoryBlockingQueueTest {
     @Test
     void aBatchThatIsFullDoesNotWaitForMore() throws Exception {
         InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing-full",
-                ConfigFactory.parseMap(Map.of("capacity", 10, "coalescingDelayMs", 60_000)));
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30, "coalescingDelayMs", 60_000,
+                        "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         AtomicReference<List<String>> received = new AtomicReference<>();
         Thread consumer = new Thread(() -> {
             try (StreamingBatch<String> batch = coalescing.receiveBatch(1, 60, TimeUnit.SECONDS)) {

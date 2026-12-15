@@ -29,8 +29,6 @@ import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueProduce
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigException;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * A thread-safe, in-memory, bounded queue resource based on {@link ArrayBlockingQueue}.
@@ -53,60 +51,28 @@ public class InMemoryBlockingQueue<T> extends AbstractResource implements IConte
     private final Object drainLock = new Object();
     private final int coalescingDelayMs;
 
-    // Optional: Override for memory estimation (bytes per item)
-    // If set, uses this value instead of SimulationParameters.estimateBytesPerTick()
-    // Useful for queues that don't hold TickData (e.g., metadata-queue holds SimulationMetadata)
+    // Bytes per element for the memory estimate; 0 takes SimulationParameters.estimateBytesPerChunk().
+    // Set for queues that hold no chunks, such as one that holds SimulationMetadata.
     private final long estimatedBytesPerItem;
 
     /**
      * Constructs an InMemoryBlockingQueue with the specified name and configuration.
      *
      * @param name    The name of the resource.
-     * @param options The TypeSafe Config object containing queue options:
-     *                <ul>
-     *                  <li>{@code capacity} - Maximum queue size (default: 10)</li>
-     *                  <li>{@code metricsWindowSeconds} - Throughput calculation window (default: 30)</li>
-     *                  <li>{@code coalescingDelayMs} - Delay for batch coalescing (default: 0)</li>
-     *                  <li>{@code disableTimestamps} - Disable timestamp tracking (default: false)</li>
-     *                  <li>{@code estimatedBytesPerItem} - Override memory estimation per item in bytes.
-     *                      If not set, uses {@link SimulationParameters#estimateBytesPerChunk()} which
-     *                      assumes TickDataChunk. Set this for queues holding other types (e.g., metadata-queue
-     *                      holds SimulationMetadata with ProgramArtifacts, ~5 MB per item).</li>
-     *                </ul>
-     * @throws IllegalArgumentException if the configuration is invalid (e.g., non-positive capacity).
+     * @param options the resource's options, as {@link InMemoryBlockingQueueOptions} reads them
+     * @throws IllegalArgumentException if an option is missing or out of its range
+     * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     public InMemoryBlockingQueue(String name, Config options) {
         super(name, options);
-        Config defaults = ConfigFactory.parseMap(Map.of(
-                "capacity", 10,  // Default: 10 (memory-optimized for large environments)
-                "metricsWindowSeconds", 30,
-                "coalescingDelayMs", 0  // Default: no coalescing
-        ));
-        Config finalConfig = options.withFallback(defaults);
-
-        try {
-            this.capacity = finalConfig.getInt("capacity");
-            this.metricsWindowSeconds = finalConfig.getInt("metricsWindowSeconds");
-            this.coalescingDelayMs = finalConfig.getInt("coalescingDelayMs");
-            this.disableTimestamps = finalConfig.hasPath("disableTimestamps")
-                    && finalConfig.getBoolean("disableTimestamps");
-            // Optional: Override for memory estimation (0 = use SimulationParameters.estimateBytesPerTick())
-            this.estimatedBytesPerItem = finalConfig.hasPath("estimatedBytesPerItem")
-                    ? finalConfig.getLong("estimatedBytesPerItem") : 0;
-            if (capacity <= 0) {
-                throw new IllegalArgumentException("Capacity must be positive for resource '" + name + "'.");
-            }
-            if (coalescingDelayMs < 0) {
-                throw new IllegalArgumentException("coalescingDelayMs cannot be negative for resource '" + name + "'.");
-            }
-            if (estimatedBytesPerItem < 0) {
-                throw new IllegalArgumentException("estimatedBytesPerItem cannot be negative for resource '" + name + "'.");
-            }
-            this.queue = new ArrayBlockingQueue<>(capacity);
-            this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
-        } catch (ConfigException e) {
-            throw new IllegalArgumentException("Invalid configuration for InMemoryBlockingQueue '" + name + "'", e);
-        }
+        InMemoryBlockingQueueOptions queueOptions = InMemoryBlockingQueueOptions.fromConfig(name, options);
+        this.capacity = queueOptions.capacity();
+        this.metricsWindowSeconds = queueOptions.metricsWindowSeconds();
+        this.coalescingDelayMs = queueOptions.coalescingDelayMs();
+        this.disableTimestamps = queueOptions.disableTimestamps();
+        this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
+        this.queue = new ArrayBlockingQueue<>(capacity);
+        this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
     }
 
     /**

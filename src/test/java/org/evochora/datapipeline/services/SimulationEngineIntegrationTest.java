@@ -64,9 +64,9 @@ class SimulationEngineIntegrationTest {
         startedEngines = new ArrayList<>();
         
         tickDataQueue = new InMemoryBlockingQueue<TickDataChunk>("tick-test", 
-                ConfigFactory.parseMap(Map.of("capacity", 10000)));
+                ConfigFactory.parseMap(Map.of("capacity", 10000, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         metadataQueue = new InMemoryBlockingQueue<>("meta-test", 
-                ConfigFactory.parseMap(Map.of("capacity", 100)));
+                ConfigFactory.parseMap(Map.of("capacity", 100, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)));
 
         resources = new HashMap<>();
         resources.put("tickData", Collections.singletonList(tickDataQueue));

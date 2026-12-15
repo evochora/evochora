@@ -41,7 +41,7 @@ public class ServiceManagerTest {
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100 }
+                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 "consumer-dlq" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue"
@@ -442,7 +442,7 @@ public class ServiceManagerTest {
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100 }
+                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 "consumer-dlq" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue"
@@ -582,7 +582,7 @@ public class ServiceManagerTest {
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100 }
+                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
               }
               services {
@@ -741,7 +741,7 @@ public class ServiceManagerTest {
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100 }
+                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 gone = null
               }
@@ -769,7 +769,7 @@ public class ServiceManagerTest {
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100 }
+                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
               }
               services {
@@ -801,7 +801,7 @@ public class ServiceManagerTest {
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100 }
+                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
               }
               services {

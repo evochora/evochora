@@ -87,9 +87,9 @@ public final class PlatformFingerprint {
      */
     private static List<String> run(Config config, long lastTick) throws InterruptedException, NoSuchAlgorithmException {
         InMemoryBlockingQueue<TickDataChunk> tickData = new InMemoryBlockingQueue<>("fingerprint-ticks",
-                ConfigFactory.parseMap(Map.of("capacity", 100)));
+                ConfigFactory.parseMap(Map.of("capacity", 100, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         InMemoryBlockingQueue<SimulationMetadata> metadata = new InMemoryBlockingQueue<>("fingerprint-metadata",
-                ConfigFactory.parseMap(Map.of("capacity", 10)));
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         Map<String, List<IResource>> resources = Map.of(
                 "tickData", List.of(tickData),
                 "metadataOutput", List.of(metadata));
