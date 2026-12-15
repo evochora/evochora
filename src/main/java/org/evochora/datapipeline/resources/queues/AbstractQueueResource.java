@@ -44,6 +44,7 @@ public abstract class AbstractQueueResource<T> extends AbstractResource implemen
 
 
     /** Messages the implementation counts, reported as {@code throughput_per_sec}. */
+    private final int metricsWindowSeconds;
     private final SlidingWindowCounter throughput;
 
     /** The bindings this queue has handed out and that are not closed yet. */
@@ -64,7 +65,18 @@ public abstract class AbstractQueueResource<T> extends AbstractResource implemen
             throw new IllegalArgumentException(
                 "metricsWindowSeconds must be positive for resource '" + name + "'.");
         }
+        this.metricsWindowSeconds = metricsWindowSeconds;
         this.throughput = new SlidingWindowCounter(metricsWindowSeconds);
+    }
+
+    /**
+     * The window of this queue's throughput metric, which a binding takes for its own where its
+     * URI names none.
+     *
+     * @return the window in seconds
+     */
+    int metricsWindowSeconds() {
+        return metricsWindowSeconds;
     }
 
     /**

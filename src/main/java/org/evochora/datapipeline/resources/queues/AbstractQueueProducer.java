@@ -22,7 +22,7 @@ import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
  * an interrupt is passed on without a record.
  * <p>
  * The throughput is averaged over the binding's URI parameter {@code metricsWindowSeconds}, or
- * over a fixed window where the binding does not set it.
+ * over the window of the queue where the binding does not set it.
  * <p>
  * An implementation fills the protected element methods, {@link #release()},
  * {@link #getUsageState(String)} and, where it has more to report, {@link #isHealthy()}.
@@ -49,7 +49,8 @@ public abstract class AbstractQueueProducer<T> extends AbstractResource
         super(queue.getResourceName(), queue.getOptions());
         this.queue = queue;
         this.context = context;
-        int windowSeconds = Integer.parseInt(context.parameters().getOrDefault("metricsWindowSeconds", "30"));
+        String window = context.parameters().get("metricsWindowSeconds");
+        int windowSeconds = window != null ? Integer.parseInt(window) : queue.metricsWindowSeconds();
         this.throughputCounter = new SlidingWindowCounter(windowSeconds);
     }
 
