@@ -2,6 +2,7 @@ package org.evochora.datapipeline.resources.queues;
 
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.resources.IWrappedResource;
@@ -13,8 +14,6 @@ import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.typesafe.config.Config;
 
 /**
  * Base class of the object a queue hands to one service that binds to it with {@code queue-in}.
@@ -28,7 +27,7 @@ import com.typesafe.config.Config;
  * The throughput is averaged over the binding's URI parameter {@code metricsWindowSeconds}, or
  * over a fixed window where the binding does not set it.
  * <p>
- * An implementation fills {@link #takeBatch(int, long, TimeUnit)}, {@link #close()},
+ * An implementation fills {@link #takeBatch(int, long, TimeUnit)}, {@link #release()},
  * {@link #getUsageState(String)} and, where it has more to report, {@link #isHealthy()}.
  *
  * @param <T> the type of the elements consumed from the queue
@@ -38,19 +37,22 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
 
     private final Logger log = LoggerFactory.getLogger(getClass());
 
+    private final AbstractQueueResource<T> queue;
     private final ResourceContext context;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicLong messagesConsumed = new AtomicLong(0);
     private final SlidingWindowCounter throughputCounter;
 
     /**
-     * Creates the part every queue consumer shares.
+     * Creates the part every queue consumer shares. The consumer takes the name and the options of
+     * its queue.
      *
-     * @param name    the name of the queue the consumer reads from
-     * @param options the options of that queue
+     * @param queue   the queue the consumer reads from, which it tells when it is closed
      * @param context the binding this consumer serves
      */
-    protected AbstractQueueConsumer(String name, Config options, ResourceContext context) {
-        super(name, options);
+    protected AbstractQueueConsumer(AbstractQueueResource<T> queue, ResourceContext context) {
+        super(queue.getResourceName(), queue.getOptions());
+        this.queue = queue;
         this.context = context;
         int windowSeconds = Integer.parseInt(context.parameters().getOrDefault("metricsWindowSeconds", "30"));
         this.throughputCounter = new SlidingWindowCounter(windowSeconds);
@@ -105,12 +107,29 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
         throws InterruptedException;
 
     /**
-     * Releases what the implementation holds for this binding.
+     * Releases what the implementation holds with {@link #release()} and takes this consumer off
+     * its queue, which then neither keeps nor closes it again. Closing a second time does nothing.
+     *
+     * @throws Exception if releasing fails; the consumer is taken off its queue all the same
+     */
+    @Override
+    public final void close() throws Exception {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            release();
+        } finally {
+            queue.bindingClosed(this);
+        }
+    }
+
+    /**
+     * Releases what the implementation holds for this binding. Called once, by {@link #close()}.
      *
      * @throws Exception if releasing fails
      */
-    @Override
-    public abstract void close() throws Exception;
+    protected abstract void release() throws Exception;
 
     /**
      * Counts consumed messages. O(1).

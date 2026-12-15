@@ -49,7 +49,7 @@ class AbstractQueueConsumerTest {
         private boolean interrupt;
 
         StubConsumer() {
-            super("stub-queue", ConfigFactory.empty(),
+            super(new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")),
                 new ResourceContext("service", "input", "queue-in", "stub-queue", Map.of()));
         }
 
@@ -63,7 +63,7 @@ class AbstractQueueConsumerTest {
         }
 
         @Override
-        public void close() {
+        protected void release() {
             // holds nothing
         }
 

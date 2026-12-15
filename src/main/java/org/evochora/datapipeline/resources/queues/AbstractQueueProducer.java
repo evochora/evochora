@@ -3,6 +3,7 @@ package org.evochora.datapipeline.resources.queues;
 import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.resources.IWrappedResource;
@@ -10,8 +11,6 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
-
-import com.typesafe.config.Config;
 
 /**
  * Base class of the object a queue hands to one service that binds to it with {@code queue-out}.
@@ -25,7 +24,7 @@ import com.typesafe.config.Config;
  * The throughput is averaged over the binding's URI parameter {@code metricsWindowSeconds}, or
  * over a fixed window where the binding does not set it.
  * <p>
- * An implementation fills the protected element methods, {@link #close()},
+ * An implementation fills the protected element methods, {@link #release()},
  * {@link #getUsageState(String)} and, where it has more to report, {@link #isHealthy()}.
  *
  * @param <T> the type of the elements sent to the queue
@@ -33,19 +32,22 @@ import com.typesafe.config.Config;
 public abstract class AbstractQueueProducer<T> extends AbstractResource
         implements IOutputQueueResource<T>, IWrappedResource, AutoCloseable {
 
+    private final AbstractQueueResource<T> queue;
     private final ResourceContext context;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicLong messagesSent = new AtomicLong(0);
     private final SlidingWindowCounter throughputCounter;
 
     /**
-     * Creates the part every queue producer shares.
+     * Creates the part every queue producer shares. The producer takes the name and the options of
+     * its queue.
      *
-     * @param name    the name of the queue the producer writes to
-     * @param options the options of that queue
+     * @param queue   the queue the producer writes to, which it tells when it is closed
      * @param context the binding this producer serves
      */
-    protected AbstractQueueProducer(String name, Config options, ResourceContext context) {
-        super(name, options);
+    protected AbstractQueueProducer(AbstractQueueResource<T> queue, ResourceContext context) {
+        super(queue.getResourceName(), queue.getOptions());
+        this.queue = queue;
         this.context = context;
         int windowSeconds = Integer.parseInt(context.parameters().getOrDefault("metricsWindowSeconds", "30"));
         this.throughputCounter = new SlidingWindowCounter(windowSeconds);
@@ -195,12 +197,29 @@ public abstract class AbstractQueueProducer<T> extends AbstractResource
     protected abstract void putElements(Collection<T> elements) throws InterruptedException;
 
     /**
-     * Releases what the implementation holds for this binding.
+     * Releases what the implementation holds with {@link #release()} and takes this producer off
+     * its queue, which then neither keeps nor closes it again. Closing a second time does nothing.
+     *
+     * @throws Exception if releasing fails; the producer is taken off its queue all the same
+     */
+    @Override
+    public final void close() throws Exception {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            release();
+        } finally {
+            queue.bindingClosed(this);
+        }
+    }
+
+    /**
+     * Releases what the implementation holds for this binding. Called once, by {@link #close()}.
      *
      * @throws Exception if releasing fails
      */
-    @Override
-    public abstract void close() throws Exception;
+    protected abstract void release() throws Exception;
 
     /** Counts one sent message. O(1). */
     private void recordProduction() {

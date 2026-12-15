@@ -8,8 +8,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.jms.BytesMessage;
 import jakarta.jms.JMSException;
@@ -107,10 +105,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
 
     // What the resource asks its broker beyond sending and receiving
     private final BrokerManagement broker;
-
-    // The consumers created for the services bound to this queue, closed with it
-    private final Set<ArtemisQueueConsumer<T>> consumers = ConcurrentHashMap.newKeySet();
-    private final Set<ArtemisQueueProducer<T>> producers = ConcurrentHashMap.newKeySet();
 
     /**
      * Creates a new Artemis-backed queue resource.
@@ -461,62 +455,21 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     /**
      * {@inheritDoc}
      * <p>
-     * A {@link MonitoredQueueConsumer} around a new {@link ArtemisQueueConsumer}.
+     * A new {@link ArtemisQueueConsumer}, with a session of its own.
      */
     @Override
     protected IWrappedResource createConsumer(ResourceContext context) {
-        return new MonitoredQueueConsumer<>(newConsumer(), context);
+        return new ArtemisQueueConsumer<>(this, context);
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * A {@link MonitoredQueueProducer} around a new {@link ArtemisQueueProducer}.
+     * A new {@link ArtemisQueueProducer}, which opens a connection of its own when it first sends.
      */
     @Override
     protected IWrappedResource createProducer(ResourceContext context) {
-        return new MonitoredQueueProducer<>(newProducer(), context);
-    }
-
-    /**
-     * Creates the consumer of one service bound to this queue for reading.
-     *
-     * @return a consumer with a session of its own
-     * @throws RuntimeException if the consumer cannot be created
-     */
-    private ArtemisQueueConsumer<T> newConsumer() {
-        ArtemisQueueConsumer<T> consumer = new ArtemisQueueConsumer<>(this);
-        consumers.add(consumer);
-        return consumer;
-    }
-
-    /**
-     * Takes a consumer that has been closed off the consumers this resource holds.
-     *
-     * @param consumer the closed consumer
-     */
-    void consumerClosed(ArtemisQueueConsumer<T> consumer) {
-        consumers.remove(consumer);
-    }
-
-    /**
-     * Creates the producer of one service.
-     *
-     * @return a producer that opens a connection of its own when it first sends
-     */
-    private ArtemisQueueProducer<T> newProducer() {
-        ArtemisQueueProducer<T> producer = new ArtemisQueueProducer<>(this);
-        producers.add(producer);
-        return producer;
-    }
-
-    /**
-     * Takes a producer that has been closed off the producers this resource holds.
-     *
-     * @param producer the closed producer
-     */
-    void producerClosed(ArtemisQueueProducer<T> producer) {
-        producers.remove(producer);
+        return new ArtemisQueueProducer<>(this, context);
     }
 
     // =========================================================================
@@ -599,12 +552,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         // and waits for nothing.
         connections.close();
 
-        for (ArtemisQueueConsumer<T> consumer : consumers) {
-            consumer.close();
-        }
-        for (ArtemisQueueProducer<T> producer : producers) {
-            producer.close();
-        }
+        closeBindings();
 
         // Absent when the construction failed before the broker could be asked
         if (broker != null) {

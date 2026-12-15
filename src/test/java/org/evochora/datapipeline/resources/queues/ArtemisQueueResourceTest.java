@@ -2,6 +2,7 @@ package org.evochora.datapipeline.resources.queues;
 
 import org.evochora.junit.extensions.logging.ExpectLog;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.evochora.datapipeline.api.resources.IMonitorable;
 import org.evochora.datapipeline.api.resources.IResource;
 import java.net.ServerSocket;
 import jakarta.jms.MessageConsumer;
@@ -1178,7 +1179,7 @@ class ArtemisQueueResourceTest {
     }
 
     @Test
-    @DisplayName("Should provide monitored queue consumer and producer wrappers")
+    @DisplayName("Every binding gets a consumer or a producer of its own, whose errors are the binding's")
     void shouldProvideWrappedResources() throws Exception {
         queue = newQueue("test-wrappers", baseConfig);
 
@@ -1190,6 +1191,11 @@ class ArtemisQueueResourceTest {
         IInputQueueResource<BatchInfo> consumer = (IInputQueueResource<BatchInfo>) queue.getWrappedResource(
             new ResourceContext("persistence", "port", "queue-in", "test-wrappers", Map.of()));
 
+        // The binding is the object that holds the session and records its errors, so the status
+        // API shows those errors at the binding
+        assertThat(producer).isInstanceOf(ArtemisQueueProducer.class);
+        assertThat(consumer).isInstanceOf(ArtemisQueueConsumer.class);
+
         producer.put(BatchInfo.newBuilder().setTickStart(555).build());
 
         try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(1, 5, TimeUnit.SECONDS)) {
@@ -1197,6 +1203,24 @@ class ArtemisQueueResourceTest {
             assertThat(batch.iterator().next().getTickStart()).isEqualTo(555);
             batch.commit();
         }
+    }
+
+    @Test
+    @DisplayName("A binding reports the messages it sent and the messages it received")
+    void aBindingReportsTheMessagesItSentAndReceived() throws Exception {
+        queue = newQueue("test-binding-metrics", baseConfig);
+        IOutputQueueResource<BatchInfo> producer = producerOf(queue);
+        IInputQueueResource<BatchInfo> consumer = reader();
+
+        producer.put(chunk(1));
+        producer.putAll(List.of(chunk(2), chunk(3)));
+        try (StreamingBatch<BatchInfo> batch = consumer.receiveBatch(10, 5, TimeUnit.SECONDS)) {
+            assertThat(ticksOf(batch)).containsExactly(1L, 2L, 3L);
+            batch.commit();
+        }
+
+        assertThat(((IMonitorable) producer).getMetrics().get("messages_sent").longValue()).isEqualTo(3L);
+        assertThat(((IMonitorable) consumer).getMetrics().get("messages_consumed").longValue()).isEqualTo(3L);
     }
 
     @Test

@@ -4,8 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.LogLevel;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,7 +22,8 @@ import com.typesafe.config.ConfigFactory;
 /**
  * Tests what {@link AbstractQueueResource} checks for every queue resource: the usage type of a
  * binding and of a usage state, and the metrics window. {@link NullQueue} stands in for the
- * implementations, since it opens nothing.
+ * implementations, since it opens nothing. A queue whose bindings count their releases stands in
+ * where the closing of bindings is tested.
  */
 @Tag("unit")
 class AbstractQueueResourceTest {
@@ -75,6 +81,128 @@ class AbstractQueueResourceTest {
 
         assertThat(metrics).containsKeys("throughput_per_sec", "messages_discarded");
         assertThat(metrics.get("throughput_per_sec").doubleValue()).isPositive();
+    }
+
+    /** A binding that counts how often it releases, and fails to release if the test says so. */
+    private static final class CountingBinding extends AbstractQueueConsumer<String> {
+        private final boolean failsToRelease;
+        private int releases;
+
+        CountingBinding(BindingQueue queue, ResourceContext context, boolean failsToRelease) {
+            super(queue, context);
+            this.failsToRelease = failsToRelease;
+        }
+
+        @Override
+        protected StreamingBatch<String> takeBatch(int maxSize, long timeout, TimeUnit unit) {
+            throw new UnsupportedOperationException("not read in these tests");
+        }
+
+        @Override
+        protected void release() {
+            releases++;
+            if (failsToRelease) {
+                throw new IllegalStateException("release failed");
+            }
+        }
+
+        @Override
+        public UsageState getUsageState(String usageType) {
+            return UsageState.ACTIVE;
+        }
+    }
+
+    /** A queue that hands out counting bindings; a binding for writing fails to release. */
+    private static final class BindingQueue extends AbstractQueueResource<String> {
+        BindingQueue() {
+            super("binding-queue", OPTIONS, 30);
+        }
+
+        @Override
+        protected IWrappedResource createConsumer(ResourceContext context) {
+            return new CountingBinding(this, context, false);
+        }
+
+        @Override
+        protected IWrappedResource createProducer(ResourceContext context) {
+            return new CountingBinding(this, context, true);
+        }
+
+        @Override
+        protected UsageState getReadUsageState() {
+            return UsageState.ACTIVE;
+        }
+
+        @Override
+        protected UsageState getWriteUsageState() {
+            return UsageState.ACTIVE;
+        }
+
+        CountingBinding bind(String usageType) {
+            return (CountingBinding) getWrappedResource(context(usageType));
+        }
+    }
+
+    @Test
+    void aBindingStillOpenIsClosedWithTheBindings() {
+        BindingQueue bindingQueue = new BindingQueue();
+        CountingBinding open = bindingQueue.bind("queue-in");
+
+        bindingQueue.closeBindings();
+
+        assertThat(open.releases).isEqualTo(1);
+        assertThat(bindingQueue.getErrors()).isEmpty();
+    }
+
+    @Test
+    void aClosedBindingIsNotClosedAgainWithTheBindings() throws Exception {
+        BindingQueue bindingQueue = new BindingQueue();
+        CountingBinding closed = bindingQueue.bind("queue-in");
+        closed.close();
+
+        bindingQueue.closeBindings();
+
+        assertThat(closed.releases).isEqualTo(1);
+    }
+
+    @Test
+    void aSecondCloseOfABindingDoesNothing() throws Exception {
+        BindingQueue bindingQueue = new BindingQueue();
+        CountingBinding binding = bindingQueue.bind("queue-in");
+
+        binding.close();
+        binding.close();
+
+        assertThat(binding.releases).isEqualTo(1);
+    }
+
+    @Test
+    void aFailedReleaseReachesTheCallerAndTheBindingIsClosedAllTheSame() {
+        BindingQueue bindingQueue = new BindingQueue();
+        CountingBinding failing = bindingQueue.bind("queue-out");
+
+        assertThatThrownBy(failing::close).isInstanceOf(IllegalStateException.class).hasMessage("release failed");
+        bindingQueue.closeBindings();
+
+        assertThat(failing.releases).isEqualTo(1);
+        assertThat(bindingQueue.getErrors()).isEmpty();
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.WARN,
+        messagePattern = "Failed to close a binding of queue 'binding-queue': java.lang.IllegalStateException: release failed")
+    void aBindingThatFailsToCloseIsWarnedAndRecordedAndTheOthersAreClosed() {
+        BindingQueue bindingQueue = new BindingQueue();
+        CountingBinding failing = bindingQueue.bind("queue-out");
+        CountingBinding other = bindingQueue.bind("queue-in");
+
+        bindingQueue.closeBindings();
+        bindingQueue.closeBindings();
+
+        assertThat(failing.releases).isEqualTo(1);
+        assertThat(other.releases).isEqualTo(1);
+        assertThat(bindingQueue.getErrors()).singleElement()
+            .satisfies(error -> assertThat(error.errorType()).isEqualTo("BINDING_CLOSE_FAILED"));
     }
 
     private static ResourceContext context(String usageType) {

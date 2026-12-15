@@ -37,7 +37,7 @@ class AbstractQueueProducerTest {
         private int acceptedOfAll;
 
         StubProducer() {
-            super("stub-queue", ConfigFactory.empty(),
+            super(new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")),
                 new ResourceContext("service", "output", "queue-out", "stub-queue", Map.of()));
         }
 
@@ -85,7 +85,7 @@ class AbstractQueueProducerTest {
         }
 
         @Override
-        public void close() {
+        protected void release() {
             // holds nothing
         }
 
@@ -98,7 +98,7 @@ class AbstractQueueProducerTest {
     private final StubProducer producer = new StubProducer();
 
     @AfterEach
-    void closeProducer() {
+    void closeProducer() throws Exception {
         producer.close();
     }
 

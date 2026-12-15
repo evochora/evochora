@@ -3,9 +3,7 @@ package org.evochora.datapipeline.resources.queues;
 import java.util.Collection;
 import java.util.concurrent.TimeUnit;
 
-import org.evochora.datapipeline.api.resources.IWrappedResource;
-import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
-import org.evochora.datapipeline.resources.AbstractResource;
+import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.resources.broker.BrokerSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,13 +28,15 @@ import jakarta.jms.Session;
  * message. A send that fails is tried again after a pause, however long the broker is away; a
  * stop interrupts it there, and closing the producer ends it. The queue reports the disturbance.
  * <p>
+ * <strong>The binding:</strong> the producer is what the service receives for its binding.
+ * {@link AbstractQueueProducer} counts what it sends for that binding and records its failures.
+ * <p>
  * <strong>Thread Safety:</strong> a producer belongs to one service. Its sends are made one at a
  * time.
  *
  * @param <T> Protobuf message type held in the queue
  */
-final class ArtemisQueueProducer<T extends Message> extends AbstractResource
-        implements IOutputQueueResource<T>, IWrappedResource, AutoCloseable {
+final class ArtemisQueueProducer<T extends Message> extends AbstractQueueProducer<T> {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueProducer.class);
 
@@ -51,10 +51,11 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
     /**
      * Creates a producer on the given queue. The broker is not asked yet.
      *
-     * @param queue the queue resource the producer sends to
+     * @param queue   the queue resource the producer sends to
+     * @param context the binding this producer serves
      */
-    ArtemisQueueProducer(ArtemisQueueResource<T> queue) {
-        super(queue.getResourceName(), queue.getOptions());
+    ArtemisQueueProducer(ArtemisQueueResource<T> queue, ResourceContext context) {
+        super(queue, context);
         this.queue = queue;
         this.connection = queue.connections().session(queue.disturbance(), false, Session.AUTO_ACKNOWLEDGE);
     }
@@ -67,7 +68,7 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
      * @throws UnsupportedOperationException always
      */
     @Override
-    public boolean offer(T element) {
+    protected boolean offerElement(T element) {
         throw offerIsNotSupported();
     }
 
@@ -77,7 +78,7 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
      * Blocking put. BLOCK policy withholds producer credits when address exceeds maxSizeBytes.
      */
     @Override
-    public synchronized void put(T element) throws InterruptedException {
+    protected synchronized void putElement(T element) throws InterruptedException {
         byte[] data = queue.serialize(element);
         // Returns once the broker has accepted the message. A send that fails is repeated: the
         // caller waits through a disturbance and learns of nothing but its own interruption.
@@ -103,15 +104,19 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
      * @throws UnsupportedOperationException always
      */
     @Override
-    public boolean offer(T element, long timeout, TimeUnit unit) {
+    protected boolean offerElement(T element, long timeout, TimeUnit unit) {
         throw offerIsNotSupported();
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Puts the elements one after the other.
+     */
     @Override
-    public void putAll(Collection<T> elements) throws InterruptedException {
+    protected void putElements(Collection<T> elements) throws InterruptedException {
         for (T element : elements) {
-            put(element);
+            putElement(element);
         }
     }
 
@@ -121,7 +126,7 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
      * @throws UnsupportedOperationException always
      */
     @Override
-    public int offerAll(Collection<T> elements) {
+    protected int offerElements(Collection<T> elements) {
         throw offerIsNotSupported();
     }
 
@@ -160,17 +165,15 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractResource
     }
 
     /**
-     * Closes this producer's connection, which ends a put that waits for the broker. Closing it
-     * a second time does nothing.
+     * Closes this producer's connection, which ends a put that waits for the broker.
      */
     @Override
-    public void close() {
+    protected void release() {
         // Not under the producer's monitor, which a put that waits for the broker holds
         try {
             connection.close();
         } catch (JMSException e) {
             log.debug("Closing the connection of a producer on queue '{}': {}", queue.getQueueName(), e.getMessage());
         }
-        queue.producerClosed(this);
     }
 }

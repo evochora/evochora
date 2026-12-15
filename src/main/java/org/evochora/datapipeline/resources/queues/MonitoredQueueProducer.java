@@ -1,34 +1,40 @@
 package org.evochora.datapipeline.resources.queues;
 
-import org.evochora.datapipeline.api.resources.IMonitorable;
-import org.evochora.datapipeline.api.resources.IResource;
-import org.evochora.datapipeline.api.resources.IWrappedResource;
-import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
-import org.evochora.datapipeline.resources.AbstractResource;
-
 import java.util.Collection;
 import java.util.concurrent.TimeUnit;
+
+import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 
 /**
  * The producer of a queue that implements {@link IOutputQueueResource} itself: it passes every
  * call to that queue, and {@link AbstractQueueProducer} counts and records it for the binding.
+ * <p>
+ * The queue is shared by every service bound to it, so the producer holds nothing of its own to
+ * release. Its health includes the queue's, and its usage state is the queue's.
  *
  * @param <T> The type of elements sent to the queue.
  */
 public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
 
-    private final IOutputQueueResource<T> delegate;
+    /** The queue, as the sending side the producer passes its calls to. */
+    private final IOutputQueueResource<T> target;
+
+    /** The queue, as the resource whose health and usage state the producer reports. */
+    private final AbstractQueueResource<T> queue;
 
     /**
      * Constructs a new MonitoredQueueProducer.
      *
-     * @param delegate The underlying queue resource to wrap.
-     * @param context  The resource context for this specific producer, used for configuration and monitoring.
+     * @param queue   the queue to write to
+     * @param context the resource context for this specific producer, used for configuration and monitoring
+     * @param <Q>     the type of the queue, a queue resource that serves {@link IOutputQueueResource} itself
      */
-    public MonitoredQueueProducer(IOutputQueueResource<T> delegate, ResourceContext context) {
-        super(((AbstractResource) delegate).getResourceName(), ((AbstractResource) delegate).getOptions(), context);
-        this.delegate = delegate;
+    public <Q extends AbstractQueueResource<T> & IOutputQueueResource<T>> MonitoredQueueProducer(
+            Q queue, ResourceContext context) {
+        super(queue, context);
+        this.target = queue;
+        this.queue = queue;
     }
 
     /**
@@ -38,7 +44,7 @@ public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
      */
     @Override
     protected int offerElements(Collection<T> elements) {
-        return delegate.offerAll(elements);
+        return target.offerAll(elements);
     }
 
     /**
@@ -48,7 +54,7 @@ public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
      */
     @Override
     protected boolean offerElement(T element) {
-        return delegate.offer(element);
+        return target.offer(element);
     }
 
     /**
@@ -58,7 +64,7 @@ public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
      */
     @Override
     protected void putElement(T element) throws InterruptedException {
-        delegate.put(element);
+        target.put(element);
     }
 
     /**
@@ -68,7 +74,7 @@ public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
      */
     @Override
     protected boolean offerElement(T element, long timeout, TimeUnit unit) throws InterruptedException {
-        return delegate.offer(element, timeout, unit);
+        return target.offer(element, timeout, unit);
     }
 
     /**
@@ -78,52 +84,36 @@ public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
      */
     @Override
     protected void putElements(Collection<T> elements) throws InterruptedException {
-        delegate.putAll(elements);
-    }
-
-    /**
-     * Closes what this wrapper wraps, if that is a binding of its own: an object the queue made
-     * for this one service, which is itself an {@link IWrappedResource}, and which can be closed.
-     * A queue resource that every service bound to it shares is wrapped directly and stays open.
-     *
-     * @throws Exception if closing the wrapped binding fails
-     */
-    @Override
-    public void close() throws Exception {
-        if (delegate instanceof IWrappedResource && delegate instanceof AutoCloseable closeable) {
-            closeable.close();
-        }
-    }
-
-    /**
-     * Checks health of this wrapper and the underlying delegate.
-     * <p>
-     * Wrapper is unhealthy if it has errors OR if the delegate is unhealthy.
-     */
-    @Override
-    public boolean isHealthy() {
-        // Check own errors first (from AbstractResource)
-        if (!super.isHealthy()) {
-            return false;
-        }
-
-        // Then check delegate health if available
-        if (delegate instanceof IMonitorable) {
-            return ((IMonitorable) delegate).isHealthy();
-        }
-
-        return true;
+        target.putAll(elements);
     }
 
     /**
      * {@inheritDoc}
-     * This implementation delegates to the underlying resource if it implements IResource.
+     * <p>
+     * Holds nothing: the queue is shared and stays open.
      */
     @Override
-    public IResource.UsageState getUsageState(String usageType) {
-        if (delegate instanceof IResource) {
-            return ((IResource) delegate).getUsageState(usageType);
-        }
-        return IResource.UsageState.ACTIVE;
+    protected void release() {
+        // The queue belongs to every service bound to it
+    }
+
+    /**
+     * Checks health of this wrapper and the underlying queue.
+     * <p>
+     * Wrapper is unhealthy if it has errors OR if the queue is unhealthy.
+     */
+    @Override
+    public boolean isHealthy() {
+        return super.isHealthy() && queue.isHealthy();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The state is that of the queue.
+     */
+    @Override
+    public UsageState getUsageState(String usageType) {
+        return queue.getUsageState(usageType);
     }
 }

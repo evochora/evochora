@@ -11,10 +11,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-import org.evochora.datapipeline.api.resources.IWrappedResource;
-import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
+import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
-import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.broker.BrokerSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,14 +59,17 @@ import jakarta.jms.Session;
  * <strong>Closing:</strong> closing the consumer closes its connection, which returns every message
  * it has received and not committed. The queue resource and its other consumers stay untouched.
  * <p>
+ * <strong>The binding:</strong> the consumer is what the service receives for its binding.
+ * {@link AbstractQueueConsumer} counts what it receives for that binding; the errors it records
+ * are the binding's errors.
+ * <p>
  * <strong>Thread Safety:</strong> a consumer belongs to one service and is used by that service's
  * thread, one call at a time. The service's thread and the consumer's own thread share only the
  * fields marked volatile.
  *
  * @param <T> Protobuf message type held in the queue
  */
-final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
-        implements IInputQueueResource<T>, IWrappedResource, AutoCloseable {
+final class ArtemisQueueConsumer<T extends Message> extends AbstractQueueConsumer<T> {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueConsumer.class);
 
@@ -94,10 +95,11 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
     /**
      * Creates a consumer on the given queue. The broker is not asked yet.
      *
-     * @param queue the queue resource the consumer reads from
+     * @param queue   the queue resource the consumer reads from
+     * @param context the binding this consumer serves
      */
-    ArtemisQueueConsumer(ArtemisQueueResource<T> queue) {
-        super(queue.getResourceName(), queue.getOptions());
+    ArtemisQueueConsumer(ArtemisQueueResource<T> queue, ResourceContext context) {
+        super(queue, context);
         this.queue = queue;
         this.connection = queue.connections().session(queue.disturbance(), true, Session.SESSION_TRANSACTED);
         this.broker = Executors.newSingleThreadExecutor(task -> {
@@ -122,7 +124,7 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
      *                              taken until then has been handed back
      */
     @Override
-    public StreamingBatch<T> receiveBatch(int maxSize, long timeout, TimeUnit unit) throws InterruptedException {
+    protected StreamingBatch<T> takeBatch(int maxSize, long timeout, TimeUnit unit) throws InterruptedException {
         long deadlineMs = System.currentTimeMillis() + unit.toMillis(timeout);
         cancelled = false;
         Future<List<jakarta.jms.Message>> taking = broker.submit(() -> takeMessages(maxSize, timeout == 0, deadlineMs));
@@ -442,7 +444,7 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
     }
 
     // =========================================================================
-    // IResource, AutoCloseable
+    // IResource, release
     // =========================================================================
 
     /**
@@ -457,21 +459,17 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractResource
 
     /**
      * Closes this consumer's connection and ends its thread. Messages it has received and not
-     * committed go back to the queue and are delivered again. Closing it a second time does
-     * nothing.
+     * committed go back to the queue and are delivered again. A failure to close the connection
+     * is logged and recorded, not thrown.
      */
     @Override
-    public void close() {
-        if (broker.isShutdown()) {
-            return;
-        }
+    protected void release() {
         cancelTaking();
         onBroker(() -> {
             connection.close();
             return null;
         }, "CONSUMER_CLOSE_FAILED", "Failed to close the consumer's connection");
         broker.shutdown();
-        queue.consumerClosed(this);
     }
 
     /**
