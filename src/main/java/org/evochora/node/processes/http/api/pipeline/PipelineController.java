@@ -12,6 +12,7 @@ import io.javalin.openapi.OpenApiResponse;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.node.processes.http.AbstractController;
+import org.evochora.node.processes.http.RequestFailure;
 import org.evochora.node.processes.http.api.pipeline.dto.ErrorResponseDto;
 import org.evochora.node.processes.http.api.pipeline.dto.MessageResponseDto;
 import org.evochora.node.processes.http.api.pipeline.dto.PipelineStatusDto;
@@ -88,7 +89,7 @@ public class PipelineController extends AbstractController {
             ));
         });
         routes.exception(Exception.class, (e, ctx) -> {
-            LOGGER.error("Unhandled exception for request {}", ctx.path(), e);
+            RequestFailure.log(LOGGER, "Unhandled exception", ctx.path(), null, e);
             ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).json(ErrorResponseDto.of(
                 HttpStatus.INTERNAL_SERVER_ERROR.getCode(),
                 HttpStatus.INTERNAL_SERVER_ERROR.getMessage(),

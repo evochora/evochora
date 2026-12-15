@@ -135,6 +135,17 @@ public class HttpServerProcess extends AbstractProcess {
                 }
             });
 
+            // An Error a handler throws gets a line in the log: Javalin answers it with status 500
+            // and reports it only to its own logger
+            config.router.handlerWrapper(endpoint -> ctx -> {
+                try {
+                    endpoint.handler.handle(ctx);
+                } catch (Error e) {
+                    RequestFailure.log(LOGGER, "Unhandled error", ctx.path(), null, e);
+                    throw e;
+                }
+            });
+
             // Configure custom thread pool with named threads for better monitoring
             final int minThreads = options.hasPath("network.threadPool.minThreads")
                 ? options.getInt("network.threadPool.minThreads")
@@ -177,6 +188,13 @@ public class HttpServerProcess extends AbstractProcess {
                 }
             }
 
+            // The net for an exception no controller has a handler for: its cause is unknown, so
+            // it is logged with its stack trace. A controller that registers a handler of its own
+            // for Exception takes its place.
+            config.routes.exception(Exception.class, (e, ctx) -> {
+                RequestFailure.log(LOGGER, "Unhandled exception", ctx.path(), null, e);
+                ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).result("An internal server error occurred");
+            });
             registerControllers(config.routes);
         });
 

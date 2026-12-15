@@ -9,8 +9,8 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.database.OrganismNotFoundException;
 import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
 import org.evochora.node.processes.http.AbstractController;
+import org.evochora.node.processes.http.RequestFailure;
 import org.evochora.node.spi.ServiceRegistry;
-import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -105,16 +105,14 @@ public abstract class VisualizerBaseController extends AbstractController {
                     "Requested data not available. The simulation may have been created with a different schema version."));
             } else {
                 final String reference = newErrorReference();
-                LOGGER.error("Database error for request {} [{}]: {}", ctx.path(), reference, describeCauses(e));
-                LOGGER.debug("Database error stack trace", e);
+                RequestFailure.log(LOGGER, "Database error", ctx.path(), reference, e);
                 ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).json(createErrorBody(
                     HttpStatus.INTERNAL_SERVER_ERROR, "Database error occurred", reference));
             }
         });
         routes.exception(Exception.class, (e, ctx) -> {
             final String reference = newErrorReference();
-            LOGGER.error("Unhandled exception for request {} [{}]: {}", ctx.path(), reference, describeCauses(e));
-            LOGGER.debug("Unhandled exception stack trace", e);
+            RequestFailure.log(LOGGER, "Unhandled exception", ctx.path(), reference, e);
             ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).json(createErrorBody(
                 HttpStatus.INTERNAL_SERVER_ERROR, "An internal server error occurred", reference));
         });
@@ -132,30 +130,6 @@ public abstract class VisualizerBaseController extends AbstractController {
      */
     private static String newErrorReference() {
         return java.util.UUID.randomUUID().toString().substring(0, 8);
-    }
-
-    /**
-     * Describes a failure by its whole chain of causes, innermost message included.
-     * <p>
-     * The client is told only that something went wrong, so the log is the one place where the
-     * reason survives. A controller that wraps every failure in one sentence of its own would
-     * otherwise leave nothing but that sentence at ERROR level, and the actual cause only in a
-     * stack trace that production logging does not keep.
-     *
-     * @param throwable The failure to describe
-     * @return The messages of the failure and its causes, outermost first
-     */
-    protected static String describeCauses(final Throwable throwable) {
-        final StringBuilder description = new StringBuilder();
-        for (final Throwable current : CauseChain.links(throwable)) {
-            if (description.length() > 0) {
-                description.append(" <- ");
-            }
-            description.append(current.getClass().getSimpleName())
-                .append(": ")
-                .append(current.getMessage());
-        }
-        return description.toString();
     }
 
     /**
