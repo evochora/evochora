@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Path;
 
@@ -95,7 +96,9 @@ class BrokerConnectionsTest {
     @DisplayName("A broker whose network port is taken does not count as started")
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start Embedded Artemis Broker \\(serverId=8\\)")
     void aBrokerWhoseNetworkPortIsTakenDoesNotCountAsStarted(@TempDir Path dataDirectory) throws Exception {
-        try (ServerSocket taken = new ServerSocket(0)) {
+        // Taken on the very address the broker listens on: where a port is held on all addresses,
+        // some systems still let another program open it on a single one
+        try (ServerSocket taken = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
             Config onATakenPort = ConfigFactory.parseString("serverId = 8, network.port = " + taken.getLocalPort()
                 + ", dataDirectory = \"" + dataDirectory.toString().replace("\\", "/") + "\"")
                 .withFallback(brokerConfig);
