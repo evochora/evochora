@@ -27,7 +27,7 @@ class ArtemisQueueOptionsTest {
         producerWindowSize = 0
         coalescingDelayMs = 500
         metricsWindowSeconds = 30
-        metricsRefreshIntervalSeconds = 5
+        metricsRefreshIntervalMs = 5000
         estimatedBytesPerItem = 0
         compression {
             enabled = true
@@ -49,7 +49,7 @@ class ArtemisQueueOptionsTest {
         assertThat(options.producerWindowSize()).isZero();
         assertThat(options.coalescingDelayMs()).isEqualTo(500);
         assertThat(options.metricsWindowSeconds()).isEqualTo(30);
-        assertThat(options.metricsRefreshIntervalSeconds()).isEqualTo(5);
+        assertThat(options.metricsRefreshIntervalMs()).isEqualTo(5000);
         assertThat(options.estimatedBytesPerItem()).isZero();
         assertThat(options.compression().getName()).isEqualTo("zstd");
         assertThat(options.compression().getLevel()).isEqualTo(5);
@@ -58,7 +58,7 @@ class ArtemisQueueOptionsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"brokerUrl", "username", "password", "queueName", "maxSizeBytes",
-        "producerWindowSize", "coalescingDelayMs", "metricsWindowSeconds", "metricsRefreshIntervalSeconds",
+        "producerWindowSize", "coalescingDelayMs", "metricsWindowSeconds", "metricsRefreshIntervalMs",
         "estimatedBytesPerItem", "compression.enabled", "compression.codec", "compression.level", "emptyOnStart"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> ArtemisQueueOptions.fromConfig("tick-queue", COMPLETE.withoutPath(option)))
@@ -92,11 +92,11 @@ class ArtemisQueueOptionsTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
-    void aRefreshIntervalHasToBePositive(int seconds) {
+    void aRefreshIntervalHasToBePositive(int millis) {
         assertThatThrownBy(() -> ArtemisQueueOptions.fromConfig("tick-queue",
-                ConfigFactory.parseString("metricsRefreshIntervalSeconds = " + seconds).withFallback(COMPLETE)))
+                ConfigFactory.parseString("metricsRefreshIntervalMs = " + millis).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("metricsRefreshIntervalSeconds must be positive for resource 'tick-queue'.");
+            .hasMessage("metricsRefreshIntervalMs must be positive for resource 'tick-queue'.");
     }
 
     @ParameterizedTest

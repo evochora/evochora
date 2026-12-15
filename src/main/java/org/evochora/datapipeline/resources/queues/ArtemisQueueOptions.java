@@ -22,8 +22,8 @@ import com.typesafe.config.Config;
  * @param coalescingDelayMs the milliseconds a consumer waits for further messages after the first
  *                          one of a batch, when no other message waits; 0 for no wait
  * @param metricsWindowSeconds the seconds over which the throughput metric is averaged
- * @param metricsRefreshIntervalSeconds the seconds between two requests in which the resource asks
- *                                      its broker how many bytes and messages the queue holds
+ * @param metricsRefreshIntervalMs the milliseconds between two requests in which the resource asks
+ *                                its broker how many bytes and messages the queue holds
  * @param estimatedBytesPerItem the bytes of one message the memory estimate assumes; 0 takes the
  *                              size of a chunk as the simulation's parameters give it
  * @param compression the codec a message is compressed with before it is sent; the codec that
@@ -33,7 +33,7 @@ import com.typesafe.config.Config;
  */
 record ArtemisQueueOptions(String brokerUrl, String username, String password, String queueName,
                            long maxSizeBytes, int producerWindowSize, int coalescingDelayMs,
-                           int metricsWindowSeconds, int metricsRefreshIntervalSeconds,
+                           int metricsWindowSeconds, int metricsRefreshIntervalMs,
                            long estimatedBytesPerItem,
                            ICompressionCodec compression, boolean emptyOnStart) {
 
@@ -45,7 +45,7 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
     private static final String PRODUCER_WINDOW_SIZE = "producerWindowSize";
     private static final String COALESCING_DELAY_MS = "coalescingDelayMs";
     private static final String METRICS_WINDOW_SECONDS = "metricsWindowSeconds";
-    private static final String METRICS_REFRESH_INTERVAL_SECONDS = "metricsRefreshIntervalSeconds";
+    private static final String METRICS_REFRESH_INTERVAL_MS = "metricsRefreshIntervalMs";
     private static final String ESTIMATED_BYTES_PER_ITEM = "estimatedBytesPerItem";
     private static final String EMPTY_ON_START = "emptyOnStart";
     private static final String COMPRESSION_ENABLED = "compression.enabled";
@@ -68,15 +68,15 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
             reader.requiredString(BROKER_URL), reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
             reader.requiredString(QUEUE_NAME), reader.requiredLong(MAX_SIZE_BYTES),
             reader.requiredInt(PRODUCER_WINDOW_SIZE), reader.requiredInt(COALESCING_DELAY_MS),
-            reader.requiredInt(METRICS_WINDOW_SECONDS), reader.requiredInt(METRICS_REFRESH_INTERVAL_SECONDS),
+            reader.requiredInt(METRICS_WINDOW_SECONDS), reader.requiredInt(METRICS_REFRESH_INTERVAL_MS),
             reader.requiredLong(ESTIMATED_BYTES_PER_ITEM),
             readCompression(reader), reader.requiredBoolean(EMPTY_ON_START));
         if (options.maxSizeBytes() <= 0) {
             throw new IllegalArgumentException(MAX_SIZE_BYTES + " must be positive for resource '" + resourceName + "'.");
         }
-        if (options.metricsRefreshIntervalSeconds() <= 0) {
+        if (options.metricsRefreshIntervalMs() <= 0) {
             throw new IllegalArgumentException(
-                METRICS_REFRESH_INTERVAL_SECONDS + " must be positive for resource '" + resourceName + "'.");
+                METRICS_REFRESH_INTERVAL_MS + " must be positive for resource '" + resourceName + "'.");
         }
         requireNotNegative(options.producerWindowSize(), PRODUCER_WINDOW_SIZE, resourceName);
         requireNotNegative(options.coalescingDelayMs(), COALESCING_DELAY_MS, resourceName);

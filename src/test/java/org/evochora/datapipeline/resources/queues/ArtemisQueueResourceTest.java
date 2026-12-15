@@ -165,7 +165,7 @@ class ArtemisQueueResourceTest {
             coalescingDelayMs = 0
             producerWindowSize = 0
             metricsWindowSeconds = 30
-            metricsRefreshIntervalSeconds = 1
+            metricsRefreshIntervalMs = 10
             estimatedBytesPerItem = 0
             compression { enabled = false }
             emptyOnStart = true

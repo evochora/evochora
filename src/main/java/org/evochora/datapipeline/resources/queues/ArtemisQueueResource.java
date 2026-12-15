@@ -82,7 +82,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Broker figures:</strong> how many bytes and messages the queue holds only the broker
  * knows. A thread of the resource asks for both at the interval of
- * {@code metricsRefreshIntervalSeconds} and keeps the last answer; the metrics and the usage
+ * {@code metricsRefreshIntervalMs} and keeps the last answer; the metrics and the usage
  * states read that answer and never ask the broker themselves. They are therefore up to one
  * interval old. While no answer is kept, before the first one and while the broker cannot be
  * asked, the two metrics are left out and the usage state is {@code FAILED}.
@@ -180,7 +180,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
                 return thread;
             });
             figuresRefresh.scheduleWithFixedDelay(this::refreshFigures,
-                0, queueOptions.metricsRefreshIntervalSeconds(), TimeUnit.SECONDS);
+                0, queueOptions.metricsRefreshIntervalMs(), TimeUnit.MILLISECONDS);
 
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
@@ -623,17 +623,18 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
 
     /**
      * Stops the refresh of the broker figures and waits for a refresh under way to end, so that
-     * none uses the management access once it is closed. A refresh under way is interrupted: its
-     * request fails, and the figures are dropped all the same.
+     * none uses the management access once it is closed. A refresh under way is not interrupted:
+     * a request broken off would cost its connection, which the broker would report as lost. It
+     * ends with the answers to its two requests or with the time limit of each.
      */
     private void stopFiguresRefresh() {
         // Absent when the construction failed before the refresh was started
         if (figuresRefresh == null) {
             return;
         }
-        figuresRefresh.shutdownNow();
+        figuresRefresh.shutdown();
         try {
-            if (!figuresRefresh.awaitTermination(5, TimeUnit.SECONDS)) {
+            if (!figuresRefresh.awaitTermination(2 * connections.callTimeoutMs(), TimeUnit.MILLISECONDS)) {
                 log.warn("Queue resource '{}' is closed while a refresh of its broker figures still runs",
                     getResourceName());
                 recordError("FIGURES_REFRESH_NOT_STOPPED", "The refresh of the broker figures did not end",
