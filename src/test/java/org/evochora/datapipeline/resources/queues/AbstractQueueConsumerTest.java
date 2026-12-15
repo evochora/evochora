@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.resources.queues;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,7 +50,11 @@ class AbstractQueueConsumerTest {
         private boolean interrupt;
 
         StubConsumer() {
-            super(new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")),
+            this(new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")));
+        }
+
+        StubConsumer(AbstractQueueResource<String> queue) {
+            super(queue,
                 new ResourceContext("service", "input", "queue-in", "stub-queue", Map.of()));
         }
 
@@ -101,5 +106,21 @@ class AbstractQueueConsumerTest {
 
         assertEquals(0L, consumed(consumer));
         assertTrue(consumer.getErrors().isEmpty());
+    }
+
+    @Test
+    void aBindingOfAnUnhealthyQueueIsUnhealthy() throws Exception {
+        NullQueue<String> unhealthyQueue =
+            new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")) {
+                @Override
+                public boolean isHealthy() {
+                    return false;
+                }
+            };
+
+        try (StubConsumer healthy = new StubConsumer(); StubConsumer unhealthy = new StubConsumer(unhealthyQueue)) {
+            assertTrue(healthy.isHealthy());
+            assertFalse(unhealthy.isHealthy());
+        }
     }
 }

@@ -37,7 +37,11 @@ class AbstractQueueProducerTest {
         private int acceptedOfAll;
 
         StubProducer() {
-            super(new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")),
+            this(new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")));
+        }
+
+        StubProducer(AbstractQueueResource<String> queue) {
+            super(queue,
                 new ResourceContext("service", "output", "queue-out", "stub-queue", Map.of()));
         }
 
@@ -170,5 +174,21 @@ class AbstractQueueProducerTest {
 
         assertTrue(producer.getErrors().isEmpty());
         assertEquals(0L, sent(producer));
+    }
+
+    @Test
+    void aBindingOfAnUnhealthyQueueIsUnhealthy() throws Exception {
+        NullQueue<String> unhealthyQueue =
+            new NullQueue<>("stub-queue", ConfigFactory.parseString("metricsWindowSeconds = 30")) {
+                @Override
+                public boolean isHealthy() {
+                    return false;
+                }
+            };
+
+        try (StubProducer healthy = new StubProducer(); StubProducer unhealthy = new StubProducer(unhealthyQueue)) {
+            assertTrue(healthy.isHealthy());
+            assertFalse(unhealthy.isHealthy());
+        }
     }
 }

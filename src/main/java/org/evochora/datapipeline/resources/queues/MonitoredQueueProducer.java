@@ -98,16 +98,6 @@ public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
     }
 
     /**
-     * Checks health of this wrapper and the underlying queue.
-     * <p>
-     * Wrapper is unhealthy if it has errors OR if the queue is unhealthy.
-     */
-    @Override
-    public boolean isHealthy() {
-        return super.isHealthy() && queue.isHealthy();
-    }
-
-    /**
      * {@inheritDoc}
      * <p>
      * The state is that of the queue.

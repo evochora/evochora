@@ -215,6 +215,16 @@ public abstract class AbstractQueueProducer<T> extends AbstractResource
     }
 
     /**
+     * {@inheritDoc}
+     * <p>
+     * A binding is healthy while it has recorded no error of its own and its queue is healthy.
+     */
+    @Override
+    public boolean isHealthy() {
+        return super.isHealthy() && queue.isHealthy();
+    }
+
+    /**
      * Releases what the implementation holds for this binding. Called once, by {@link #close()}.
      *
      * @throws Exception if releasing fails
