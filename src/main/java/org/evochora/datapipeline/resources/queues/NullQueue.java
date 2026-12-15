@@ -1,15 +1,11 @@
 package org.evochora.datapipeline.resources.queues;
 
 import com.typesafe.config.Config;
-import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
-import org.evochora.datapipeline.resources.AbstractResource;
-import org.evochora.datapipeline.resources.queues.wrappers.DirectOutputQueueWrapper;
-import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -26,7 +22,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * @param <T> The type of elements (ignored, never stored)
  */
-public class NullQueue<T> extends AbstractResource implements IContextualResource, IInputQueueResource<T>, IOutputQueueResource<T> {
+public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueueResource<T>, IOutputQueueResource<T> {
 
     private final AtomicLong messageCount = new AtomicLong(0);
 
@@ -36,26 +32,53 @@ public class NullQueue<T> extends AbstractResource implements IContextualResourc
      * No buffer and no synchronisation are allocated; the instance only counts what it discarded.
      *
      * @param name    resource name from the configuration
-     * @param options resource configuration; no option of its own is read
+     * @param options the resource's options, as {@link NullQueueOptions} reads them
+     * @throws IllegalArgumentException if an option is missing or out of its range
+     * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     public NullQueue(String name, Config options) {
-        super(name, options);
+        super(name, options, NullQueueOptions.fromConfig(name, options).metricsWindowSeconds());
     }
 
-    // IContextualResource implementation
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Always {@code ACTIVE}: there is never anything to read, and a reader is never kept waiting
+     * longer than it asks.
+     */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return UsageState.ACTIVE;  // Always ready
+    protected UsageState getReadUsageState() {
+        return UsageState.ACTIVE;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Always {@code ACTIVE}: a write never waits.
+     */
     @Override
-    public IWrappedResource getWrappedResource(ResourceContext context) {
-        // Use direct wrapper with zero monitoring overhead for output
-        return switch (context.usageType()) {
-            case "queue-in" -> new MonitoredQueueConsumer<>(this, context);
-            case "queue-out" -> new DirectOutputQueueWrapper<>(this);
-            default -> throw new IllegalArgumentException("Unsupported usage type: " + context.usageType());
-        };
+    protected UsageState getWriteUsageState() {
+        return UsageState.ACTIVE;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A {@link MonitoredQueueConsumer} around this queue.
+     */
+    @Override
+    protected IWrappedResource createConsumer(ResourceContext context) {
+        return new MonitoredQueueConsumer<>(this, context);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A {@link MonitoredQueueProducer} around this queue.
+     */
+    @Override
+    protected IWrappedResource createProducer(ResourceContext context) {
+        return new MonitoredQueueProducer<>(this, context);
     }
 
     @Override
@@ -72,32 +95,41 @@ public class NullQueue<T> extends AbstractResource implements IContextualResourc
     // IOutputQueueResource implementation - discard all data instantly
     @Override
     public boolean offer(T element) {
-        messageCount.incrementAndGet();
+        discard(1);
         return true;  // Always succeeds
     }
 
     @Override
     public void put(T element) {
-        messageCount.incrementAndGet();
+        discard(1);
         // Returns immediately - no blocking
     }
 
     @Override
     public boolean offer(T element, long timeout, TimeUnit unit) {
-        messageCount.incrementAndGet();
+        discard(1);
         return true;  // Always succeeds
     }
 
     @Override
     public void putAll(Collection<T> elements) {
-        messageCount.addAndGet(elements.size());
-        // Discard all instantly
+        discard(elements.size());
     }
 
     @Override
     public int offerAll(Collection<T> elements) {
-        messageCount.addAndGet(elements.size());
+        discard(elements.size());
         return elements.size();  // All "accepted"
+    }
+
+    /**
+     * Counts discarded elements for {@code messages_discarded} and {@code throughput_per_sec}.
+     *
+     * @param count the number of elements discarded
+     */
+    private void discard(int count) {
+        messageCount.addAndGet(count);
+        recordThroughput(count);
     }
 
     /**

@@ -20,8 +20,6 @@ import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
-import org.evochora.junit.extensions.logging.AllowLog;
-import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.runtime.isa.Instruction;
 import org.junit.jupiter.api.AfterEach;
@@ -70,14 +68,12 @@ class SimulationMetadataIntegrationTest {
     @AfterEach
     void tearDown() throws Exception {
         if (serviceManager != null) {
-            // ServiceManager.stopAll() already closes all AutoCloseable resources
-            // No need to manually close them again here
-            serviceManager.stopAll();
+            // Stops the services and closes the resources, the topics' connection pools among them
+            serviceManager.shutdown();
         }
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testEndToEndMetadataPersistence() throws IOException {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -105,7 +101,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testMetadataCorrelatesWithTickData() throws IOException {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -145,7 +140,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testServiceStopsAfterProcessing() {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -171,7 +165,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testMetadataContentCompleteness() throws IOException {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -204,7 +197,6 @@ class SimulationMetadataIntegrationTest {
     }
 
     @Test
-    @AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
     void testGracefulShutdown() {
         Config config = createIntegrationConfig();
         serviceManager = new ServiceManager(config);
@@ -221,7 +213,9 @@ class SimulationMetadataIntegrationTest {
             });
 
         serviceManager.stopAll();
-        serviceManager = null;  // Prevent double-stop in @AfterEach
+        // The resources are closed here, because the field is cleared against a second stop in @AfterEach
+        serviceManager.shutdown();
+        serviceManager = null;
 
         // If metadata was queued, it should still be written during graceful shutdown
         // This test verifies no data loss during shutdown
@@ -231,8 +225,9 @@ class SimulationMetadataIntegrationTest {
     // ========== Helper Methods ==========
 
     private Config createIntegrationConfig() {
-        // Generate unique database name for topics (shared by all topics)
+        // A database of its own for each topic: an H2 topic shuts its database down when it closes
         String topicJdbcUrl = "jdbc:h2:mem:test-topics-" + UUID.randomUUID();
+        String batchTopicJdbcUrl = "jdbc:h2:mem:test-batch-topic-" + UUID.randomUUID();
         
         // Build config using HOCON string to avoid Map.of() size limit
         String hoconConfig = String.format("""
@@ -252,6 +247,10 @@ class SimulationMetadataIntegrationTest {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                   options {
                     capacity = 1000
+                    metricsWindowSeconds = 30
+                    coalescingDelayMs = 0
+                    disableTimestamps = false
+                    estimatedBytesPerItem = 0
                   }
                 }
 
@@ -259,6 +258,10 @@ class SimulationMetadataIntegrationTest {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                   options {
                     capacity = 10
+                    metricsWindowSeconds = 30
+                    coalescingDelayMs = 0
+                    disableTimestamps = false
+                    estimatedBytesPerItem = 0
                   }
                 }
 
@@ -266,6 +269,10 @@ class SimulationMetadataIntegrationTest {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                   options {
                     capacity = 100
+                    metricsWindowSeconds = 30
+                    coalescingDelayMs = 0
+                    disableTimestamps = false
+                    estimatedBytesPerItem = 0
                   }
                 }
 
@@ -273,6 +280,16 @@ class SimulationMetadataIntegrationTest {
                   className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
                   options {
                     jdbcUrl = "%s"
+                    username = "sa"
+                    password = ""
+                    claimTimeout = 300
+                  }
+                }
+
+                batch-topic {
+                  className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+                  options {
+                    jdbcUrl = "%4$s"
                     username = "sa"
                     password = ""
                     claimTimeout = 300
@@ -355,6 +372,7 @@ class SimulationMetadataIntegrationTest {
                   resources {
                     input = "queue-in:raw-tick-data"
                     storage = "storage-write:tick-storage"
+                    topic = "topic-write:batch-topic"
                     dlq = "queue-out:dlq-queue"
                   }
                   options {
@@ -367,7 +385,8 @@ class SimulationMetadataIntegrationTest {
             """,
             tempStorageDir.toAbsolutePath().toString().replace("\\", "/"),
             topicJdbcUrl,
-            programFile.toAbsolutePath().toString().replace("\\", "/")
+            programFile.toAbsolutePath().toString().replace("\\", "/"),
+            batchTopicJdbcUrl
         );
 
         return ConfigFactory.parseString(hoconConfig);

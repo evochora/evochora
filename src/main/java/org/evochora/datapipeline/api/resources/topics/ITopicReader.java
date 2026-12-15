@@ -47,6 +47,8 @@ public interface ITopicReader<T extends Message, ACK> extends ISimulationRunAwar
      * Receives the next message from the topic (blocking).
      * <p>
      * This method blocks indefinitely until a message is available or the thread is interrupted.
+     * A disturbance of what lies behind the topic is waited through like the absence of a message
+     * (see {@link #poll(long, TimeUnit)}).
      * <p>
      * <strong>Consumer Group Semantics:</strong>
      * Only messages not yet acknowledged by this consumer group are returned.
@@ -62,6 +64,13 @@ public interface ITopicReader<T extends Message, ACK> extends ISimulationRunAwar
      * <p>
      * This method waits up to the specified timeout for a message to become available.
      * Returns {@code null} if no message is available within the timeout.
+     * <p>
+     * <strong>Disturbance:</strong> a disturbance of what lies behind the topic, such as a broker
+     * that cannot be reached, is not handed to the caller. The topic keeps trying for the time of
+     * the timeout and returns {@code null} then, as when no message came; it does not return
+     * earlier than that, so that a caller that polls in a loop does not spin, and it may take
+     * longer. The topic reports the disturbance in the log itself. A message received before a
+     * disturbance may be delivered again although it was acknowledged.
      * <p>
      * <strong>Consumer Group Semantics:</strong>
      * Only messages not yet acknowledged by this consumer group are returned.

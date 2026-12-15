@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.services;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -37,7 +38,6 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService.State;
-import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -59,7 +59,6 @@ import com.typesafe.config.ConfigFactory;
  */
 @Tag("unit")
 @ExtendWith({MockitoExtension.class, LogWatchExtension.class})
-@AllowLog(level = LogLevel.WARN, messagePattern = "PersistenceService initialized WITHOUT batch-topic - event-driven indexing disabled!")
 class PersistenceServiceTest {
 
     @Mock
@@ -83,6 +82,7 @@ class PersistenceServiceTest {
         resources = new HashMap<>();
         resources.put("input", Collections.singletonList(mockInputQueue));
         resources.put("storage", Collections.singletonList(mockStorage));
+        resources.put("topic", Collections.singletonList(mockBatchTopic));
         // topic is optional - add it per test as needed
 
         config = ConfigFactory.parseMap(Map.of(
@@ -101,6 +101,15 @@ class PersistenceServiceTest {
         assertEquals("test-persistence", service.serviceName);
         assertTrue(service.isHealthy());
         assertEquals(0, service.getErrors().size());
+    }
+
+    @Test
+    void testConstructorWithoutTheTopicFails() {
+        resources.remove("topic");
+
+        assertThatThrownBy(() -> new PersistenceService("test-persistence", config, resources))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("'topic'");
     }
 
     @Test
@@ -185,7 +194,7 @@ class PersistenceServiceTest {
 
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = ".*failed to write streaming batch: .*")
+               messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void testWriteFailureDoesNotCommit() throws Exception {
         service = new PersistenceService("test-persistence", config, resources);
 
@@ -199,12 +208,12 @@ class PersistenceServiceTest {
 
         service.start();
 
+        // The service counts the failure before it closes the batch, so the close is what to wait for
         await().atMost(5, TimeUnit.SECONDS)
-            .until(() -> service.getMetrics().get("batches_failed").longValue() > 0);
+            .until(() -> ((SpyStreamingBatch<?>) spyBatch).closeCount == 1);
 
         // Verify commit was NOT called (rollback via close)
         assertEquals(0, ((SpyStreamingBatch<?>) spyBatch).commitCount);
-        assertEquals(1, ((SpyStreamingBatch<?>) spyBatch).closeCount);
 
         assertEquals(0, service.getMetrics().get("batches_written").longValue());
         assertEquals(1, service.getMetrics().get("batches_failed").longValue());
@@ -479,7 +488,7 @@ class PersistenceServiceTest {
 
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = ".*failed to write streaming batch: .*")
+               messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void shouldNotSendNotificationIfStorageWriteFails() throws Exception {
         resources.put("topic", Collections.singletonList(mockBatchTopic));
         service = new PersistenceService("test-persistence", config, resources);
@@ -535,11 +544,43 @@ class PersistenceServiceTest {
         assertEquals(0, service.getMetrics().get("batches_written").longValue());
     }
 
+    /**
+     * A chunk counts as persisted only once the indexers have been told about it. When the
+     * notification cannot be sent, the batch stays unacknowledged, so that the broker delivers it
+     * again and the chunk is written and announced anew.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
+               messagePattern = ".*failed to persist batch, the queue delivers it again: Topic unavailable")
+    void shouldNotCommitIfTopicSendFails() throws Exception {
+        resources.put("topic", Collections.singletonList(mockBatchTopic));
+        service = new PersistenceService("test-persistence", config, resources);
+
+        SpyStreamingBatch<TickDataChunk> spyBatch = new SpyStreamingBatch<>(createTestBatch("run-123", 0, 99));
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
+            .thenReturn(spyBatch)
+            .thenThrow(new InterruptedException("Test shutdown"));
+        when(mockStorage.writeChunkBatchStreaming(any()))
+            .thenReturn(new StreamingWriteResult(
+                StoragePath.of("run-123/raw/batch.pb"), "run-123", 0L, 99L, 100, 100, 4096L));
+        doThrow(new RuntimeException("Topic unavailable"))
+            .when(mockBatchTopic).send(any(BatchInfo.class));
+
+        service.start();
+        // The service counts the failure before it closes the batch, so the close is what to wait for
+        await().atMost(5, TimeUnit.SECONDS)
+            .until(() -> spyBatch.closeCount == 1);
+
+        assertEquals(0, spyBatch.commitCount);
+        assertEquals(0, service.getMetrics().get("batches_written").longValue());
+        assertEquals("BATCH_WRITE_FAILED", service.getErrors().get(0).errorType());
+    }
+
     // ========== Error Tracking Tests ==========
 
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
-               messagePattern = ".*failed to write streaming batch: .*")
+               messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void testErrorTracking() throws Exception {
         service = new PersistenceService("test-persistence", config, resources);
 
@@ -635,8 +676,9 @@ class PersistenceServiceTest {
      */
     private static class SpyStreamingBatch<T> implements StreamingBatch<T> {
         private final List<T> items;
-        int commitCount = 0;
-        int closeCount = 0;
+        // Written on the service's thread and read on the test's
+        volatile int commitCount = 0;
+        volatile int closeCount = 0;
 
         SpyStreamingBatch(List<T> items) {
             this.items = items;

@@ -36,7 +36,7 @@ import com.typesafe.config.Config;
  *     enabled = false              # Default: false (opt-in)
  *     tcpPort = 9092               # TCP port (default: 9092)
  *     tcpAllowOthers = false       # Allow remote connections (default: false)
- *     database = ${pipeline.resources.index-database.options}   # Required: its jdbcUrl
+ *     database = ${pipeline.database}   # Required: its jdbcUrl
  *   }
  * }
  * </pre>

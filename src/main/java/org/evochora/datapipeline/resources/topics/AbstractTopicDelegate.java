@@ -62,17 +62,30 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
     }
     
     @Override
-    public final void setSimulationRun(String simulationRunId) {
+    public final void setSimulationRun(String simulationRunId) throws InterruptedException {
         if (simulationRunId == null || simulationRunId.isBlank()) {
             throw new IllegalArgumentException("Simulation run ID must not be null or blank");
         }
-        this.simulationRunId = simulationRunId;
-        
-        // CRITICAL: Forward to parent to ensure schema/tables are created
-        // The parent resource is responsible for schema setup, delegates only switch their connections
+
+        // The parent sets itself up for the run first: delegates only switch to what it has prepared
         parent.setSimulationRun(simulationRunId);
-        
+
+        applySimulationRun(simulationRunId);
+    }
+
+    /**
+     * Has this delegate take the run on, once. The run counts as taken on only when the
+     * delegate's own setup has succeeded; until then the delegate does not work for the run, and
+     * naming the run again tries the setup again.
+     *
+     * @param simulationRunId the run the parent has been set up for
+     */
+    final synchronized void applySimulationRun(String simulationRunId) {
+        if (simulationRunId.equals(this.simulationRunId)) {
+            return;
+        }
         onSimulationRunSet(simulationRunId);
+        this.simulationRunId = simulationRunId;
     }
     
     /**
@@ -116,6 +129,33 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
         return parent;
     }
     
+    /**
+     * Closes this delegate and takes it off its topic resource, which then neither keeps nor
+     * closes it again.
+     * <p>
+     * A delegate belongs to one service. It is closed when that service's instance is discarded,
+     * or with the topic resource, whichever comes first.
+     *
+     * @throws Exception if releasing what the delegate holds fails; the delegate is taken off its
+     *                   topic resource all the same
+     */
+    @Override
+    public final void close() throws Exception {
+        try {
+            closeDelegate();
+        } finally {
+            parent.delegateClosed(this);
+        }
+    }
+
+    /**
+     * Releases what this delegate holds of the underlying transport: its session, its statements,
+     * its connection.
+     *
+     * @throws Exception if releasing fails
+     */
+    protected abstract void closeDelegate() throws Exception;
+
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
         super.addCustomMetrics(metrics);

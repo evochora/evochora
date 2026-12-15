@@ -74,7 +74,6 @@ class ConsoleLogTest {
         assertEquals(" READY ", masker.mask(null, "\u001B[1;30;42m READY \u001B[0m"));
     }
 
-    @SuppressWarnings("unchecked")
     private Encoder<ILoggingEvent> encoderOf(final String appender) throws Exception {
         // Set on the context, the property takes precedence over the system property other tests leave behind
         context.putProperty("evochora.logging.format", appender);

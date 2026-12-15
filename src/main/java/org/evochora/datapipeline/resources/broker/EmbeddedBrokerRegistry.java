@@ -1,24 +1,12 @@
 package org.evochora.datapipeline.resources.broker;
 
-import java.io.File;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.ArrayList;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
-import org.apache.activemq.artemis.api.core.SimpleString;
-import org.apache.activemq.artemis.api.core.TransportConfiguration;
-import org.apache.activemq.artemis.core.remoting.impl.invm.TransportConstants;
-import org.apache.activemq.artemis.core.config.Configuration;
-import org.apache.activemq.artemis.core.config.impl.ConfigurationImpl;
-import org.apache.activemq.artemis.core.remoting.impl.invm.InVMAcceptorFactory;
-import org.apache.activemq.artemis.core.server.ActiveMQServer;
 import org.apache.activemq.artemis.core.server.embedded.EmbeddedActiveMQ;
-import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
-import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,27 +15,28 @@ import com.typesafe.config.Config;
 import ch.qos.logback.classic.Level;
 
 /**
- * Registry and configuration of the embedded ActiveMQ Artemis brokers running in this JVM.
+ * Registry of the embedded ActiveMQ Artemis brokers running in this JVM: it starts them, stops
+ * them and knows which ones run.
  * <p>
  * Several brokers can run side by side, each identified by a unique InVM server-ID
  * ({@code vm://0}, {@code vm://1}, and so on). This allows different broker configurations —
  * for example one broker for topics with journal retention and another for queues without it.
- * Running instances are held in a static registry keyed by server-ID and reached via
- * {@link #getServer(int)} for management operations such as queue settings, replay triggers and
- * address queries.
+ * What a broker is started with is built by {@link EmbeddedBrokerConfiguration}.
+ * <p>
+ * A queue or topic resource does not reach a broker through this class. It connects to it, in
+ * this JVM as from another machine, and asks it what it needs over that connection.
  * <p>
  * Starting and stopping a broker as part of a node's process lifecycle is not this class's
- * concern; it only owns the brokers themselves and the Artemis configuration they are built from.
+ * concern.
  * <p>
- * <strong>External brokers:</strong> when a resource connects to a broker outside this JVM
- * ({@code brokerUrl = "tcp://..."}), no instance is registered here and {@link #getServer(int)}
- * returns {@code null}. {@link #parseInVmServerId(String)} yields {@code -1} for such URLs.
+ * <strong>Brokers of another node:</strong> when a resource connects to a broker outside this
+ * JVM ({@code brokerUrl = "tcp://..."}), no instance is registered here.
+ * {@link #parseInVmServerId(String)} yields {@code -1} for such URLs.
  * <p>
  * <strong>Thread Safety:</strong>
  * <ul>
  *   <li>{@code brokerLock}: Synchronizes broker startup and shutdown</li>
  *   <li>{@code brokerRegistry}: ConcurrentHashMap for lock-free reads</li>
- *   <li>{@code retentionRegistry}: ConcurrentHashMap for lock-free reads</li>
  * </ul>
  */
 public final class EmbeddedBrokerRegistry {
@@ -56,18 +45,6 @@ public final class EmbeddedBrokerRegistry {
 
     /** Registry of running broker instances, keyed by InVM server-ID. */
     private static final ConcurrentHashMap<Integer, EmbeddedActiveMQ> brokerRegistry = new ConcurrentHashMap<>();
-
-    /** Tracks journal retention per broker. */
-    private static final ConcurrentHashMap<Integer, Boolean> retentionRegistry = new ConcurrentHashMap<>();
-
-    /**
-     * Default max address size in bytes before paging (20 MB).
-     * <p>
-     * Used as fallback when {@code addressSettings.maxSizeBytes} is not configured.
-     * Also referenced by {@link org.evochora.datapipeline.resources.topics.ArtemisTopicResource}
-     * for memory estimation.
-     */
-    public static final long DEFAULT_MAX_SIZE_BYTES = 20L * 1024 * 1024;
 
     /** Synchronizes broker startup and shutdown to prevent races. */
     private static final Object brokerLock = new Object();
@@ -89,37 +66,6 @@ public final class EmbeddedBrokerRegistry {
     }
 
     /**
-     * Returns whether journal retention is enabled for the broker with the given server-ID.
-     * <p>
-     * <b>Thread Safety:</b> Safe to call from any thread (reads from ConcurrentHashMap).
-     *
-     * @param serverId the InVM server-ID of the broker
-     * @return true if retention is enabled and replay is available
-     */
-    public static boolean isJournalRetentionEnabled(int serverId) {
-        return retentionRegistry.getOrDefault(serverId, false);
-    }
-
-    /**
-     * Returns the embedded Artemis server instance for the given server-ID.
-     * <p>
-     * Used by resources to query queue existence, trigger replay, or configure
-     * address-specific settings at runtime.
-     * <p>
-     * <b>Thread Safety:</b> Safe to call from any thread.
-     *
-     * @param serverId the InVM server-ID of the broker
-     * @return the ActiveMQServer, or null if the broker is not started or uses external transport
-     */
-    public static ActiveMQServer getServer(int serverId) {
-        EmbeddedActiveMQ broker = brokerRegistry.get(serverId);
-        if (broker != null) {
-            return broker.getActiveMQServer();
-        }
-        return null;
-    }
-
-    /**
      * Parses the InVM server-ID from a broker URL.
      * <p>
      * For {@code vm://0} returns 0, for {@code vm://1} returns 1, etc. Transport parameters after
@@ -128,9 +74,9 @@ public final class EmbeddedBrokerRegistry {
      * <p>
      * An InVM URL that carries no usable ID is rejected rather than answered with -1. That value
      * means "not an InVM URL", so a typo would otherwise make a resource believe it talks to an
-     * external broker: it would skip its address settings, run without a byte limit, and leave
-     * messages from an earlier run in the queue — all without a word above debug level. Artemis does
-     * not catch the typo either; its connection factory accepts {@code vm://abc}. Note that
+     * external broker: it would skip the check that its InVM broker has been started, and fail
+     * later on the connection with a message that does not name the cause. Artemis does not
+     * catch the typo either; its connection factory accepts {@code vm://abc}. Note that
      * {@code vm://-1} is rejected as well, since it would parse straight onto the sentinel.
      * <p>
      * The ID is read the way Artemis reads it, as the host component of the URI, so that the ID
@@ -165,30 +111,25 @@ public final class EmbeddedBrokerRegistry {
     }
 
     /**
-     * Starts an embedded broker with the given configuration.
+     * Starts an embedded broker with the given options.
      * <p>
-     * Idempotent: if a broker with the same server-ID is already running, this method
-     * returns immediately. In production this is called by the node process that owns the
-     * broker; tests may call it directly to start one without a process lifecycle.
-     * <p>
-     * Configuration keys (flat, no prefix):
-     * <ul>
-     *   <li>{@code serverId} - InVM server-ID (default: 0)</li>
-     *   <li>{@code dataDirectory} - Data directory path</li>
-     *   <li>{@code persistenceEnabled} - Journal persistence (default: true)</li>
-     *   <li>{@code maxDiskUsage} - Max disk usage percentage (default: -1 = disabled)</li>
-     *   <li>{@code journalRetention.*} - Kafka-like retention settings</li>
-     *   <li>{@code addressSettings.*} - Default address settings</li>
-     * </ul>
+     * The options are read and checked first, as {@link EmbeddedBrokerOptions} describes them.
+     * Idempotent: if a broker with the same server-ID is already running, it is left as it is. In
+     * production this is called by the node process that owns the broker; tests may call it
+     * directly to start one without a process lifecycle.
      *
-     * @param config broker configuration (flat keys)
+     * @param config the broker's options
+     * @return the InVM server-ID of the broker
+     * @throws IllegalArgumentException if an option is missing or the options do not fit together
+     * @throws RuntimeException if the broker cannot be started
      */
-    public static void ensureStarted(Config config) {
-        int id = config.hasPath("serverId") ? config.getInt("serverId") : 0;
+    public static int ensureStarted(Config config) {
+        EmbeddedBrokerOptions options = EmbeddedBrokerOptions.fromConfig(config);
+        int id = options.serverId();
 
         synchronized (brokerLock) {
             if (brokerRegistry.containsKey(id)) {
-                return;
+                return id;
             }
 
             try {
@@ -196,28 +137,36 @@ public final class EmbeddedBrokerRegistry {
 
                 log.debug("Starting Embedded ActiveMQ Artemis Broker (serverId={})...", id);
 
-                Configuration artemisConfig = new ConfigurationImpl();
-
-                configurePersistence(config, artemisConfig);
-                configureTransportAndSecurity(id, artemisConfig);
-                configureDiskUsage(config, artemisConfig);
-                boolean retentionEnabled = configureJournalRetention(id, config, artemisConfig);
-                configureAddressSettings(config, artemisConfig);
-
                 EmbeddedActiveMQ broker = new EmbeddedActiveMQ();
-                broker.setConfiguration(artemisConfig);
+                broker.setConfiguration(EmbeddedBrokerConfiguration.of(options));
+                broker.setSecurityManager(EmbeddedBrokerConfiguration.loginOf(options));
+                // Artemis does not throw what goes wrong while the broker activates, such as a
+                // network port that is taken; it tells its listeners and returns from start()
+                AtomicReference<Exception> activationFailure = new AtomicReference<>();
+                broker.createActiveMQServer();
+                broker.getActiveMQServer().registerActivationFailureListener(activationFailure::set);
                 broker.start();
+                if (activationFailure.get() != null) {
+                    stopAfterFailedActivation(broker, activationFailure.get());
+                    throw activationFailure.get();
+                }
 
                 brokerRegistry.put(id, broker);
-                if (retentionEnabled) {
-                    retentionRegistry.put(id, true);
-                }
                 log.debug("Embedded ActiveMQ Artemis Broker (serverId={}) started successfully.", id);
+                return id;
 
             } catch (Exception e) {
                 log.error("Failed to start Embedded Artemis Broker (serverId={})", id);
                 throw new RuntimeException("Failed to start Embedded Artemis Broker (serverId=" + id + ")", e);
             }
+        }
+    }
+
+    private static void stopAfterFailedActivation(EmbeddedActiveMQ broker, Exception failure) {
+        try {
+            broker.stop();
+        } catch (Exception stopping) {
+            failure.addSuppressed(stopping);
         }
     }
 
@@ -239,7 +188,6 @@ public final class EmbeddedBrokerRegistry {
                 log.debug("Stopping Embedded ActiveMQ Artemis Broker (serverId={})...", serverId);
                 broker.stop();
                 brokerRegistry.remove(serverId);
-                retentionRegistry.remove(serverId);
                 log.debug("Embedded ActiveMQ Artemis Broker (serverId={}) stopped.", serverId);
             }
         }
@@ -262,210 +210,9 @@ public final class EmbeddedBrokerRegistry {
                 if (broker != null) {
                     broker.stop();
                     brokerRegistry.remove(id);
-                    retentionRegistry.remove(id);
                 }
             }
         }
-    }
-
-    // =========================================================================
-    // Configuration helpers
-    // =========================================================================
-
-    private static void configurePersistence(Config config, Configuration artemisConfig) {
-        boolean persistenceEnabled = config.hasPath("persistenceEnabled")
-            ? config.getBoolean("persistenceEnabled")
-            : true;
-        artemisConfig.setPersistenceEnabled(persistenceEnabled);
-
-        if (persistenceEnabled) {
-            String dataDir = resolveDataDirectory(config);
-            File dataDirFile = new File(dataDir);
-
-            if (!dataDirFile.exists() && !dataDirFile.mkdirs()) {
-                throw new RuntimeException("Cannot create data directory: " + dataDirFile.getAbsolutePath());
-            }
-
-            if (!dataDirFile.canWrite()) {
-                throw new RuntimeException("Data directory is not writable: " + dataDirFile.getAbsolutePath());
-            }
-
-            artemisConfig.setJournalDirectory(dataDir + "/journal");
-            artemisConfig.setBindingsDirectory(dataDir + "/bindings");
-            artemisConfig.setLargeMessagesDirectory(dataDir + "/largemessages");
-            artemisConfig.setPagingDirectory(dataDir + "/paging");
-
-            // Large messages are synced to disk only where their durability is load-bearing.
-            // With journal retention the broker is the archive a later consumer group replays
-            // from, so an unclean shutdown must not leave a large message body truncated. Without
-            // retention the queue purges stale messages on startup, so the sync would only block
-            // producers for data that is discarded anyway.
-            boolean retentionEnabled = !config.hasPath("journalRetention.enabled")
-                || config.getBoolean("journalRetention.enabled");
-            artemisConfig.setLargeMessageSync(retentionEnabled);
-        }
-    }
-
-    /**
-     * Configures InVM transport with the given server-ID and disables security/JMX.
-     *
-     * @param serverId     the InVM server-ID for the acceptor
-     * @param artemisConfig the Artemis configuration to modify
-     */
-    private static void configureTransportAndSecurity(int serverId, Configuration artemisConfig) {
-        Map<String, Object> params = new HashMap<>();
-        params.put(TransportConstants.SERVER_ID_PROP_NAME, serverId);
-        artemisConfig.addAcceptorConfiguration(
-            new TransportConfiguration(InVMAcceptorFactory.class.getName(), params));
-        artemisConfig.setSecurityEnabled(false);
-        artemisConfig.setJMXManagementEnabled(false);
-    }
-
-    private static void configureDiskUsage(Config config, Configuration artemisConfig) {
-        int maxDiskUsage = config.hasPath("maxDiskUsage")
-            ? config.getInt("maxDiskUsage")
-            : -1;
-        artemisConfig.setMaxDiskUsage(maxDiskUsage);
-
-        if (maxDiskUsage == -1) {
-            log.debug("Artemis global maxDiskUsage is disabled. The broker will use all available disk space.");
-        } else {
-            log.debug("Artemis global maxDiskUsage is set to {}%", maxDiskUsage);
-        }
-    }
-
-    /**
-     * Configures journal retention for the broker.
-     *
-     * @param serverId     the InVM server-ID (for logging)
-     * @param config       the broker configuration
-     * @param artemisConfig the Artemis configuration to modify
-     * @return true if journal retention was enabled
-     */
-    private static boolean configureJournalRetention(int serverId, Config config, Configuration artemisConfig) {
-        boolean persistenceEnabled = config.hasPath("persistenceEnabled")
-            ? config.getBoolean("persistenceEnabled")
-            : true;
-
-        boolean retentionEnabled = !config.hasPath("journalRetention.enabled")
-            || config.getBoolean("journalRetention.enabled");
-
-        if (retentionEnabled) {
-            if (!persistenceEnabled) {
-                // Disabling retention here would be silent data loss with a delay: the broker
-                // starts, and only much later does a newly added indexer or analytics plugin
-                // receive nothing but new messages, because the history it should replay was
-                // never kept. The configuration asks for something it cannot get.
-                throw new IllegalArgumentException(
-                    "journalRetention.enabled=true requires persistenceEnabled=true "
-                    + "(broker serverId=" + serverId + "). Retention keeps the message history "
-                    + "that new consumer groups replay; without persistence there is none.");
-            } else {
-                String dataDir = resolveDataDirectory(config);
-                String retentionDir = config.hasPath("journalRetention.directory")
-                    ? config.getString("journalRetention.directory")
-                    : dataDir + "/history";
-
-                File retentionDirFile = new File(retentionDir);
-                if (!retentionDirFile.exists() && !retentionDirFile.mkdirs()) {
-                    throw new RuntimeException(
-                        "Cannot create journal retention directory: "
-                        + retentionDirFile.getAbsolutePath());
-                }
-
-                int periodDays = config.hasPath("journalRetention.periodDays")
-                    ? config.getInt("journalRetention.periodDays")
-                    : 0;
-
-                long maxBytes = config.hasPath("journalRetention.maxBytes")
-                    ? config.getLong("journalRetention.maxBytes")
-                    : 0;
-
-                artemisConfig.setJournalRetentionDirectory(retentionDir);
-
-                if (periodDays > 0) {
-                    artemisConfig.setJournalRetentionPeriod(TimeUnit.DAYS, periodDays);
-                }
-
-                if (maxBytes > 0) {
-                    artemisConfig.setJournalRetentionMaxBytes(maxBytes);
-                }
-
-                log.debug("Broker (serverId={}): Journal retention enabled: directory={}, periodDays={}, maxBytes={}",
-                    serverId, retentionDir,
-                    periodDays == 0 ? "unlimited" : periodDays,
-                    maxBytes == 0 ? "unlimited" : maxBytes);
-
-                return true;
-            }
-        } else {
-            log.debug("Broker (serverId={}): Journal retention DISABLED (standard JMS behavior)", serverId);
-            return false;
-        }
-    }
-
-    private static void configureAddressSettings(Config config, Configuration artemisConfig) {
-        AddressSettings addressSettings = new AddressSettings();
-
-        long redeliveryDelay = config.hasPath("addressSettings.redeliveryDelayMs")
-            ? config.getLong("addressSettings.redeliveryDelayMs")
-            : 5000L;
-        addressSettings.setRedeliveryDelay(redeliveryDelay);
-
-        double redeliveryMultiplier = config.hasPath("addressSettings.redeliveryMultiplier")
-            ? config.getDouble("addressSettings.redeliveryMultiplier")
-            : 2.0;
-        addressSettings.setRedeliveryMultiplier(redeliveryMultiplier);
-
-        long maxRedeliveryDelay = config.hasPath("addressSettings.maxRedeliveryDelayMs")
-            ? config.getLong("addressSettings.maxRedeliveryDelayMs")
-            : 300000L;
-        addressSettings.setMaxRedeliveryDelay(maxRedeliveryDelay);
-
-        int maxDeliveryAttempts = config.hasPath("addressSettings.maxDeliveryAttempts")
-            ? config.getInt("addressSettings.maxDeliveryAttempts")
-            : 0;
-        addressSettings.setMaxDeliveryAttempts(maxDeliveryAttempts);
-
-        // Default: PAGE policy for topics (queues override per-address)
-        addressSettings.setAddressFullMessagePolicy(AddressFullMessagePolicy.PAGE);
-
-        long maxSizeBytes = config.hasPath("addressSettings.maxSizeBytes")
-            ? config.getLong("addressSettings.maxSizeBytes")
-            : DEFAULT_MAX_SIZE_BYTES;
-        addressSettings.setMaxSizeBytes(maxSizeBytes);
-
-        int pageSizeBytes = config.hasPath("addressSettings.pageSizeBytes")
-            ? config.getInt("addressSettings.pageSizeBytes")
-            : 100 * 1024 * 1024;
-        addressSettings.setPageSizeBytes(pageSizeBytes);
-
-        addressSettings.setRetroactiveMessageCount(-1);
-
-        String deadLetterAddress = config.hasPath("addressSettings.deadLetterAddress")
-            ? config.getString("addressSettings.deadLetterAddress")
-            : "DLQ";
-        addressSettings.setDeadLetterAddress(SimpleString.of(deadLetterAddress));
-
-        String expiryAddress = config.hasPath("addressSettings.expiryAddress")
-            ? config.getString("addressSettings.expiryAddress")
-            : "ExpiryQueue";
-        addressSettings.setExpiryAddress(SimpleString.of(expiryAddress));
-
-        artemisConfig.addAddressSetting("#", addressSettings);
-
-        log.debug("Artemis address settings: redelivery=[delay={}ms, multiplier={}, maxDelay={}ms], "
-                + "maxAttempts={}, dlq={}, expiry={}",
-            redeliveryDelay, redeliveryMultiplier, maxRedeliveryDelay,
-            maxDeliveryAttempts, deadLetterAddress, expiryAddress);
-    }
-
-    private static String resolveDataDirectory(Config config) {
-        if (!config.hasPath("dataDirectory")) {
-            throw new IllegalArgumentException("A persistent broker needs dataDirectory; "
-                + "reference.conf sets it below pipeline.dataBaseDir");
-        }
-        return config.getString("dataDirectory");
     }
 
     /**

@@ -224,11 +224,13 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
             
         } catch (InvalidProtocolBufferException e) {
             log.warn("Failed to deserialize message from topic '{}'", parent.getResourceName());
+            parent.recordUnreadableMessage();
             recordError("DESERIALIZATION_ERROR", "Protobuf deserialization failed", 
                 "Topic: " + parent.getResourceName() + ", MessageId: " + envelope.getMessageId());
             throw new RuntimeException("Deserialization failed for messageId: " + envelope.getMessageId(), e);
         } catch (ClassNotFoundException e) {
             log.error("Unknown message type in topic '{}'", parent.getResourceName());
+            parent.recordUnreadableMessage();
             recordError("UNKNOWN_TYPE", "Message type not found", 
                 "Topic: " + parent.getResourceName() + ", TypeUrl: " + envelope.getPayload().getTypeUrl());
             throw new RuntimeException("Unknown message type: " + envelope.getPayload().getTypeUrl(), e);

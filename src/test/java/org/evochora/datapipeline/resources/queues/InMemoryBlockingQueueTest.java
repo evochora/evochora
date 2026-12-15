@@ -24,8 +24,6 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
-import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
-import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueProducer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,7 +41,8 @@ public class InMemoryBlockingQueueTest {
 
     @BeforeEach
     void setUp() {
-        Config config = ConfigFactory.parseMap(Map.of("capacity", 10));
+        Config config = ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30,
+                "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0));
         queue = new InMemoryBlockingQueue<>("test-queue", config);
 
         ResourceContext producerContext = new ResourceContext("test-service", "out", "queue-out", "test-queue", Collections.emptyMap());
@@ -179,28 +178,28 @@ public class InMemoryBlockingQueueTest {
     }
 
     @Test
-    void testOfferAll() {
+    void testOfferAll() throws Exception {
         ResourceContext isolatedContext = new ResourceContext("isolated-service", "out", "queue-out", "test-queue", Collections.emptyMap());
         @SuppressWarnings("unchecked")
         IOutputQueueResource<String> isolatedProducer = (IOutputQueueResource<String>) queue.getWrappedResource(isolatedContext);
         assertTrue(isolatedProducer instanceof MonitoredQueueProducer);
-        MonitoredQueueProducer<String> monitoredProducer = (MonitoredQueueProducer<String>) isolatedProducer;
+        try (MonitoredQueueProducer<String> monitoredProducer = (MonitoredQueueProducer<String>) isolatedProducer) {
+            List<String> items = List.of("batch1", "batch2", "batch3", "batch4", "batch5");
+            int count1 = monitoredProducer.offerAll(items);
+            assertEquals(5, count1);
+            assertEquals(5, queue.getMetrics().get("current_size"));
+            assertEquals(5L, monitoredProducer.getMetrics().get("messages_sent"));
 
-        List<String> items = List.of("batch1", "batch2", "batch3", "batch4", "batch5");
-        int count1 = monitoredProducer.offerAll(items);
-        assertEquals(5, count1);
-        assertEquals(5, queue.getMetrics().get("current_size"));
-        assertEquals(5L, monitoredProducer.getMetrics().get("messages_sent"));
+            int count2 = monitoredProducer.offerAll(items);
+            assertEquals(5, count2);
+            assertEquals(10, queue.getMetrics().get("current_size"));
+            assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
 
-        int count2 = monitoredProducer.offerAll(items);
-        assertEquals(5, count2);
-        assertEquals(10, queue.getMetrics().get("current_size"));
-        assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
-
-        int count3 = monitoredProducer.offerAll(List.of("extra1", "extra2"));
-        assertEquals(0, count3);
-        assertEquals(10, queue.getMetrics().get("current_size"));
-        assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
+            int count3 = monitoredProducer.offerAll(List.of("extra1", "extra2"));
+            assertEquals(0, count3);
+            assertEquals(10, queue.getMetrics().get("current_size"));
+            assertEquals(10L, monitoredProducer.getMetrics().get("messages_sent"));
+        }
     }
 
     @Test
@@ -298,7 +297,8 @@ public class InMemoryBlockingQueueTest {
     @Test
     void anInterruptDuringTheCoalescingDelayReturnsTheElementAlreadyTaken() throws Exception {
         InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing",
-                ConfigFactory.parseMap(Map.of("capacity", 10, "coalescingDelayMs", 60_000)));
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30, "coalescingDelayMs", 60_000,
+                        "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         AtomicReference<List<String>> received = new AtomicReference<>();
         AtomicBoolean interruptFlagSet = new AtomicBoolean();
         Thread consumer = new Thread(() -> {
@@ -324,6 +324,38 @@ public class InMemoryBlockingQueueTest {
 
         assertEquals(List.of("tick-0"), received.get(), "the element taken before the interrupt is returned");
         assertTrue(interruptFlagSet.get(), "the caller learns of the interrupt");
+    }
+
+    /** A batch that is full after its first element has nothing to wait for, so it does not wait. */
+    @Test
+    void aBatchThatIsFullDoesNotWaitForMore() throws Exception {
+        InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing-full",
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30, "coalescingDelayMs", 60_000,
+                        "disableTimestamps", false, "estimatedBytesPerItem", 0)));
+        AtomicReference<List<String>> received = new AtomicReference<>();
+        Thread consumer = new Thread(() -> {
+            try (StreamingBatch<String> batch = coalescing.receiveBatch(1, 60, TimeUnit.SECONDS)) {
+                List<String> items = new ArrayList<>();
+                batch.forEach(items::add);
+                received.set(items);
+            } catch (Exception e) {
+                received.set(List.of("failed: " + e));
+            }
+        }, "full-batch-consumer");
+        consumer.start();
+        // The element arrives while the consumer waits for the first one, so that nothing is behind it
+        await().pollDelay(0, TimeUnit.MILLISECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
+                .atMost(5, TimeUnit.SECONDS).until(() -> consumer.getState() == Thread.State.TIMED_WAITING);
+        try {
+            coalescing.put("tick-0");
+            consumer.join(5000);
+
+            assertEquals(List.of("tick-0"), received.get(), "the batch is returned without the coalescing delay");
+        } finally {
+            // A consumer that waits out the coalescing delay after all must not outlive the test
+            consumer.interrupt();
+            consumer.join(5000);
+        }
     }
 
     private static boolean isSleeping(Thread thread) {

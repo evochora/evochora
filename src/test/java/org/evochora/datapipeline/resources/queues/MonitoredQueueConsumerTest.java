@@ -1,4 +1,4 @@
-package org.evochora.datapipeline.resources.queues.wrappers;
+package org.evochora.datapipeline.resources.queues;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,7 +9,6 @@ import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
-import org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -32,7 +31,8 @@ class MonitoredQueueConsumerTest {
         private final RuntimeException failure;
 
         FailingQueue(RuntimeException failure) {
-            super("failing-queue", ConfigFactory.empty());
+            super("failing-queue", ConfigFactory.parseString(
+                "capacity = 10, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0"));
             this.failure = failure;
         }
 

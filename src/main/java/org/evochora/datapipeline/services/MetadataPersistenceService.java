@@ -12,7 +12,7 @@ import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.SystemContracts;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
-import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
+import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
@@ -72,7 +72,7 @@ public class MetadataPersistenceService extends AbstractService {
     private final ITopicWriter<MetadataInfo> topic;
 
     // Optional resources
-    private final IOutputQueueResource<SystemContracts.DeadLetterMessage> dlq;
+    private final IDeadLetterQueueResource<SystemContracts.DeadLetterMessage> dlq;
 
     // Configuration
     private final int maxRetries;
@@ -108,7 +108,7 @@ public class MetadataPersistenceService extends AbstractService {
         this.topic = topicWriter;
 
         @SuppressWarnings("unchecked")
-        IOutputQueueResource<SystemContracts.DeadLetterMessage> dlqResource = (IOutputQueueResource<SystemContracts.DeadLetterMessage>) getOptionalResource("dlq", IOutputQueueResource.class).orElse(null);
+        IDeadLetterQueueResource<SystemContracts.DeadLetterMessage> dlqResource = (IDeadLetterQueueResource<SystemContracts.DeadLetterMessage>) getOptionalResource("dlq", IDeadLetterQueueResource.class).orElse(null);
         this.dlq = dlqResource;
         
         // Warn if topic is not configured

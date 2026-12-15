@@ -78,9 +78,9 @@ class SimulationEngineBirthMutationsTest {
         Files.writeString(program, FORKING_PROGRAM);
 
         InMemoryBlockingQueue<TickDataChunk> tickDataQueue = new InMemoryBlockingQueue<>("tick-test",
-                ConfigFactory.parseMap(Map.of("capacity", 100)));
+                ConfigFactory.parseMap(Map.of("capacity", 100, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         InMemoryBlockingQueue<SimulationMetadata> metadataQueue = new InMemoryBlockingQueue<>("meta-test",
-                ConfigFactory.parseMap(Map.of("capacity", 10)));
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)));
         Map<String, List<IResource>> resources = new HashMap<>();
         resources.put("tickData", Collections.singletonList(tickDataQueue));
         resources.put("metadataOutput", Collections.singletonList(metadataQueue));

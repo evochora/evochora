@@ -146,7 +146,12 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
         // Set schema for all database resources of this indexer
         // This creates the schema if it doesn't exist and switches to it. It writes to the
         // database, so a stop must not interrupt it: H2 writes its file through an interruptible
-        // channel, which an interrupt closes for every thread
+        // channel, which an interrupt closes for every thread.
+        // The topics are told the run in the same protected section. A topic may wait there for
+        // a broker that cannot be reached, and a stop then takes effect only when the section's
+        // grace period is over.
+        // TODO: Take the topics out of the protected section, once a topic that writes to a
+        //  database protects that write itself.
         setShutdownPhase(ShutdownPhase.PROCESSING);
         try {
             setSchemaForAllDatabaseResources(runId);
@@ -175,7 +180,7 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
      *
      * @param runId The simulation run ID
      */
-    private void setSchemaForAllDatabaseResources(String runId) {
+    private void setSchemaForAllDatabaseResources(String runId) throws InterruptedException {
         for (List<IResource> resourceList : resources.values()) {
             for (IResource resource : resourceList) {
                 if (resource instanceof ISchemaAwareDatabase) {

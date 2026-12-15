@@ -62,7 +62,10 @@ public class InMemoryDeadLetterQueue<T> extends AbstractResource implements IDea
 
         Config defaults = ConfigFactory.parseMap(Map.of(
                 "capacity", 10000,
-                "metricsWindowSeconds", 30
+                "metricsWindowSeconds", 30,
+                "coalescingDelayMs", 0,
+                "disableTimestamps", false,
+                "estimatedBytesPerItem", 0
         ));
         Config finalConfig = options.withFallback(defaults);
 

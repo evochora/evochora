@@ -1,17 +1,14 @@
 package org.evochora.datapipeline.resources.topics;
 
 import jakarta.jms.BytesMessage;
-import jakarta.jms.Connection;
-import jakarta.jms.ConnectionFactory;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
 import jakarta.jms.MessageProducer;
 import jakarta.jms.Session;
-import jakarta.jms.Topic;
 
 import org.evochora.datapipeline.api.contracts.TopicEnvelope;
 import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.util.CauseChain;
+import org.evochora.datapipeline.resources.broker.BrokerSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,10 +17,10 @@ import com.google.protobuf.Message;
 /**
  * ActiveMQ Artemis implementation of a topic writer.
  * <p>
- * Uses session pooling via {@link org.messaginghub.pooled.jms.JmsPoolConnectionFactory}
- * for efficient session reuse. Each send borrows a pooled session, creates a producer,
- * sends, then returns the session to the pool. This avoids TCP round-trips for session
- * creation while maintaining thread safety (JMS sessions are not thread-safe).
+ * The writer sends over a connection of its own, which it opens when it first sends and keeps
+ * with its session and its JMS producer. A connection that has lost the broker is replaced by a
+ * new one, and a send that fails for the broker is tried again after a pause, however long the
+ * broker is away.
  *
  * @param <T> The message type (must be a Protobuf {@link Message}).
  */
@@ -31,21 +28,24 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicWriterDelegate.class);
 
-    // Session pool shared with other writer delegates via the parent resource
-    private final ConnectionFactory writerPool;
+    private final BrokerSession connection;
+
+    /** The JMS producer with the session and the topic it was created for: another of either needs another producer. */
+    private MessageProducer producer;
+    private Session producerSession;
+    private String producerTopicName;
 
     /**
-     * Creates a writer bound to the given topic resource and takes the shared session pool from it.
+     * Creates a writer bound to the given topic resource.
      * <p>
-     * No JMS connection is opened here; every send borrows one from the pool and returns it, so the
-     * writer holds no broker resources between sends.
+     * The broker is not asked here. The writer's connection is opened when it first sends.
      *
-     * @param parent the Artemis topic resource that owns the session pool and the topic name
+     * @param parent the Artemis topic resource the writer sends to
      * @param context the binding context (service name, usage type, parameters)
      */
     public ArtemisTopicWriterDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
-        this.writerPool = parent.getWriterPool();
+        this.connection = parent.newSession(false, Session.AUTO_ACKNOWLEDGE);
     }
 
     @Override
@@ -63,50 +63,65 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
         // Always get the latest topic name from the parent resource, as it can change when the runId is set.
         final String currentTopicName = parent.getTopicName();
 
-        try {
-            // Borrow a pooled connection+session, send, then return to pool.
-            try (Connection conn = writerPool.createConnection()) {
-                conn.start();
-                try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-                    Topic topic = session.createTopic(currentTopicName);
-                    MessageProducer producer = session.createProducer(topic);
-                    producer.setDeliveryMode(DeliveryMode.PERSISTENT);
-
-                    BytesMessage message = session.createBytesMessage();
-                    message.writeBytes(envelope.toByteArray());
-
-                    // Add properties for filtering/routing
-                    message.setStringProperty("message_id", envelope.getMessageId());
-
-                    producer.send(message);
-                    log.debug("Sent message to Artemis topic: {}", currentTopicName);
-
-                    // Record metrics (O(1) - AtomicLong increment + SlidingWindowCounter)
-                    parent.recordWrite();
+        // Returns once the broker has accepted the message. A send that fails is repeated: the
+        // caller waits through a disturbance and learns of nothing but its own interruption.
+        while (true) {
+            try {
+                send(currentTopicName, envelope);
+                connection.attemptSucceeded();
+                return;
+            } catch (JMSException e) {
+                if (connection.attemptFailed(e) == BrokerSession.Failure.INTERRUPTED) {
+                    log.debug("JMS send interrupted during shutdown (topic: {})", currentTopicName);
+                    throw new InterruptedException("JMS send interrupted");
                 }
+                connection.awaitRetry();
             }
-        } catch (JMSException e) {
-            // Check if this is caused by thread interruption (graceful shutdown)
-            if (CauseChain.isInterruptInduced(e)) {
-                log.debug("JMS send interrupted during shutdown (topic: {})", currentTopicName);
-                throw new InterruptedException("JMS send interrupted");
-            }
-
-            // Transient error - log at WARN level (AGENTS.md: Resources use WARN for transient errors)
-            log.warn("Failed to send message to Artemis topic '{}'", currentTopicName);
-            recordError("SEND_FAILED", "JMS send failed", "Topic: " + currentTopicName + ", Cause: " + e.getMessage());
-            throw new RuntimeException("Failed to send JMS message", e);
         }
     }
 
+    /**
+     * Sends an envelope in one attempt, over the writer's own connection. The JMS producer is
+     * created anew when the connection has been replaced or the topic's name has changed.
+     *
+     * @param topicName the topic to send to
+     * @param envelope the envelope
+     * @throws JMSException if the broker did not accept the message
+     */
+    private synchronized void send(String topicName, TopicEnvelope envelope) throws JMSException {
+        Session session = connection.get();
+        if (session != producerSession || !topicName.equals(producerTopicName)) {
+            producer = session.createProducer(session.createTopic(topicName));
+            producer.setDeliveryMode(DeliveryMode.PERSISTENT);
+            producerSession = session;
+            producerTopicName = topicName;
+        }
+        BytesMessage message = session.createBytesMessage();
+        message.writeBytes(envelope.toByteArray());
 
+        // Add properties for filtering/routing
+        message.setStringProperty("message_id", envelope.getMessageId());
+
+        producer.send(message);
+        log.debug("Sent message to Artemis topic: {}", topicName);
+
+        // Record metrics (O(1) - AtomicLong increment + SlidingWindowCounter)
+        parent.recordWrite();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The state is that of the topic.
+     */
     @Override
     public UsageState getUsageState(String usageType) {
-        return UsageState.ACTIVE;
+        return parent.getUsageState(usageType);
     }
 
     @Override
-    public void close() throws Exception {
-        // Writer pool is managed by the parent resource — nothing to close here.
+    protected void closeDelegate() throws Exception {
+        // Not under the writer's monitor, which a send that waits for the broker's answer holds
+        connection.close();
     }
 }

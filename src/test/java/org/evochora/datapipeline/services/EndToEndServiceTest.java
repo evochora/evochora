@@ -30,7 +30,7 @@ public class EndToEndServiceTest {
         Config producerConfig = ConfigFactory.parseString("maxMessages=20, intervalMs=10, messagePrefix=\"E2E\"");
         Config consumerConfig = ConfigFactory.parseString("maxMessages=20, processingDelayMs=5");
 
-        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("e2e-queue", ConfigFactory.parseString("capacity=10"));
+        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("e2e-queue", ConfigFactory.parseString("capacity=10, metricsWindowSeconds=30, coalescingDelayMs=0, disableTimestamps=false, estimatedBytesPerItem=0"));
         IDeadLetterQueueResource<DummyMessage> dlq = new InMemoryDeadLetterQueue<>("e2e-dlq", ConfigFactory.parseString("capacity=100"));
         Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);
@@ -67,7 +67,7 @@ public class EndToEndServiceTest {
         Config producerConfig = ConfigFactory.parseString("intervalMs=10, messagePrefix=\"PauseTest\"");
         Config consumerConfig = ConfigFactory.empty();
 
-        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("pause-queue", ConfigFactory.parseString("capacity=100"));
+        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("pause-queue", ConfigFactory.parseString("capacity=100, metricsWindowSeconds=30, coalescingDelayMs=0, disableTimestamps=false, estimatedBytesPerItem=0"));
         IDeadLetterQueueResource<DummyMessage> dlq = new InMemoryDeadLetterQueue<>("pause-dlq", ConfigFactory.parseString("capacity=100"));
         Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Abstract base class for all topic resource implementations.
@@ -72,6 +73,12 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     
     // Simulation run awareness
     private volatile String simulationRunId = null;
+
+    /** Held by the caller that sets the topic up for the run; the others wait for it, and can be interrupted. */
+    private final ReentrantLock runLock = new ReentrantLock();
+
+    /** Whether every delegate that existed when the run was named has taken it on. Guarded by {@link #runLock}. */
+    private boolean delegatesHaveTheRun;
     
     // Aggregate metrics (across ALL delegates/services)
     /** Messages published across all writer delegates, reported as the {@code messages_published} metric. */
@@ -80,6 +87,8 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     protected final AtomicLong messagesReceived = new AtomicLong(0);
     /** Messages acknowledged across all reader delegates, reported as the {@code messages_acknowledged} metric. */
     protected final AtomicLong messagesAcknowledged = new AtomicLong(0);
+    /** Deliveries of a message no reader delegate could unpack, reported as the {@code unreadable_messages} metric. */
+    protected final AtomicLong unreadableMessages = new AtomicLong(0);
     /** Sliding-window counter of publications; the {@code write_throughput_per_sec} metric reports its rate. The window is {@code metricsWindowSeconds} seconds, default 30. */
     protected final SlidingWindowCounter writeThroughput;
     /** Sliding-window counter of claims; the {@code read_throughput_per_sec} metric reports its rate. The window is {@code metricsWindowSeconds} seconds, default 30. */
@@ -165,7 +174,23 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
         // 1) setSimulationRun() → createDelegate() → auto-inherit
         // 2) createDelegate() → setSimulationRun() → propagate (handled in setSimulationRun)
         if (simulationRunId != null && delegate instanceof ISimulationRunAwareTopic aware) {
-            aware.setSimulationRun(simulationRunId);
+            try {
+                aware.setSimulationRun(simulationRunId);
+            } catch (InterruptedException | RuntimeException e) {
+                // Nobody gets hold of a delegate that could not take the run on, so it is closed here
+                AutoCloseable unusable = (AutoCloseable) delegate;
+                activeDelegates.remove(unusable);
+                try {
+                    unusable.close();
+                } catch (Exception closing) {
+                    e.addSuppressed(closing);
+                }
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while binding to topic '" + getResourceName() + "'", e);
+                }
+                throw (RuntimeException) e;
+            }
         }
         
         log.debug("Created delegate for topic '{}': type={}, service={}, runId={}",
@@ -210,6 +235,7 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
         metrics.put("messages_published", messagesPublished.get());
         metrics.put("messages_received", messagesReceived.get());
         metrics.put("messages_acknowledged", messagesAcknowledged.get());
+        metrics.put("unreadable_messages", unreadableMessages.get());
         metrics.put("write_throughput_per_sec", writeThroughput.getRate());
         metrics.put("read_throughput_per_sec", readThroughput.getRate());
     }
@@ -249,6 +275,18 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     protected void recordAcknowledge() {
         messagesAcknowledged.incrementAndGet();
     }
+
+    /**
+     * Records the delivery of a message that could not be unpacked.
+     * <p>
+     * Called by a reader delegate each time such a message is delivered to it. The message stays
+     * unacknowledged, so a message that keeps being delivered is counted once per delivery.
+     * <p>
+     * O(1): a single {@link AtomicLong#incrementAndGet()}.
+     */
+    protected void recordUnreadableMessage() {
+        unreadableMessages.incrementAndGet();
+    }
     
     /**
      * Returns the current simulation run ID, or null if not yet set.
@@ -260,38 +298,42 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     }
     
     @Override
-    public final void setSimulationRun(String simulationRunId) {
+    public final void setSimulationRun(String simulationRunId) throws InterruptedException {
         if (simulationRunId == null || simulationRunId.isBlank()) {
             throw new IllegalArgumentException("Simulation run ID must not be null or blank");
         }
-        
-        // Synchronized to prevent race condition when multiple services call setSimulationRun() concurrently
-        synchronized (this) {
-            // Idempotent: skip if already set to the same run ID
-            if (this.simulationRunId != null) {
-                if (this.simulationRunId.equals(simulationRunId)) {
-                    log.debug("Simulation run '{}' already set for topic '{}'", simulationRunId, getResourceName());
-                    return;
-                } else {
-                    throw new IllegalStateException(String.format(
-                        "Cannot change simulation run ID from '%s' to '%s' for topic '%s'. " +
-                        "Run ID is immutable once set.",
-                        this.simulationRunId, simulationRunId, getResourceName()));
-                }
+
+        // One caller sets the topic up for the run, the others wait for it. A waiting caller can
+        // be interrupted, which a caller waiting for a monitor cannot.
+        runLock.lockInterruptibly();
+        try {
+            if (this.simulationRunId != null && !this.simulationRunId.equals(simulationRunId)) {
+                throw new IllegalStateException(String.format(
+                    "Cannot change simulation run ID from '%s' to '%s' for topic '%s'. " +
+                    "Run ID is immutable once set.",
+                    this.simulationRunId, simulationRunId, getResourceName()));
             }
-            
-            this.simulationRunId = simulationRunId;
-            
-            // Template method: Let subclass perform technology-specific setup
-            onSimulationRunSet(simulationRunId);
-            
-            // Propagate run-ID to all existing delegates (created before setSimulationRun was called)
-            propagateSimulationRunToDelegates(simulationRunId);
-            
-            log.debug("Simulation run '{}' set for topic '{}'", simulationRunId, getResourceName());
+
+            if (this.simulationRunId == null) {
+                // Template method: Let subclass perform technology-specific setup
+                onSimulationRunSet(simulationRunId);
+
+                // Only now: a setup that failed or was interrupted is done again when the run is named again
+                this.simulationRunId = simulationRunId;
+            }
+
+            // The delegates created before the run was named take it on now. One that fails
+            // keeps the others from being marked done, so that naming the run again reaches it.
+            if (!delegatesHaveTheRun) {
+                applySimulationRunToDelegates(simulationRunId);
+                delegatesHaveTheRun = true;
+                log.debug("Simulation run '{}' set for topic '{}'", simulationRunId, getResourceName());
+            }
+        } finally {
+            runLock.unlock();
         }
     }
-    
+
     /**
      * Template method called after simulation run ID is set.
      * <p>
@@ -305,36 +347,43 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
      * <strong>Note:</strong> This method is called BEFORE delegates are notified, so subclasses
      * can prepare the infrastructure (schema, directories, etc.) that delegates will need.
      *
+     * <p>
+     * An implementation waits here through a disturbance of what lies behind the topic, as the
+     * contract of {@code setSimulationRun} says, and gives up only when it is interrupted.
+     *
      * @param simulationRunId The simulation run ID.
+     * @throws InterruptedException if interrupted while waiting through a disturbance
      */
-    protected void onSimulationRunSet(String simulationRunId) {
+    protected void onSimulationRunSet(String simulationRunId) throws InterruptedException {
         // Default: no-op. Subclasses override for technology-specific setup.
     }
     
     /**
-     * Propagates the simulation run ID to all existing delegates.
+     * Has the delegates that exist take the run on.
      * <p>
-     * This is necessary because delegates are created by the ServiceManager BEFORE
-     * the service calls setSimulationRun() on the parent resource. Each delegate
-     * needs to be notified so it can switch its connection/state to the correct run.
+     * Delegates are created by the ServiceManager before a service names the run, so each of them
+     * has to switch to the run once the topic is set up for it. A delegate that has taken the run
+     * on already is left alone.
      *
-     * @param simulationRunId The simulation run ID to propagate.
+     * @param simulationRunId the run the topic has been set up for
      */
-    private void propagateSimulationRunToDelegates(String simulationRunId) {
-        int delegateCount = 0;
+    private void applySimulationRunToDelegates(String simulationRunId) {
         for (AutoCloseable delegate : activeDelegates) {
-            if (delegate instanceof ISimulationRunAwareTopic aware) {
-                aware.setSimulationRun(simulationRunId);
-                delegateCount++;
+            if (delegate instanceof AbstractTopicDelegate<?> aware) {
+                aware.applySimulationRun(simulationRunId);
             }
         }
-        
-        if (delegateCount > 0) {
-            log.debug("Propagated simulation run '{}' to {} delegate(s) for topic '{}'",
-                simulationRunId, delegateCount, getResourceName());
-        }
     }
-    
+
+    /**
+     * Takes a delegate that has been closed off the delegates this resource holds.
+     *
+     * @param delegate the closed delegate
+     */
+    void delegateClosed(AutoCloseable delegate) {
+        activeDelegates.remove(delegate);
+    }
+
     @Override
     public void close() throws Exception {
         if (!activeDelegates.isEmpty()) {
@@ -346,8 +395,9 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
             try {
                 delegate.close();
             } catch (Exception e) {
-                log.warn("Failed to close delegate for topic '{}'", getResourceName());
-                recordError("DELEGATE_CLOSE_FAILED", "Failed to close delegate", "Topic: " + getResourceName());
+                log.warn("Failed to close delegate for topic '{}': {}", getResourceName(), e.toString());
+                recordError("DELEGATE_CLOSE_FAILED", "Failed to close delegate",
+                    "Topic: " + getResourceName() + ", Cause: " + e);
             }
         }
         activeDelegates.clear();

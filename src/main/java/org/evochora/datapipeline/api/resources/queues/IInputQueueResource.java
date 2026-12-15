@@ -45,6 +45,13 @@ public interface IInputQueueResource<T> extends IResource {
      * <p>
      * <strong>Coalescing:</strong> Implementations may wait briefly after receiving the
      * first message to accumulate more messages into the batch (adaptive coalescing).
+     * <p>
+     * <strong>Disturbance:</strong> a disturbance of what lies behind the queue, such as a broker
+     * that cannot be reached, is not handed to the caller. The queue keeps trying for the time of
+     * the timeout and returns an empty batch then, as when no message came; it does not return
+     * earlier than that, so that a caller that receives in a loop does not spin, and it may take
+     * longer. The queue reports the disturbance in the log itself. A batch received before a
+     * disturbance may fail to commit; its messages are then delivered again.
      *
      * @param maxSize the maximum number of messages to receive
      * @param timeout how long to wait for at least one message

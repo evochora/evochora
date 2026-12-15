@@ -8,7 +8,7 @@ import org.evochora.datapipeline.api.contracts.SystemContracts;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
-import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
+import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
@@ -57,7 +57,7 @@ class MetadataPersistenceServiceTest {
     private ITopicWriter<MetadataInfo> mockTopic;
 
     @Mock
-    private IOutputQueueResource<SystemContracts.DeadLetterMessage> mockDLQ;
+    private IDeadLetterQueueResource<SystemContracts.DeadLetterMessage> mockDLQ;
 
     private MetadataPersistenceService service;
     private Map<String, List<IResource>> resources;

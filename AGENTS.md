@@ -244,7 +244,7 @@ util         →  (nothing)
 - **Abstract Base**: Services extend `AbstractService` for common lifecycle, thread management, error tracking
 - **Resource Helpers**: Use `getRequiredResource()` and `getOptionalResource()` from AbstractService
 - **Config Validation**: Validate all config parameters in constructor with clear error messages
-- **Contextual Resources**: Resources may implement `IContextualResource` for service-specific wrapping
+- **Bindings**: A resource that implements `IContextualResource` hands each service one object for its binding (`getWrappedResource`); the status API shows that object. It is a general wrapper when it needs only the resource's interface, and a class of the implementation under a shared base class when it has to call the implementation itself. It is never placed in front of another object made for the same service
 - **Monitoring**: All services and resources expose operational state via `IMonitorable`
 - **Competing Consumers**: All services except SimulationEngine must have the capability to operate as competing consumers
 - **Atomic Artifacts**: All created artifacts must be created atomically to ensure resume functionality can always start from final artifacts
@@ -264,6 +264,7 @@ util         →  (nothing)
 - **Use utils.monitoring**: `SlidingWindowCounter` for throughput/counts, `PercentileTracker` for latencies
 - **AtomicLong Counters**: For simple counts (messages processed, bytes transferred, errors)
 - **No Overhead**: Metric collection must not impact critical path performance
+- **Reading Does Not Wait**: `getMetrics()`, `getErrors()` and `isHealthy()` run in the thread of the status API, and `getUsageState()` in the thread of whoever asks; none of them waits for anything outside the JVM; a figure only a broker or a database knows is sampled in the background
 
 ## Node (`src/main/java/org/evochora/node/`)
 
@@ -310,6 +311,8 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - Use JUnit with `@Tag("unit")` or `@Tag("integration")`
 - **Unit tests**: <0.2s runtime, no I/O (filesystem, network, database)
 - **Integration tests**: Everything else, but MUST still be fast (target: <1s per test)
+- The name of a test class ends in `Test` or `Tests`; the build runs no other class as a test
+- A test of a JUnit extension runs small test cases through the JUnit Platform Test Kit and checks whether they pass or fail. They are static classes nested in that test, and their names end in `TestCase`, so that the suite does not run them as tests
 
 **Cleanup & Artifacts:**
 - Tests MUST NOT leave any artifacts (files, directories, processes)
@@ -341,6 +344,7 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - WARN/ERROR logs: MUST use `@ExpectLog(level=WARN/ERROR, messagePattern="...")` if explicitly provoked
 - **NEVER use `@AllowLog(level=WARN/ERROR)` without patterns** - this defeats the purpose of LogWatchExtension
 - Only use `@ExpectLog` for logs you explicitly provoked in the test
+- The level of `@ExpectLog` and `@AllowLog` means that level only: an ERROR neither meets an expectation of a WARN nor is allowed by an allowance for one
 
 **Defect tests:**
 - **Test first**: a bugfix starts with a test that reproduces the defect and fails; the fix makes it pass. No fix without the red test before it
@@ -385,6 +389,7 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - **ServiceManager & Node**: `WARN`: an operation that failed (a service that did not stop in time, a resource that could not be closed)
 - **Services**: `WARN`: transient errors, always with a `recordError()` call (duplicate detection, retries exhausted, resource unavailable, DLQ full, configuration warnings). `ERROR`: none of its own: a fatal error is thrown, and `AbstractService` logs it once
 - **Resources**: `WARN`: transient operational errors (query failed, parse error, rollback failed, claim conflict reassignment, sampler errors), always with `recordError()`. `ERROR`: fatal errors (connection pool failed, delegate creation failed, schema setup failed, connection acquisition failed), always with `recordError()`
+- **A disturbance is reported once, by the resource it belongs to.** A resource whose backend is away (a broker that cannot be reached, a lost connection) sits that out: it tries again and hands no failure to the service. It writes one `WARN` with `recordError()` when the disturbance begins and one `INFO` when it is over, through `Disturbance`; the attempts in between are `DEBUG`. A service does not report the resource's disturbance again. It reports the consequence it draws itself, such as a batch that is written a second time
 
 **Format:**
 - Single-line logs only (no multi-line output). This is strict for every message without a stack trace; a stack trace is multi-line by nature and is the one exception

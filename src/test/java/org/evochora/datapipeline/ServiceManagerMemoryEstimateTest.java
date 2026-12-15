@@ -78,7 +78,7 @@ class ServiceManagerMemoryEstimateTest {
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 10 }
+                  options { capacity = 10, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 %s
               }

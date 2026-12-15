@@ -1,28 +1,29 @@
 package org.evochora.datapipeline.resources.topics;
 
+import org.apache.activemq.artemis.api.core.RoutingType;
+import org.apache.activemq.artemis.api.core.QueueConfiguration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
-import jakarta.jms.Connection;
-import jakarta.jms.ConnectionFactory;
 import jakarta.jms.JMSException;
 
-import org.apache.activemq.artemis.core.server.ActiveMQServer;
-import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
-import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
+import org.evochora.util.CauseChain;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
+import org.evochora.datapipeline.resources.Disturbance;
+import org.evochora.datapipeline.resources.broker.BrokerSession;
+import org.evochora.datapipeline.resources.broker.BrokerConnections;
+import org.evochora.datapipeline.resources.broker.BrokerManagement;
+import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,14 +43,10 @@ import com.typesafe.config.Config;
  * <strong>Persistence:</strong>
  * Uses Artemis Journal (Append-Only) for durability. Faster than SQL-based H2.
  * <p>
- * <strong>JMS Session Threading:</strong>
- * <ul>
- *   <li>Writer: Session pooling via {@link JmsPoolConnectionFactory} — each send borrows
- *       a pooled session, sends, then returns the session to the pool. This avoids TCP
- *       round-trips for session creation.</li>
- *   <li>Reader: Dedicated connection with {@code INDIVIDUAL_ACKNOWLEDGE} and long-lived
- *       session for durable subscriptions. Not pooled.</li>
- * </ul>
+ * <strong>Connections:</strong> every writer and every reader has a connection of its own with
+ * a session it keeps: a writer for sending, a reader with {@code INDIVIDUAL_ACKNOWLEDGE} for its
+ * durable subscription. What the resource asks its broker goes over the connection of its
+ * management access.
  * <p>
  * <strong>Competing Consumers:</strong>
  * Supported natively via JMS 2.0 Shared Subscriptions.
@@ -65,34 +62,37 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         implements IMemoryEstimatable {
     
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicResource.class);
+
     
-    /** Fast-path registry of known subscriptions (format: "topicName::subscriptionName"). */
-    private static final Set<String> knownSubscriptions = ConcurrentHashMap.newKeySet();
+    /** Subscriptions this JVM knows to exist in the broker with what they were owed (as {@link #subscriptionKey} names them). */
+    private static final Set<String> settledSubscriptions = ConcurrentHashMap.newKeySet();
+
+    /** New subscriptions that are still owed the messages sent before them (as {@link #subscriptionKey} names them). */
+    private static final Set<String> subscriptionsOwedTheHistory = ConcurrentHashMap.newKeySet();
     
     private final String brokerUrl;
     private final int serverId;
     private final String baseTopicName; // Renamed from topicName
-    private final ActiveMQConnectionFactory connectionFactory;
     private final int claimTimeoutSeconds;
 
-    // Writer: pooled session factory — each send borrows a session from the pool.
-    // Avoids TCP round-trips for session creation while keeping thread safety.
-    private final JmsPoolConnectionFactory writerPool;
+    // The connections to the broker, of which every writer, reader and the management access opens its own
+    private final BrokerConnections connections;
+
+    /** Whether the broker is away, and the lines in the log that tell of it. */
+    private final Disturbance disturbance;
+
+    /** What the resource asks its broker beyond sending and receiving. */
+    private final BrokerManagement broker;
     
     // The effective topic name, incorporating the runId if set
     private volatile String effectiveTopicName;
     
-    // Track connections to close them on shutdown
-    private final Set<Connection> openConnections = ConcurrentHashMap.newKeySet();
     
     // Track reader delegates for stuck message detection
     private final Set<ArtemisTopicReaderDelegate<T>> readerDelegates = ConcurrentHashMap.newKeySet();
     
     private final long maxSizeBytesForEstimation;
 
-    // DLQ rejection counter — incremented on first deserialization failure per message.
-    // Tracks how many unique corrupt messages were rejected (will be routed to DLQ by Artemis).
-    private final AtomicLong dlqRejectionCount = new AtomicLong(0);
 
     // Watchdog for stuck message detection (null if claimTimeout disabled)
     private final ScheduledExecutorService watchdog;
@@ -100,66 +100,47 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     /**
      * Creates a new Artemis topic resource.
      *
-     * @param name    Resource name (used as default topic name if not specified)
-     * @param options Configuration options including:
-     *                <ul>
-     *                  <li>{@code brokerUrl} - Artemis broker URL (default: "vm://0")</li>
-     *                  <li>{@code topicName} - JMS topic name (default: resource name)</li>
-     *                  <li>{@code claimTimeout} - Seconds before stuck message recovery (default: 300, 0=disabled)</li>
-     *                  <li>{@code maxPoolConnections} - Max connections in writer session pool (default: 1)</li>
-     *                  <li>{@code consumerWindowSize} - Bytes of messages a consumer fetches ahead of
-     *                      its work; 0 fetches none, so that competing consumers share a backlog
-     *                      (default: the Artemis client's own)</li>
-     *                </ul>
+     * @param name    the resource's name
+     * @param options the resource's options, as {@link ArtemisTopicOptions} reads them
+     * @throws IllegalArgumentException if an option is missing
      */
     public ArtemisTopicResource(String name, Config options) {
         super(name, options);
         
-        this.brokerUrl = options.hasPath("brokerUrl") ? options.getString("brokerUrl") : "vm://0";
+        ArtemisTopicOptions topicOptions = ArtemisTopicOptions.fromConfig(name, options);
+        this.disturbance = new Disturbance(log,
+            "Topic resource '" + name + "' (broker " + topicOptions.brokerUrl() + ")", this::recordError);
+        this.brokerUrl = topicOptions.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.baseTopicName = options.hasPath("topicName") ? options.getString("topicName") : name;
+        this.baseTopicName = topicOptions.topicName();
         this.effectiveTopicName = this.baseTopicName; // Default to base name until runId is set
-        this.claimTimeoutSeconds = options.hasPath("claimTimeout") ? options.getInt("claimTimeout") : 300;
-        this.maxSizeBytesForEstimation = options.hasPath("maxSizeBytesForEstimation")
-            ? options.getLong("maxSizeBytesForEstimation")
-            : EmbeddedBrokerRegistry.DEFAULT_MAX_SIZE_BYTES;
-        
-        int maxPoolConnections = options.hasPath("maxPoolConnections") ? options.getInt("maxPoolConnections") : 1;
+        this.claimTimeoutSeconds = topicOptions.claimTimeoutSeconds();
+        this.maxSizeBytesForEstimation = topicOptions.maxSizeBytesForEstimation();
 
-        // For a vm://N URL there can be no external broker, so a missing one is always a
-        // misconfiguration or a wrong startup order — the broker process has to start before the
-        // pipeline. Left unchecked, the resource comes up and behaves as if it talked to an external
-        // broker: queue existence cannot be determined and retained messages cannot be replayed, so
-        // an indexer added later would silently receive only new messages instead of the history.
-        if (serverId >= 0 && EmbeddedBrokerRegistry.getServer(serverId) == null) {
+        // For a vm://N URL the broker runs in this process, so a missing one is always a
+        // misconfiguration or a wrong startup order: the broker process has to start before the
+        // pipeline. The check names that cause, where the failed connection alone would not.
+        if (serverId >= 0 && !EmbeddedBrokerRegistry.isBrokerStarted(serverId)) {
             throw new IllegalStateException("Resource '" + name + "' is configured for the embedded broker at '"
                 + brokerUrl + "', but no broker with serverId=" + serverId + " is running. "
                 + "The broker process must start before the pipeline.");
         }
 
-        // Create ConnectionFactory and writer pool
+        this.connections = new BrokerConnections(brokerUrl, topicOptions.username(), topicOptions.password(),
+            topicOptions.consumerWindowSize(), 0);
+
         try {
-            this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
-            if (options.hasPath("consumerWindowSize")) {
-                this.connectionFactory.setConsumerWindowSize(options.getInt("consumerWindowSize"));
-            }
-
-            // Writer pool: wraps the raw factory to pool sessions for send operations.
-            // One connection is sufficient for InVM; increase for TCP under high throughput.
-            this.writerPool = new JmsPoolConnectionFactory();
-            this.writerPool.setConnectionFactory(connectionFactory);
-            this.writerPool.setMaxConnections(maxPoolConnections);
-            this.writerPool.start();
-
-            // Test connection
-            try (Connection _ = connectionFactory.createConnection()) {
-                // Just test if we can connect
-            }
+            // What the resource asks its broker beyond sending and receiving
+            this.broker = new BrokerManagement(connections, disturbance);
 
             log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claimTimeout={}s)",
                 name, brokerUrl, effectiveTopicName, claimTimeoutSeconds);
 
-        } catch (JMSException e) {
+        } catch (JMSException | RuntimeException e) {
+            // Nobody gets hold of a resource whose construction failed, so what it has opened
+            // so far is closed here. A connection left open would go on reporting disturbances
+            // in the name of a topic the node does not have.
+            connections.close();
             log.error("Failed to initialize Artemis topic resource '{}'", name);
             recordError("INIT_FAILED", "Artemis initialization failed", "Topic: " + name + ", Url: " + brokerUrl);
             throw new RuntimeException("Failed to initialize Artemis topic: " + name, e);
@@ -187,25 +168,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             this.watchdog = null;
             log.debug("Artemis watchdog disabled for '{}' (claimTimeout=0)", name);
         }
-    }
-    
-    /**
-     * Records that a message was rejected due to deserialization failure and will be
-     * routed to the Artemis dead-letter queue after {@code maxDeliveryAttempts}.
-     * <p>
-     * O(1) — single {@link AtomicLong#incrementAndGet()}.
-     * <p>
-     * Only called on the first delivery attempt (deliveryCount == 1) to count unique
-     * corrupt messages rather than total rejection events.
-     */
-    void recordDlqRejection() {
-        dlqRejectionCount.incrementAndGet();
-    }
-
-    @Override
-    protected void addCustomMetrics(Map<String, Number> metrics) {
-        super.addCustomMetrics(metrics);
-        metrics.put("dlq_rejections", dlqRejectionCount.get());
     }
 
     /**
@@ -272,57 +234,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     }
     
     /**
-     * Creates a raw JMS connection for reader delegates.
-     * <p>
-     * Readers need dedicated connections with {@code INDIVIDUAL_ACKNOWLEDGE} mode
-     * and long-lived sessions for durable subscriptions. Session pooling does not
-     * apply to readers.
+     * Gives a reader or a writer delegate its connection to the broker with a session. The
+     * broker is not asked yet.
      *
-     * @return a started JMS connection tracked for cleanup on close
-     * @throws JMSException if connection creation fails
+     * @param transacted whether the session is a transacted one
+     * @param acknowledgeMode the acknowledge mode of a session that is not transacted
+     * @return the holder of the delegate's connection and session
      */
-    protected Connection createConnection() throws JMSException {
-        Connection connection = connectionFactory.createConnection();
-        try {
-            connection.start();
-        } catch (JMSException e) {
-            connection.close();
-            throw e;
-        }
-        openConnections.add(connection);
-        return connection;
-    }
-
-    /**
-     * Returns the writer session pool for topic writer delegates.
-     * <p>
-     * Writers borrow a pooled session per send, avoiding TCP round-trips for session
-     * creation while maintaining thread safety (JMS sessions are not thread-safe).
-     *
-     * @return the shared writer connection pool
-     */
-    ConnectionFactory getWriterPool() {
-        return writerPool;
-    }
-    
-    /**
-     * Closes a JMS connection opened by this resource and removes it from the set closed at
-     * shutdown.
-     * <p>
-     * A failing close is logged and swallowed, so the method can be used on a shutdown path
-     * without guarding it. A null connection is ignored.
-     *
-     * @param connection the connection to close, may be null
-     */
-    protected void closeConnection(Connection connection) {
-        if (connection != null) {
-            try {
-                connection.close();
-            } catch (JMSException e) {
-                log.warn("Error closing JMS connection");
-            }
-            openConnections.remove(connection);
-        }
+    BrokerSession newSession(boolean transacted, int acknowledgeMode) {
+        return connections.session(disturbance, transacted, acknowledgeMode);
     }
 
     /**
@@ -360,25 +280,50 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         return new ArtemisTopicWriterDelegate<>(this, context);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The topic has failed while its broker is disturbed. The broker is not asked for this: the
+     * topic knows of a disturbance from the attempts of its readers and writers, so one that
+     * nobody uses notices an outage only with the next attempt.
+     */
     @Override
     protected UsageState getWriteUsageState() {
-        // Lightweight check if we can create a session? 
-        // Or simply assume ACTIVE if brokerStarted.
-        // For now, assume ACTIVE if no recent errors.
-        return UsageState.ACTIVE;
+        return disturbance.isOngoing() ? UsageState.FAILED : UsageState.ACTIVE;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The same as for writing: a disturbance of the broker is one for readers and writers alike.
+     */
     @Override
     protected UsageState getReadUsageState() {
-        return UsageState.ACTIVE;
+        return getWriteUsageState();
     }
     
     @Override
-    protected void onSimulationRunSet(String simulationRunId) {
+    protected void onSimulationRunSet(String simulationRunId) throws InterruptedException {
         // Physically isolate topics by runId to prevent consumers from reading
         // messages from a different simulation run.
         if (simulationRunId != null && !simulationRunId.trim().isEmpty()) {
-            this.effectiveTopicName = this.baseTopicName + "_" + simulationRunId.trim();
+            // The topic takes the name of the run only once it is set up for it: a set-up that is
+            // broken off leaves the name the topic had
+            String runTopicName = this.baseTopicName + "_" + simulationRunId.trim();
+            while (true) {
+                try {
+                    storeMessagesSentBeforeTheFirstConsumerGroup(runTopicName);
+                    disturbance.attemptSucceeded();
+                    break;
+                } catch (BrokerManagementException e) {
+                    if (CauseChain.isInterruptInduced(e)) {
+                        throw new InterruptedException("Interrupted while setting the topic up for the run");
+                    }
+                    disturbance.attemptFailed(e.getMessage());
+                    Thread.sleep(retryIntervalMs());
+                }
+            }
+            this.effectiveTopicName = runTopicName;
             log.debug("Artemis topic for '{}' is now physically isolated for runId '{}'. Effective topic name: {}",
                 baseTopicName, simulationRunId, effectiveTopicName);
         } else {
@@ -408,168 +353,149 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     // =========================================================================
 
     /**
-     * Returns whether journal retention is enabled for this resource's broker.
+     * Makes sure that no message of this run is lost while no consumer group is subscribed.
      * <p>
-     * <b>Thread Safety:</b> Safe to call from any thread (delegates to
-     * {@link EmbeddedBrokerRegistry#isJournalRetentionEnabled(int)}).
+     * Artemis keeps a message only for the consumer groups that are subscribed when it is sent.
+     * While no group is subscribed, Artemis throws every message away. A run that was recorded
+     * without indexers could then never be indexed.
+     * <p>
+     * This method creates one extra queue on the topic, before the first message is sent. With
+     * it Artemis writes every message to its journal, and a consumer group that subscribes later
+     * gets the messages from there.
+     * <p>
+     * Nobody reads the extra queue. Artemis keeps only the newest message in it, so it does not
+     * grow.
      *
-     * @return true if retention is enabled and replay is available
+     * @param topicName the name of the topic at the broker
      */
-    boolean isJournalRetentionEnabled() {
-        return EmbeddedBrokerRegistry.isJournalRetentionEnabled(serverId);
+    private void storeMessagesSentBeforeTheFirstConsumerGroup(String topicName) {
+        broker.createQueue(QueueConfiguration.of(topicName + ".stored")
+            .setAddress(topicName).setAutoCreateAddress(true)
+            .setRoutingType(RoutingType.MULTICAST).setDurable(true).setRingSize(1L));
     }
 
     /**
-     * Returns the embedded Artemis server instance for management operations.
-     * <p>
-     * Used by reader delegates to query queue existence and trigger replay.
-     * <p>
-     * <b>Thread Safety:</b> Safe to call from any thread (delegates to
-     * {@link EmbeddedBrokerRegistry#getServer(int)}).
+     * What this resource knows about a disturbance of its broker. Its readers and writers report
+     * their attempts here.
      *
-     * @return the ActiveMQServer, or null if broker not started or external broker used
+     * @return the resource's disturbance record
      */
-    ActiveMQServer getEmbeddedServer() {
-        return EmbeddedBrokerRegistry.getServer(serverId);
+    Disturbance disturbance() {
+        return disturbance;
     }
 
     /**
-     * Checks if a queue exists in the broker.
-     * <p>
-     * FAIL FAST: If we cannot determine queue existence, we throw an exception.
-     * We must NOT guess - both wrong guesses lead to silent failures:
-     * <ul>
-     *   <li>Assuming "exists" when it doesn't → Consumer misses all historical messages</li>
-     *   <li>Assuming "not exists" when it does → Consumer replays millions of messages unnecessarily</li>
-     * </ul>
-     * <p>
-     * <b>Thread Safety:</b> Safe to call concurrently. Broker handles synchronization.
+     * How long to wait before an operation that failed is tried again: the interval at which the
+     * connection itself is tried again.
      *
-     * @param queueName the internal queue name (format: "topicName::subscriptionName"), must not be null
-     * @return true if queue exists, false if it definitely does not exist
-     * @throws UnsupportedOperationException if external broker is used (JMX not implemented)
-     * @throws RuntimeException if queue existence cannot be determined due to broker error
+     * @return the interval in milliseconds
+     */
+    long retryIntervalMs() {
+        return connections.retryIntervalMs();
+    }
+
+    /**
+     * Whether the broker has a queue of the given name. A reader asks this before it subscribes,
+     * to tell a consumer group that is new from one the broker already knows.
+     *
+     * @param queueName the name of the queue (the subscription name)
+     * @return true if the queue exists
+     * @throws BrokerManagementException if the broker cannot be asked; the reader then tries
+     *                                   again and neither subscribes nor replays before it knows
      */
     boolean queueExistsInBroker(String queueName) {
-        ActiveMQServer server = getEmbeddedServer();
-
-        try {
-            String[] queueNames;
-
-            if (server != null) {
-                // Embedded: Direct access via management control
-                queueNames = server.getActiveMQServerControl().getQueueNames();
-            } else {
-                // External broker: Would require JMX - not implemented yet
-                // For now, fail fast with clear error message
-                throw new UnsupportedOperationException(
-                    "Queue existence check for external broker not yet implemented. " +
-                    "External broker support requires JMX configuration.");
-            }
-
-            // Debug: Log what we're looking for and what exists
-            if (log.isDebugEnabled()) {
-                log.debug("Checking for queue '{}' in broker. Existing queues: {}",
-                    queueName, java.util.Arrays.toString(queueNames));
-            }
-
-            for (String existing : queueNames) {
-                if (existing.equals(queueName)) {
-                    return true;
-                }
-            }
-            return false;
-
-        } catch (UnsupportedOperationException e) {
-            // Re-throw our own exception
-            throw e;
-        } catch (Exception e) {
-            // FAIL FAST: We cannot guess.
-            // - Wrong "exists" → Consumer misses all historical messages
-            // - Wrong "not exists" → Consumer replays millions of messages unnecessarily
-            // Both are silent failures that can go unnoticed for days.
-            // Better: Fail loudly, user sees problem immediately.
-            String errorMsg = String.format(
-                "Cannot determine if queue '%s' exists in broker. " +
-                "Broker query failed: %s. " +
-                "Consumer cannot start safely - fix broker connectivity first.",
-                queueName, e.getMessage());
-            log.error(errorMsg);
-            throw new RuntimeException(errorMsg, e);
-        }
+        return broker.queueExists(queueName);
     }
 
     /**
-     * Registers a subscription in the in-memory registry.
-     * <p>
-     * Returns true if this is the first time we've seen this subscription
-     * in the current JVM lifetime. Used as fast-path before broker query.
-     * <p>
-     * <b>Thread Safety:</b> Safe to call concurrently (uses ConcurrentHashMap).
+     * Names a subscription for what this JVM remembers about it. The broker is part of the name:
+     * a topic of the same name at another broker has subscriptions of its own.
      *
-     * @param topicName the topic name (address), must not be null
-     * @param subscriptionName the subscription name, must not be null
-     * @return true if newly registered (first time), false if already known
+     * @param topicName the topic
+     * @param subscriptionName the subscription on it
+     * @return the name under which the subscription is remembered
      */
-    static boolean registerSubscriptionInMemory(String topicName, String subscriptionName) {
-        String key = topicName + "::" + subscriptionName;
-        return knownSubscriptions.add(key);
+    String subscriptionKey(String topicName, String subscriptionName) {
+        return brokerUrl + "::" + topicName + "::" + subscriptionName;
     }
 
     /**
-     * Clears the static in-memory subscription registry.
+     * Whether a subscription needs nothing more in this JVM: it exists in the broker, and it has
+     * the messages it was owed.
+     *
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
+     * @return true if it is settled
+     */
+    static boolean isSubscriptionSettled(String subscription) {
+        return settledSubscriptions.contains(subscription);
+    }
+
+    /**
+     * Notes that a subscription is new and is owed the messages sent before it. The note stays
+     * until {@link #settleSubscription(String)}, so that an attempt that fails after the
+     * subscription was created in the broker still leads to a replay.
+     *
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
+     */
+    static void markHistoryOwed(String subscription) {
+        subscriptionsOwedTheHistory.add(subscription);
+    }
+
+    /**
+     * Whether a subscription is still owed the messages sent before it.
+     *
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
+     * @return true if a replay is still to be done for it
+     */
+    static boolean owesHistory(String subscription) {
+        return subscriptionsOwedTheHistory.contains(subscription);
+    }
+
+    /**
+     * Notes that a subscription exists in the broker and has what it was owed.
+     *
+     * @param subscription the subscription, as {@link #subscriptionKey} names it
+     */
+    static void settleSubscription(String subscription) {
+        settledSubscriptions.add(subscription);
+        subscriptionsOwedTheHistory.remove(subscription);
+    }
+
+    /**
+     * Forgets what this JVM knows about subscriptions.
      * <p>
      * Must be called between tests to prevent stale state from skipping
      * broker queries and replay logic in subsequent test runs.
      */
     static void resetKnownSubscriptionsForTesting() {
-        knownSubscriptions.clear();
+        settledSubscriptions.clear();
+        subscriptionsOwedTheHistory.clear();
     }
 
     /**
-     * Triggers replay of all retained messages from the journal to a queue.
-     * <p>
-     * This copies ALL messages from the retention journal that were sent to
-     * the specified address into the target queue. Used when a new consumer
-     * group is detected to give it all historical messages.
-     * <p>
-     * <b>Thread Safety:</b> Safe to call concurrently. Artemis handles
-     * internal synchronization.
+     * Has the broker deliver the messages it retains for an address once more, into one queue of
+     * that address. Used when a consumer group is new, to give it the messages sent before it
+     * subscribed.
      *
-     * @param addressName the address (topic) to replay from, must not be null
-     * @param queueName the queue to replay into (the subscription name, e.g., "batch-topic_analytics_runId"), must not be null
-     * @throws Exception if replay fails or broker is unavailable
+     * @param addressName the address (topic) whose retained messages to deliver again
+     * @param queueName the queue to deliver them into (the subscription name)
+     * @return true if the broker replays; false if it keeps no retention journal
+     * @throws BrokerManagementException if the replay fails or the broker cannot be asked
      */
-    void triggerReplay(String addressName, String queueName) throws Exception {
-        ActiveMQServer server = getEmbeddedServer();
-        if (server == null) {
-            // Returning here would hand the caller a consumer that quietly starts at the end of
-            // the stream. Replay exists so that a newly added consumer group works through the
-            // history; without a broker to replay from, that promise cannot be kept and the
-            // caller must learn it now rather than from incomplete results later.
-            throw new IllegalStateException(
-                "Cannot replay retained messages for queue '" + queueName + "': no embedded "
-                + "broker for serverId=" + serverId + ". Replay requires an in-VM broker; "
-                + "external brokers would need JMX-based replay, which is not implemented.");
-        }
-
-        log.debug("Replaying retained messages from address '{}' to queue '{}'...",
-            addressName, queueName);
-
+    boolean triggerReplay(String addressName, String queueName) {
+        log.debug("Replaying retained messages from address '{}' to queue '{}'...", addressName, queueName);
         long startTime = System.currentTimeMillis();
-
-        // Replay all messages (no date filter, no message filter)
-        // Parameters: start (null = beginning), end (null = now), address, target, filter (null = all)
-        server.replay(
-            null,           // start date: null = from beginning
-            null,           // end date: null = until now
-            addressName,    // source address (topic name)
-            queueName,      // target queue (subscription name)
-            null            // filter: null = replay ALL messages
-        );
-
-        long duration = System.currentTimeMillis() - startTime;
-        log.debug("Replay completed for queue '{}' in {} ms", queueName, duration);
+        boolean replayed = broker.replay(addressName, queueName);
+        if (replayed) {
+            log.debug("Replay for queue '{}' completed after {} ms", queueName, System.currentTimeMillis() - startTime);
+        } else {
+            log.warn("The broker of topic '{}' keeps no retention journal: consumer group queue '{}' receives only "
+                + "the messages sent from now on, none that were sent before it subscribed", addressName, queueName);
+            recordError("NO_RETENTION_JOURNAL", "The broker keeps no retention journal",
+                "Topic: " + addressName + ", Queue: " + queueName
+                    + ". Messages sent before the consumer group subscribed are not delivered to it.");
+        }
+        return replayed;
     }
 
     @Override
@@ -588,31 +514,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             log.debug("Artemis watchdog stopped for '{}'", getResourceName());
         }
         
+        // The connections first: a connection that has lost the broker is given up, and every
+        // call that waits on it returns. What follows then finds its sessions closed already
+        // and waits for nothing.
+        connections.close();
+
         super.close(); // Closes delegates (readers/writers)
 
-        // Stop writer pool first (returns pooled connections/sessions)
-        try {
-            writerPool.stop();
-        } catch (Exception e) {
-            log.debug("Error stopping writer pool: {}", e.getMessage());
-        }
+        broker.close();
 
-        // Close all tracked reader connections
-        for (Connection conn : openConnections) {
-            try {
-                conn.close();
-            } catch (Exception e) {
-                // Ignore connection close errors during shutdown
-            }
-        }
-        openConnections.clear();
         readerDelegates.clear();
-
-        // Close the underlying factory (releases server locator, Netty transport channels)
-        try {
-            connectionFactory.close();
-        } catch (Exception e) {
-            log.debug("Error closing connection factory: {}", e.getMessage());
-        }
     }
 }

@@ -1,49 +1,35 @@
 package org.evochora.datapipeline.resources.queues;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Iterator;
+import java.io.UncheckedIOException;
+import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Predicate;
 
 import jakarta.jms.BytesMessage;
-import jakarta.jms.Connection;
-import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSException;
-import jakarta.jms.MessageConsumer;
-import jakarta.jms.MessageProducer;
-import jakarta.jms.Queue;
-import jakarta.jms.Session;
 
-import org.apache.activemq.artemis.api.core.SimpleString;
-import org.apache.activemq.artemis.core.server.ActiveMQServer;
-import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
-import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
-import org.messaginghub.pooled.jms.JmsPoolConnectionFactory;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
-import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
-import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
-import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
-import org.evochora.datapipeline.resources.AbstractResource;
-import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.datapipeline.resources.Disturbance;
+import org.evochora.datapipeline.resources.broker.BrokerConnections;
+import org.evochora.datapipeline.resources.broker.BrokerManagement;
+import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
-import org.evochora.datapipeline.resources.queues.wrappers.DirectInputQueueWrapper;
-import org.evochora.datapipeline.resources.queues.wrappers.DirectOutputQueueWrapper;
-import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
-import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueProducer;
-import org.evochora.util.CauseChain;
+import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
+import org.evochora.datapipeline.utils.compression.CompressionException;
+import org.evochora.datapipeline.utils.compression.ICompressionCodec;
+import org.evochora.datapipeline.utils.compression.NoneCodec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,7 +37,6 @@ import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * Artemis JMS-backed queue that stores messages off-heap (journal/memory-mapped files),
@@ -67,18 +52,20 @@ import com.typesafe.config.ConfigFactory;
  * for native byte-based backpressure. When the address size exceeds the configured byte limit,
  * the broker withholds producer credits and {@code send()} blocks until consumers free space.
  * <p>
- * <strong>Streaming consumption:</strong> The consumer session uses {@code SESSION_TRANSACTED}
- * for receive-then-acknowledge semantics. {@link #receiveBatch(int, long, TimeUnit)} receives
- * N messages during a token-locked phase, eagerly calling {@code reset()} on each to force
- * body download (preventing Artemis's {@code discardBody()} from evicting previous bodies).
- * The returned {@link StreamingBatch} iterator lazily deserializes payloads one at a time.
- * Peak heap: {@code N × serializedSize + 1 × deserializedSize}.
+ * <strong>Consumers:</strong> The resource does not read from the queue itself. Every service
+ * bound to it for reading gets an {@link ArtemisQueueConsumer} with a transacted session of its
+ * own, so that what one service commits or hands back is its own batch only. A consumer takes
+ * N messages while it is the one consumer the broker serves and returns a
+ * {@link org.evochora.datapipeline.api.resources.queues.StreamingBatch} whose iterator
+ * deserializes the payloads one at a time. Peak heap per consumer:
+ * {@code N × serializedSize + 1 × deserializedSize}.
  * <p>
- * <strong>Token-Queue Drain Lock:</strong> A second JMS queue ({@code {queueName}.drain-lock})
- * holds exactly one persistent token message. {@link #receiveBatch} acquires the token before
- * receiving messages, ensuring only one consumer receives at a time. The token is released
- * after the receive phase (before iteration/processing), preserving parallelism for the
- * write phase.
+ * <strong>One consumer takes at a time:</strong> the queue is exclusive. The broker gives its
+ * messages to one of the registered consumers only, until that one leaves, and a consumer
+ * registers for the time it takes one batch. A batch therefore holds messages that follow one
+ * another in the queue, whichever process the consumers run in, and a consumer whose connection
+ * breaks ends its turn with it. The consumers process their batches after they have left, in
+ * parallel.
  * <p>
  * <strong>Dual-Mode Deployment:</strong> Works both in-process ({@code vm://0}) with
  * zero-copy InVM transport and distributed ({@code tcp://host:port}) for cloud deployment.
@@ -86,25 +73,35 @@ import com.typesafe.config.ConfigFactory;
  * <strong>Serialization:</strong> Uses {@code google.protobuf.Any} to wrap messages,
  * embedding the type URL for dynamic deserialization without requiring a parser parameter.
  * <p>
- * <strong>JMS Session Threading:</strong>
- * <ul>
- *   <li>Producer: Session pooling via {@link JmsPoolConnectionFactory} — each send borrows
- *       a pooled session, creates a producer, sends, then returns the session to the pool.</li>
- *   <li>Consumer: Single long-lived session with {@code SESSION_TRANSACTED} — messages
- *       are received but not acknowledged until {@code commit()} is called.</li>
- *   <li>Token: Separate long-lived session with {@code AUTO_ACKNOWLEDGE} (token is consumed
- *       on receive and re-sent on release).</li>
- * </ul>
+ * <strong>Producers:</strong> The resource does not send to the queue itself either. Every
+ * service bound to it for writing gets an {@link ArtemisQueueProducer}.
+ * <p>
+ * <strong>Connections:</strong> every producer and every consumer has a connection of its own
+ * with a session it keeps, a consumer a {@code SESSION_TRANSACTED} one that only its own thread
+ * uses. What the resource asks its broker goes over the connection of its management access.
+ * <p>
+ * <strong>Broker figures:</strong> how many bytes and messages the queue holds only the broker
+ * knows. A thread of the resource asks for both at the interval of
+ * {@code metricsRefreshIntervalMs} and keeps the last answer; the metrics and the usage
+ * states read that answer and never ask the broker themselves. They are therefore up to one
+ * interval old. While no answer is kept, before the first one and while the broker cannot be
+ * asked, the two metrics are left out and the usage state is {@code FAILED}.
  *
  * @param <T> Protobuf message type held in the queue
  */
-public class ArtemisQueueResource<T extends Message> extends AbstractResource
-        implements IContextualResource, IInputQueueResource<T>, IOutputQueueResource<T>,
-                   IMemoryEstimatable, AutoCloseable {
+public class ArtemisQueueResource<T extends Message> extends AbstractQueueResource<T>
+        implements IMemoryEstimatable, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
     private final String brokerUrl;
+
+    /** Whether the broker is away, and the lines in the log that tell of it. */
+    private final Disturbance disturbance;
+
+    /** The codec a message is compressed with before it is sent, and whether it changes the bytes at all. */
+    private final ICompressionCodec compression;
+    private final boolean compresses;
     private final int serverId;
     private final String queueName;
     private final long maxSizeBytes;
@@ -112,125 +109,86 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     private final int coalescingDelayMs;
     private final long estimatedBytesPerItem;
 
-    private final ActiveMQConnectionFactory connectionFactory;
 
-    // Producer: pooled session factory — each send borrows a session from the pool
-    private final JmsPoolConnectionFactory producerPool;
+    // The connections to the broker, of which every producer, consumer and the management access opens its own
+    private final BrokerConnections connections;
 
-    // Consumer: dedicated connection + long-lived transacted session
-    private final Connection consumerConnection;
-    private final Session consumerSession;
-    private final MessageConsumer dataConsumer;
+    // What the resource asks its broker beyond sending and receiving
+    private final BrokerManagement broker;
 
-    // Token queue for drain lock (distributed mutex across JVMs)
-    private final Session tokenSession;
-    private final MessageConsumer tokenConsumer;
-    private final MessageProducer tokenProducer;
+    /** The thread that asks the broker for the queue's figures; absent while the construction has not reached it. */
+    private final ScheduledExecutorService figuresRefresh;
 
-    // Throughput tracking
-    private final int metricsWindowSeconds;
-    private final SlidingWindowCounter throughputCounter;
-
-    // Local drain lock: serializes JMS session access within the same JVM.
-    // JMS sessions are NOT thread-safe, so concurrent consumers in the same JVM
-    // must be serialized via this lock. The token queue adds cross-JVM serialization
-    // for distributed deployment.
-    private final Object drainLock = new Object();
-
-    // Track all connections for shutdown
-    private final Set<Connection> openConnections = ConcurrentHashMap.newKeySet();
+    /** The figures of the last refresh, or null while the broker could not be asked. */
+    private volatile BrokerFigures figures;
 
     /**
      * Creates a new Artemis-backed queue resource.
      *
-     * @param name    Resource name (used as default queue name if not specified)
-     * @param options Configuration options:
-     *                <ul>
-     *                  <li>{@code brokerUrl} - Artemis broker URL (default: "vm://0")</li>
-     *                  <li>{@code queueName} - JMS queue name (default: resource name)</li>
-     *                  <li>{@code maxSizeBytes} - Maximum address size in bytes before BLOCK (default: 1 GB)</li>
-     *                  <li>{@code producerWindowSize} - Producer credit window in bytes (default: 0 = Artemis default 64 KB)</li>
-     *                  <li>{@code coalescingDelayMs} - Delay for batch coalescing (default: 0)</li>
-     *                  <li>{@code metricsWindowSeconds} - Throughput calculation window (default: 30)</li>
-     *                  <li>{@code estimatedBytesPerItem} - Override for memory estimation (default: 0 = auto)</li>
-     *                </ul>
+     * @param name    the resource's name
+     * @param options the resource's options, as {@link ArtemisQueueOptions} reads them
+     * @throws IllegalArgumentException if an option is missing or out of its range
      */
     public ArtemisQueueResource(String name, Config options) {
-        super(name, options);
-        Config defaults = ConfigFactory.parseMap(Map.of(
-            "maxSizeBytes", 1073741824L, // 1 GB — off-heap journal storage, not Java heap
-            "coalescingDelayMs", 0,
-            "metricsWindowSeconds", 30
-        ));
-        Config finalConfig = options.withFallback(defaults);
+        this(name, options, ArtemisQueueOptions.fromConfig(name, options));
+    }
 
-        this.brokerUrl = finalConfig.hasPath("brokerUrl") ? finalConfig.getString("brokerUrl") : "vm://0";
+    private ArtemisQueueResource(String name, Config options, ArtemisQueueOptions queueOptions) {
+        super(name, options, queueOptions.metricsWindowSeconds());
+        this.brokerUrl = queueOptions.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.queueName = finalConfig.hasPath("queueName") ? finalConfig.getString("queueName") : name;
-        this.maxSizeBytes = finalConfig.getLong("maxSizeBytes");
-        this.producerWindowSize = finalConfig.hasPath("producerWindowSize")
-            ? finalConfig.getInt("producerWindowSize") : 0;
-        this.coalescingDelayMs = finalConfig.getInt("coalescingDelayMs");
-        this.metricsWindowSeconds = finalConfig.getInt("metricsWindowSeconds");
-        this.estimatedBytesPerItem = finalConfig.hasPath("estimatedBytesPerItem")
-            ? finalConfig.getLong("estimatedBytesPerItem") : 0;
-
-        if (maxSizeBytes <= 0) {
-            throw new IllegalArgumentException("maxSizeBytes must be positive for resource '" + name + "'.");
-        }
-        if (coalescingDelayMs < 0) {
-            throw new IllegalArgumentException("coalescingDelayMs cannot be negative for resource '" + name + "'.");
-        }
-        if (estimatedBytesPerItem < 0) {
-            throw new IllegalArgumentException("estimatedBytesPerItem cannot be negative for resource '" + name + "'.");
+        this.queueName = queueOptions.queueName();
+        this.maxSizeBytes = queueOptions.maxSizeBytes();
+        this.producerWindowSize = queueOptions.producerWindowSize();
+        this.coalescingDelayMs = queueOptions.coalescingDelayMs();
+        this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
+        this.disturbance = new Disturbance(log,
+            "Queue resource '" + name + "' (broker " + brokerUrl + ")", this::recordError);
+        this.compression = queueOptions.compression();
+        this.compresses = !(compression instanceof NoneCodec);
+        try {
+            // Fails here, at startup, where the codec's native library cannot be loaded
+            compression.validateEnvironment();
+        } catch (CompressionException e) {
+            throw new IllegalStateException("Compression cannot be used for queue resource '" + name + "': "
+                + e.getMessage(), e);
         }
         requireEmbeddedBrokerIfInVm(name);
 
-        this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
-
-        // Configure queue-specific address settings (BLOCK policy with byte-based limit)
-        configureQueueAddressSettings();
-
-        // Purge stale messages from a previous run (broker persistence survives restarts,
-        // but downstream consumers expect a fresh simulationRunId per run)
-        purgeStaleMessages();
+        // No consumer buffers messages ahead of its receive: a consumer is open only while it
+        // takes one batch, and what it had buffered beyond that would go back to the queue when
+        // it closes.
+        this.connections = new BrokerConnections(brokerUrl, queueOptions.username(), queueOptions.password(),
+            0, producerWindowSize);
 
         try {
-            this.connectionFactory = new ActiveMQConnectionFactory(brokerUrl);
-            if (producerWindowSize > 0) {
-                this.connectionFactory.setProducerWindowSize(producerWindowSize);
+            // What the resource asks its broker goes over a connection of the management access;
+            // every consumer has one of its own
+            this.broker = new BrokerManagement(connections, disturbance);
+
+            // Configure queue-specific address settings (BLOCK policy with byte-based limit)
+            configureQueueAddressSettings();
+
+            // Before any service of this node reads from the queue
+            if (queueOptions.emptyOnStart()) {
+                purgeStaleMessages();
             }
 
-            // Producer pool: wraps the raw factory to pool sessions for send operations
-            this.producerPool = new JmsPoolConnectionFactory();
-            this.producerPool.setConnectionFactory(connectionFactory);
-            this.producerPool.setMaxConnections(1);
-            this.producerPool.start();
-
-            // Consumer connection + long-lived TRANSACTED session
-            // Messages are received but not acknowledged until session.commit()
-            this.consumerConnection = createTrackedConnection();
-            this.consumerSession = consumerConnection.createSession(true, Session.SESSION_TRANSACTED);
-            Queue dataQueue = consumerSession.createQueue(queueName);
-            this.dataConsumer = consumerSession.createConsumer(dataQueue);
-
-            // Token queue connection (separate session for isolation, AUTO_ACKNOWLEDGE)
-            String tokenQueueName = queueName + ".drain-lock";
-            this.tokenSession = consumerConnection.createSession(false, Session.AUTO_ACKNOWLEDGE);
-            Queue tokenQueue = tokenSession.createQueue(tokenQueueName);
-            this.tokenConsumer = tokenSession.createConsumer(tokenQueue);
-            this.tokenProducer = tokenSession.createProducer(tokenQueue);
-            this.tokenProducer.setDeliveryMode(DeliveryMode.PERSISTENT);
-
-            // Seed the token queue with exactly one token if empty
-            seedTokenIfEmpty(tokenQueueName);
+            this.figuresRefresh = Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "artemis-queue-figures-" + name);
+                thread.setDaemon(true);
+                return thread;
+            });
+            figuresRefresh.scheduleWithFixedDelay(this::refreshFigures,
+                0, queueOptions.metricsRefreshIntervalMs(), TimeUnit.MILLISECONDS);
 
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
 
-        } catch (JMSException e) {
-            // Clean up any connections created before the failure.
-            // close() iterates openConnections and cascades to sessions/consumers/producers.
+        } catch (JMSException | RuntimeException e) {
+            // Nobody gets hold of a resource whose construction failed, so what it has opened
+            // so far is closed here. A connection left open would go on reporting disturbances
+            // in the name of a queue the node does not have.
             try {
                 close();
             } catch (Exception closeEx) {
@@ -244,21 +202,15 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     /**
      * Rejects an in-VM broker URL whose broker is not running.
      * <p>
-     * For a {@code vm://N} URL there can be no external broker, so a missing one is always a
-     * misconfiguration or a wrong startup order — the broker process has to start before the
-     * pipeline. Without this check the resource comes up anyway and behaves as if it talked to an
-     * external broker: no address settings, so no byte limit and no backpressure; no purge, so
-     * messages from an earlier run are delivered into this one; and no metrics. None of that is
-     * reported above debug level.
-     * <p>
-     * External broker URLs are left alone here, where no embedded broker is expected in the first
-     * place.
+     * For a {@code vm://N} URL the broker runs in this process, so a missing one is always a
+     * misconfiguration or a wrong startup order: the broker process has to start before the
+     * pipeline. The check names that cause, where the failed connection alone would not.
      *
      * @param name the resource name, for the message
      * @throws IllegalStateException if an in-VM broker is configured but not registered
      */
     private void requireEmbeddedBrokerIfInVm(String name) {
-        if (serverId >= 0 && EmbeddedBrokerRegistry.getServer(serverId) == null) {
+        if (serverId >= 0 && !EmbeddedBrokerRegistry.isBrokerStarted(serverId)) {
             throw new IllegalStateException("Resource '" + name + "' is configured for the embedded broker at '"
                 + brokerUrl + "', but no broker with serverId=" + serverId + " is running. "
                 + "The broker process must start before the pipeline.");
@@ -266,112 +218,47 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     }
 
     /**
-     * Configures BLOCK-based address settings for the data queue.
+     * Sets the rules the broker applies to the data queue, before the queue is created.
      * <p>
      * Unlike topics (which use PAGE policy to never block producers), queues use BLOCK
      * policy to provide backpressure. The queue depth is limited by byte size
      * ({@code maxSizeBytes}), enforced natively via Artemis producer credits.
      * <p>
-     * The token queue inherits global "#" defaults (PAGE policy). It only ever holds 0-1
-     * messages, so no special address settings are needed.
+     * The queue is exclusive, so that only one consumer takes messages at a time.
      */
     private void configureQueueAddressSettings() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            log.debug("No embedded server available for address settings - using broker defaults");
-            return;
-        }
-
-        // Data queue: BLOCK policy with byte-based limit
-        AddressSettings dataSettings = new AddressSettings();
-        dataSettings.setAddressFullMessagePolicy(AddressFullMessagePolicy.BLOCK);
-        dataSettings.setMaxSizeBytes(maxSizeBytes);
-        dataSettings.setMaxSizeMessages(-1); // Disable message-count limit, use byte size only
-        dataSettings.setDefaultMaxConsumers(-1); // Unlimited consumers
-        server.getAddressSettingsRepository().addMatch(queueName, dataSettings);
-
-        // Token queue: inherits global "#" settings (PAGE policy).
-        // The token queue only ever holds 0-1 messages, so no special settings needed.
+        // Artemis rejects settings whose page size is not below the size limit, and assumes its
+        // default page size where none is named. An address that blocks never pages.
+        long pageSizeBytes = Math.min(AddressSettings.DEFAULT_PAGE_SIZE, maxSizeBytes - 1);
+        broker.setAddressSettings(queueName, "{\"addressFullMessagePolicy\":\"BLOCK\""
+            + ",\"maxSizeBytes\":" + maxSizeBytes
+            + ",\"maxSizeMessages\":-1"       // no limit by message count, the byte size alone counts
+            + ",\"defaultMaxConsumers\":-1"   // any number of consumers
+            + ",\"defaultExclusiveQueue\":true" // the broker gives messages to one consumer at a time
+            + ",\"pageSizeBytes\":" + pageSizeBytes + "}");
 
         log.debug("Address settings configured: data queue '{}' (BLOCK, maxSizeBytes={})",
             queueName, maxSizeBytes);
     }
 
     /**
-     * Purges all persisted messages from the data queue.
+     * Removes what an earlier run left in the queue.
      * <p>
-     * When the broker uses persistent storage, messages from a previous simulation run
-     * may still be in the queue after a restart. These stale messages would cause
-     * {@code simulationRunId} mismatch errors in downstream consumers.
+     * A node whose simulation engine fills the queue starts with an empty queue: the engine
+     * begins a new run or continues from the storage, and the chunks still in the queue are stale
+     * either way. They have to be gone before a persistence service of the node reads, which
+     * starts before the engine does; a chunk of an earlier run would tie it to that run.
      * <p>
-     * Only purges the data queue, not the drain-lock token queue
-     * (which is handled independently by {@link #seedTokenIfEmpty}).
+     * A node that only persists what the engine of another node sends must not do this: the
+     * chunks in the queue are the ones it is there to write. Whether a node empties the queue is
+     * therefore an option of the resource, since the resource cannot tell which kind of node it
+     * is created in.
      */
     private void purgeStaleMessages() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            log.warn("Cannot purge stale messages from queue '{}': no embedded server available "
-                + "(purgeOnStartup requires an embedded broker)", queueName);
-            return;
+        int deleted = broker.removeAllMessages(queueName);
+        if (deleted > 0) {
+            log.info("Purged {} stale messages from queue '{}'", deleted, queueName);
         }
-        try {
-            var queue = server.locateQueue(SimpleString.of(queueName));
-            if (queue != null && queue.getMessageCount() > 0) {
-                int deleted = queue.deleteAllReferences();
-                log.info("Purged {} stale messages from queue '{}'", deleted, queueName);
-            }
-        } catch (Exception e) {
-            log.error("Failed to purge stale messages from queue '{}'", queueName);
-            throw new RuntimeException("Failed to purge stale messages from queue: " + queueName, e);
-        }
-    }
-
-    /**
-     * Seeds the token queue with exactly one persistent token message if it is currently empty.
-     * <p>
-     * Uses a non-blocking receive to check if a token exists, then either returns it
-     * or creates a new one. The token is a persistent empty BytesMessage that survives
-     * broker restarts.
-     *
-     * @param tokenQueueName the token queue name (for logging)
-     * @throws JMSException if JMS operations fail
-     */
-    private void seedTokenIfEmpty(String tokenQueueName) throws JMSException {
-        // Try to receive existing token (non-blocking)
-        // With AUTO_ACKNOWLEDGE, receiving the token also acknowledges it.
-        jakarta.jms.Message existingToken = tokenConsumer.receiveNoWait();
-
-        if (existingToken != null) {
-            // Token exists (already acknowledged by AUTO_ACKNOWLEDGE) — re-send to put it back
-            BytesMessage newToken = tokenSession.createBytesMessage();
-            tokenProducer.send(newToken);
-            log.debug("Token queue '{}' already seeded (re-sent existing token)", tokenQueueName);
-        } else {
-            // No token found — seed with a new one
-            BytesMessage token = tokenSession.createBytesMessage();
-            tokenProducer.send(token);
-            log.debug("Token queue '{}' seeded with initial token", tokenQueueName);
-        }
-    }
-
-    // =========================================================================
-    // Connection Management
-    // =========================================================================
-
-    /**
-     * Creates a tracked JMS connection.
-     * <p>
-     * All created connections are tracked for cleanup during {@link #close()}.
-     * Connections are started immediately to allow consuming.
-     *
-     * @return a started JMS connection
-     * @throws JMSException if connection creation fails
-     */
-    private Connection createTrackedConnection() throws JMSException {
-        Connection connection = connectionFactory.createConnection();
-        connection.start();
-        openConnections.add(connection);
-        return connection;
     }
 
     // =========================================================================
@@ -387,8 +274,18 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @param element the Protobuf message to serialize
      * @return serialized bytes
      */
-    private byte[] serialize(T element) {
-        return Any.pack(element).toByteArray();
+    byte[] serialize(T element) {
+        byte[] serialized = Any.pack(element).toByteArray();
+        if (!compresses) {
+            return serialized;
+        }
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream(serialized.length / 4);
+        try (OutputStream out = compression.wrapOutputStream(compressed)) {
+            out.write(serialized);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to compress a message for queue '" + queueName + "'", e);
+        }
+        return compressed.toByteArray();
     }
 
     /**
@@ -402,7 +299,21 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @throws InvalidProtocolBufferException if the data is not valid protobuf
      */
     private T deserialize(byte[] data) throws InvalidProtocolBufferException {
-        Any any = Any.parseFrom(data);
+        // What the bytes are decides how they are read, whatever this resource itself sends: a
+        // queue may hold compressed and uncompressed messages side by side.
+        ICompressionCodec sentWith = CompressionCodecFactory.detectFromMagicBytes(data);
+        Any any;
+        if (sentWith instanceof NoneCodec) {
+            any = Any.parseFrom(data);
+        } else {
+            try (InputStream in = sentWith.wrapInputStream(new ByteArrayInputStream(data))) {
+                any = Any.parseFrom(in);
+            } catch (InvalidProtocolBufferException e) {
+                throw e;
+            } catch (IOException e) {
+                throw new InvalidProtocolBufferException("Cannot unpack a compressed message: " + e.getMessage());
+            }
+        }
 
         // Extract fully qualified class name from type URL
         // Format: "type.googleapis.com/org.evochora.datapipeline.api.contracts.TickDataChunk"
@@ -434,479 +345,131 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @throws JMSException if JMS operations fail
      * @throws InvalidProtocolBufferException if deserialization fails
      */
-    private T extractPayload(jakarta.jms.Message msg) throws JMSException, InvalidProtocolBufferException {
+    T extractPayload(jakarta.jms.Message msg) throws JMSException, InvalidProtocolBufferException {
         if (!(msg instanceof BytesMessage bytesMsg)) {
             throw new JMSException("Expected BytesMessage, got: " + msg.getClass().getName());
         }
 
-        // Body is already available: reset() was called eagerly after receive()
-        // in receiveBatch/receiveAvailable to force large message chunk download.
-        // This second reset() is a no-op (already in read mode).
+        // Body is already available: the consumer called reset() right after the receive to
+        // force the download of a large message. This second reset() is a no-op.
         bytesMsg.reset();
         byte[] data = new byte[(int) bytesMsg.getBodyLength()];
         bytesMsg.readBytes(data);
         return deserialize(data);
     }
 
-    // =========================================================================
-    // IOutputQueueResource — Producer Methods
-    // =========================================================================
-
-    /**
-     * {@inheritDoc}
-     * <p>
-     * Non-blocking offer. Checks the address size via Artemis server API and returns
-     * false immediately if the byte limit is reached.
-     */
-    @Override
-    public boolean offer(T element) {
-        if (isQueueAtCapacity()) {
-            return false;
-        }
-        byte[] data = serialize(element);
-        try {
-            sendMessage(data);
-            throughputCounter.recordCount();
-            return true;
-        } catch (JMSException e) {
-            log.warn("Failed to offer message to queue '{}'", queueName);
-            recordError("OFFER_FAILED", "Failed to send message", e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     * <p>
-     * Blocking put. BLOCK policy withholds producer credits when address exceeds maxSizeBytes.
-     */
-    @Override
-    public void put(T element) throws InterruptedException {
-        byte[] data = serialize(element);
-        try {
-            sendMessage(data);
-            throughputCounter.recordCount();
-        } catch (JMSException e) {
-            if (CauseChain.isInterruptInduced(e)) {
-                throw new InterruptedException("put() interrupted");
-            }
-            log.error("Failed to put message to queue '{}'", queueName);
-            throw new RuntimeException("Failed to put message to queue: " + queueName, e);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     * <p>
-     * Blocking offer with timeout. Uses a dedicated connection with callTimeout.
-     */
-    @Override
-    public boolean offer(T element, long timeout, TimeUnit unit) throws InterruptedException {
-        byte[] data = serialize(element);
-        try {
-            sendMessageWithTimeout(data, unit.toMillis(timeout));
-            throughputCounter.recordCount();
-            return true;
-        } catch (JMSException e) {
-            if (CauseChain.isInterruptInduced(e)) {
-                throw new InterruptedException("offer() interrupted");
-            }
-            return false;
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public void putAll(Collection<T> elements) throws InterruptedException {
-        for (T element : elements) {
-            put(element);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public int offerAll(Collection<T> elements) {
-        if (elements == null) {
-            throw new NullPointerException("elements collection cannot be null");
-        }
-        int count = 0;
-        for (T element : elements) {
-            if (element == null) {
-                throw new NullPointerException("collection cannot contain null elements");
-            }
-            if (offer(element)) {
-                count++;
-            } else {
-                break;
-            }
-        }
-        return count;
-    }
-
-    /**
-     * Sends a serialized message to the data queue using a pooled session.
-     */
-    private void sendMessage(byte[] data) throws JMSException {
-        try (Connection conn = producerPool.createConnection()) {
-            conn.start();
-            try (Session session = conn.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-                Queue queue = session.createQueue(queueName);
-                try (MessageProducer producer = session.createProducer(queue)) {
-                    producer.setDeliveryMode(DeliveryMode.PERSISTENT);
-                    BytesMessage message = session.createBytesMessage();
-                    message.writeBytes(data);
-                    producer.send(message);
-                }
-            }
-        }
-    }
-
-    /**
-     * Sends a serialized message using a temporary connection with callTimeout.
-     */
-    private void sendMessageWithTimeout(byte[] data, long timeoutMs) throws JMSException {
-        try (ActiveMQConnectionFactory timeoutFactory = new ActiveMQConnectionFactory(brokerUrl)) {
-            timeoutFactory.setBlockOnDurableSend(true);
-            timeoutFactory.setCallTimeout(timeoutMs);
-            if (producerWindowSize > 0) {
-                timeoutFactory.setProducerWindowSize(producerWindowSize);
-            }
-
-            try (Connection connection = timeoutFactory.createConnection()) {
-                connection.start();
-                try (Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
-                    Queue queue = session.createQueue(queueName);
-                    try (MessageProducer producer = session.createProducer(queue)) {
-                        producer.setDeliveryMode(DeliveryMode.PERSISTENT);
-                        BytesMessage message = session.createBytesMessage();
-                        message.writeBytes(data);
-                        producer.send(message);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Checks if the data queue address has reached its byte-size limit.
-     */
-    private boolean isQueueAtCapacity() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return false; // Can't check, let send proceed (BLOCK policy handles it)
-        }
-        try {
-            var pgStore = server.getPagingManager().getPageStore(SimpleString.of(queueName));
-            if (pgStore != null) {
-                return pgStore.getAddressSize() >= maxSizeBytes;
-            }
-            return false;
-        } catch (Exception e) {
-            return false; // Can't check, let send proceed
-        }
-    }
 
     // =========================================================================
-    // IInputQueueResource — Consumer Methods
+    // What the consumers of this queue share
     // =========================================================================
 
     /**
-     * {@inheritDoc}
-     * <p>
-     * <strong>Token-based batch receive:</strong> Acquires a token from the drain-lock queue
-     * before receiving, ensuring only one consumer receives at a time. This guarantees
-     * non-overlapping consecutive batch ranges with competing consumers.
-     * <p>
-     * <strong>Two-phase design for parallelism:</strong>
-     * <ol>
-     *   <li><strong>Phase 1 (token-locked, fast):</strong> Receive JMS Message references
-     *       (lightweight, ~100 bytes each). No payload deserialization.</li>
-     *   <li><strong>Phase 2 (parallel, no token):</strong> Iterator lazily deserializes
-     *       each message payload one at a time during processing.</li>
-     * </ol>
-     * The token is released after Phase 1, so other consumers can receive their batches
-     * while this consumer is still processing (writing to storage).
-     * <p>
-     * <strong>Transacted session:</strong> The consumer session uses {@code SESSION_TRANSACTED}.
-     * Messages are in-flight until {@link StreamingBatch#commit()} calls {@code session.commit()}.
-     * If processing fails, {@link StreamingBatch#close()} calls {@code session.rollback()},
-     * returning messages to the queue for redelivery.
+     * What this resource knows about a disturbance of its broker. A consumer reports its
+     * attempts to receive here.
      *
-     * @param maxSize maximum number of messages to receive
-     * @param timeout maximum time to wait for at least one message
-     * @param unit    time unit for the timeout parameter
-     * @return a {@link StreamingBatch} containing 0 to {@code maxSize} messages (never null)
-     * @throws InterruptedException if interrupted while waiting for the token or data
+     * @return the resource's disturbance record
      */
-    @Override
-    public StreamingBatch<T> receiveBatch(int maxSize, long timeout, TimeUnit unit)
-            throws InterruptedException {
-        // ATOMIC OPERATION: Entire receive is synchronized to guarantee consecutive ranges.
-        // drainLock serializes JMS session access within the same JVM (sessions are NOT thread-safe).
-        // Token queue adds cross-JVM serialization for distributed deployment.
-        synchronized (drainLock) {
-            long deadlineMs = System.currentTimeMillis() + unit.toMillis(timeout);
-
-            // 1. Acquire drain token (blocks until available or timeout)
-            jakarta.jms.Message token;
-            try {
-                long tokenTimeout = Math.max(0, deadlineMs - System.currentTimeMillis());
-                token = tokenConsumer.receive(tokenTimeout);
-                if (token == null) {
-                    return new ArtemisStreamingBatch(Collections.emptyList()); // Timeout
-                }
-            } catch (JMSException e) {
-                if (CauseChain.isInterruptInduced(e)) {
-                    throw new InterruptedException("receiveBatch() interrupted acquiring token");
-                }
-                log.warn("Failed to acquire drain token on queue '{}'", queueName);
-                recordError("TOKEN_ACQUIRE_FAILED", "Failed to acquire drain token", e.getMessage());
-                return new ArtemisStreamingBatch(Collections.emptyList());
-            }
-
-            try {
-                // 2. Non-blocking receive of immediately available JMS Messages
-                List<jakarta.jms.Message> messages = new ArrayList<>();
-                receiveAvailable(messages, maxSize);
-
-                // If we received something OR if the timeout is zero, we're done
-                if (!messages.isEmpty() || timeout == 0) {
-                    return new ArtemisStreamingBatch(messages);
-                }
-
-                // 3. Queue was empty — wait for at least ONE message to arrive
-                try {
-                    long dataTimeout = Math.max(0, deadlineMs - System.currentTimeMillis());
-                    jakarta.jms.Message first = dataConsumer.receive(dataTimeout);
-                    if (first == null) {
-                        return new ArtemisStreamingBatch(Collections.emptyList()); // Timeout
-                    }
-                    // Force immediate body download for large messages. Artemis's
-                    // ClientConsumerImpl.receive() unconditionally calls discardBody()
-                    // on the previous message — reset() populates writableBuffer, making
-                    // the subsequent discardBody() a no-op and preserving the body.
-                    if (first instanceof BytesMessage bm) {
-                        bm.reset();
-                    }
-                    messages.add(first);
-                } catch (JMSException e) {
-                    if (CauseChain.isInterruptInduced(e)) {
-                        throw new InterruptedException("receiveBatch() interrupted waiting for data");
-                    }
-                    log.warn("Failed to receive from queue '{}'", queueName);
-                    recordError("RECEIVE_FAILED", "Failed to receive message", e.getMessage());
-                    return new ArtemisStreamingBatch(Collections.emptyList());
-                }
-
-                // 4. Adaptive coalescing: only wait if queue is STILL empty (producer is slow)
-                if (coalescingDelayMs > 0 && isDataQueueEmpty()) {
-                    // Intentional Thread.sleep — fixed delay, not condition-wait
-                    Thread.sleep(coalescingDelayMs);
-                }
-
-                // 5. Drain remaining available messages
-                receiveAvailable(messages, maxSize - 1);
-
-                return new ArtemisStreamingBatch(messages);
-
-            } finally {
-                // 6. Release token (always, even on exception)
-                // Token is released HERE — BEFORE iteration/processing
-                releaseToken();
-            }
-        }
+    Disturbance disturbance() {
+        return disturbance;
     }
 
     /**
-     * Non-blocking receive of immediately available JMS messages.
+     * How long to wait before an operation that failed is tried again: the interval at which the
+     * connection itself is tried again.
      *
-     * @param messages list to add messages to
-     * @param max maximum number of messages to receive
-     * @throws InterruptedException if the receive was interrupted, which Artemis reports as a
-     *                              {@link JMSException} wrapping an {@code InterruptedException}
+     * @return the interval in milliseconds
      */
-    private void receiveAvailable(List<jakarta.jms.Message> messages, int max)
-            throws InterruptedException {
-        try {
-            while (messages.size() < max) {
-                jakarta.jms.Message msg = dataConsumer.receiveNoWait();
-                if (msg == null) {
-                    break;
-                }
-                // Force immediate body download for large messages. Artemis's
-                // ClientConsumerImpl.receive() unconditionally calls discardBody()
-                // on the previous message — reset() populates writableBuffer, making
-                // the subsequent discardBody() a no-op and preserving the body.
-                if (msg instanceof BytesMessage bm) {
-                    bm.reset();
-                }
-                messages.add(msg);
-            }
-        } catch (JMSException e) {
-            if (CauseChain.isInterruptInduced(e)) {
-                throw new InterruptedException("receiveAvailable() interrupted draining the queue");
-            }
-            log.warn("Failed during non-blocking receive on queue '{}' (received {} before error): {}",
-                queueName, messages.size(), e.getMessage());
-            recordError("RECEIVE_FAILED", "Failed during batch receive", e.getMessage());
-        }
+    long retryIntervalMs() {
+        return connections.retryIntervalMs();
     }
 
     /**
-     * Checks if the data queue currently has no messages available.
+     * The name of the JMS queue the messages are in.
+     *
+     * @return the queue name
      */
-    private boolean isDataQueueEmpty() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return false; // Can't check, assume non-empty (skip coalescing)
-        }
+    String getQueueName() {
+        return queueName;
+    }
+
+    /**
+     * How long a consumer waits for further messages after the first one of a batch, when the
+     * queue is empty then.
+     *
+     * @return the delay in milliseconds, 0 for none
+     */
+    int coalescingDelayMs() {
+        return coalescingDelayMs;
+    }
+
+    /**
+     * The connections of this queue to its broker, on which a consumer opens the one it works on.
+     *
+     * @return the connections
+     */
+    BrokerConnections connections() {
+        return connections;
+    }
+
+    /**
+     * Counts one consumed message for the queue's throughput.
+     */
+    void recordConsumed() {
+        recordThroughput();
+    }
+
+    /**
+     * Counts one message a producer has sent for the queue's throughput.
+     */
+    void recordSent() {
+        recordThroughput();
+    }
+
+    /**
+     * Whether no message waits in the data queue to be taken. A message a consumer has taken and
+     * not yet acknowledged does not wait, and neither does one the broker holds back for a later
+     * redelivery.
+     *
+     * @return true if no message waits; false if one does or the queue cannot be asked
+     */
+    boolean hasNoWaitingMessage() {
         try {
-            var queueControl = server.locateQueue(SimpleString.of(queueName));
-            if (queueControl != null) {
-                return queueControl.getMessageCount() == 0;
-            }
+            return broker.waitingMessageCount(queueName) == 0;
+        } catch (BrokerManagementException e) {
             return false;
-        } catch (Exception e) {
-            return false; // Can't check, assume non-empty
         }
-    }
-
-    /**
-     * Releases the drain token back to the token queue.
-     */
-    private void releaseToken() {
-        if (Thread.currentThread().isInterrupted()) {
-            return;
-        }
-        JMSException lastException = null;
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            try {
-                // Token was already acknowledged on receive (AUTO_ACKNOWLEDGE).
-                // Send a new token to make it available for the next consumer.
-                BytesMessage newToken = tokenSession.createBytesMessage();
-                tokenProducer.send(newToken);
-                return;
-            } catch (JMSException e) {
-                if (isSessionClosing(e)) {
-                    log.debug("Token release skipped on queue '{}' - session closing", queueName);
-                    return;
-                }
-                lastException = e;
-                log.warn("Failed to release drain token on queue '{}' (attempt {}/3)", queueName, attempt);
-                if (attempt < 3) {
-                    try {
-                        // Intentional Thread.sleep — linear backoff between JMS retries
-                        Thread.sleep(50L * attempt);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
-            }
-        }
-        recordError("TOKEN_RELEASE_FAILED", "Failed to release drain token after 3 attempts",
-            lastException != null ? lastException.getMessage() : "unknown");
-        log.error("Failed to release drain token on queue '{}' after 3 attempts - drain lock is now STUCK", queueName);
-        throw new RuntimeException("Failed to release drain token - lock stuck on queue: " + queueName, lastException);
-    }
-
-    /**
-     * Checks whether a JMSException indicates the session or connection is closing.
-     * Walks the cause chain looking for typical Artemis shutdown indicators.
-     */
-    private static boolean isSessionClosing(Throwable t) {
-        return CauseChain.links(t).stream().anyMatch(link ->
-                link instanceof org.apache.activemq.artemis.api.core.ActiveMQInterruptedException
-                        || link.getMessage() != null
-                                && (link.getMessage().contains("closed") || link.getMessage().contains("destroyed")));
     }
 
     // =========================================================================
-    // ArtemisStreamingBatch — Inner Class
+    // Broker figures
     // =========================================================================
 
     /**
-     * A {@link StreamingBatch} backed by JMS messages with lazy deserialization.
-     * <p>
-     * Messages hold their serialized bodies on heap (populated by {@code reset()} during receive).
-     * Actual deserialization happens lazily when {@link Iterator#next()} is called, keeping at most
-     * one deserialized message on the heap at a time. After deserialization, the message reference
-     * is nulled out to allow GC of the serialized body.
-     * <p>
-     * <strong>Commit:</strong> {@code session.commit()} acknowledges all messages in the batch.
-     * <strong>Close without commit:</strong> {@code session.rollback()} returns messages to the queue.
-     * <p>
-     * <strong>Thread safety:</strong> Only one ArtemisStreamingBatch may be active per
-     * ArtemisQueueResource instance at any time. The consumer session is shared state —
-     * using a new batch before closing the previous one leads to undefined behavior.
+     * How many bytes and messages the queue held when the broker was asked, from one refresh.
+     *
+     * @param addressSizeBytes the bytes the queue's messages take up in the broker
+     * @param messageCount     the messages the queue holds
      */
-    private class ArtemisStreamingBatch implements StreamingBatch<T> {
-        private final List<jakarta.jms.Message> messages;
-        private boolean committed = false;
+    private record BrokerFigures(long addressSizeBytes, long messageCount) {
+    }
 
-        ArtemisStreamingBatch(List<jakarta.jms.Message> messages) {
-            this.messages = messages;
-        }
-
-        @Override
-        public int size() {
-            return messages.size();
-        }
-
-        @Override
-        public Iterator<T> iterator() {
-            return new Iterator<T>() {
-                private int index = 0;
-
-                @Override
-                public boolean hasNext() {
-                    return index < messages.size();
-                }
-
-                @Override
-                public T next() {
-                    if (!hasNext()) {
-                        throw new java.util.NoSuchElementException();
-                    }
-                    try {
-                        T element = extractPayload(messages.get(index));
-                        messages.set(index, null); // Allow GC of serialized message body
-                        index++;
-                        throughputCounter.recordCount();
-                        return element;
-                    } catch (Exception e) {
-                        throw new RuntimeException("Failed to deserialize message at index " + index
-                            + " from queue '" + queueName + "'", e);
-                    }
-                }
-            };
-        }
-
-        @Override
-        public void commit() {
-            if (!committed && !messages.isEmpty()) {
-                try {
-                    consumerSession.commit();
-                    committed = true;
-                } catch (JMSException e) {
-                    throw new RuntimeException("Failed to commit batch of " + messages.size()
-                        + " messages on queue '" + queueName + "'", e);
-                }
-            }
-        }
-
-        @Override
-        public void close() {
-            if (!committed && !messages.isEmpty()) {
-                try {
-                    consumerSession.rollback();
-                } catch (JMSException e) {
-                    // Rollback failure is not recoverable — log and swallow.
-                    // Messages will be cleaned up when the session is eventually closed.
-                    log.warn("Failed to rollback uncommitted batch of {} messages on queue '{}'",
-                        messages.size(), queueName);
-                }
-            }
+    /**
+     * Asks the broker how many bytes and messages the queue holds and keeps the answer. A broker
+     * that cannot be asked leaves no figures. That says nothing in the log and records no error:
+     * the disturbance is reported by the resource's connections and by the consumers and
+     * producers that try again.
+     */
+    private void refreshFigures() {
+        try {
+            figures = new BrokerFigures(broker.addressSize(queueName), broker.messageCount(queueName));
+        } catch (BrokerManagementException e) {
+            figures = null;
+        } catch (RuntimeException e) {
+            // An exception that left this method would stop every later refresh
+            figures = null;
+            log.error("Queue resource '{}' cannot read the figures of its broker", getResourceName(), e);
+            recordError("FIGURES_REFRESH_FAILED", "The figures of the broker cannot be read",
+                "Queue: " + queueName + ", " + e);
         }
     }
 
@@ -917,51 +480,53 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     /**
      * {@inheritDoc}
      * <p>
-     * Supports the same usage types as {@link InMemoryBlockingQueue}:
-     * {@code queue-in}, {@code queue-in-direct}, {@code queue-out}, {@code queue-out-direct}.
+     * {@code WAITING} while the queue holds no message, {@code FAILED} while no figures of the
+     * broker are kept, else {@code ACTIVE}. Read from the last refresh of the broker figures.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        if (usageType == null) {
-            throw new IllegalArgumentException(String.format(
-                "Queue resource '%s' requires a non-null usageType", getResourceName()
-            ));
+    protected UsageState getReadUsageState() {
+        BrokerFigures known = knownFigures();
+        if (known == null) {
+            // A queue whose broker cannot be asked is neither waiting nor active
+            return UsageState.FAILED;
         }
-
-        return switch (usageType) {
-            case "queue-in", "queue-in-direct" ->
-                isDataQueueEmpty() ? UsageState.WAITING : UsageState.ACTIVE;
-            case "queue-out", "queue-out-direct" ->
-                isQueueAtCapacity() ? UsageState.WAITING : UsageState.ACTIVE;
-            default -> throw new IllegalArgumentException(String.format(
-                "Unknown usageType '%s' for queue resource '%s'", usageType, getResourceName()
-            ));
-        };
+        return known.messageCount() == 0 ? UsageState.WAITING : UsageState.ACTIVE;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     * <p>
+     * {@code WAITING} while the queue holds its byte limit, {@code FAILED} while no figures of the
+     * broker are kept, else {@code ACTIVE}. Read from the last refresh of the broker figures.
+     */
     @Override
-    public IWrappedResource getWrappedResource(ResourceContext context) {
-        if (context.usageType() == null) {
-            throw new IllegalArgumentException(String.format(
-                "Queue resource '%s' requires a usageType in the binding URI. " +
-                "Expected format: 'usageType:%s' where usageType is one of: " +
-                "queue-in, queue-in-direct, queue-out, queue-out-direct",
-                getResourceName(), getResourceName()
-            ));
+    protected UsageState getWriteUsageState() {
+        BrokerFigures known = knownFigures();
+        if (known == null) {
+            // A queue whose broker cannot be asked is neither waiting nor active
+            return UsageState.FAILED;
         }
+        return known.addressSizeBytes() >= maxSizeBytes ? UsageState.WAITING : UsageState.ACTIVE;
+    }
 
-        return switch (context.usageType()) {
-            case "queue-in" -> new MonitoredQueueConsumer<>(this, context);
-            case "queue-in-direct" -> new DirectInputQueueWrapper<>(this);
-            case "queue-out" -> new MonitoredQueueProducer<>(this, context);
-            case "queue-out-direct" -> new DirectOutputQueueWrapper<>(this);
-            default -> throw new IllegalArgumentException(String.format(
-                "Unsupported usage type '%s' for queue resource '%s'. " +
-                "Supported types: queue-in, queue-in-direct, queue-out, queue-out-direct",
-                context.usageType(), getResourceName()
-            ));
-        };
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A new {@link ArtemisQueueConsumer}, with a session of its own.
+     */
+    @Override
+    protected IWrappedResource createConsumer(ResourceContext context) {
+        return new ArtemisQueueConsumer<>(this, context);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A new {@link ArtemisQueueProducer}, which opens a connection of its own when it first sends.
+     */
+    @Override
+    protected IWrappedResource createProducer(ResourceContext context) {
+        return new ArtemisQueueProducer<>(this, context);
     }
 
     // =========================================================================
@@ -999,38 +564,25 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // Metrics & Monitoring
     // =========================================================================
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Adds the queue's byte limit, which the resource knows itself, and the bytes and messages the
+     * queue holds ({@code address_size_bytes}, {@code message_count}), which only the broker knows,
+     * as the last refresh of the broker figures read them. The last two are missing while no
+     * figures are kept.
+     */
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
         super.addCustomMetrics(metrics);
         metrics.put("max_size_bytes", maxSizeBytes);
-        metrics.put("address_size_bytes", getAddressSize());
-        metrics.put("message_count", getQueueMessageCount());
-        metrics.put("throughput_per_sec", throughputCounter.getRate());
-    }
-
-    private long getQueueMessageCount() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return 0;
+        // Only the broker knows these two. While it cannot be asked they are left out: a number
+        // in their place would be read as the state of the queue.
+        BrokerFigures known = knownFigures();
+        if (known != null) {
+            metrics.put("address_size_bytes", known.addressSizeBytes());
+            metrics.put("message_count", known.messageCount());
         }
-        try {
-            var queueControl = server.locateQueue(SimpleString.of(queueName));
-            if (queueControl != null) {
-                return queueControl.getMessageCount();
-            }
-            return 0;
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    /**
-     * Clears errors from the resource's error list based on a predicate.
-     *
-     * @param filter A predicate to select which errors to remove.
-     */
-    public void clearErrors(Predicate<OperationalError> filter) {
-        clearErrorsIf(filter);
     }
 
     /**
@@ -1042,55 +594,51 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         return maxSizeBytes;
     }
 
-    private long getAddressSize() {
-        ActiveMQServer server = EmbeddedBrokerRegistry.getServer(serverId);
-        if (server == null) {
-            return 0;
-        }
-        try {
-            var pgStore = server.getPagingManager().getPageStore(SimpleString.of(queueName));
-            if (pgStore != null) {
-                return pgStore.getAddressSize();
-            }
-            return 0;
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
     // =========================================================================
     // Lifecycle
     // =========================================================================
 
     /**
-     * Closes all JMS resources: producer pool, connections, and connection factory.
+     * Stops the refresh of the broker figures, then closes the queue's connections to its broker,
+     * and with them its consumers, its producers and its management access.
      */
     @Override
     public void close() throws Exception {
-        // Stop the producer session pool first
-        try {
-            producerPool.stop();
-        } catch (Exception e) {
-            log.debug("Error stopping producer pool: {}", e.getMessage());
-        }
+        stopFiguresRefresh();
 
-        // Close all tracked connections — this cascades to sessions, consumers, producers
-        for (Connection conn : openConnections) {
-            try {
-                conn.close();
-            } catch (Exception e) {
-                // Ignore connection close errors during shutdown
-            }
-        }
-        openConnections.clear();
+        // Then the connections: a connection that has lost the broker is given up, and every
+        // call that waits on it returns. What follows then finds its sessions closed already
+        // and waits for nothing.
+        connections.close();
 
-        // Close the underlying factory (releases thread pools, server locators)
-        try {
-            connectionFactory.close();
-        } catch (Exception e) {
-            log.debug("Error closing connection factory: {}", e.getMessage());
+        closeBindings();
+
+        // Absent when the construction failed before the broker could be asked
+        if (broker != null) {
+            broker.close();
         }
 
         log.debug("ArtemisQueueResource '{}' closed", getResourceName());
+    }
+
+    /**
+     * Ends the refresh of the broker figures: no further refresh starts, and the figures count as
+     * unknown from here on. A refresh under way is neither waited for nor interrupted; its request
+     * ends when the connections of this resource are closed.
+     */
+    private void stopFiguresRefresh() {
+        // Absent when the construction failed before the refresh was started
+        if (figuresRefresh != null) {
+            figuresRefresh.shutdown();
+        }
+    }
+
+    /**
+     * The figures of the last refresh.
+     *
+     * @return the figures, or null while none are known or once the refresh has ended
+     */
+    private BrokerFigures knownFigures() {
+        return figuresRefresh == null || figuresRefresh.isShutdown() ? null : figures;
     }
 }
