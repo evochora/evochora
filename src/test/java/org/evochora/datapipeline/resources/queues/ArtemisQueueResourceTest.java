@@ -95,7 +95,7 @@ class ArtemisQueueResourceTest {
     @SuppressWarnings("unchecked")
     private IOutputQueueResource<BatchInfo> producerOf(ArtemisQueueResource<BatchInfo> sendingTo) {
         return producers.computeIfAbsent(sendingTo, target -> (IOutputQueueResource<BatchInfo>) target.getWrappedResource(
-            new ResourceContext("simulation-engine", "output", "queue-out-direct", target.getResourceName(), Map.of())));
+            new ResourceContext("simulation-engine", "output", "queue-out", target.getResourceName(), Map.of())));
     }
 
     /** The consumer the tests of a single consumer read through, made on first use. */
@@ -780,7 +780,7 @@ class ArtemisQueueResourceTest {
     @SuppressWarnings("unchecked")
     private static IInputQueueResource<BatchInfo> consumerOf(ArtemisQueueResource<BatchInfo> queue, String service) {
         return (IInputQueueResource<BatchInfo>) queue.getWrappedResource(
-            new ResourceContext(service, "input", "queue-in-direct", queue.getResourceName(), Map.of()));
+            new ResourceContext(service, "input", "queue-in", queue.getResourceName(), Map.of()));
     }
 
     private static BatchInfo chunk(long tick) {
@@ -1207,8 +1207,6 @@ class ArtemisQueueResourceTest {
         // Empty queue: input waits for data, output has space
         assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.WAITING);
         assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.ACTIVE);
-        assertThat(queue.getUsageState("queue-in-direct")).isEqualTo(UsageState.WAITING);
-        assertThat(queue.getUsageState("queue-out-direct")).isEqualTo(UsageState.ACTIVE);
 
         // Add a message: input is active, output still has space
         producerOf(queue).put(BatchInfo.newBuilder().setTickStart(1).build());

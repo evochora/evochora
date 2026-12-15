@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
 
 import jakarta.jms.BytesMessage;
 import jakarta.jms.JMSException;
@@ -19,13 +18,9 @@ import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
-import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.Disturbance;
-import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.resources.broker.BrokerConnections;
 import org.evochora.datapipeline.resources.broker.BrokerManagement;
 import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
@@ -88,8 +83,8 @@ import com.typesafe.config.Config;
  *
  * @param <T> Protobuf message type held in the queue
  */
-public class ArtemisQueueResource<T extends Message> extends AbstractResource
-        implements IContextualResource, IMemoryEstimatable, AutoCloseable {
+public class ArtemisQueueResource<T extends Message> extends AbstractQueueResource<T>
+        implements IMemoryEstimatable, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
@@ -115,10 +110,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     // What the resource asks its broker beyond sending and receiving
     private final BrokerManagement broker;
 
-    // Throughput tracking
-    private final int metricsWindowSeconds;
-    private final SlidingWindowCounter throughputCounter;
-
     // The consumers created for the services bound to this queue, closed with it
     private final Set<ArtemisQueueConsumer<T>> consumers = ConcurrentHashMap.newKeySet();
     private final Set<ArtemisQueueProducer<T>> producers = ConcurrentHashMap.newKeySet();
@@ -131,15 +122,17 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * @throws IllegalArgumentException if an option is missing or out of its range
      */
     public ArtemisQueueResource(String name, Config options) {
-        super(name, options);
-        ArtemisQueueOptions queueOptions = ArtemisQueueOptions.fromConfig(name, options);
+        this(name, options, ArtemisQueueOptions.fromConfig(name, options));
+    }
+
+    private ArtemisQueueResource(String name, Config options, ArtemisQueueOptions queueOptions) {
+        super(name, options, queueOptions.metricsWindowSeconds());
         this.brokerUrl = queueOptions.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
         this.queueName = queueOptions.queueName();
         this.maxSizeBytes = queueOptions.maxSizeBytes();
         this.producerWindowSize = queueOptions.producerWindowSize();
         this.coalescingDelayMs = queueOptions.coalescingDelayMs();
-        this.metricsWindowSeconds = queueOptions.metricsWindowSeconds();
         this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
         this.disturbance = new Disturbance(log,
             "Queue resource '" + name + "' (broker " + brokerUrl + ")", this::recordError);
@@ -153,8 +146,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
                 + e.getMessage(), e);
         }
         requireEmbeddedBrokerIfInVm(name);
-
-        this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
 
         // No consumer buffers messages ahead of its receive: a consumer is open only while it
         // takes one batch, and what it had buffered beyond that would go back to the queue when
@@ -408,14 +399,14 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
      * Counts one consumed message for the queue's throughput.
      */
     void recordConsumed() {
-        throughputCounter.recordCount();
+        recordThroughput();
     }
 
     /**
      * Counts one message a producer has sent for the queue's throughput.
      */
     void recordSent() {
-        throughputCounter.recordCount();
+        recordThroughput();
     }
 
     /**
@@ -440,56 +431,53 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     /**
      * {@inheritDoc}
      * <p>
-     * Supports the same usage types as {@link InMemoryBlockingQueue}:
-     * {@code queue-in}, {@code queue-in-direct}, {@code queue-out}, {@code queue-out-direct}.
+     * {@code WAITING} while the queue holds no message, {@code FAILED} while the broker cannot be
+     * asked, else {@code ACTIVE}.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        if (usageType == null) {
-            throw new IllegalArgumentException(String.format(
-                "Queue resource '%s' requires a non-null usageType", getResourceName()
-            ));
-        }
-
+    protected UsageState getReadUsageState() {
         try {
-            return switch (usageType) {
-                case "queue-in", "queue-in-direct" ->
-                    broker.messageCount(queueName) == 0 ? UsageState.WAITING : UsageState.ACTIVE;
-                case "queue-out", "queue-out-direct" ->
-                    broker.addressSize(queueName) >= maxSizeBytes ? UsageState.WAITING : UsageState.ACTIVE;
-                default -> throw new IllegalArgumentException(String.format(
-                    "Unknown usageType '%s' for queue resource '%s'", usageType, getResourceName()
-                ));
-            };
+            return broker.messageCount(queueName) == 0 ? UsageState.WAITING : UsageState.ACTIVE;
         } catch (BrokerManagementException e) {
             // A queue whose broker cannot be asked is neither waiting nor active
             return UsageState.FAILED;
         }
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     * <p>
+     * {@code WAITING} while the queue holds its byte limit, {@code FAILED} while the broker cannot
+     * be asked, else {@code ACTIVE}.
+     */
     @Override
-    public IWrappedResource getWrappedResource(ResourceContext context) {
-        if (context.usageType() == null) {
-            throw new IllegalArgumentException(String.format(
-                "Queue resource '%s' requires a usageType in the binding URI. " +
-                "Expected format: 'usageType:%s' where usageType is one of: " +
-                "queue-in, queue-in-direct, queue-out, queue-out-direct",
-                getResourceName(), getResourceName()
-            ));
+    protected UsageState getWriteUsageState() {
+        try {
+            return broker.addressSize(queueName) >= maxSizeBytes ? UsageState.WAITING : UsageState.ACTIVE;
+        } catch (BrokerManagementException e) {
+            // A queue whose broker cannot be asked is neither waiting nor active
+            return UsageState.FAILED;
         }
+    }
 
-        return switch (context.usageType()) {
-            case "queue-in" -> new MonitoredQueueConsumer<>(newConsumer(), context);
-            case "queue-in-direct" -> newConsumer();
-            case "queue-out" -> new MonitoredQueueProducer<>(newProducer(), context);
-            case "queue-out-direct" -> newProducer();
-            default -> throw new IllegalArgumentException(String.format(
-                "Unsupported usage type '%s' for queue resource '%s'. " +
-                "Supported types: queue-in, queue-in-direct, queue-out, queue-out-direct",
-                context.usageType(), getResourceName()
-            ));
-        };
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A {@link MonitoredQueueConsumer} around a new {@link ArtemisQueueConsumer}.
+     */
+    @Override
+    protected IWrappedResource createConsumer(ResourceContext context) {
+        return new MonitoredQueueConsumer<>(newConsumer(), context);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A {@link MonitoredQueueProducer} around a new {@link ArtemisQueueProducer}.
+     */
+    @Override
+    protected IWrappedResource createProducer(ResourceContext context) {
+        return new MonitoredQueueProducer<>(newProducer(), context);
     }
 
     /**
@@ -571,9 +559,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
     /**
      * {@inheritDoc}
      * <p>
-     * Adds the queue's byte limit and its throughput, which the resource knows itself, and the
-     * bytes and messages the queue holds ({@code address_size_bytes}, {@code message_count}),
-     * which only the broker knows. The last two are missing while the broker cannot be asked.
+     * Adds the queue's byte limit, which the resource knows itself, and the bytes and messages the
+     * queue holds ({@code address_size_bytes}, {@code message_count}), which only the broker knows.
+     * The last two are missing while the broker cannot be asked.
      */
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
@@ -587,16 +575,6 @@ public class ArtemisQueueResource<T extends Message> extends AbstractResource
         } catch (BrokerManagementException e) {
             metrics.remove("address_size_bytes");
         }
-        metrics.put("throughput_per_sec", throughputCounter.getRate());
-    }
-
-    /**
-     * Clears errors from the resource's error list based on a predicate.
-     *
-     * @param filter A predicate to select which errors to remove.
-     */
-    public void clearErrors(Predicate<OperationalError> filter) {
-        clearErrorsIf(filter);
     }
 
     /**

@@ -77,7 +77,7 @@ class BrokerOutageIntegrationTest {
     @SuppressWarnings("unchecked")
     private IOutputQueueResource<BatchInfo> producerOf(ArtemisQueueResource<BatchInfo> sendingTo) {
         return producers.computeIfAbsent(sendingTo, target -> (IOutputQueueResource<BatchInfo>) target.getWrappedResource(
-            new ResourceContext("simulation-engine", "output", "queue-out-direct", target.getResourceName(), Map.of())));
+            new ResourceContext("simulation-engine", "output", "queue-out", target.getResourceName(), Map.of())));
     }
 
     /** Runs the call that waits for the broker, so that the test can bring the broker back meanwhile. */
@@ -722,7 +722,7 @@ class BrokerOutageIntegrationTest {
     @SuppressWarnings("unchecked")
     private static IInputQueueResource<BatchInfo> consumerOf(ArtemisQueueResource<BatchInfo> queue) {
         return (IInputQueueResource<BatchInfo>) queue.getWrappedResource(
-            new ResourceContext("persistence", "input", "queue-in-direct", queue.getResourceName(), Map.of()));
+            new ResourceContext("persistence", "input", "queue-in", queue.getResourceName(), Map.of()));
     }
 
     @SuppressWarnings("unchecked")
