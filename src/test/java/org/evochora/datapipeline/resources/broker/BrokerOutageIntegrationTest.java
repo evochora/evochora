@@ -596,6 +596,11 @@ class BrokerOutageIntegrationTest {
             return null;
         });
 
+        // Both wait before they are stopped: one between two attempts, the other for the first
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(5, TimeUnit.MILLISECONDS).until(() ->
+            settingUp.thread().getState() == Thread.State.TIMED_WAITING
+                && waitingForIt.thread().getState() != Thread.State.RUNNABLE);
+
         // What stopping the two services does
         waitingForIt.thread().interrupt();
         assertInterruptedAtOnce(waitingForIt.outcome(), "the service that waited for the other");

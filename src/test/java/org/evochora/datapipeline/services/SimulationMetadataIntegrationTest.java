@@ -213,7 +213,9 @@ class SimulationMetadataIntegrationTest {
             });
 
         serviceManager.stopAll();
-        serviceManager = null;  // Prevent double-stop in @AfterEach
+        // The resources are closed here, because the field is cleared against a second stop in @AfterEach
+        serviceManager.shutdown();
+        serviceManager = null;
 
         // If metadata was queued, it should still be written during graceful shutdown
         // This test verifies no data loss during shutdown

@@ -11,6 +11,7 @@ import static org.awaitility.Awaitility.await;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Future;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -163,10 +164,14 @@ class BrokerConnectionsTest {
                  new BrokerConnections(brokerUrl.replace("retryInterval=20", "retryInterval=600000"), "tester", "secret", 0, 0)) {
             BrokerSession holder = connections.session(quietDisturbance(), false, Session.AUTO_ACKNOWLEDGE);
             holder.get();
+            CompletableFuture<Thread> waitingThread = new CompletableFuture<>();
             Future<?> waiting = waiter.submit(() -> {
+                waitingThread.complete(Thread.currentThread());
                 holder.awaitRetry();
                 return null;
             });
+            // The close has to end a wait that has begun, not prevent one
+            awaitWaiting(waitingThread.get(10, TimeUnit.SECONDS));
 
             holder.close();
 
@@ -179,6 +184,12 @@ class BrokerConnectionsTest {
         } finally {
             waiter.shutdownNow();
         }
+    }
+
+    /** Returns once the thread waits with a time limit, as a receive or a wait for the next attempt does. */
+    private static void awaitWaiting(Thread thread) {
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
+            .until(() -> thread.getState() == Thread.State.TIMED_WAITING);
     }
 
     private static Disturbance quietDisturbance() {
@@ -197,7 +208,13 @@ class BrokerConnectionsTest {
             Connection lost = connections.open(disturbance);
             Session session = lost.createSession(false, Session.AUTO_ACKNOWLEDGE);
             MessageConsumer consumer = session.createConsumer(session.createQueue("connections-test"));
-            Future<Message> waiting = waiter.submit(() -> consumer.receive(30_000));
+            CompletableFuture<Thread> receivingThread = new CompletableFuture<>();
+            Future<Message> waiting = waiter.submit(() -> {
+                receivingThread.complete(Thread.currentThread());
+                return consumer.receive(30_000);
+            });
+            // The loss of the broker has to end a receive that waits, not one that starts afterwards
+            awaitWaiting(receivingThread.get(10, TimeUnit.SECONDS));
 
             EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
 

@@ -346,11 +346,16 @@ public class InMemoryBlockingQueueTest {
         // The element arrives while the consumer waits for the first one, so that nothing is behind it
         await().pollDelay(0, TimeUnit.MILLISECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
                 .atMost(5, TimeUnit.SECONDS).until(() -> consumer.getState() == Thread.State.TIMED_WAITING);
-        coalescing.put("tick-0");
-        consumer.join(5000);
+        try {
+            coalescing.put("tick-0");
+            consumer.join(5000);
 
-        assertEquals(List.of("tick-0"), received.get(), "the batch is returned without the coalescing delay");
-        consumer.interrupt();
+            assertEquals(List.of("tick-0"), received.get(), "the batch is returned without the coalescing delay");
+        } finally {
+            // A consumer that waits out the coalescing delay after all must not outlive the test
+            consumer.interrupt();
+            consumer.join(5000);
+        }
     }
 
     private static boolean isSleeping(Thread thread) {
