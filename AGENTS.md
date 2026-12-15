@@ -237,7 +237,7 @@ util         →  (nothing)
 - **Flow**: SimulationEngine → Queue → PersistenceService → Storage → IndexerService → Database
 
 **Design Principles**:
-- **Dual-Mode Deployment**: Supports in-process (InMemoryBlockingQueue, H2/SQLite) and cloud (message buses, PostgreSQL, S3)
+- **Dual-Mode Deployment**: Services share nothing but resources, and which implementation stands behind a resource is configuration: in the process of the node, or reached over the network
 - **Service Lifecycle**: All services implement `IService` with states: STOPPED, RUNNING, PAUSED, ERROR
 - **Resource Abstraction**: Resources implement `IResource` with usage-specific states (ACTIVE, WAITING, FAILED)
 - **Constructor DI**: Services receive `(String serviceName, Map<String, List<IResource>> resources, Config options)`
