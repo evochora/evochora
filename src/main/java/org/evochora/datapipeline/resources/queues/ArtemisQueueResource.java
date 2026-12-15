@@ -29,8 +29,6 @@ import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.CompressionException;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.compression.NoneCodec;
-import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueConsumer;
-import org.evochora.datapipeline.resources.queues.wrappers.MonitoredQueueProducer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
