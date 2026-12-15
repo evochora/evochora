@@ -596,10 +596,14 @@ class BrokerOutageIntegrationTest {
             return null;
         });
 
-        // Both wait before they are stopped: one between two attempts, the other for the first
-        await().atMost(10, TimeUnit.SECONDS).pollInterval(5, TimeUnit.MILLISECONDS).until(() ->
-            settingUp.thread().getState() == Thread.State.TIMED_WAITING
-                && waitingForIt.thread().getState() != Thread.State.RUNNABLE);
+        // Both wait before they are stopped: whichever came first between two attempts, the other
+        // for the first
+        await().atMost(10, TimeUnit.SECONDS).pollInterval(5, TimeUnit.MILLISECONDS).until(() -> {
+            Thread.State one = settingUp.thread().getState();
+            Thread.State other = waitingForIt.thread().getState();
+            return one != Thread.State.RUNNABLE && other != Thread.State.RUNNABLE
+                && (one == Thread.State.TIMED_WAITING || other == Thread.State.TIMED_WAITING);
+        });
 
         // What stopping the two services does
         waitingForIt.thread().interrupt();

@@ -88,12 +88,8 @@ public final class BrokerSession implements AutoCloseable {
                     session = opened.createSession(transacted, acknowledgeMode);
                     connection = opened;
                 } catch (JMSException | RuntimeException e) {
-                    try {
-                        connections.release(opened);
-                    } catch (JMSException | RuntimeException releaseFailure) {
-                        // The caller acts on why the session could not be created
-                        e.addSuppressed(releaseFailure);
-                    }
+                    // Dropped without asking the broker, which has just failed to answer
+                    connections.discard(opened);
                     throw e;
                 }
             }

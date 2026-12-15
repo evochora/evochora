@@ -32,6 +32,9 @@ import com.typesafe.config.Config;
  * {@link #recordThroughput()}, averaged over the metrics window the implementation passes in.
  * <p>
  * The base class reads no option; an implementation reads its options and passes the window.
+ * <p>
+ * <strong>Thread Safety:</strong> bindings may be created, closed and reported closed, and the
+ * throughput counted and read, by several threads at once.
  *
  * @param <T> the type of the elements the queue holds
  */
@@ -70,13 +73,30 @@ public abstract class AbstractQueueResource<T> extends AbstractResource implemen
     }
 
     /**
-     * The window of this queue's throughput metric, which a binding takes for its own where its
-     * URI names none.
+     * The window over which a binding averages its throughput: the binding's URI parameter
+     * {@code metricsWindowSeconds}, or the window of this queue where the binding names none.
      *
+     * @param context the binding
      * @return the window in seconds
+     * @throws IllegalArgumentException if the binding's parameter is no positive whole number
      */
-    int metricsWindowSeconds() {
-        return metricsWindowSeconds;
+    int bindingWindowSeconds(ResourceContext context) {
+        String window = context.parameters().get("metricsWindowSeconds");
+        if (window == null) {
+            return metricsWindowSeconds;
+        }
+        int seconds;
+        try {
+            seconds = Integer.parseInt(window);
+        } catch (NumberFormatException e) {
+            seconds = 0;
+        }
+        if (seconds <= 0) {
+            throw new IllegalArgumentException(String.format(
+                "metricsWindowSeconds must be a positive whole number in the binding of service '%s' to queue '%s', but is '%s'.",
+                context.serviceName(), getResourceName(), window));
+        }
+        return seconds;
     }
 
     /**

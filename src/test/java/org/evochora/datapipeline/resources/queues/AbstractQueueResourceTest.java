@@ -64,6 +64,19 @@ class AbstractQueueResourceTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "soon"})
+    void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) {
+        NullQueue<String> queue = new NullQueue<>("test-queue", ConfigFactory.parseString("metricsWindowSeconds = 30"));
+        ResourceContext binding = new ResourceContext("test-service", "port", "queue-out", "test-queue",
+            Map.of("metricsWindowSeconds", window));
+
+        assertThatThrownBy(() -> queue.getWrappedResource(binding))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding of service "
+                + "'test-service' to queue 'test-queue', but is '" + window + "'.");
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void theMetricsWindowHasToBePositive(int seconds) {
         Config options = ConfigFactory.parseString("metricsWindowSeconds = " + seconds);

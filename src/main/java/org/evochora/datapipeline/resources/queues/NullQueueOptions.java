@@ -7,6 +7,8 @@ import com.typesafe.config.Config;
 /**
  * The options of a {@link NullQueue}, read from its {@code options} block. Every option is
  * required; the shipped values stand in {@code reference.conf}.
+ * <p>
+ * <strong>Thread Safety:</strong> immutable.
  *
  * @param metricsWindowSeconds the seconds over which the throughput metric is averaged
  */

@@ -7,6 +7,8 @@ import com.typesafe.config.Config;
 /**
  * The options of an {@link InMemoryBlockingQueue}, read from its {@code options} block. Every
  * option is required; the shipped values stand in {@code reference.conf}.
+ * <p>
+ * <strong>Thread Safety:</strong> immutable.
  *
  * @param capacity the number of elements the queue holds before a producer has to wait
  * @param metricsWindowSeconds the seconds over which the throughput metric is averaged

@@ -27,6 +27,10 @@ import org.slf4j.LoggerFactory;
  * The throughput is averaged over the binding's URI parameter {@code metricsWindowSeconds}, or
  * over the window of the queue where the binding does not set it.
  * <p>
+ * <strong>Thread Safety:</strong> the counters, the metrics, the health and {@link #close()} may
+ * be used by several threads at once. Whether several threads may receive through one binding at
+ * once is for the implementation to say.
+ * <p>
  * An implementation fills {@link #takeBatch(int, long, TimeUnit)}, {@link #release()},
  * {@link #getUsageState(String)} and, where it has more to report, {@link #isHealthy()}.
  *
@@ -49,14 +53,14 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
      *
      * @param queue   the queue the consumer reads from, which it tells when it is closed
      * @param context the binding this consumer serves
+     * @throws IllegalArgumentException if the binding's URI parameter {@code metricsWindowSeconds}
+     *                                  is no positive whole number
      */
     protected AbstractQueueConsumer(AbstractQueueResource<T> queue, ResourceContext context) {
         super(queue.getResourceName(), queue.getOptions());
         this.queue = queue;
         this.context = context;
-        String window = context.parameters().get("metricsWindowSeconds");
-        int windowSeconds = window != null ? Integer.parseInt(window) : queue.metricsWindowSeconds();
-        this.throughputCounter = new SlidingWindowCounter(windowSeconds);
+        this.throughputCounter = new SlidingWindowCounter(queue.bindingWindowSeconds(context));
     }
 
     /**
