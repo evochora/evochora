@@ -73,6 +73,11 @@ import jakarta.jms.Session;
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
 @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
+// The broker can warn when a connection ends that reads from a temporary queue, as the management
+// access of a queue or topic does: it removes the queue and its address in two steps, and gives
+// the second one up when it overtakes the first. No message is affected. The logger is off in a node.
+@AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.core\\.server\\.impl\\.ServerSessionImpl",
+    messagePattern = "AMQ229205: Address .* has bindings")
 class ArtemisQueueResourceTest {
 
     private static File testDir;

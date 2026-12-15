@@ -60,6 +60,11 @@ import com.typesafe.config.ConfigFactory;
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
 @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
+// The broker can warn when a connection ends that reads from a temporary queue, as the management
+// access of a queue or topic does: it removes the queue and its address in two steps, and gives
+// the second one up when it overtakes the first. No message is affected. The logger is off in a node.
+@AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.core\\.server\\.impl\\.ServerSessionImpl",
+    messagePattern = "AMQ229205: Address .* has bindings")
 class BrokerOutageIntegrationTest {
 
     private static final int SERVER_ID = 8;
@@ -523,7 +528,7 @@ class BrokerOutageIntegrationTest {
     @AllowLog(level = LogLevel.WARN, messagePattern = ".*'ask-queue'.* is disturbed and keeps trying: .*")
     @AllowLog(level = LogLevel.INFO, messagePattern = ".*'ask-queue'.* works again after .*")
     void aQueueAskedForItsStateWhileTheBrokerIsAwayAnswersAtOnce() throws Exception {
-        ArtemisQueueResource<BatchInfo> queue = queue("ask-queue");
+        ArtemisQueueResource<BatchInfo> queue = queue("ask-queue", 10);
         producerOf(queue).put(chunk(1));
         await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS).untilAsserted(() -> {
             assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE);
@@ -710,7 +715,12 @@ class BrokerOutageIntegrationTest {
             .until(() -> !resource.getErrors().isEmpty());
     }
 
+    /** A queue that does not ask the broker for its figures while a test runs: no test but one reads them. */
     private ArtemisQueueResource<BatchInfo> queue(String name) {
+        return queue(name, 600_000);
+    }
+
+    private ArtemisQueueResource<BatchInfo> queue(String name, long metricsRefreshIntervalMs) {
         ArtemisQueueResource<BatchInfo> queue = new ArtemisQueueResource<>(name, ConfigFactory.parseString("""
             username = "tester"
             password = "secret"
@@ -718,11 +728,11 @@ class BrokerOutageIntegrationTest {
             coalescingDelayMs = 0
             producerWindowSize = 0
             metricsWindowSeconds = 30
-            metricsRefreshIntervalMs = 10
             estimatedBytesPerItem = 0
             compression { enabled = false }
             emptyOnStart = true
-            """).withFallback(ConfigFactory.parseMap(Map.of("brokerUrl", brokerUrl, "queueName", name))));
+            """).withFallback(ConfigFactory.parseMap(Map.of("brokerUrl", brokerUrl, "queueName", name,
+                "metricsRefreshIntervalMs", metricsRefreshIntervalMs))));
         resources.add(queue);
         return queue;
     }
