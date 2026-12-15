@@ -39,19 +39,14 @@ public final class BrokerConnections implements AutoCloseable {
     /** The value of Artemis' reconnect attempts with which it restores no connection. */
     private static final int NO_RECONNECT = 0;
 
-    private final String brokerUrl;
-    private final String username;
-    private final String password;
-    private final int consumerWindowSize;
-    private final int producerWindowSize;
-
     private final ActiveMQConnectionFactory connectionFactory;
     private final Set<Connection> openConnections = ConcurrentHashMap.newKeySet();
     /** The connections that have lost the broker; nothing can be done on them any more. */
     private final Set<Connection> deadConnections = ConcurrentHashMap.newKeySet();
 
     /**
-     * Sets up the connections to a broker. No connection is opened yet.
+     * Sets up the connections to a broker: every connection logs in as the given user, uses the
+     * given window sizes and is not restored by Artemis. No connection is opened yet.
      *
      * @param brokerUrl where the broker is
      * @param username the user to log in as
@@ -62,22 +57,6 @@ public final class BrokerConnections implements AutoCloseable {
      */
     public BrokerConnections(String brokerUrl, String username, String password,
                              int consumerWindowSize, int producerWindowSize) {
-        this.brokerUrl = brokerUrl;
-        this.username = username;
-        this.password = password;
-        this.consumerWindowSize = consumerWindowSize;
-        this.producerWindowSize = producerWindowSize;
-        this.connectionFactory = newConnectionFactory();
-    }
-
-    /**
-     * Creates a connection factory for this broker, set up as every connection to it is: with
-     * the login, the window sizes, and connections that Artemis does not restore. For a caller
-     * that needs a factory of its own, which it closes itself.
-     *
-     * @return the factory
-     */
-    public ActiveMQConnectionFactory newConnectionFactory() {
         ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory(brokerUrl, username, password);
         factory.setReconnectAttempts(NO_RECONNECT);
         // There is one broker and no cluster to look for another one in. With this left on,
@@ -91,7 +70,7 @@ public final class BrokerConnections implements AutoCloseable {
         if (producerWindowSize > 0) {
             factory.setProducerWindowSize(producerWindowSize);
         }
-        return factory;
+        this.connectionFactory = factory;
     }
 
     /**

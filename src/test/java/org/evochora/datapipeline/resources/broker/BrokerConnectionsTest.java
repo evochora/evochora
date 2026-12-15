@@ -1,6 +1,6 @@
 package org.evochora.datapipeline.resources.broker;
 
-import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
+import org.apache.activemq.artemis.jms.client.ActiveMQSession;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import jakarta.jms.JMSException;
 import org.slf4j.LoggerFactory;
@@ -112,11 +112,13 @@ class BrokerConnectionsTest {
 
     @Test
     @DisplayName("A send waits for the broker's confirmation also when the URL says otherwise")
-    void aSendWaitsForTheBrokersConfirmationAlsoWhenTheUrlSaysOtherwise() {
+    void aSendWaitsForTheBrokersConfirmationAlsoWhenTheUrlSaysOtherwise() throws Exception {
         try (BrokerConnections connections =
                  new BrokerConnections(brokerUrl + "&blockOnDurableSend=false", "tester", "secret", 0, 0);
-             ActiveMQConnectionFactory factory = connections.newConnectionFactory()) {
-            assertThat(factory.isBlockOnDurableSend()).isTrue();
+             BrokerSession holder = connections.session(quietDisturbance(), false, Session.AUTO_ACKNOWLEDGE)) {
+            ActiveMQSession session = (ActiveMQSession) holder.get();
+            assertThat(session.getCoreSession().getSessionFactory().getServerLocator().isBlockOnDurableSend())
+                .isTrue();
         }
     }
 
