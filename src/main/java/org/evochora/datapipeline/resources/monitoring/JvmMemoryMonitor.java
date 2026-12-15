@@ -166,7 +166,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
         OptionalDouble share = gcPauseShare.sample(System.nanoTime(), pauseMillis());
         if (share.isPresent()) {
             long percent = Math.round(share.getAsDouble() * 100);
-            log.warn("JVM memory monitor '{}': garbage collection takes {} % of the time; a larger heap (-Xmx) makes the node faster",
+            log.warn("JVM memory monitor '{}': garbage collection takes {} % of the time; a larger heap makes the node faster (-Xmx)",
                 getResourceName(), percent);
             recordError("GC_TIME_HIGH", "Garbage collection takes too much of the time",
                 "Share: " + percent + " % of " + windowSeconds + " s");

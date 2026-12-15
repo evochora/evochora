@@ -324,7 +324,7 @@ public abstract class AbstractService implements IService, IMonitorable {
                 Thread.currentThread().interrupt();
             } else if (CauseChain.root(e) instanceof OutOfMemoryError) {
                 // A full heap is a known cause: the line says what to do, a trace would only hide it
-                String message = String.format("%s ran out of memory (heap %s): start with a larger -Xmx",
+                String message = String.format("%s ran out of memory (heap %s): start again with a larger heap (-Xmx)",
                         this.getClass().getSimpleName(),
                         SimulationParameters.formatBytes(Runtime.getRuntime().maxMemory()));
                 log.error(message);

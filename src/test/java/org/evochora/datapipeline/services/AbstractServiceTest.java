@@ -263,7 +263,7 @@ public class AbstractServiceTest {
 
             String expected = "FailingService ran out of memory (heap "
                     + SimulationParameters.formatBytes(Runtime.getRuntime().maxMemory())
-                    + "): start with a larger -Xmx";
+                    + "): start again with a larger heap (-Xmx)";
             assertEquals(expected, recorder.message);
             assertNull(recorder.throwable, "a full heap is a known cause: no stack trace");
             assertTrue(recorder.params == null || recorder.params.length == 0, "the line is logged as it stands");
