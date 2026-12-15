@@ -485,7 +485,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      */
     @Override
     protected UsageState getReadUsageState() {
-        BrokerFigures known = figures;
+        BrokerFigures known = knownFigures();
         if (known == null) {
             // A queue whose broker cannot be asked is neither waiting nor active
             return UsageState.FAILED;
@@ -501,7 +501,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      */
     @Override
     protected UsageState getWriteUsageState() {
-        BrokerFigures known = figures;
+        BrokerFigures known = knownFigures();
         if (known == null) {
             // A queue whose broker cannot be asked is neither waiting nor active
             return UsageState.FAILED;
@@ -578,7 +578,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         metrics.put("max_size_bytes", maxSizeBytes);
         // Only the broker knows these two. While it cannot be asked they are left out: a number
         // in their place would be read as the state of the queue.
-        BrokerFigures known = figures;
+        BrokerFigures known = knownFigures();
         if (known != null) {
             metrics.put("address_size_bytes", known.addressSizeBytes());
             metrics.put("message_count", known.messageCount());
@@ -622,28 +622,23 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     }
 
     /**
-     * Stops the refresh of the broker figures and waits for a refresh under way to end, so that
-     * none uses the management access once it is closed. A refresh under way is not interrupted:
-     * a request broken off would cost its connection, which the broker would report as lost. It
-     * ends with the answers to its two requests or with the time limit of each.
+     * Ends the refresh of the broker figures: no further refresh starts, and the figures count as
+     * unknown from here on. A refresh under way is neither waited for nor interrupted; its request
+     * ends when the connections of this resource are closed.
      */
     private void stopFiguresRefresh() {
         // Absent when the construction failed before the refresh was started
-        if (figuresRefresh == null) {
-            return;
+        if (figuresRefresh != null) {
+            figuresRefresh.shutdown();
         }
-        figuresRefresh.shutdown();
-        try {
-            if (!figuresRefresh.awaitTermination(2 * connections.callTimeoutMs(), TimeUnit.MILLISECONDS)) {
-                log.warn("Queue resource '{}' is closed while a refresh of its broker figures still runs",
-                    getResourceName());
-                recordError("FIGURES_REFRESH_NOT_STOPPED", "The refresh of the broker figures did not end",
-                    "Queue: " + queueName);
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.debug("Interrupted while the refresh of the broker figures of '{}' ends", getResourceName());
-        }
-        figures = null;
+    }
+
+    /**
+     * The figures of the last refresh.
+     *
+     * @return the figures, or null while none are known or once the refresh has ended
+     */
+    private BrokerFigures knownFigures() {
+        return figuresRefresh == null || figuresRefresh.isShutdown() ? null : figures;
     }
 }
