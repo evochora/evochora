@@ -584,6 +584,7 @@ class BrokerOutageIntegrationTest {
         ITopicWriter<BatchInfo> first = writerOf(topic);
         ITopicWriter<BatchInfo> second = writerOf(topic);
         ITopicWriter<BatchInfo> third = writerOf(topic);
+        String nameWithoutARun = topic.getTopicName();
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(topic);
         Running<Void> settingUp = inBackground(() -> {
@@ -600,10 +601,13 @@ class BrokerOutageIntegrationTest {
         assertInterruptedAtOnce(waitingForIt.outcome(), "the service that waited for the other");
         settingUp.thread().interrupt();
         assertInterruptedAtOnce(settingUp.outcome(), "the service that set the topic up");
+        assertThat(topic.getTopicName()).describedAs("the name of a topic whose set-up for the run was broken off")
+            .isEqualTo(nameWithoutARun);
 
         // The next service sets the topic up once the broker is back
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
         third.setSimulationRun("RUN");
+        assertThat(topic.getTopicName()).isEqualTo(nameWithoutARun + "_RUN");
         third.send(chunk(1));
         TopicMessage<BatchInfo, jakarta.jms.Message> message = readerOf(topic).poll(10, TimeUnit.SECONDS);
         assertThat(message).describedAs("the message sent before the first consumer group").isNotNull();

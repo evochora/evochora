@@ -307,15 +307,12 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         // Physically isolate topics by runId to prevent consumers from reading
         // messages from a different simulation run.
         if (simulationRunId != null && !simulationRunId.trim().isEmpty()) {
-            this.effectiveTopicName = this.baseTopicName + "_" + simulationRunId.trim();
-            log.debug("Artemis topic for '{}' is now physically isolated for runId '{}'. Effective topic name: {}",
-                baseTopicName, simulationRunId, effectiveTopicName);
-            // No message of the run may be sent before this has succeeded. The broker is waited
-            // for, whether it cannot be reached or refuses: what it refuses for is put right at
-            // the broker, and the service then goes on.
+            // The topic takes the name of the run only once it is set up for it: a set-up that is
+            // broken off leaves the name the topic had
+            String runTopicName = this.baseTopicName + "_" + simulationRunId.trim();
             while (true) {
                 try {
-                    storeMessagesSentBeforeTheFirstConsumerGroup();
+                    storeMessagesSentBeforeTheFirstConsumerGroup(runTopicName);
                     disturbance.attemptSucceeded();
                     break;
                 } catch (BrokerManagementException e) {
@@ -326,6 +323,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                     Thread.sleep(retryIntervalMs());
                 }
             }
+            this.effectiveTopicName = runTopicName;
+            log.debug("Artemis topic for '{}' is now physically isolated for runId '{}'. Effective topic name: {}",
+                baseTopicName, simulationRunId, effectiveTopicName);
         } else {
             this.effectiveTopicName = this.baseTopicName;
             log.debug("Artemis topic for '{}' is using base topic name: {}", baseTopicName, effectiveTopicName);
@@ -365,10 +365,12 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * <p>
      * Nobody reads the extra queue. Artemis keeps only the newest message in it, so it does not
      * grow.
+     *
+     * @param topicName the name of the topic at the broker
      */
-    private void storeMessagesSentBeforeTheFirstConsumerGroup() {
-        broker.createQueue(QueueConfiguration.of(effectiveTopicName + ".stored")
-            .setAddress(effectiveTopicName).setAutoCreateAddress(true)
+    private void storeMessagesSentBeforeTheFirstConsumerGroup(String topicName) {
+        broker.createQueue(QueueConfiguration.of(topicName + ".stored")
+            .setAddress(topicName).setAutoCreateAddress(true)
             .setRoutingType(RoutingType.MULTICAST).setDurable(true).setRingSize(1L));
     }
 
