@@ -194,8 +194,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             } catch (Exception closeEx) {
                 log.debug("Error during cleanup after failed initialization: {}", closeEx.getMessage());
             }
-            log.error("Failed to initialize ArtemisQueueResource '{}'", name);
-            throw new RuntimeException("Failed to initialize ArtemisQueueResource: " + name, e);
+            throw new RuntimeException("cannot set up queue " + queueName + " at broker " + brokerUrl + ": "
+                + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()), e);
         }
     }
 

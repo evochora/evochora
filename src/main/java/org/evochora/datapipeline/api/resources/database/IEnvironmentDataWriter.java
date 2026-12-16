@@ -47,7 +47,8 @@ public interface IEnvironmentDataWriter extends AutoCloseable {
      * <p>
      * Implementations should:
      * <ul>
-     *   <li>Use H2SchemaUtil.executeDdlIfNotExists() for CREATE TABLE (concurrent safe)</li>
+     *   <li>Create the tables so that several callers may do it at the same time, each of them
+     *       succeeding whether or not another one created the tables first</li>
      *   <li>Create appropriate indexes for query performance</li>
      *   <li>Prepare any cached SQL strings for write operations</li>
      * </ul>

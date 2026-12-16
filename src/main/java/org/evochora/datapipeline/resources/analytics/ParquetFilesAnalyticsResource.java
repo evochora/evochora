@@ -158,7 +158,7 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         this.rootDirectory = rootDirectory;
         this.folderLevels = folderLevels;
         try {
-            createDirectory(name, rootDirectory, "rootDirectory");
+            createDirectory(rootDirectory, "rootDirectory");
         } catch (RuntimeException e) {
             close();
             throw e;

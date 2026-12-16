@@ -139,9 +139,8 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             // so far is closed here. A connection left open would go on reporting disturbances
             // in the name of a topic the node does not have.
             connections.close();
-            log.error("Failed to initialize Artemis topic resource '{}'", name);
-            recordError("INIT_FAILED", "Artemis initialization failed", "Topic: " + name + ", Url: " + brokerUrl);
-            throw new RuntimeException("Failed to initialize Artemis topic: " + name, e);
+            throw new RuntimeException("cannot connect to broker " + brokerUrl + ": "
+                + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()), e);
         }
         
         // Start watchdog if claimTimeout is enabled

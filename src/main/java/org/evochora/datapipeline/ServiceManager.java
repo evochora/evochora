@@ -1,6 +1,7 @@
 package org.evochora.datapipeline;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -286,10 +287,13 @@ public class ServiceManager implements IMonitorable {
                 resources.put(resourceName, resource);
                 log.debug("Instantiated resource '{}' of type {}", resourceName, className);
             } catch (Exception e) {
-                // Extract root cause for clear error message (no stack trace)
-                Throwable cause = CauseChain.root(e);
-                String errorMsg = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
-                log.error("Failed to instantiate resource '{}': {}. Skipping this resource.", resourceName, errorMsg);
+                // A resource that cannot be built only throws, and this is the one line that reports
+                // it, with the message of the resource's own failure under the wrapper of the
+                // reflective call (no stack trace, the cause is known)
+                Throwable failure = e instanceof InvocationTargetException ? e.getCause() : e;
+                String message = failure.getMessage() != null ? failure.getMessage() : failure.getClass().getSimpleName();
+                log.error("Failed to instantiate resource '{}': {}. Skipping this resource.",
+                        resourceName, message.replace('\r', ' ').replace('\n', ' '));
             }
         }
     }

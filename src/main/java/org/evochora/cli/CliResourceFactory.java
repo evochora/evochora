@@ -4,6 +4,7 @@ import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.resources.IResource;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 
 /**
  * A factory for creating data pipeline resources from configuration within the CLI.
@@ -40,7 +41,11 @@ public class CliResourceFactory {
             return (T) constructor.newInstance(name, options);
 
         } catch (Exception e) {
-            throw new RuntimeException("Failed to create resource '" + name + "' with class " + className, e);
+            // The commands print only this message, so it carries the message of the resource's own
+            // failure, found under the wrapper of the reflective call
+            Throwable failure = e instanceof InvocationTargetException ? e.getCause() : e;
+            throw new RuntimeException("Failed to create resource '" + name + "' with class " + className + ": "
+                + (failure.getMessage() != null ? failure.getMessage() : failure.getClass().getSimpleName()), e);
         }
     }
 }

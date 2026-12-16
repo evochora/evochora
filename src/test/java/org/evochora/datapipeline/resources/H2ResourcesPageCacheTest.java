@@ -1,0 +1,202 @@
+package org.evochora.datapipeline.resources;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+import org.evochora.datapipeline.api.contracts.BatchInfo;
+import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.topics.H2TopicResource;
+import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
+
+/**
+ * The page cache of H2 as the two H2 resources set it: each from its own option
+ * {@code cacheSizeMb}, each without the other, and with one size where both open the same file.
+ * <p>
+ * The databases lie in files in a temporary directory, the only kind that has a page cache. Each
+ * test closes its resources at its end; closing a resource shuts its database down.
+ */
+@Tag("integration")
+@ExtendWith(LogWatchExtension.class)
+class H2ResourcesPageCacheTest {
+
+    private static final int ROWS = 500;
+
+    @TempDir
+    Path directory;
+
+    private H2Database database;
+    private H2TopicResource<BatchInfo> topic;
+
+    @AfterEach
+    void closeResources() throws Exception {
+        if (topic != null) {
+            topic.close();
+        }
+        if (database != null) {
+            database.close();
+        }
+    }
+
+    @Test
+    @DisplayName("A database whose URL names CACHE_SIZE is refused")
+    void databaseRefusesTheSizeInItsUrl() {
+        assertThatThrownBy(() -> new H2Database("index-database",
+                ConfigFactory.parseString("jdbcUrl = \"" + url("one") + ";CACHE_SIZE=65536\"")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("cacheSizeMb");
+    }
+
+    @Test
+    @DisplayName("A topic whose URL names CACHE_SIZE is refused")
+    void topicRefusesTheSizeInItsUrl() {
+        assertThatThrownBy(() -> new H2TopicResource<BatchInfo>("batch-topic",
+                ConfigFactory.parseString("jdbcUrl = \"" + url("one") + ";CACHE_SIZE=65536\"")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("cacheSizeMb");
+    }
+
+    @Test
+    @DisplayName("A topic sets its size without a database, and a database without a topic")
+    void eachResourceWorksWithoutTheOther() throws SQLException {
+        topic = new H2TopicResource<>("batch-topic", options("topic-only", "cacheSizeMb = 32"));
+        database = new H2Database("index-database", options("database-only", "cacheSizeMb = 64"));
+
+        assertThat(megabytesInForce("topic-only")).isEqualTo(32);
+        assertThat(megabytesInForce("database-only")).isEqualTo(64);
+        assertThat(topic.isHealthy()).isTrue();
+        assertThat(database.isHealthy()).isTrue();
+    }
+
+    @Test
+    @DisplayName("A topic on the file of a database with the same size sets nothing, and the cache stays filled")
+    void oneFileWithOneSize() throws SQLException {
+        database = new H2Database("index-database", options("shared", "cacheSizeMb = 64"));
+        try (Connection connection = DriverManager.getConnection(url("shared"), "sa", "")) {
+            fillAndReadTwice(connection);
+            assertThat(cacheHitRatio(connection)).isPositive();
+
+            topic = new H2TopicResource<>("batch-topic", options("shared", "cacheSizeMb = 64"));
+
+            assertThat(cacheHitRatio(connection)).isPositive();
+        }
+    }
+
+    @Test
+    @DisplayName("A topic that names another size for the file of a database is refused until the database is closed")
+    void oneFileWithTwoSizes() throws Exception {
+        database = new H2Database("index-database", options("shared", "cacheSizeMb = 64"));
+
+        assertThatThrownBy(() -> new H2TopicResource<BatchInfo>("batch-topic", options("shared", "cacheSizeMb = 32")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("index-database")
+            .hasMessageContaining("batch-topic");
+
+        database.close();
+        database = null;
+        topic = new H2TopicResource<>("batch-topic", options("shared", "cacheSizeMb = 32"));
+        assertThat(megabytesInForce("shared")).isEqualTo(32);
+    }
+
+    @Test
+    @DisplayName("A database that names another size for the file of a topic is refused")
+    void oneFileWithTwoSizesTheOtherWayRound() {
+        topic = new H2TopicResource<>("batch-topic", options("shared", "cacheSizeMb = 32"));
+
+        assertThatThrownBy(() -> new H2Database("index-database", options("shared", "cacheSizeMb = 64")))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("A database and a topic in different files keep their own sizes")
+    void differentFilesAreIndependent() throws SQLException {
+        database = new H2Database("index-database", options("one", "cacheSizeMb = 64"));
+        topic = new H2TopicResource<>("batch-topic", options("other", "cacheSizeMb = 32"));
+
+        assertThat(megabytesInForce("one")).isEqualTo(64);
+        assertThat(megabytesInForce("other")).isEqualTo(32);
+    }
+
+    @Test
+    @DisplayName("The memory estimate of a database counts the page cache in force, also where a topic set it")
+    void theEstimateCountsTheSizeInForce() {
+        topic = new H2TopicResource<>("batch-topic", options("shared", "cacheSizeMb = 64"));
+        database = new H2Database("index-database", options("shared", ""));
+
+        assertThat(database.estimateWorstCaseMemory(null).getFirst().explanation()).contains("of 64MB");
+    }
+
+    private String url(String file) {
+        return "jdbc:h2:" + directory.resolve(file).toAbsolutePath() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    }
+
+    private Config options(String file, String more) {
+        return ConfigFactory.parseString(more).withFallback(ConfigFactory.parseString("jdbcUrl = \"" + url(file) + "\""));
+    }
+
+    private int megabytesInForce(String file) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(url(file), "sa", "")) {
+            return Integer.parseInt(setting(connection, "info.CACHE_MAX_SIZE"));
+        }
+    }
+
+    /** Writes rows to disk and reads each of them twice, so that the second reading hits the cache. */
+    private static void fillAndReadTwice(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE rows_of_bytes (id INT PRIMARY KEY, bytes VARBINARY)");
+        }
+        try (PreparedStatement insert = connection.prepareStatement("INSERT INTO rows_of_bytes VALUES (?, ?)")) {
+            byte[] bytes = new byte[4096];
+            for (int id = 0; id < ROWS; id++) {
+                insert.setInt(1, id);
+                insert.setBytes(2, bytes);
+                insert.addBatch();
+            }
+            insert.executeBatch();
+        }
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("CHECKPOINT");
+        }
+        for (int reading = 0; reading < 2; reading++) {
+            try (PreparedStatement select = connection.prepareStatement("SELECT bytes FROM rows_of_bytes WHERE id = ?")) {
+                for (int id = 0; id < ROWS; id++) {
+                    select.setInt(1, id);
+                    try (ResultSet result = select.executeQuery()) {
+                        assertThat(result.next()).isTrue();
+                    }
+                }
+            }
+        }
+    }
+
+    private static int cacheHitRatio(Connection connection) throws SQLException {
+        return Integer.parseInt(setting(connection, "info.CACHE_HIT_RATIO"));
+    }
+
+    private static String setting(Connection connection, String name) throws SQLException {
+        try (PreparedStatement select = connection.prepareStatement(
+                "SELECT SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = ?")) {
+            select.setString(1, name);
+            try (ResultSet result = select.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                return result.getString(1);
+            }
+        }
+    }
+}

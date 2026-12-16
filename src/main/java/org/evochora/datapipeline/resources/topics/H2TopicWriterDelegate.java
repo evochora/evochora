@@ -88,8 +88,8 @@ public class H2TopicWriterDelegate<T extends Message> extends AbstractTopicDeleg
             log.debug("Created H2 writer delegate for topic '{}'", parent.getResourceName());
             
         } catch (SQLException e) {
-            log.error("Failed to create H2 writer delegate for topic '{}'", parent.getResourceName());
-            throw new RuntimeException("H2 writer delegate initialization failed", e);
+            throw new RuntimeException("cannot open a connection for a writer of topic '" + parent.getResourceName()
+                + "': " + e.getMessage(), e);
         }
     }
     

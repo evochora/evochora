@@ -6,8 +6,6 @@ import org.evochora.cli.CommandLineInterface;
 import org.evochora.cli.cleanup.CleanupService;
 import org.evochora.cli.cleanup.CleanupService.CleanupResult;
 import org.evochora.cli.cleanup.CompactionResult;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
@@ -30,7 +28,6 @@ import picocli.CommandLine.Spec;
 )
 public class CleanupCommand implements Callable<Integer> {
 
-    private static final Logger log = LoggerFactory.getLogger(CleanupCommand.class);
 
     /**
      * Mutually exclusive pattern options: either --keep or --delete, but not both.
@@ -207,7 +204,6 @@ public class CleanupCommand implements Callable<Integer> {
             return 0;
 
         } catch (Exception e) {
-            log.error("Cleanup failed: {}", e.getMessage());
             err.println("Error: " + e.getMessage());
             return 1;
         }

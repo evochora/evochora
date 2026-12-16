@@ -208,10 +208,10 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         }
         this.readPermits = new Semaphore(maxConcurrentReads, true);
         this.tempDirectory = Path.of(requiredString(name, options, "tempDirectory")).toAbsolutePath().normalize();
-        createDirectory(name, tempDirectory, "tempDirectory");
+        createDirectory(tempDirectory, "tempDirectory");
 
         this.database = database;
-        this.engine = open(name, threads);
+        this.engine = open(threads);
         // The answers are cleared only once the database is open: a second process on the same
         // database file fails to open it and leaves the answers of the process that holds it
         try {
@@ -294,19 +294,16 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /**
      * Creates a directory the store needs, failing the store when that is not possible.
      *
-     * @param name      The name of the resource
      * @param directory The directory
      * @param option    The option that names it, for the message
      * @throws IllegalStateException if the directory cannot be created
      */
-    protected final void createDirectory(String name, Path directory, String option) {
+    protected final void createDirectory(Path directory, String option) {
         try {
             Files.createDirectories(directory);
         } catch (IOException e) {
-            String message = String.format("Analytics store '%s' cannot create the directory %s of %s: %s",
-                name, directory, option, CauseChain.messages(e));
-            log.error(message);
-            throw new IllegalStateException(message, e);
+            throw new IllegalStateException(String.format("cannot create the directory %s of %s: %s",
+                directory, option, e.getMessage()), e);
         }
     }
 
@@ -322,14 +319,12 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
                 log.debug("Analytics store '{}' deleted the answer {} left behind", name, answer);
             }
         } catch (IOException e) {
-            String message = String.format("Analytics store '%s' cannot delete the answers left in %s: %s",
-                name, directory, CauseChain.messages(e));
-            log.error(message);
-            throw new IllegalStateException(message, e);
+            throw new IllegalStateException(String.format("cannot delete the answers left in %s: %s",
+                directory, e.getMessage()), e);
         }
     }
 
-    private DuckDBConnection open(String name, int threads) {
+    private DuckDBConnection open(int threads) {
         String url = "jdbc:duckdb:" + database;
         DuckDBConnection connection = null;
         try {
@@ -344,10 +339,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
             if (connection != null) {
                 closeQuietly(connection);
             }
-            String message = String.format("Analytics store '%s' cannot open the database %s: %s",
-                name, database, CauseChain.messages(e));
-            log.error(message);
-            throw new IllegalStateException(message, e);
+            throw new IllegalStateException(String.format("cannot open the database %s: %s",
+                database, e.getMessage()), e);
         }
     }
 

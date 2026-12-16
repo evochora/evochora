@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -13,6 +14,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
+import org.evochora.datapipeline.backends.h2.H2ConnectionPool;
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.h2.api.ErrorCode;
 import org.slf4j.Logger;
@@ -20,8 +22,6 @@ import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.Message;
 import com.typesafe.config.Config;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
 
 /**
  * Acknowledgment token for H2-based topics.
@@ -65,7 +65,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
     
     private static final Logger log = LoggerFactory.getLogger(H2TopicResource.class);
     
-    private final HikariDataSource dataSource;
+    private final H2ConnectionPool connectionPool;
     private final int claimTimeoutSeconds;  // 0 = disabled, > 0 = timeout for stuck message reassignment
     private final long pollIntervalMs;  // Pause between two read attempts while a reader waits for a message
     private final AtomicLong stuckMessagesReassigned;  // O(1) metric for reassignments
@@ -87,9 +87,12 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * <p>
      * <strong>HikariCP Configuration:</strong>
      * <ul>
-     *   <li>{@code dbPath} - Database file path (supports path expansion)</li>
+     *   <li>{@code jdbcUrl} - JDBC URL of the database (required; must not name {@code CACHE_SIZE})</li>
      *   <li>{@code maxPoolSize} - Maximum number of connections (default: 10)</li>
      *   <li>{@code minIdle} - Minimum idle connections (default: 2)</li>
+     *   <li>{@code cacheSizeMb} - Size of H2's page cache in MB, set as
+     *       {@link H2ConnectionPool#open} describes it (optional; without it the page cache is
+     *       left as it is)</li>
      *   <li>{@code username} - Database username (default: "sa")</li>
      *   <li>{@code password} - Database password (default: "")</li>
      *   <li>{@code claimTimeout} - Seconds before stuck message reassignment (default: 300, 0=disabled)</li>
@@ -110,26 +113,14 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         }
         String jdbcUrl = options.getString("jdbcUrl");
         
-        // Validate database directory exists BEFORE attempting to connect
-        // This prevents H2 from printing stack traces when the filesystem is not mounted
-        validateDatabasePath(name, jdbcUrl);
-        
-        // HikariCP configuration (same pattern as H2Database)
+        // What the connection pool and the page cache are set up with
         String username = options.hasPath("username") ? options.getString("username") : "sa";
         String password = options.hasPath("password") ? options.getString("password") : "";
         int maxPoolSize = options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10;
         int minIdle = options.hasPath("minIdle") ? options.getInt("minIdle") : 2;
-        
-        HikariConfig hikariConfig = new HikariConfig();
-        hikariConfig.setJdbcUrl(jdbcUrl);
-        hikariConfig.setDriverClassName("org.h2.Driver");  // Explicit for Fat JAR compatibility
-        hikariConfig.setMaximumPoolSize(maxPoolSize);
-        hikariConfig.setMinimumIdle(minIdle);
-        hikariConfig.setUsername(username);
-        hikariConfig.setPassword(password);
-        
-        // Set pool name to resource name for better logging
-        hikariConfig.setPoolName(name);
+        OptionalInt cacheSizeMb = options.hasPath("cacheSizeMb")
+            ? OptionalInt.of(options.getInt("cacheSizeMb"))
+            : OptionalInt.empty();
         
         this.claimTimeoutSeconds = options.hasPath("claimTimeout")
             ? options.getInt("claimTimeout")
@@ -143,24 +134,17 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
                 "'pollIntervalMs' must be positive for H2TopicResource '%s', but was %d", name, pollIntervalMs));
         }
         
-        try {
-            this.dataSource = new HikariDataSource(hikariConfig);
-            log.debug("H2 topic '{}' connection pool started (max={}, minIdle={}, claimTimeout={}s)", 
-                name, maxPoolSize, minIdle, claimTimeoutSeconds);
-            
-            // Note: Tables are created LAZY in setSimulationRun() for schema isolation
-            
-            // Initialize H2-specific metrics
-            this.stuckMessagesReassigned = new AtomicLong(0);
-            // Note: writeThroughput and readThroughput are initialized by AbstractTopicResource
-            
-            log.debug("H2 topic resource '{}' initialized (claimTimeout={}s)", name, claimTimeoutSeconds);
-            
-        } catch (Exception e) {
-            log.error("Failed to initialize H2 topic resource '{}'", name);
-            recordError("INIT_FAILED", "H2 topic initialization failed", "Topic: " + name);
-            throw new RuntimeException("Failed to initialize H2 topic: " + name, e);
-        }
+        this.connectionPool = H2ConnectionPool.open(name, jdbcUrl, username, password, maxPoolSize, minIdle, cacheSizeMb);
+        log.debug("H2 topic '{}' connection pool started (max={}, minIdle={}, claimTimeout={}s)", 
+            name, maxPoolSize, minIdle, claimTimeoutSeconds);
+        
+        // Note: Tables are created LAZY in setSimulationRun() for schema isolation
+        
+        // Initialize H2-specific metrics
+        this.stuckMessagesReassigned = new AtomicLong(0);
+        // Note: writeThroughput and readThroughput are initialized by AbstractTopicResource
+        
+        log.debug("H2 topic resource '{}' initialized (claimTimeout={}s)", name, claimTimeoutSeconds);
     }
     
     /**
@@ -170,7 +154,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * @throws SQLException if connection cannot be obtained.
      */
     protected Connection getConnection() throws SQLException {
-        return dataSource.getConnection();
+        return connectionPool.getConnection();
     }
     
     /**
@@ -328,13 +312,13 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
     @Override
     protected UsageState getWriteUsageState() {
         // Fast checks (O(1), no blocking)
-        if (dataSource == null || dataSource.isClosed()) {
+        if (connectionPool == null || connectionPool.isClosed()) {
             return UsageState.FAILED;
         }
         
         // Check if pool has available connections (HikariCP metrics are instant)
-        int activeConnections = dataSource.getHikariPoolMXBean().getActiveConnections();
-        int maxPoolSize = dataSource.getHikariPoolMXBean().getTotalConnections();
+        int activeConnections = connectionPool.getHikariPoolMXBean().getActiveConnections();
+        int maxPoolSize = connectionPool.getHikariPoolMXBean().getTotalConnections();
         
         if (activeConnections >= maxPoolSize) {
             return UsageState.WAITING;  // Pool exhausted, but temporary
@@ -428,8 +412,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
 
         // Step 2: Execute SHUTDOWN to ensure H2 MVStore flushes all pages to disk
         // This prevents "Double mark" corruption errors on next startup
-        if (dataSource != null && !dataSource.isClosed()) {
-            try (Connection conn = dataSource.getConnection();
+        if (connectionPool != null && !connectionPool.isClosed()) {
+            try (Connection conn = connectionPool.getConnection();
                  Statement stmt = conn.createStatement()) {
                 stmt.execute("SHUTDOWN");
                 log.debug("H2 topic '{}' shutdown command executed", getResourceName());
@@ -453,56 +437,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
             }
 
             // Step 3: Close connection pool
-            dataSource.close();
+            connectionPool.close();
             log.debug("H2 topic '{}' connection pool closed", getResourceName());
-        }
-    }
-    
-    /**
-     * Validates that the database path is accessible before attempting to connect.
-     * <p>
-     * This prevents H2 from printing stack traces when the filesystem is not mounted
-     * or the directory doesn't exist.
-     *
-     * @param name    Resource name for error messages
-     * @param jdbcUrl JDBC URL to validate
-     * @throws RuntimeException if the database path is not accessible
-     */
-    private static void validateDatabasePath(String name, String jdbcUrl) {
-        if (!jdbcUrl.startsWith("jdbc:h2:")) {
-            return;
-        }
-        
-        String dbPath = jdbcUrl.substring(8);
-        
-        if (dbPath.startsWith("mem:")) {
-            return;
-        }
-        
-        if (dbPath.startsWith("file:")) {
-            dbPath = dbPath.substring(5);
-        }
-        
-        int semicolonIndex = dbPath.indexOf(';');
-        if (semicolonIndex > 0) {
-            dbPath = dbPath.substring(0, semicolonIndex);
-        }
-        
-        // Skip validation for temp directories (used in tests)
-        if (dbPath.startsWith("/tmp/") || dbPath.startsWith(System.getProperty("java.io.tmpdir"))) {
-            return;
-        }
-        
-        java.io.File dbFile = new java.io.File(dbPath);
-        java.io.File parentDir = dbFile.getParentFile();
-        
-        if (parentDir != null && !parentDir.exists()) {
-            // Create entire directory structure if necessary
-            if (!parentDir.mkdirs()) {
-                throw new RuntimeException(String.format(
-                    "Cannot create H2 topic '%s': failed to create directory structure: %s",
-                    name, parentDir.getAbsolutePath()));
-            }
         }
     }
 }

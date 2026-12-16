@@ -116,8 +116,8 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
                 parent.getResourceName(), consumerGroup, claimTimeout, conflictWindowSeconds);
             
         } catch (Exception e) {
-            log.error("Failed to create H2 reader delegate for topic '{}'", parent.getResourceName());
-            throw new RuntimeException("H2 reader delegate initialization failed", e);
+            throw new RuntimeException("cannot set up a reader of topic '" + parent.getResourceName()
+                + "': " + e.getMessage(), e);
         }
     }
     

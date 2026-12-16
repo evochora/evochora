@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -317,11 +318,34 @@ public class ServiceManagerTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to instantiate resource 'broken': test-induced root cause\\. Skipping this resource\\.")
-    void aResourceThatCannotBeBuiltIsSkippedWithItsRootCauseAndTheOthersAreBuilt() {
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to instantiate resource 'broken': cannot build broken\\. Skipping this resource\\.")
+    void aResourceThatCannotBeBuiltIsSkippedWithItsMessageAndTheOthersAreBuilt() {
         Config config = ConfigFactory.parseString("""
             pipeline.resources.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingResource"
         """).withFallback(createTestConfig(false));
+
+        ServiceManager sm = new ServiceManager(config);
+        try {
+            assertEquals(3, sm.getMetrics().get("resources_total"), "the three resources that can be built are there");
+        } finally {
+            sm.shutdown();
+        }
+    }
+
+    /**
+     * A resource of the pipeline that refuses its configuration only throws; the service manager
+     * writes the one line, with the resource's message. A second line, from the resource itself,
+     * would fail the test as an unexpected error.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to instantiate resource 'index-database': jdbcUrl names CACHE_SIZE, .*\\. Skipping this resource\\.")
+    void aPipelineResourceThatCannotBeBuiltIsReportedInOneLineWithItsMessage() {
+        Config config = ConfigFactory.parseString("""
+            pipeline.resources.index-database {
+              className = "org.evochora.datapipeline.resources.database.H2Database"
+              options.jdbcUrl = "jdbc:h2:mem:refused-%s;CACHE_SIZE=1024"
+            }
+        """.formatted(UUID.randomUUID())).withFallback(createTestConfig(false));
 
         ServiceManager sm = new ServiceManager(config);
         try {

@@ -9,8 +9,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -23,6 +23,7 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.resources.database.h2.IH2EnvStorageStrategy;
 import org.evochora.datapipeline.resources.database.h2.IH2OrgStorageStrategy;
+import org.evochora.datapipeline.backends.h2.H2ConnectionPool;
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
@@ -35,8 +36,6 @@ import org.slf4j.LoggerFactory;
 import com.google.gson.Gson;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
 
 /**
  * H2 database implementation using HikariCP for connection pooling.
@@ -49,7 +48,7 @@ public class H2Database extends AbstractDatabaseResource
 
     private static final Logger log = LoggerFactory.getLogger(H2Database.class);
     
-    private final HikariDataSource dataSource;
+    private final H2ConnectionPool connectionPool;
     private final AtomicLong diskWrites = new AtomicLong(0);
     private final SlidingWindowCounter diskWritesCounter;
     
@@ -73,16 +72,22 @@ public class H2Database extends AbstractDatabaseResource
      * The database location is checked before the first connection attempt and the pool is created
      * eagerly, so a missing directory, a database file already locked by another process, or wrong
      * credentials fail construction with a message naming the cause rather than surfacing at the
-     * first query. The organism storage strategy is loaded here; the environment strategy only when
+     * first query. The size of H2's page cache is set from {@code cacheSizeMb}, as
+     * {@link H2ConnectionPool#open} describes it; without that option the page cache is left as it
+     * is. The organism storage strategy is loaded here; the environment strategy only when
      * {@code h2EnvironmentStrategy} is configured, and lazily on first use otherwise.
      *
      * @param name    resource name from the configuration; also used as the connection pool name in
      *                log output
-     * @param options resource configuration; read here are {@code username} (default {@code sa}),
+     * @param options resource configuration; read here are {@code jdbcUrl} (required, must not name
+     *                {@code CACHE_SIZE}), {@code username} (default {@code sa}),
      *                {@code password} (default empty), {@code maxPoolSize} (default 10),
-     *                {@code minIdle} (default 2), {@code metricsWindowSeconds} (default 30),
+     *                {@code minIdle} (default 2), {@code cacheSizeMb} (optional),
+     *                {@code metricsWindowSeconds} (default 30),
      *                {@code readerConnectionWarningThresholdMs} (default 30000),
      *                {@code metadataCacheSize} (default 100) and the storage strategy sections
+     * @throws IllegalArgumentException if the JDBC URL names {@code CACHE_SIZE}, or {@code cacheSizeMb}
+     *                                  is refused as {@link H2ConnectionPool#open} describes
      * @throws RuntimeException if the database cannot be reached or the connection pool cannot be
      *                          created
      */
@@ -92,58 +97,12 @@ public class H2Database extends AbstractDatabaseResource
         final String jdbcUrl = getJdbcUrl(options);
         final String username = options.hasPath("username") ? options.getString("username") : "sa";
         final String password = options.hasPath("password") ? options.getString("password") : "";
+        final int maxPoolSize = options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10;
+        final int minIdle = options.hasPath("minIdle") ? options.getInt("minIdle") : 2;
+        final OptionalInt cacheSizeMb = options.hasPath("cacheSizeMb")
+            ? OptionalInt.of(options.getInt("cacheSizeMb"))
+            : OptionalInt.empty();
 
-        // Validate database directory exists BEFORE attempting to connect
-        // This prevents H2 from printing stack traces when the filesystem is not mounted
-        validateDatabasePath(name, jdbcUrl);
-
-        HikariConfig hikariConfig = new HikariConfig();
-        hikariConfig.setJdbcUrl(jdbcUrl);
-        hikariConfig.setDriverClassName("org.h2.Driver"); // Explicitly set driver for Fat JAR compatibility
-        hikariConfig.setMaximumPoolSize(options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10);
-        hikariConfig.setMinimumIdle(options.hasPath("minIdle") ? options.getInt("minIdle") : 2);
-        hikariConfig.setUsername(username);
-        hikariConfig.setPassword(password);
-        
-        // Set pool name to resource name for better logging
-        hikariConfig.setPoolName(name);
-        
-        try {
-            this.dataSource = new HikariDataSource(hikariConfig);
-            log.debug("H2 database '{}' connection pool started (max={}, minIdle={})", 
-                name, hikariConfig.getMaximumPoolSize(), hikariConfig.getMinimumIdle());
-        } catch (Exception e) {
-            // Unwrap to find root cause
-            Throwable cause = CauseChain.root(e);
-            
-            String causeMsg = cause.getMessage() != null ? cause.getMessage() : "";
-            
-            // Known error: database already in use (file locked)
-            if (causeMsg.contains("already in use") || causeMsg.contains("file is locked")) {
-                // Extract database file path from JDBC URL for helpful message
-                String dbFilePath = jdbcUrl.replace("jdbc:h2:", "");
-                String errorMsg = String.format(
-                    "Cannot open H2 database '%s': file already in use by another process. File: %s.mv.db. Solutions: (1) Stop other instances: ps aux | grep evochora, (2) Kill stale processes, (3) Remove lock files if no other process running",
-                    name, dbFilePath);
-                log.error(errorMsg);
-                throw new RuntimeException(errorMsg, e);
-            }
-            
-            // Known error: wrong credentials
-            if (causeMsg.contains("Wrong user name or password")) {
-                String errorMsg = String.format("Failed to connect to H2 database '%s': Wrong username/password. URL=%s, User=%s, Password=%s. Hint: Delete database files or use original credentials.", 
-                    name, jdbcUrl, username.isEmpty() ? "(empty)" : username, password.isEmpty() ? "(empty)" : "***");
-                log.error(errorMsg);
-                throw new RuntimeException(errorMsg, e);
-            }
-            
-            // Unknown error - provide helpful message
-            String errorMsg = String.format("Failed to initialize H2 database '%s': %s. Database: %s. Error: %s",
-                name, cause.getClass().getSimpleName(), jdbcUrl, causeMsg);
-            log.error(errorMsg);
-            throw new RuntimeException(errorMsg, e);
-        }
-        
         // Configuration: metricsWindowSeconds (default: 30)
         int metricsWindowSeconds = options.hasPath("metricsWindowSeconds")
             ? options.getInt("metricsWindowSeconds")
@@ -178,6 +137,10 @@ public class H2Database extends AbstractDatabaseResource
                 }
             }
         );
+
+        // Opened last: nothing after it can fail and leave the pool open and its page cache claimed
+        this.connectionPool = H2ConnectionPool.open(name, jdbcUrl, username, password, maxPoolSize, minIdle, cacheSizeMb);
+        log.debug("H2 database '{}' connection pool started (max={}, minIdle={})", name, maxPoolSize, minIdle);
     }
 
     /**
@@ -785,12 +748,12 @@ public class H2Database extends AbstractDatabaseResource
         // Disk write rate (O(1) via SlidingWindowCounter)
         metrics.put("h2_disk_writes_per_sec", diskWritesCounter.getRate());
         
-        if (dataSource != null && !dataSource.isClosed()) {
+        if (connectionPool != null && !connectionPool.isClosed()) {
             // HikariCP connection pool metrics (O(1) via MXBean - instant reads)
-            metrics.put("h2_pool_active_connections", dataSource.getHikariPoolMXBean().getActiveConnections());
-            metrics.put("h2_pool_idle_connections", dataSource.getHikariPoolMXBean().getIdleConnections());
-            metrics.put("h2_pool_total_connections", dataSource.getHikariPoolMXBean().getTotalConnections());
-            metrics.put("h2_pool_threads_awaiting", dataSource.getHikariPoolMXBean().getThreadsAwaitingConnection());
+            metrics.put("h2_pool_active_connections", connectionPool.getHikariPoolMXBean().getActiveConnections());
+            metrics.put("h2_pool_idle_connections", connectionPool.getHikariPoolMXBean().getIdleConnections());
+            metrics.put("h2_pool_total_connections", connectionPool.getHikariPoolMXBean().getTotalConnections());
+            metrics.put("h2_pool_threads_awaiting", connectionPool.getHikariPoolMXBean().getThreadsAwaitingConnection());
         }
         
         // Operating system resource limits (O(1) via MXBean)
@@ -825,8 +788,8 @@ public class H2Database extends AbstractDatabaseResource
      */
     @Override
     protected void closeConnectionPool() {
-        if (dataSource != null && !dataSource.isClosed()) {
-            dataSource.close();
+        if (connectionPool != null && !connectionPool.isClosed()) {
+            connectionPool.close();
             log.debug("H2 database '{}' connection pool closed", getResourceName());
         }
     }
@@ -848,9 +811,9 @@ public class H2Database extends AbstractDatabaseResource
      */
     @Override
     public void close() {
-        if (dataSource != null && !dataSource.isClosed()) {
+        if (connectionPool != null && !connectionPool.isClosed()) {
             makeRoomForTheShutdownConnection();
-            try (Connection conn = dataSource.getConnection();
+            try (Connection conn = connectionPool.getConnection();
                  Statement stmt = conn.createStatement()) {
                 stmt.execute("SHUTDOWN");
                 log.debug("H2 database '{}' shutdown executed", getResourceName());
@@ -887,8 +850,8 @@ public class H2Database extends AbstractDatabaseResource
      * connection, the pool stays as configured.
      */
     private void makeRoomForTheShutdownConnection() {
-        var pool = dataSource.getHikariPoolMXBean();
-        var config = dataSource.getHikariConfigMXBean();
+        var pool = connectionPool.getHikariPoolMXBean();
+        var config = connectionPool.getHikariConfigMXBean();
         if (pool.getIdleConnections() == 0 && pool.getTotalConnections() >= config.getMaximumPoolSize()) {
             config.setMaximumPoolSize(config.getMaximumPoolSize() + 1);
             log.debug("H2 database '{}': every pooled connection is in use, pool grown by one for the shutdown",
@@ -918,7 +881,7 @@ public class H2Database extends AbstractDatabaseResource
      */
     private Connection acquireConnection(String context) throws SQLException {
         try {
-            return dataSource.getConnection();
+            return connectionPool.getConnection();
         } catch (SQLException e) {
             if (CauseChain.isInterruptInduced(e)) {
                 throw e;
@@ -1242,8 +1205,8 @@ public class H2Database extends AbstractDatabaseResource
         // Read configuration values
         int poolSize = options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10;
         
-        // Parse CACHE_SIZE from JDBC URL (in KB, default 16384 KB = 16 MB)
-        long cacheSizeKb = parseCacheSizeFromUrl(getJdbcUrl(options));
+        // Page cache in force for this database, in MB
+        long cacheSizeMb = pageCacheMegabytesInForce();
         
         // Worst-case heap estimation:
         // 1. Connection overhead: ~5 MB per connection (most idle, active ones hold PreparedStatement cache + ResultSet)
@@ -1254,7 +1217,7 @@ public class H2Database extends AbstractDatabaseResource
         
         // 3. CACHE_SIZE on-heap portion: ~30% of CACHE_SIZE
         // H2 uses DirectByteBuffer for most cache, but metadata is on-heap
-        long cacheOnHeap = (cacheSizeKb * 1024 * 3) / 10;
+        long cacheOnHeap = (cacheSizeMb * 1024 * 1024 * 3) / 10;
         
         // 4. Query buffer: ~50 MB (concurrent queries, parsing, execution)
         long queryBuffer = 50L * 1024 * 1024;
@@ -1268,7 +1231,7 @@ public class H2Database extends AbstractDatabaseResource
             "%d conn x 5MB + 80MB MVStore + %.0fMB cache-heap (30%% of %dMB) + 50MB query + 100MB BLOB",
             poolSize, 
             (double) cacheOnHeap / (1024 * 1024),
-            cacheSizeKb / 1024);
+            cacheSizeMb);
         
         return List.of(new MemoryEstimate(
             getResourceName(),
@@ -1277,97 +1240,20 @@ public class H2Database extends AbstractDatabaseResource
             MemoryEstimate.Category.DATABASE
         ));
     }
-    
+
     /**
-     * Parses CACHE_SIZE parameter from JDBC URL.
-     * <p>
-     * CACHE_SIZE is specified in KB in the URL, e.g.:
-     * {@code jdbc:h2:...;CACHE_SIZE=262144} means 256 MB cache.
+     * Reads the size of the page cache in force for this database, whichever resource of this JVM
+     * set it.
      *
-     * @param jdbcUrl The JDBC URL to parse
-     * @return Cache size in KB, or 16384 (16 MB) if not found
+     * @return the size in MB; 0 for a database in memory, which has no page cache
+     * @throws IllegalStateException if the database does not answer
      */
-    private long parseCacheSizeFromUrl(String jdbcUrl) {
-        if (jdbcUrl == null) {
-            return 16384; // H2 default: 16 MB
-        }
-        
-        String upperUrl = jdbcUrl.toUpperCase(Locale.ROOT);
-        int idx = upperUrl.indexOf("CACHE_SIZE=");
-        if (idx < 0) {
-            return 16384; // H2 default
-        }
-        
-        // Find the value after CACHE_SIZE=
-        int startIdx = idx + "CACHE_SIZE=".length();
-        int endIdx = startIdx;
-        while (endIdx < jdbcUrl.length() && Character.isDigit(jdbcUrl.charAt(endIdx))) {
-            endIdx++;
-        }
-        
-        if (endIdx > startIdx) {
-            try {
-                return Long.parseLong(jdbcUrl.substring(startIdx, endIdx));
-            } catch (NumberFormatException e) {
-                log.debug("Failed to parse CACHE_SIZE from URL: {}", jdbcUrl);
-            }
-        }
-        
-        return 16384; // H2 default
-    }
-    
-    /**
-     * Validates that the database path is accessible before attempting to connect.
-     * <p>
-     * This prevents H2 from printing stack traces when the filesystem is not mounted
-     * or the directory doesn't exist. By checking early, we can provide a clear
-     * error message without the noise of H2's internal exception handling.
-     *
-     * @param name    Resource name for error messages
-     * @param jdbcUrl JDBC URL to validate
-     * @throws RuntimeException if the database path is not accessible
-     */
-    private static void validateDatabasePath(String name, String jdbcUrl) {
-        // Extract database file path from JDBC URL
-        // Example: jdbc:h2:/home/user/data/db;MODE=... -> /home/user/data/db
-        // Example: jdbc:h2:file:/tmp/test;MODE=... -> /tmp/test
-        if (!jdbcUrl.startsWith("jdbc:h2:")) {
-            return; // Not a file-based H2 URL, skip validation
-        }
-        
-        String dbPath = jdbcUrl.substring(8); // Remove "jdbc:h2:"
-        
-        // Skip validation for in-memory databases
-        if (dbPath.startsWith("mem:")) {
-            return;
-        }
-        
-        // Remove file: prefix if present
-        if (dbPath.startsWith("file:")) {
-            dbPath = dbPath.substring(5);
-        }
-        
-        // Remove URL parameters
-        int semicolonIndex = dbPath.indexOf(';');
-        if (semicolonIndex > 0) {
-            dbPath = dbPath.substring(0, semicolonIndex);
-        }
-        
-        // Skip validation for temp directories (used in tests)
-        if (dbPath.startsWith("/tmp/") || dbPath.startsWith(System.getProperty("java.io.tmpdir"))) {
-            return;
-        }
-        
-        java.io.File dbFile = new java.io.File(dbPath);
-        java.io.File parentDir = dbFile.getParentFile();
-        
-        if (parentDir != null && !parentDir.exists()) {
-            // Create entire directory structure if necessary
-            if (!parentDir.mkdirs()) {
-                throw new RuntimeException(String.format(
-                    "Cannot create H2 database '%s': failed to create directory structure: %s",
-                    name, parentDir.getAbsolutePath()));
-            }
+    private int pageCacheMegabytesInForce() {
+        try {
+            return connectionPool.pageCacheMegabytes();
+        } catch (SQLException e) {
+            throw new IllegalStateException(String.format(
+                "Cannot read the page cache size of H2 database '%s': %s", getResourceName(), e.getMessage()), e);
         }
     }
 }

@@ -2,6 +2,7 @@ package org.evochora.cli.cleanup;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -11,7 +12,6 @@ import java.util.Set;
 
 import org.evochora.datapipeline.api.resources.IRunCleanup;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
-import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -176,8 +176,10 @@ public class AnalyticsCleaner implements AutoCloseable {
                 resources.put(name, (IRunCleanup) type.getConstructor(String.class, Config.class)
                     .newInstance(name, options));
             } catch (ReflectiveOperationException | RuntimeException e) {
+                // The message of the resource's own failure, found under the wrapper of the reflective call
+                Throwable failure = e instanceof InvocationTargetException ? e.getCause() : e;
                 throw new IOException("Analytics resource '" + name + "' (" + className + ") cannot be built: "
-                    + CauseChain.messages(e), e);
+                    + (failure.getMessage() != null ? failure.getMessage() : failure.getClass().getSimpleName()), e);
             }
         }
         return resources;
