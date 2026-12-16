@@ -146,7 +146,9 @@ class H2ResourcesPageCacheTest {
     }
 
     private String url(String file) {
-        return "jdbc:h2:" + directory.resolve(file).toAbsolutePath() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+        // Forward slashes: the URL is put into a quoted configuration string, where a backslash starts an escape
+        String path = directory.resolve(file).toAbsolutePath().toString().replace("\\", "/");
+        return "jdbc:h2:" + path + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
     }
 
     private Config options(String file, String more) {
