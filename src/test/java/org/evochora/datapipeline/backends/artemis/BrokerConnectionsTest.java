@@ -47,11 +47,12 @@ import jakarta.jms.TextMessage;
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
 @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
-// The broker warns when a client's connection ends with a reset instead of the closing handshake,
-// as it can when a resource is closed while it reconnects. The broker reports that on a thread of
-// its own, so the line can fall into the test after the one that closed. No message is affected.
+// The broker warns when it finds that a client's connection has ended without the closing
+// handshake, as it can when a resource is closed while it reconnects. It reports that on a thread
+// of its own, so the line can fall into the test after the one that closed. The line is recognised
+// by its code alone, because its text differs between operating systems. No message is affected.
 @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.core\\.client",
-    messagePattern = "AMQ212037: CORE connection failure to .* has been detected: .*Connection reset by peer.*")
+    messagePattern = "AMQ212037: .*")
 class BrokerConnectionsTest {
 
     private static final int SERVER_ID = 9;

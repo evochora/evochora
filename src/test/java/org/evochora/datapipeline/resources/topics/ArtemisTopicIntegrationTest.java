@@ -66,11 +66,12 @@ import jakarta.jms.Session;
 // the second one up when it overtakes the first. No message is affected. The logger is off in a node.
 @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.core\\.server\\.impl\\.ServerSessionImpl",
     messagePattern = "AMQ229205: Address .* has bindings")
-// The broker warns when a client's connection ends with a reset instead of the closing handshake,
-// as it can when a resource is closed while it reconnects. The broker reports that on a thread of
-// its own, so the line can fall into the test after the one that closed. No message is affected.
+// The broker warns when it finds that a client's connection has ended without the closing
+// handshake, as it can when a resource is closed while it reconnects. It reports that on a thread
+// of its own, so the line can fall into the test after the one that closed. The line is recognised
+// by its code alone, because its text differs between operating systems. No message is affected.
 @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.core\\.client",
-    messagePattern = "AMQ212037: CORE connection failure to .* has been detected: .*Connection reset by peer.*")
+    messagePattern = "AMQ212037: .*")
 class ArtemisTopicIntegrationTest {
 
     @TempDir
