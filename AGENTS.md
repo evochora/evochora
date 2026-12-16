@@ -190,6 +190,7 @@ util         →  (nothing)
 - **Process wrappers belong to `node`, domain logic to `datapipeline`**: node owns process lifecycles, not what runs inside them. An adapter joining the two lives on node's side, which is the permitted direction.
 - **Adding an edge**: a new dependency the graph does not permit fails the test, which names the classes involved. Withdraw the import, or change the rule and let the change be reviewed. Editing the rule is legitimate — doing it by reflex is what destroys its value.
 - **Inside `datapipeline`**, the same test keeps a service apart from the resource it uses: `datapipeline.api` references neither `datapipeline.resources` nor `datapipeline.services`; a resource references no service; a service and the HTTP process of the node reference no class under `datapipeline.resources`, only the interfaces under `datapipeline.api`. A resource that stores what analytics plugins compute takes the description of a table as data and references no plugin.
+- **`datapipeline.backends`** holds what the implementations of one technology share across kinds of resources, one package per technology: `backends.h2` for the database and the topic kept in H2, `backends.artemis` for the queue and the topic on an Artemis broker. A backend uses only the classes directly in `datapipeline.resources`, such as `Disturbance`, and `util`; it uses no concrete resource, no service, nothing of `datapipeline.api` and no other backend. Only the concrete resources under `datapipeline.resources` use a backend, and the node process that runs a backend's server, which is `node.processes.broker` for Artemis.
 
 ## Compiler (`src/main/java/org/evochora/compiler/`)
 
@@ -313,6 +314,9 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - **Integration tests**: Everything else, but MUST still be fast (target: <1s per test)
 - The name of a test class ends in `Test` or `Tests`; the build runs no other class as a test
 - A test of a JUnit extension runs small test cases through the JUnit Platform Test Kit and checks whether they pass or fail. They are static classes nested in that test, and their names end in `TestCase`, so that the suite does not run them as tests
+
+**A test that fails:**
+- Before the tests are run again, copy the reports of the failed run (`build/test-results/test` and `build/reports/tests/test`) to a place the next run does not overwrite. This holds most of all for a test that fails once and passes when repeated: its report is the only record of what went wrong.
 
 **Cleanup & Artifacts:**
 - Tests MUST NOT leave any artifacts (files, directories, processes)

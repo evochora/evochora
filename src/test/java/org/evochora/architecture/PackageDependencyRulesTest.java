@@ -1,5 +1,8 @@
 package org.evochora.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
@@ -44,6 +47,13 @@ import com.tngtech.archunit.junit.ArchTest;
  * and a controller know a resource by its interface under {@code datapipeline.api}, never by the
  * class that implements it. That is what lets the configuration put another implementation behind
  * the same interface, one in the same process or one reached over a network.
+ * <p>
+ * The resources are built in three layers, each of which reaches only downwards: at the bottom
+ * the base of the resources, the classes directly in {@code datapipeline.resources};
+ * above it the backends under {@code datapipeline.backends}, which hold what the implementations of
+ * one technology share across the kinds of resources; and above them the implementations of each
+ * kind of resource. Nothing above the resources uses a backend, but for the node process that runs
+ * a backend's server.
  * <p>
  * The Protobuf messages generated from {@code src/main/proto} are checked like any other
  * production code. What the generator emits is determined entirely by hand-written
@@ -194,6 +204,74 @@ class PackageDependencyRulesTest {
     static void httpProcessDependsOnNoResourceImplementation(JavaClasses classes) {
         noClasses().that().resideInAPackage(ROOT + ".node.processes.http..")
                 .should().dependOnClassesThat().resideInAPackage(ROOT + ".datapipeline.resources..")
+                .check(classes);
+    }
+
+    /**
+     * A backend references, of the project, only the backends, the base of the resources and
+     * {@code util}.
+     * <p>
+     * A backend holds what the resources of one technology share across the kinds of resources,
+     * such as opening a database or connecting to a broker. It serves whichever resource of that
+     * technology uses it, so it knows none of them, no service and no interface under
+     * {@code datapipeline.api}; what it builds on is the base the resources share, the classes
+     * directly in {@code datapipeline.resources}.
+     */
+    @ArchTest
+    static void backendsDependOnTheBaseOfTheResourcesAndUtilOnly(JavaClasses classes) {
+        noClasses().that().resideInAPackage(ROOT + ".datapipeline.backends..")
+                .should().dependOnClassesThat(resideInAPackage(ROOT + "..")
+                        .and(not(resideInAnyPackage(
+                                ROOT + ".datapipeline.backends..",
+                                ROOT + ".datapipeline.resources",
+                                ROOT + ".util.."))))
+                .check(classes);
+    }
+
+    /**
+     * The backend of one technology references the backend of no other.
+     * <p>
+     * Each backend serves the resources of its own technology. One that used another would tie the
+     * resources of the first technology to the second.
+     */
+    @ArchTest
+    static void backendsDependOnNoOtherBackend(JavaClasses classes) {
+        slices().matching(ROOT + ".datapipeline.backends.(*)..")
+                .should().notDependOnEachOther()
+                .check(classes);
+    }
+
+    /**
+     * Only the resources that implement a kind of resource, and the node process that runs a
+     * backend's server, reference a backend.
+     * <p>
+     * A backend is how an implementation reaches its technology. Everything above the resources
+     * knows them by their interfaces under {@code datapipeline.api}, so a service, the service
+     * manager, the HTTP process or the command line interface that used a backend would run
+     * against that technology only. The base of the resources serves every implementation and
+     * therefore knows no technology either.
+     */
+    @ArchTest
+    static void onlyResourceImplementationsAndTheBrokerProcessDependOnBackends(JavaClasses classes) {
+        noClasses().that().resideOutsideOfPackages(
+                        ROOT + ".datapipeline.backends..",
+                        ROOT + ".datapipeline.resources.*..",
+                        ROOT + ".node.processes.broker..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".datapipeline.backends..")
+                .check(classes);
+    }
+
+    /**
+     * The node process that runs the broker references no backend but that of the broker.
+     * <p>
+     * It starts and stops the embedded Artemis broker through the backend of that technology,
+     * which is the one reason a node process may use a backend at all.
+     */
+    @ArchTest
+    static void brokerProcessDependsOnTheArtemisBackendOnly(JavaClasses classes) {
+        noClasses().that().resideInAPackage(ROOT + ".node.processes.broker..")
+                .should().dependOnClassesThat(resideInAPackage(ROOT + ".datapipeline.backends..")
+                        .and(not(resideInAPackage(ROOT + ".datapipeline.backends.artemis.."))))
                 .check(classes);
     }
 
