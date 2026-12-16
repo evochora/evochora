@@ -743,7 +743,6 @@ class BrokerOutageIntegrationTest {
             password = "secret"
             claimTimeout = 300
             consumerWindowSize = 0
-            maxSizeBytesForEstimation = 20971520
             """).withFallback(ConfigFactory.parseMap(Map.of("brokerUrl", brokerUrl, "topicName", name))));
         resources.add(topic);
         return topic;

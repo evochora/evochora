@@ -19,9 +19,11 @@ import java.util.stream.Collectors;
 
 import org.evochora.compiler.api.CompilationException;
 import org.evochora.datapipeline.resume.ResumeException;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.services.ISimulationSource;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IMonitorable;
@@ -94,11 +96,6 @@ public class ServiceManager implements IMonitorable {
     private final Map<String, Map<String, List<IResource>>> activeWrappedResources = new ConcurrentHashMap<>();
     // Cached reference to the service that owns the current simulation run (set during startService)
     private volatile ISimulationSource simulationSource;
-    /**
-     * The simulation parameters read from the configured engine's options, or null when no engine
-     * is configured. Used by the memory estimate when the engine does not run in this process.
-     */
-    private final SimulationParameters configuredSimulationParameters;
 
     /**
      * Builds the manager from a configuration and, unless told otherwise, brings the pipeline up.
@@ -114,24 +111,18 @@ public class ServiceManager implements IMonitorable {
      * <p>
      * If {@code autoStart} is absent or true and a non-empty {@code startupSequence} is configured,
      * the services it names are started in that order before the constructor returns, and a memory
-     * estimate for the running pipeline is logged afterwards. A service that fails to start is
-     * logged, and the services after it are started all the same. Otherwise nothing is started and
-     * the services wait for {@link #startAll()} or {@link #startService(String)}.
+     * estimate for the running pipeline is logged afterwards when a simulation runs among them. A
+     * service that fails to start is logged, and the services after it are started all the same.
+     * Otherwise nothing is started and the services wait for {@link #startAll()} or
+     * {@link #startService(String)}.
      *
      * @param rootConfig configuration holding a {@code pipeline} section; nothing outside that
      *                   section is read
-     * @throws IllegalArgumentException if the configuration has no {@code pipeline} section, or if
-     *                                  the options of a configured simulation engine do not form
-     *                                  valid simulation parameters — checked before anything is
-     *                                  started, so that the failure leaves no service running
+     * @throws IllegalArgumentException if the configuration has no {@code pipeline} section
      */
     public ServiceManager(Config rootConfig) {
         this.pipelineConfig = loadPipelineConfig(rootConfig);
         log.debug("Initializing ServiceManager...");
-
-        // The engine's options are read and validated before any resource or service exists:
-        // a configuration the estimate cannot be built on fails here, with nothing to stop.
-        this.configuredSimulationParameters = extractSimulationParameters(this.pipelineConfig);
 
         // Run resource initializers BEFORE loading any resource classes
         // This allows initializers to set system properties that drivers read at load time
@@ -762,24 +753,7 @@ public class ServiceManager implements IMonitorable {
             activeWrappedResources.remove(name);
             closeBindings(name, createdBindings);
 
-            // Provide friendly, actionable error message with memory calculation
-            String errorMsg = "Failed to start service '" + name + "': Insufficient memory.";
-
-            // Try to calculate memory requirements for simulation-engine
-            if (name.equals("simulation-engine") && pipelineConfig.hasPath("services.simulation-engine.options.environment.shape")) {
-                try {
-                    List<Integer> shape = pipelineConfig.getIntList("services.simulation-engine.options.environment.shape");
-                    long totalCells = shape.stream().mapToLong(Integer::longValue).reduce(1L, (a, b) -> a * b);
-                    long estimatedMemoryGB = ((totalCells * 8) / (1024 * 1024 * 1024)) + 4; // 8 bytes per cell + 4GB overhead
-                    errorMsg += " World size " + shape + " requires ~" + estimatedMemoryGB + " GB. Increase heap with -Xmx" + estimatedMemoryGB + "g or reduce world size.";
-                } catch (Exception ex) {
-                    errorMsg += " Increase heap size with -Xmx16g or reduce world size in configuration.";
-                }
-            } else {
-                errorMsg += " Increase heap size with -Xmx16g";
-            }
-
-            log.error(errorMsg);
+            logOutOfMemoryAtStart(name);
             // Don't throw - just log and return. Service remains in stopped state.
             return;
         } catch (RuntimeException | Error e) {
@@ -800,20 +774,10 @@ public class ServiceManager implements IMonitorable {
             // own — which the unwrapping above would then run past.
             ResumeException resumeFailure = CauseChain.find(e, ResumeException.class);
 
-            // Check if this is an OutOfMemoryError wrapped in RuntimeException (from reflection)
-            if (cause instanceof OutOfMemoryError && name.equals("simulation-engine") && pipelineConfig.hasPath("services.simulation-engine.options.environment.shape")) {
-                try {
-                    List<Integer> shape = pipelineConfig.getIntList("services.simulation-engine.options.environment.shape");
-                    long totalCells = shape.stream().mapToLong(Integer::longValue).reduce(1L, (a, b) -> a * b);
-                    long estimatedMemoryGB = ((totalCells * 8) / (1024 * 1024 * 1024)) + 4; // 8 bytes per cell + 4GB overhead
-                    String errorMsg = "Failed to start service '" + name + "': Insufficient memory. World size " + shape +
-                        " requires ~" + estimatedMemoryGB + " GB. Increase heap with -Xmx" + estimatedMemoryGB + "g or reduce world size.";
-                    log.error(errorMsg);
-                    return;
-                } catch (Exception ex) {
-                    log.error("Failed to start service '{}': Insufficient memory. Increase heap size with -Xmx16g or reduce world size.", name);
-                    return;
-                }
+            // An OutOfMemoryError wrapped by the reflection that builds the service
+            if (cause instanceof OutOfMemoryError) {
+                logOutOfMemoryAtStart(name);
+                return;
             }
 
             // Check if this is a compilation error (CompilationException contains formatted error messages)
@@ -862,6 +826,17 @@ public class ServiceManager implements IMonitorable {
             // to log with the trace that finds it
             throw new ServiceStartException(name, e);
         }
+    }
+
+    /**
+     * Logs that a service could not be started because the heap ran out, with the heap the node
+     * has. The cause is known, so the line carries no stack trace.
+     *
+     * @param name the configured name of the service
+     */
+    private static void logOutOfMemoryAtStart(String name) {
+        log.error("Failed to start service '{}': out of memory (heap {}): start again with a larger heap (-Xmx)",
+            name, SimulationParameters.formatBytes(Runtime.getRuntime().maxMemory()));
     }
 
     /**
@@ -1213,73 +1188,63 @@ public class ServiceManager implements IMonitorable {
      * <strong>IMPORTANT:</strong> This method must be called AFTER services are
      * instantiated (after startAllInternal) to access service instances.
      * <p>
+     * Nothing is estimated when no simulation runs in this process: the parameters every estimate
+     * is built on are the running simulation's.
+     * <p>
      * <strong>Output:</strong>
      * <ul>
-     *   <li>INFO log if estimated memory fits within -Xmx, with the memory outside the heap as a
-     *       further figure when there is any</li>
-     *   <li>WARN log if estimated memory exceeds -Xmx</li>
+     *   <li>INFO log with the estimate, the heap and the memory outside the heap</li>
+     *   <li>WARN log if the estimate exceeds -Xmx</li>
+     *   <li>WARN log if the JVM does not report its object layout and its heap is larger than
+     *       the compressed layout the estimate then takes allows</li>
      *   <li>DEBUG log with per-component breakdown</li>
      * </ul>
      * <p>
-     * <strong>Worst-Case Assumptions:</strong>
-     * <ul>
-     *   <li>100% environment occupancy (all cells filled)</li>
-     *   <li>Maximum configured organisms alive simultaneously</li>
-     *   <li>All queues and buffers at full capacity</li>
-     * </ul>
-     *
+     * <strong>Assumptions:</strong> the occupancy, organisms, changes and stack depths of the
+     * simulation engine's {@link EstimateAssumptions}; all queues and buffers at full capacity.
      */
     private void performMemoryEstimation() {
-        // Prefer runtime parameters from a started service (correct for both new and resume mode)
+        // Only a simulation running in this process knows the environment and the recording it
+        // estimates for
         ISimulationSource source = simulationSource;
-        SimulationParameters params = source != null ? source.getMemoryEstimationParameters() : null;
-
-        // Without a local engine (it runs in another process), the parameters read from the
-        // configuration at construction describe the world this node's services serve
-        if (params == null) {
-            params = configuredSimulationParameters;
-        }
-
-        if (params == null) {
-            log.debug("Memory estimation skipped: simulation-engine not configured");
+        if (source == null) {
+            log.debug("Memory estimation skipped: no simulation runs in this process");
             return;
         }
+        SimulationParameters params = source.getMemoryEstimationParameters();
+
+        long maxHeapBytes = Runtime.getRuntime().maxMemory();
 
         // Fixed overhead (independent of simulation parameters)
-        long jvmOverhead = 300L * 1024 * 1024; // ~300 MB baseline
         // - HttpServerProcess: Jetty thread pool (mostly idle, stack-only) + request buffers = ~100 MB
         // - H2ConsoleProcess: Small embedded HTTP server = ~20 MB
         // - H2TcpServerProcess: TCP server for DB connections = ~30 MB
         long nodeProcessOverhead = 150L * 1024 * 1024; // 150 MB for Node processes
-        long fixedOverhead = jvmOverhead + nodeProcessOverhead;
 
-        // 1. Worst-case estimation (100% cell occupancy) — used for WARN threshold
-        List<MemoryEstimate> worstCaseEstimates = collectEstimates(params);
-        worstCaseEstimates.add(new MemoryEstimate(
-            "JVM-overhead", jvmOverhead,
-            "Thread stacks, class metadata, GC overhead, native memory",
-            MemoryEstimate.Category.JVM_OVERHEAD
+        // The JVM's own memory: a fixed part for its classes, compiled code and threads, and the
+        // structures of the garbage collector, which grow with the heap
+        long jvmFixedBytes = 250L * 1024 * 1024;
+        long jvmHeapShareBytes = maxHeapBytes / 50;
+
+        List<MemoryEstimate> estimates = collectEstimates(params);
+        // Memory of the JVM itself lies outside the heap that -Xmx bounds
+        estimates.add(new MemoryEstimate(
+            "JVM-overhead", jvmFixedBytes + jvmHeapShareBytes,
+            String.format("%s (class metadata, compiled code, thread stacks) + 2%% of the heap %s (garbage collector)",
+                SimulationParameters.formatBytes(jvmFixedBytes), SimulationParameters.formatBytes(maxHeapBytes)),
+            MemoryEstimate.Category.OUTSIDE_HEAP
         ));
-        long worstCaseTotal = worstCaseEstimates.stream().filter(ServiceManager::isOnHeap)
+        long heapTotal = estimates.stream().filter(ServiceManager::isOnHeap)
                             .mapToLong(MemoryEstimate::estimatedBytes).sum()
                             + nodeProcessOverhead;
-        long outsideHeapTotal = worstCaseEstimates.stream().filter(estimate -> !isOnHeap(estimate))
+        long outsideHeapTotal = estimates.stream().filter(estimate -> !isOnHeap(estimate))
             .mapToLong(MemoryEstimate::estimatedBytes).sum();
 
-        // 2. Expected-peak estimation (25% cell occupancy)
-        SimulationParameters expectedParams = params.withCellOccupancy(
-            SimulationParameters.DEFAULT_EXPECTED_CELL_OCCUPANCY);
-        long expectedComponentTotal = collectEstimates(expectedParams).stream()
-            .filter(ServiceManager::isOnHeap)
-            .mapToLong(MemoryEstimate::estimatedBytes).sum();
-        long expectedTotal = expectedComponentTotal + fixedOverhead;
-
-        long maxHeapBytes = Runtime.getRuntime().maxMemory();
-
-        // Log detailed worst-case breakdown at DEBUG level
+        // Log detailed breakdown at DEBUG level
         Map<MemoryEstimate.Category, Long> categoryTotals = new EnumMap<>(MemoryEstimate.Category.class);
-        log.debug("Memory estimation breakdown (WORST-CASE: 100% environment, {} max organisms):", params.maxOrganisms());
-        for (MemoryEstimate estimate : worstCaseEstimates) {
+        log.debug("Memory estimation breakdown ({} occupied of {} cells, {} max organisms, {} layout):",
+            params.occupiedCells(), params.totalCells(), params.maxOrganisms(), params.objectLayout());
+        for (MemoryEstimate estimate : estimates) {
             log.debug("  {} -> {}: {}", estimate.componentName(), estimate.formattedBytes(), estimate.explanation());
             categoryTotals.merge(estimate.category(), estimate.estimatedBytes(), Long::sum);
         }
@@ -1291,38 +1256,22 @@ public class ServiceManager implements IMonitorable {
         }
         log.debug("  Node processes: {}", SimulationParameters.formatBytes(nodeProcessOverhead));
 
-        // Always log expected peak at INFO level
-        if (outsideHeapTotal > 0) {
-            log.info("Memory peak estimate: {} ({}% occupancy), {} worst-case, heap: {} (-Xmx), outside the heap: {}",
-                SimulationParameters.formatBytes(expectedTotal),
-                (int) (SimulationParameters.DEFAULT_EXPECTED_CELL_OCCUPANCY * 100),
-                SimulationParameters.formatBytes(worstCaseTotal),
+        log.info("Memory estimate: {}, heap: {} (-Xmx), outside the heap: {}",
+            SimulationParameters.formatBytes(heapTotal),
+            SimulationParameters.formatBytes(maxHeapBytes),
+            SimulationParameters.formatBytes(outsideHeapTotal));
+
+        if (heapTotal > maxHeapBytes) {
+            log.warn("Memory estimate {} exceeds heap {}: start again with a larger heap (-Xmx{}) or use a smaller environment",
+                SimulationParameters.formatBytes(heapTotal),
                 SimulationParameters.formatBytes(maxHeapBytes),
-                SimulationParameters.formatBytes(outsideHeapTotal));
-        } else {
-            log.info("Memory peak estimate: {} ({}% occupancy), {} worst-case, heap: {} (-Xmx)",
-                SimulationParameters.formatBytes(expectedTotal),
-                (int) (SimulationParameters.DEFAULT_EXPECTED_CELL_OCCUPANCY * 100),
-                SimulationParameters.formatBytes(worstCaseTotal),
-                SimulationParameters.formatBytes(maxHeapBytes));
+                wholeGigabytes(heapTotal));
         }
 
-        // WARN if worst-case exceeds available heap
-        if (worstCaseTotal > maxHeapBytes) {
-            long recommendedHeapBytes = (long) (worstCaseTotal * 1.3);
-
-            String topOffenders = worstCaseEstimates.stream()
-                .filter(ServiceManager::isOnHeap)
-                .sorted((a, b) -> Long.compare(b.estimatedBytes(), a.estimatedBytes()))
-                .limit(3)
-                .map(e -> e.componentName() + " " + e.formattedBytes())
-                .collect(Collectors.joining(", "));
-
-            log.warn("Worst-case estimate {} exceeds heap {}. Largest: {}. Recommended: -Xmx{}",
-                SimulationParameters.formatBytes(worstCaseTotal),
-                SimulationParameters.formatBytes(maxHeapBytes),
-                topOffenders,
-                formatHeapRecommendation(recommendedHeapBytes));
+        // The estimate takes the compressed layout when the JVM does not report its own, which a
+        // heap of this size most likely does not use
+        if (ObjectLayout.reportedByRunningJvm().isEmpty() && maxHeapBytes > ObjectLayout.COMPRESSED_REFERENCES_HEAP_LIMIT) {
+            log.warn("Memory estimate may be too low: this JVM does not report its object layout above 32 GB heap");
         }
     }
 
@@ -1376,120 +1325,12 @@ public class ServiceManager implements IMonitorable {
     }
 
     /**
-     * Extracts simulation parameters from pipeline configuration by scanning for a SimulationEngine.
-     * <p>
-     * This is the fallback path used when no {@link ISimulationSource} service is available
-     * (e.g., in distributed deployments where SimulationEngine runs in a separate process).
-     * <p>
-     * Searches all configured services for a SimulationEngine class and extracts
-     * environment shape from its configuration. This approach works regardless of
-     * the service name used in the configuration.
+     * Formats a byte count as a heap size for {@code -Xmx}, rounded up to whole gigabytes.
      *
-     * A malformed engine configuration is not tolerated here: the estimate built from these
-     * parameters decides whether the run fits into the heap, so an invalid value fails the start
-     * instead of silently disabling the estimate.
-     *
-     * @param config Pipeline configuration
-     * @return SimulationParameters or null if no SimulationEngine service is configured
-     * @throws IllegalArgumentException if the engine's options do not form valid parameters
-     * @throws com.typesafe.config.ConfigException if an option has the wrong type
+     * @param bytes The heap size in bytes
+     * @return the size in gigabytes with the unit letter, such as {@code 3g}
      */
-    private SimulationParameters extractSimulationParameters(Config config) {
-        if (!config.hasPath("services")) {
-            return null;
-        }
-
-        Config servicesConfig = config.getConfig("services");
-
-        // Iterate over all configured services to find SimulationEngine
-        for (String serviceName : servicesConfig.root().keySet()) {
-            if (isSetToNull(servicesConfig, serviceName)) {
-                continue;
-            }
-            Config serviceConfig = servicesConfig.getConfig(serviceName);
-
-            if (!serviceConfig.hasPath("className")) {
-                continue;
-            }
-
-            String className = serviceConfig.getString("className");
-
-            // Check if this is a SimulationEngine (by class name suffix)
-            if (className.endsWith(".SimulationEngine") &&
-                serviceConfig.hasPath("options.environment.shape")) {
-
-                // Extract environment shape
-                List<Integer> shapeList = serviceConfig.getIntList("options.environment.shape");
-                int[] shape = shapeList.stream().mapToInt(Integer::intValue).toArray();
-
-                // Calculate total cells in long; a product beyond long is a shape no estimate can price
-                long totalCells = 1L;
-                for (int dim : shape) {
-                    try {
-                        totalCells = Math.multiplyExact(totalCells, dim);
-                    } catch (ArithmeticException overflow) {
-                        throw new IllegalArgumentException("environment.shape " + Arrays.toString(shape)
-                                + " holds more cells than a long can count", overflow);
-                    }
-                }
-
-                // Derive maxOrganisms from environment size and density factor
-                double organismDensityFactor = serviceConfig.hasPath("options.organismDensityFactor")
-                    ? serviceConfig.getDouble("options.organismDensityFactor")
-                    : SimulationParameters.DEFAULT_ORGANISM_DENSITY_FACTOR;
-                int maxOrganisms = Math.max(1, (int) (totalCells * organismDensityFactor));
-                long estimatedGenerationTicks = serviceConfig.hasPath("options.estimatedGenerationTicks")
-                    ? serviceConfig.getLong("options.estimatedGenerationTicks")
-                    : SimulationParameters.DEFAULT_ESTIMATED_GENERATION_TICKS;
-
-                // Read delta compression parameters
-                int samplingInterval = serviceConfig.hasPath("options.samplingInterval")
-                    ? serviceConfig.getInt("options.samplingInterval")
-                    : SimulationParameters.DEFAULT_SAMPLING_INTERVAL;
-                int accumulatedDeltaInterval = serviceConfig.hasPath("options.accumulatedDeltaInterval")
-                    ? serviceConfig.getInt("options.accumulatedDeltaInterval")
-                    : SimulationParameters.DEFAULT_ACCUMULATED_DELTA_INTERVAL;
-                int snapshotInterval = serviceConfig.hasPath("options.snapshotInterval")
-                    ? serviceConfig.getInt("options.snapshotInterval")
-                    : SimulationParameters.DEFAULT_SNAPSHOT_INTERVAL;
-                int chunkInterval = serviceConfig.hasPath("options.chunkInterval")
-                    ? serviceConfig.getInt("options.chunkInterval")
-                    : SimulationParameters.DEFAULT_CHUNK_INTERVAL;
-                double estimatedDeltaRatio = serviceConfig.hasPath("options.estimatedDeltaRatio")
-                    ? serviceConfig.getDouble("options.estimatedDeltaRatio")
-                    : SimulationParameters.DEFAULT_ESTIMATED_DELTA_RATIO;
-
-                log.debug("Found SimulationEngine '{}' with environment shape {}, maxOrganisms={}, samplesPerChunk={}, simulationTicksPerChunk={}",
-                    serviceName, Arrays.toString(shape), maxOrganisms,
-                    accumulatedDeltaInterval * snapshotInterval * chunkInterval,
-                    samplingInterval * accumulatedDeltaInterval * snapshotInterval * chunkInterval);
-                return new SimulationParameters(
-                    shape, totalCells, totalCells, maxOrganisms,
-                    samplingInterval, accumulatedDeltaInterval,
-                    snapshotInterval, chunkInterval, estimatedDeltaRatio, estimatedGenerationTicks
-                );
-            }
-        }
-
-        log.debug("No SimulationEngine service found in configuration");
-        return null;
-    }
-    
-    /**
-     * Formats a byte count as a human-readable heap recommendation (e.g., "8g" or "2048m").
-     *
-     * @param bytes The recommended heap size in bytes
-     * @return Formatted string suitable for -Xmx parameter
-     */
-    private String formatHeapRecommendation(long bytes) {
-        long gb = bytes / (1024 * 1024 * 1024);
-        if (gb >= 1) {
-            // Round up to next GB
-            return (gb + 1) + "g";
-        } else {
-            long mb = bytes / (1024 * 1024);
-            // Round up to next 256 MB
-            return ((mb / 256 + 1) * 256) + "m";
-        }
+    private static String wholeGigabytes(long bytes) {
+        return Math.ceilDiv(bytes, 1024L * 1024 * 1024) + "g";
     }
 }

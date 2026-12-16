@@ -18,6 +18,10 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.datapipeline.api.contracts.Vector;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
@@ -54,6 +58,7 @@ class OrganismIndexerTest {
     private H2Database database;
     private OrganismDataWriterWrapper wrapper;
     private TestOrganismIndexer<?> indexer;
+    private Map<String, List<IResource>> resources;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -71,20 +76,14 @@ class OrganismIndexerTest {
         IResource mockTopic = (IResource) mock(IResourceTopicReader.class);
         IResource mockMetadata = (IResource) mock(IResourceSchemaAwareMetadataReader.class);
 
-        Map<String, List<IResource>> resources = Map.of(
+        resources = Map.of(
                 "database", List.of((IResource) wrapper),
                 "storage", List.of(mockStorage),
                 "topic", List.of(mockTopic),
                 "metadata", List.of(mockMetadata)
         );
 
-        var indexerConfig = ConfigFactory.parseString("""
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 5
-            flushTimeoutMs = 5000
-            """);
-        indexer = new TestOrganismIndexer<>("organism-indexer-test", indexerConfig, resources);
+        indexer = indexerWithInsertBatchSize(5);
 
         wrapper.setSimulationRun("test-run");
     }
@@ -224,9 +223,60 @@ class OrganismIndexerTest {
             .hasMessageContaining("initial position");
     }
 
+    @Test
+    void estimateWorstCaseMemory_countsEveryOrganismOfTheHeldTicksUncompressed() {
+        SimulationParameters params = estimateParameters(0.01);
+        assertThat(params.maxOrganisms()).isGreaterThan(1);
+
+        long expected = 5L * params.samplesPerChunk() * params.maxOrganisms() * params.serializedOrganismBytes();
+        assertThat(batchBufferEstimate(indexer, params).estimatedBytes()).isEqualTo(expected);
+    }
+
+    @Test
+    void estimateWorstCaseMemory_growsWithInsertBatchSize() {
+        SimulationParameters params = estimateParameters(0.01);
+
+        long fiveChunks = batchBufferEstimate(indexer, params).estimatedBytes();
+        long tenChunks = batchBufferEstimate(indexerWithInsertBatchSize(10), params).estimatedBytes();
+
+        assertThat(tenChunks).isEqualTo(2 * fiveChunks);
+    }
+
+    @Test
+    void estimateWorstCaseMemory_growsWithTheNumberOfOrganisms() {
+        SimulationParameters fewer = estimateParameters(0.01);
+        SimulationParameters more = estimateParameters(0.02);
+        assertThat(more.maxOrganisms()).isGreaterThan(fewer.maxOrganisms());
+
+        assertThat(batchBufferEstimate(indexer, more).estimatedBytes())
+            .isGreaterThan(batchBufferEstimate(indexer, fewer).estimatedBytes());
+    }
+
     // ========================================================================
     // Helper methods
     // ========================================================================
+
+    private TestOrganismIndexer<?> indexerWithInsertBatchSize(int insertBatchSize) {
+        var indexerConfig = ConfigFactory.parseString("""
+            metadataPollIntervalMs = 100
+            metadataMaxPollDurationMs = 5000
+            insertBatchSize = %d
+            flushTimeoutMs = 5000
+            """.formatted(insertBatchSize));
+        return new TestOrganismIndexer<>("organism-indexer-test", indexerConfig, resources);
+    }
+
+    private static SimulationParameters estimateParameters(double organismDensityFactor) {
+        return new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+            new EstimateAssumptions(organismDensityFactor, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000),
+            ObjectLayout.COMPRESSED_REFERENCES);
+    }
+
+    private static MemoryEstimate batchBufferEstimate(OrganismIndexer<?> indexer, SimulationParameters params) {
+        return indexer.estimateWorstCaseMemory(params).stream()
+            .filter(e -> e.componentName().equals("organism-indexer-test"))
+            .findFirst().orElseThrow();
+    }
 
     private TickDataChunk buildChunkWithOrganisms(long firstTick, long lastTick, int numOrganisms) {
         TickData.Builder snapshotBuilder = TickData.newBuilder()

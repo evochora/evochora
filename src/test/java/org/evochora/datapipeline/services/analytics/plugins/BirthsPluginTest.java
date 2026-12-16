@@ -17,6 +17,8 @@ import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -338,7 +340,8 @@ class BirthsPluginTest {
     @Test
     void everyOrganismOfAGenerationCanBeANewbornOfIt() {
         // Within one generation at most every organism comes into being once, over two at most twice
-        SimulationParameters params = SimulationParameters.of(new int[] {32, 32}, 50);
+        SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         long generation = params.estimatedGenerationTicks();
         assertThat(plugin.maxRowsIn(params, generation)).isEqualTo(50L);
         assertThat(plugin.maxRowsIn(params, generation + 1)).isEqualTo(2 * 50L);

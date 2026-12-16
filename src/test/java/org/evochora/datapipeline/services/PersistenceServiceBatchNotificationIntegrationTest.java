@@ -250,6 +250,17 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                     }
                     samplingInterval = 10
                     seed = 42
+                    memory-estimate {
+                        organism-density-factor = 0.0001
+                        cell-occupancy = 0.5
+                        cell-changes-per-organism-tick = 0.1
+                        avg-call-stack-depth = 2
+                        avg-persistent-state-procedures = 8
+                        avg-data-stack-depth = 2
+                        avg-location-stack-depth = 1
+                        generation-ticks = 10000
+                        max-cells-per-organism = 20000
+                    }
                     environment {
                       shape = [64, 32]
                       topology = "TORUS"

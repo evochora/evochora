@@ -28,6 +28,8 @@ import java.util.concurrent.TimeUnit;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IIdempotencyTracker;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -610,7 +612,8 @@ class PersistenceServiceTest {
     void testMemoryEstimateReflectsStreaming() {
         service = new PersistenceService("test-persistence", config, resources);
 
-        SimulationParameters params = SimulationParameters.of(new int[]{400, 300}, 100);
+        SimulationParameters params = new SimulationParameters(new int[] {400, 300}, 1, 5, 10, 1,
+                new EstimateAssumptions(0.001, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         List<org.evochora.datapipeline.api.memory.MemoryEstimate> estimates = service.estimateWorstCaseMemory(params);
 
         assertEquals(1, estimates.size());

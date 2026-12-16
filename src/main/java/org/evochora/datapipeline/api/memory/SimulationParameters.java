@@ -1,78 +1,64 @@
 package org.evochora.datapipeline.api.memory;
 
+import org.evochora.runtime.isa.RegisterBank;
+
 /**
  * Parameters needed for memory estimation across all pipeline components.
  * <p>
- * All estimates use <strong>WORST-CASE assumptions</strong>:
+ * The world and the recording intervals are those of the run; how many organisms live, how many
+ * cells are occupied and change, and how large an organism's stacks grow are the
+ * {@link EstimateAssumptions} of the simulation engine's options. Every size derives from them:
  * <ul>
- *   <li>Environment: every cell occupied unless {@link #withCellOccupancy(double)} lowers the fraction</li>
- *   <li>Organisms: maxOrganisms at the configured maximum</li>
+ *   <li>a recorded cell is three int columns, on the heap in lists that grow by half when full,
+ *       serialized as three varints of which the molecule may take the width of a negative int</li>
+ *   <li>a recorded organism ({@code OrganismState}) is priced piece by piece: its fixed part, a
+ *       register value for every register of every bank (with a vector where the bank holds
+ *       vectors), and per assumed call frame, persistent-state snapshot and stack entry the size
+ *       of that piece. On the heap the pieces are those of the running JVM's
+ *       {@link ObjectLayout}; serialized they are the widest the protobuf wire format writes</li>
+ *   <li>a chunk is one snapshot and the deltas the encoder writes after it: every
+ *       {@code accumulatedDeltaInterval}-th sample an accumulated delta that carries the changes
+ *       since the snapshot, every other sample an incremental delta that carries the changes since
+ *       the sample before. The changes are those of the assumed organisms over the ticks a delta
+ *       covers, never more than the occupied cells</li>
  * </ul>
  * <p>
- * <strong>Design Philosophy:</strong> Better to warn unnecessarily than crash after
- * days of simulation! Memory estimation should always be conservative to prevent
- * OOM errors during long-running simulations.
- * <p>
- * <strong>Memory Size Constants (Java Heap after Protobuf deserialization):</strong>
- * <ul>
- *   <li>{@link #BYTES_PER_CELL}: 56 bytes - CellState with 4 int32 fields + Protobuf overhead</li>
- *   <li>{@link #BYTES_PER_ORGANISM}: 2000 bytes - OrganismState with 48 RegisterValues, Vectors, stacks, persistent state</li>
- *   <li>{@link #TICKDATA_WRAPPER_OVERHEAD}: 500 bytes - TickData wrapper (simulation_run_id, rng_state, etc.)</li>
- * </ul>
- * <p>
- * <strong>Delta Compression Parameters:</strong>
- * <ul>
- *   <li>{@code samplingInterval}: Ticks between samples (default: 1)</li>
- *   <li>{@code accumulatedDeltaInterval}: Samples between accumulated deltas (default: 5)</li>
- *   <li>{@code snapshotInterval}: Accumulated deltas between snapshots (default: 10)</li>
- *   <li>{@code chunkInterval}: Snapshots per chunk (default: 1)</li>
- *   <li>{@code estimatedDeltaRatio}: Expected change rate per tick (default: 0.01 = 1%)</li>
- * </ul>
- * <p>
- * <strong>Usage:</strong> Created by ServiceManager from pipeline configuration
- * and passed to all {@link IMemoryEstimatable} components for estimation.
+ * <strong>Usage:</strong> Created by the simulation engine and passed to all
+ * {@link IMemoryEstimatable} components for estimation.
  *
  * @param environmentShape The environment dimensions (e.g., [800, 600] for 2D, [100, 100, 50] for 3D).
- *                          Used to calculate total cells.
- * @param totalCells Total cells in environment = product of shape dimensions.
- *                   For [800, 600] = 480,000 cells. This is the size of the world,
- *                   independent of occupancy.
- * @param occupiedCells Number of cells expected to hold a molecule or an owner; equal to
- *                      totalCells in the worst case.
- * @param maxOrganisms Maximum expected organisms in the simulation.
- *                     This should be a configured upper bound or a reasonable estimate.
- *                     For worst-case: assume all organisms alive simultaneously.
  * @param samplingInterval Ticks between samples.
  * @param accumulatedDeltaInterval Samples between accumulated deltas.
  * @param snapshotInterval Accumulated deltas between snapshots.
  * @param chunkInterval Snapshots per chunk.
- * @param estimatedDeltaRatio Expected change rate per tick (0.0-1.0).
- * @param estimatedGenerationTicks The fewest ticks in which a population is assumed to replace
- *                                 itself; an assumption for estimation, not a limit of the
- *                                 simulation.
+ * @param assumptions What the estimate assumes about organisms, occupancy and changes.
+ * @param objectLayout The object layout the heap sizes of a recorded organism are taken from.
  */
 public record SimulationParameters(
     int[] environmentShape,
-    long totalCells,
-    long occupiedCells,
-    int maxOrganisms,
     int samplingInterval,
     int accumulatedDeltaInterval,
     int snapshotInterval,
     int chunkInterval,
-    double estimatedDeltaRatio,
-    long estimatedGenerationTicks
+    EstimateAssumptions assumptions,
+    ObjectLayout objectLayout
 ) {
 
     /**
-     * Rejects parameters an estimate cannot be built on: a world without cells, a cell count that
-     * does not match the shape, more occupied cells than the world has, intervals that would
-     * divide by zero, or a change rate outside the unit interval. Every estimate derives from
-     * these values, so a wrong one here would be wrong everywhere without any later step noticing.
+     * Rejects parameters an estimate cannot be built on: a world without cells or with more cells
+     * than an environment can index, or intervals that would divide by zero or whose chunk does not
+     * fit an int. Every estimate derives from these values, so a wrong one here would be wrong
+     * everywhere without any later step noticing.
      */
     public SimulationParameters {
         if (environmentShape == null || environmentShape.length == 0) {
             throw new IllegalArgumentException("environmentShape must have at least one dimension");
+        }
+        if (assumptions == null) {
+            throw new IllegalArgumentException("assumptions must not be null");
+        }
+        if (objectLayout == null) {
+            throw new IllegalArgumentException("objectLayout must not be null");
         }
         long product = 1L;
         for (int i = 0; i < environmentShape.length; i++) {
@@ -86,23 +72,12 @@ public record SimulationParameters(
                         + " holds more cells than a long can count", overflow);
             }
         }
-        if (totalCells != product) {
-            throw new IllegalArgumentException("totalCells must equal the product of the shape ("
-                    + product + "), got " + totalCells);
-        }
-        if (totalCells > Integer.MAX_VALUE) {
+        if (product > Integer.MAX_VALUE) {
             // The environment indexes its cells with an int; the per-tick estimates, a cell count
             // times a few hundred bytes, therefore fit a long, and the per-chunk estimates
             // (estimateBytesPerChunk, estimateSerializedBytesPerChunk) check their own arithmetic
-            throw new IllegalArgumentException("totalCells must not exceed " + Integer.MAX_VALUE
-                    + ", the most cells an environment can index, got " + totalCells);
-        }
-        if (occupiedCells < 0 || occupiedCells > totalCells) {
-            throw new IllegalArgumentException("occupiedCells must lie between 0 and totalCells ("
-                    + totalCells + "), got " + occupiedCells);
-        }
-        if (maxOrganisms < 0) {
-            throw new IllegalArgumentException("maxOrganisms must be >= 0, got " + maxOrganisms);
+            throw new IllegalArgumentException("the world must not have more than " + Integer.MAX_VALUE
+                    + " cells, the most an environment can index, got " + product);
         }
         requireAtLeastOne("samplingInterval", samplingInterval);
         requireAtLeastOne("accumulatedDeltaInterval", accumulatedDeltaInterval);
@@ -118,12 +93,6 @@ public record SimulationParameters(
                     + samplingInterval + " x " + accumulatedDeltaInterval + " x " + snapshotInterval + " x " + chunkInterval,
                     overflow);
         }
-        if (!(estimatedDeltaRatio >= 0.0 && estimatedDeltaRatio <= 1.0)) {
-            throw new IllegalArgumentException("estimatedDeltaRatio must lie between 0.0 and 1.0, got " + estimatedDeltaRatio);
-        }
-        if (estimatedGenerationTicks < 1) {
-            throw new IllegalArgumentException("estimatedGenerationTicks must be >= 1, got " + estimatedGenerationTicks);
-        }
     }
 
     private static void requireAtLeastOne(String name, int value) {
@@ -132,37 +101,22 @@ public record SimulationParameters(
         }
     }
 
+    // ========================================================================
+    // Sizes of the pieces of a recording
+    // ========================================================================
+
     /**
-     * Bytes per CellState in Java heap after Protobuf deserialization.
-     * <p>
-     * Breakdown:
-     * <ul>
-     *   <li>Object header: 12 bytes</li>
-     *   <li>GeneratedMessageV3 base fields: 20 bytes</li>
-     *   <li>4 int32 fields (flat_index, molecule_type, molecule_value, owner_id): 16 bytes</li>
-     *   <li>Alignment padding: 8 bytes</li>
-     * </ul>
-     * Total: ~56 bytes per CellState
+     * Heap bytes of one recorded cell: three int columns whose lists grow by half when full.
      */
-    public static final int BYTES_PER_CELL = 56;
-    
+    public static final int BYTES_PER_CELL = 18;
+
     /**
-     * Bytes per OrganismState in Java heap after Protobuf deserialization.
-     * <p>
-     * Breakdown (8-bank register architecture, 48 register slots):
-     * <ul>
-     *   <li>Object header + base fields: 80 bytes</li>
-     *   <li>Strings (program_id, failure_reason): 60 bytes</li>
-     *   <li>7 Vector messages (ip, initial_position, dv, etc.): 280 bytes</li>
-     *   <li>48 RegisterValue messages (32 scalar × 20 + 16 vector × 40): 1280 bytes</li>
-     *   <li>Stacks (data_stack, location_stack, call_stack): 120 bytes</li>
-     *   <li>Maps (instruction_register_values_before): 60 bytes</li>
-     *   <li>PersistentRegisterStore (typical 1 snapshot): 120 bytes</li>
-     * </ul>
-     * Total: ~2000 bytes per OrganismState
+     * Serialized bytes of one recorded cell: the flat index and the owner as varints of a
+     * non-negative int, the molecule as the varint of an int that is negative when its highest
+     * marker bit is set.
      */
-    public static final int BYTES_PER_ORGANISM = 2000;
-    
+    public static final int SERIALIZED_BYTES_PER_CELL = 20;
+
     /**
      * Overhead bytes for TickData wrapper (excluding cells and organisms).
      * <p>
@@ -171,190 +125,117 @@ public record SimulationParameters(
      */
     public static final int TICKDATA_WRAPPER_OVERHEAD = 500;
 
-    // ========================================================================
-    // Serialized Protobuf Wire Format Sizes (on-wire bytes, NOT Java heap)
-    // ========================================================================
-
     /**
-     * Serialized bytes per cell in protobuf wire format.
-     * <p>
-     * CellDataColumns uses 3 packed int32 columns (flat_indices, molecule_data, owner_ids).
-     * Worst-case varint encoding for int32 is 5 bytes. 3 × 5 = 15 bytes/cell.
-     */
-    public static final int SERIALIZED_BYTES_PER_CELL = 15;
-
-    /**
-     * Serialized bytes per OrganismState in protobuf wire format.
-     * <p>
-     * Breakdown (typical worst case without deep stacks):
-     * <ul>
-     *   <li>48 register values (32 scalar × 5 + 16 vector × 12): ~352 bytes</li>
-     *   <li>9 vectors (ip, initial_position, dv, data_pointers, etc.): ~207 bytes</li>
-     *   <li>Fixed scalars (ids, energy, flags, counters): ~80 bytes</li>
-     *   <li>Strings (program_id): ~30 bytes</li>
-     *   <li>Instruction execution data + next instruction preview: ~80 bytes</li>
-     *   <li>PersistentRegisterStore (typical 1 snapshot): ~150 bytes</li>
-     * </ul>
-     * Protobuf wire format is more compact than Java heap (no object headers/padding).
-     */
-    public static final int SERIALIZED_BYTES_PER_ORGANISM = 900;
-
-    /**
-     * Serialized TickData wrapper overhead in protobuf wire format.
-     * <p>
-     * Dominated by rng_state (Well19937c: 624 ints × 4 bytes = ~2500 bytes)
-     * plus plugin states (~300 bytes) and string/counter fields (~200 bytes).
+     * Serialized TickData wrapper overhead in protobuf wire format, dominated by the state of the
+     * random number generator and the plugin states.
      */
     public static final int SERIALIZED_TICKDATA_WRAPPER_OVERHEAD = 3000;
-    
+
+    /**
+     * Serialized bytes of a register value holding a scalar: field tag and length, the tag of the
+     * scalar and the scalar as the varint of a possibly negative int.
+     */
+    public static final int SERIALIZED_SCALAR_REGISTER_VALUE = 13;
+
+    /**
+     * Serialized bytes of a vector of two components as a field or a list entry: field tag and
+     * length, the tag and length of the packed components, and two components as varints of
+     * possibly negative ints.
+     */
+    public static final int SERIALIZED_VECTOR = 24;
+
+    /** Serialized bytes of a register value holding a vector: field tag and length and the vector. */
+    public static final int SERIALIZED_VECTOR_REGISTER_VALUE = 2 + SERIALIZED_VECTOR;
+
+    /**
+     * Serialized bytes of a call frame without the registers it saved: field tag and length, the
+     * label hash and the return and call addresses.
+     */
+    public static final int SERIALIZED_CALL_FRAME = 3 + 11 + 2 * SERIALIZED_VECTOR;
+
+    /**
+     * Serialized bytes of the persistent-state snapshot of one procedure without its registers:
+     * field tag and length and the label hash.
+     */
+    public static final int SERIALIZED_PERSISTENT_SNAPSHOT = 3 + 11;
+
+    /**
+     * Serialized bytes of a recorded organism without its registers, stacks and persistent-state
+     * snapshots: its scalar fields at their widest, its single vectors, its data pointers, the
+     * program ID and a failure reason, the arguments and register values of the instruction it
+     * executed and of the next one, and its own field tag and length in the list of organisms.
+     */
+    public static final int SERIALIZED_ORGANISM_STATE = 1_000;
+
     // ========================================================================
     // Default Values for Delta Compression
     // ========================================================================
-    
+
     /** Default sampling interval (every tick). */
     public static final int DEFAULT_SAMPLING_INTERVAL = 1;
-    
+
     /** Default accumulated delta interval (every 5 samples). */
     public static final int DEFAULT_ACCUMULATED_DELTA_INTERVAL = 5;
-    
+
     /** Default snapshot interval (every 10 accumulated deltas). */
     public static final int DEFAULT_SNAPSHOT_INTERVAL = 10;
-    
+
     /** Default chunk interval (1 snapshot per chunk = 50 ticks/chunk). */
     public static final int DEFAULT_CHUNK_INTERVAL = 1;
-    
-    /** Default estimated delta ratio (1% of cells change per tick). */
-    public static final double DEFAULT_ESTIMATED_DELTA_RATIO = 0.01;
-
-    /**
-     * Default organism density factor for deriving maxOrganisms from totalCells.
-     * <p>
-     * Formula: {@code maxOrganisms = max(1, (int)(totalCells * organismDensityFactor))}
-     */
-    public static final double DEFAULT_ORGANISM_DENSITY_FACTOR = 0.0005;
-
-    /** Default fewest ticks in which a population is assumed to replace itself. */
-    public static final long DEFAULT_ESTIMATED_GENERATION_TICKS = 10_000;
-
-    /**
-     * Default upper bound on the cells one organism owns, for pricing the buffers the environment
-     * keeps per visited organism. An assumption, not a limit of the simulation: the ancestor
-     * organism's field is 110 × 85 cells, of which it owns at most all, and until the fork of a
-     * replication the copy belongs to it as well, so twice that, rounded up.
-     */
-    public static final int DEFAULT_MAX_CELLS_PER_ORGANISM = 20_000;
-
-    /**
-     * Default expected cell occupancy for realistic memory estimation.
-     * <p>
-     * Typical simulations occupy roughly 25% of environment cells with molecules.
-     * Used alongside the 100% worst-case estimate to provide a more realistic
-     * "expected peak" number.
-     */
-    public static final double DEFAULT_EXPECTED_CELL_OCCUPANCY = 0.25;
 
     // ========================================================================
-    // Factory Methods
+    // The world and its population
     // ========================================================================
-    
+
     /**
-     * Creates SimulationParameters from environment shape and max organisms with default delta settings.
-     * <p>
-     * Automatically calculates totalCells from shape dimensions.
-     * Uses default delta compression parameters.
+     * Returns the cells of the world, the product of its shape, independent of occupancy.
      *
-     * @param environmentShape The environment dimensions (e.g., [800, 600]).
-     * @param maxOrganisms Maximum expected organisms.
-     * @return SimulationParameters with calculated totalCells, default delta settings and the
-     *         default generation time.
+     * @return the cells of the world
      */
-    public static SimulationParameters of(int[] environmentShape, int maxOrganisms) {
-        long totalCells = 1L;
-        for (int dim : environmentShape) {
-            totalCells *= dim;
+    public long totalCells() {
+        long cells = 1L;
+        for (int dimension : environmentShape) {
+            cells *= dimension;
         }
-        return new SimulationParameters(
-            environmentShape, totalCells, totalCells, maxOrganisms,
-            DEFAULT_SAMPLING_INTERVAL, DEFAULT_ACCUMULATED_DELTA_INTERVAL,
-            DEFAULT_SNAPSHOT_INTERVAL, DEFAULT_CHUNK_INTERVAL, DEFAULT_ESTIMATED_DELTA_RATIO,
-            DEFAULT_ESTIMATED_GENERATION_TICKS
-        );
-    }
-    
-    /**
-     * Creates SimulationParameters with all parameters specified.
-     *
-     * @param environmentShape The environment dimensions.
-     * @param maxOrganisms Maximum expected organisms.
-     * @param samplingInterval Ticks between samples.
-     * @param accumulatedDeltaInterval Samples between accumulated deltas.
-     * @param snapshotInterval Accumulated deltas between snapshots.
-     * @param chunkInterval Snapshots per chunk.
-     * @param estimatedDeltaRatio Expected change rate per tick.
-     * @return SimulationParameters with these values and the default generation time.
-     */
-    public static SimulationParameters of(
-            int[] environmentShape, int maxOrganisms,
-            int samplingInterval, int accumulatedDeltaInterval,
-            int snapshotInterval, int chunkInterval, double estimatedDeltaRatio) {
-        long totalCells = 1L;
-        for (int dim : environmentShape) {
-            totalCells *= dim;
-        }
-        return new SimulationParameters(
-            environmentShape, totalCells, totalCells, maxOrganisms,
-            samplingInterval, accumulatedDeltaInterval,
-            snapshotInterval, chunkInterval, estimatedDeltaRatio, DEFAULT_ESTIMATED_GENERATION_TICKS
-        );
-    }
-    
-    /**
-     * Returns a copy expecting the given fraction of the world's cells to be occupied.
-     * <p>
-     * {@link #totalCells()} stays the size of the world: structures that hold every cell, such as
-     * the environment's grid arrays and bit sets, are estimated from it. Structures that hold only
-     * occupied cells — persisted cells, owner indices, serialization buffers — are estimated from
-     * {@link #occupiedCells()}, which this method scales. The factories start with every cell
-     * occupied, the worst case; the "expected peak" estimation uses a lower fraction.
-     *
-     * @param occupancy Fraction of cells expected to be occupied (0.0–1.0).
-     * @return New SimulationParameters with the world size kept and occupiedCells scaled.
-     */
-    public SimulationParameters withCellOccupancy(double occupancy) {
-        if (!(occupancy >= 0.0 && occupancy <= 1.0)) {
-            throw new IllegalArgumentException("occupancy must lie between 0.0 and 1.0, got " + occupancy);
-        }
-        long occupied = Math.max(1, (long) (totalCells * occupancy));
-        return new SimulationParameters(
-            environmentShape, totalCells, occupied, maxOrganisms,
-            samplingInterval, accumulatedDeltaInterval,
-            snapshotInterval, chunkInterval, estimatedDeltaRatio, estimatedGenerationTicks
-        );
+        return cells;
     }
 
     /**
-     * Returns the worst-case cells per tick.
-     * <p>
-     * <strong>ALWAYS returns 100% occupancy</strong> - we estimate as if every cell
-     * in the environment is occupied. This ensures we never underestimate memory
-     * requirements.
+     * Returns the cells expected to hold a molecule or an owner: the world's cells times the
+     * assumed occupancy, rounded up.
      *
-     * @return Total cells (100% occupancy, no reduction).
+     * @return the occupied cells, at most {@link #totalCells()}
      */
-    public long worstCaseCellsPerTick() {
-        return totalCells;
+    public long occupiedCells() {
+        return Math.min(totalCells(), (long) Math.ceil(totalCells() * assumptions.cellOccupancy()));
     }
-    
+
     /**
-     * Returns the worst-case organisms per tick.
-     * <p>
-     * Returns the configured maxOrganisms value, assuming all organisms
-     * are alive simultaneously.
+     * Returns the most organisms assumed to live at once: the world's cells times the organism
+     * density factor, at least one.
      *
-     * @return Maximum organisms (100% of configured limit).
+     * @return the assumed number of organisms
+     */
+    public int maxOrganisms() {
+        return Math.max(1, (int) (totalCells() * assumptions.organismDensityFactor()));
+    }
+
+    /**
+     * Returns the fewest ticks in which a population is assumed to replace itself.
+     *
+     * @return the assumed generation time in ticks
+     */
+    public long estimatedGenerationTicks() {
+        return assumptions.generationTicks();
+    }
+
+    /**
+     * Returns the worst-case organisms per tick, the assumed number of organisms.
+     *
+     * @return {@link #maxOrganisms()}
      */
     public int worstCaseOrganismsPerTick() {
-        return maxOrganisms;
+        return maxOrganisms();
     }
 
     /**
@@ -369,180 +250,99 @@ public record SimulationParameters(
      * @throws ArithmeticException if the product exceeds a long
      */
     public long maxOrganismsBornIn(long ticks) {
-        long replacements = Math.max(1, Math.ceilDiv(ticks, estimatedGenerationTicks));
-        return Math.multiplyExact((long) maxOrganisms, replacements);
+        long replacements = Math.max(1, Math.ceilDiv(ticks, estimatedGenerationTicks()));
+        return Math.multiplyExact((long) maxOrganisms(), replacements);
     }
-    
+
+    // ========================================================================
+    // One recorded organism
+    // ========================================================================
+
     /**
-     * Calculates total bytes per TickData in Java heap at worst-case.
-     * <p>
-     * Uses measured byte estimates based on Protobuf message analysis:
-     * <ul>
-     *   <li>Per cell: {@value #BYTES_PER_CELL} bytes (CellState in Java heap)</li>
-     *   <li>Per organism: {@value #BYTES_PER_ORGANISM} bytes (OrganismState in Java heap)</li>
-     *   <li>Wrapper overhead: {@value #TICKDATA_WRAPPER_OVERHEAD} bytes</li>
-     * </ul>
+     * Returns the heap bytes of one recorded organism under {@link #objectLayout()} and the
+     * assumed averages of its call frames, persistent-state snapshots and stacks.
      *
-     * @return Estimated bytes per TickData for the occupied cells and max organisms.
+     * @return the heap bytes of an {@code OrganismState}, rounded up
+     */
+    public long organismBytes() {
+        ObjectLayout layout = objectLayout;
+        return organismBytes(layout.organismStateBytes(), layout.scalarRegisterValueBytes(),
+                layout.vectorRegisterValueBytes(), layout.callFrameBytes(), layout.persistentSnapshotBytes(),
+                layout.vectorBytes());
+    }
+
+    /**
+     * Returns the serialized bytes of one recorded organism, the same pieces as
+     * {@link #organismBytes()} at their widest in the protobuf wire format.
+     *
+     * @return the serialized bytes of an {@code OrganismState}, rounded up
+     */
+    public long serializedOrganismBytes() {
+        return organismBytes(SERIALIZED_ORGANISM_STATE, SERIALIZED_SCALAR_REGISTER_VALUE,
+                SERIALIZED_VECTOR_REGISTER_VALUE, SERIALIZED_CALL_FRAME, SERIALIZED_PERSISTENT_SNAPSHOT,
+                SERIALIZED_VECTOR);
+    }
+
+    private long organismBytes(int fixedBytes, int scalarValueBytes, int vectorValueBytes,
+                               int callFrameBytes, int persistentSnapshotBytes, int vectorBytes) {
+        double bytes = fixedBytes
+            + registerBytes(null, scalarValueBytes, vectorValueBytes)
+            + assumptions.avgCallStackDepth()
+                * (callFrameBytes + registerBytes(RegisterBank.CallBehavior.STACK_SAVED, scalarValueBytes, vectorValueBytes))
+            + assumptions.avgPersistentStateProcedures()
+                * (persistentSnapshotBytes + registerBytes(RegisterBank.CallBehavior.PERSISTENT, scalarValueBytes, vectorValueBytes))
+            // A data stack entry may hold a vector
+            + assumptions.avgDataStackDepth() * vectorValueBytes
+            + assumptions.avgLocationStackDepth() * vectorBytes;
+        return (long) Math.ceil(bytes);
+    }
+
+    /**
+     * Returns the bytes of one register value for every register of the banks with the given call
+     * behavior, or of every bank when it is null; a register of a bank that holds vectors is
+     * counted with its vector.
+     */
+    private static long registerBytes(RegisterBank.CallBehavior behavior, int scalarValueBytes, int vectorValueBytes) {
+        long bytes = 0;
+        for (RegisterBank bank : RegisterBank.values()) {
+            if (behavior == null || bank.callBehavior == behavior) {
+                bytes += (long) bank.count * (bank.isLocation ? vectorValueBytes : scalarValueBytes);
+            }
+        }
+        return bytes;
+    }
+
+    // ========================================================================
+    // One recorded tick
+    // ========================================================================
+
+    /**
+     * Calculates total bytes per TickData in Java heap: the occupied cells, the assumed organisms
+     * and the wrapper.
+     *
+     * @return Estimated bytes per TickData.
      */
     public long estimateBytesPerTick() {
         return estimateEnvironmentBytesPerTick() + estimateOrganismBytesPerTick() + TICKDATA_WRAPPER_OVERHEAD;
     }
-    
+
     /**
-     * Calculates bytes for environment cells only (for environment-specific indexers).
-     * <p>
-     * Each CellState in Java heap consumes approximately {@value #BYTES_PER_CELL} bytes:
-     * <ul>
-     *   <li>Object header: 12 bytes</li>
-     *   <li>GeneratedMessageV3 base: 20 bytes</li>
-     *   <li>4 int32 fields: 16 bytes</li>
-     *   <li>Alignment: 8 bytes</li>
-     * </ul>
+     * Calculates the heap bytes of the cells of a snapshot, every occupied cell.
      *
      * @return Estimated bytes for all occupied cells.
      */
     public long estimateEnvironmentBytesPerTick() {
-        return occupiedCells * BYTES_PER_CELL;
+        return occupiedCells() * BYTES_PER_CELL;
     }
-    
+
     /**
-     * Calculates bytes for organisms only (for organism-specific indexers).
-     * <p>
-     * Each OrganismState in Java heap consumes approximately {@value #BYTES_PER_ORGANISM} bytes
-     * due to nested Protobuf messages (Vectors, RegisterValues, ProcFrames, etc.).
+     * Calculates the heap bytes of the organisms of one recorded tick.
      *
-     * @return Estimated bytes for all organisms at 100% capacity.
+     * @return the assumed organisms times {@link #organismBytes()}
      */
     public long estimateOrganismBytesPerTick() {
-        return (long) maxOrganisms * BYTES_PER_ORGANISM;
+        return maxOrganisms() * organismBytes();
     }
-    
-    // ========================================================================
-    // Delta Compression Calculations
-    // ========================================================================
-    
-    /**
-     * Calculates the number of simulation ticks covered by one chunk.
-     * <p>
-     * Formula: samplingInterval × samplesPerChunk
-     * <p>
-     * With defaults (1 × 5 × 20 × 1 = 100), each chunk covers 100 simulation ticks.
-     * With samplingInterval=10000: 10000 × 25 = 250,000 simulation ticks per chunk.
-     *
-     * @return Number of simulation ticks spanned by one chunk.
-     */
-    public int simulationTicksPerChunk() {
-        return samplingInterval * samplesPerChunk();
-    }
-
-    /**
-     * Calculates the number of recorded data samples per chunk.
-     * <p>
-     * Formula: accumulatedDeltaInterval × snapshotInterval × chunkInterval
-     * <p>
-     * This is independent of samplingInterval because samplingInterval only controls
-     * how many simulation ticks are skipped between samples, not how many samples
-     * exist in a chunk.
-     * <p>
-     * With defaults (5 × 10 × 1 = 50), each chunk contains 50 samples.
-     *
-     * @return Number of data samples (snapshots + deltas) per chunk.
-     */
-    public int samplesPerChunk() {
-        return accumulatedDeltaInterval * snapshotInterval * chunkInterval;
-    }
-    
-    /**
-     * Calculates the number of snapshots per chunk.
-     *
-     * @return Number of full snapshots in each chunk.
-     */
-    public int snapshotsPerChunk() {
-        return chunkInterval;
-    }
-    
-    /**
-     * Calculates the number of accumulated deltas per chunk.
-     * <p>
-     * Each chunk has (snapshotInterval - 1) accumulated deltas per snapshot.
-     *
-     * @return Number of accumulated deltas per chunk.
-     */
-    public int accumulatedDeltasPerChunk() {
-        return chunkInterval * (snapshotInterval - 1);
-    }
-    
-    /**
-     * Calculates the number of incremental deltas per chunk.
-     * <p>
-     * Total deltas = samplesPerChunk - snapshots
-     * Accumulated deltas = accumulatedDeltasPerChunk
-     * Incremental = Total - Accumulated
-     *
-     * @return Number of incremental deltas per chunk.
-     */
-    public int incrementalDeltasPerChunk() {
-        int totalDeltas = samplesPerChunk() - snapshotsPerChunk();
-        return totalDeltas - accumulatedDeltasPerChunk();
-    }
-    
-    /**
-     * Estimates bytes per delta (incremental or accumulated).
-     * <p>
-     * Uses estimatedDeltaRatio to calculate expected changed cells.
-     * At 1% change rate with 1M cells, delta contains ~10,000 cells.
-     *
-     * @return Estimated bytes per delta.
-     */
-    public long estimateBytesPerDelta() {
-        long changedCells = (long) Math.ceil(occupiedCells * estimatedDeltaRatio);
-        return changedCells * BYTES_PER_CELL 
-             + (long) maxOrganisms * BYTES_PER_ORGANISM 
-             + TICKDATA_WRAPPER_OVERHEAD;
-    }
-    
-    /**
-     * Estimates total bytes per chunk in Java heap.
-     * <p>
-     * Chunk contains:
-     * <ul>
-     *   <li>1 snapshot (full tick)</li>
-     *   <li>N-1 deltas (accumulated + incremental)</li>
-     * </ul>
-     * <p>
-     * Note: This is worst-case for heap, not compressed storage size.
-     *
-     * @return Estimated bytes per chunk.
-     * @throws ArithmeticException if the chunk is so long that its bytes exceed a long; an
-     *                             estimate that wrapped would understate the need silently
-     */
-    public long estimateBytesPerChunk() {
-        int numSnapshots = snapshotsPerChunk();
-        int numDeltas = samplesPerChunk() - numSnapshots;
-
-        return Math.addExact(Math.multiplyExact((long) numSnapshots, estimateBytesPerTick()),
-                             Math.multiplyExact((long) numDeltas, estimateBytesPerDelta()));
-    }
-    
-    /**
-     * Estimates the compression ratio achieved by delta compression.
-     * <p>
-     * Compares chunk size to equivalent number of full snapshots.
-     * Higher ratio = better compression.
-     *
-     * @return Compression ratio (e.g., 10.0 = 10:1 compression).
-     */
-    public double estimateCompressionRatio() {
-        long uncompressedSize = Math.multiplyExact((long) samplesPerChunk(), estimateBytesPerTick());
-        long compressedSize = estimateBytesPerChunk();
-        if (compressedSize == 0) return 1.0;
-        return (double) uncompressedSize / compressedSize;
-    }
-    
-    // ========================================================================
-    // Serialized Protobuf Wire Format Estimation
-    // ========================================================================
 
     /**
      * Estimates serialized bytes per TickData in protobuf wire format (snapshot).
@@ -554,48 +354,124 @@ public record SimulationParameters(
      * @return Estimated serialized bytes per TickData for the occupied cells.
      */
     public long estimateSerializedBytesPerTick() {
-        return occupiedCells * SERIALIZED_BYTES_PER_CELL
-             + (long) maxOrganisms * SERIALIZED_BYTES_PER_ORGANISM
+        return occupiedCells() * SERIALIZED_BYTES_PER_CELL
+             + maxOrganisms() * serializedOrganismBytes()
              + SERIALIZED_TICKDATA_WRAPPER_OVERHEAD;
     }
 
+    // ========================================================================
+    // Delta Compression Calculations
+    // ========================================================================
+
     /**
-     * Estimates serialized bytes per TickDelta in protobuf wire format.
-     * <p>
-     * Uses {@link #estimatedDeltaRatio} to calculate expected changed cells.
-     * Organisms are always fully serialized in deltas (they change almost entirely every tick).
+     * Calculates the number of simulation ticks covered by one chunk.
      *
-     * @return Estimated serialized bytes per TickDelta.
+     * @return {@code samplingInterval × samplesPerChunk}
      */
-    public long estimateSerializedBytesPerDelta() {
-        long changedCells = (long) Math.ceil(occupiedCells * estimatedDeltaRatio);
-        return changedCells * SERIALIZED_BYTES_PER_CELL
-             + (long) maxOrganisms * SERIALIZED_BYTES_PER_ORGANISM
-             + SERIALIZED_TICKDATA_WRAPPER_OVERHEAD;
+    public int simulationTicksPerChunk() {
+        return samplingInterval * samplesPerChunk();
+    }
+
+    /**
+     * Calculates the number of recorded samples per chunk: one snapshot and the deltas after it.
+     * Independent of samplingInterval, which only sets how many ticks lie between two samples.
+     *
+     * @return {@code accumulatedDeltaInterval × snapshotInterval × chunkInterval}
+     */
+    public int samplesPerChunk() {
+        return accumulatedDeltaInterval * snapshotInterval * chunkInterval;
+    }
+
+    /**
+     * Returns the cells an incremental delta carries: the changes of the assumed organisms over
+     * the ticks between two samples, at most the occupied cells.
+     *
+     * @return the changed cells of one incremental delta
+     */
+    public long changedCellsPerIncrementalDelta() {
+        return changedCells(samplingInterval);
+    }
+
+    /**
+     * Returns the cells an accumulated delta carries: the changes of the assumed organisms since
+     * the snapshot, at most the occupied cells.
+     *
+     * @param samplesSinceSnapshot The samples between the chunk's snapshot and the delta
+     * @return the changed cells of the accumulated delta
+     */
+    public long changedCellsPerAccumulatedDelta(int samplesSinceSnapshot) {
+        return changedCells((long) samplesSinceSnapshot * samplingInterval);
+    }
+
+    private long changedCells(long ticks) {
+        double changes = Math.ceil(maxOrganisms() * (double) ticks * assumptions.cellChangesPerOrganismTick());
+        return (long) Math.min(occupiedCells(), changes);
+    }
+
+    /**
+     * Returns the changed cells all deltas of a chunk carry together, as the encoder writes them.
+     * The accumulated deltas grow with their distance from the snapshot until they hold every
+     * occupied cell, so their sum is taken in closed form instead of delta by delta.
+     *
+     * @throws ArithmeticException if the cells exceed a long
+     */
+    private long changedCellsPerChunk() {
+        int deltas = samplesPerChunk() - 1;
+        long accumulated = deltas / accumulatedDeltaInterval;
+        long incremental = deltas - accumulated;
+        double occupied = occupiedCells();
+        // The changes the j-th accumulated delta carries are j times those of one interval
+        double perStep = maxOrganisms() * (double) accumulatedDeltaInterval * samplingInterval
+                * assumptions.cellChangesPerOrganismTick();
+        long belowCap = perStep > 0 ? (long) Math.min(accumulated, Math.floor(occupied / perStep)) : accumulated;
+        double cells = incremental * (double) changedCellsPerIncrementalDelta()
+            + perStep * belowCap * (belowCap + 1) / 2.0
+            + (accumulated - belowCap) * occupied;
+        double rounded = Math.ceil(cells);
+        if (!(rounded < Long.MAX_VALUE)) {
+            throw new ArithmeticException("the changed cells of a chunk exceed a long");
+        }
+        return (long) rounded;
+    }
+
+    /**
+     * Estimates total bytes per chunk in Java heap: one snapshot and the deltas after it, each
+     * delta with its changed cells, every organism and the wrapper.
+     *
+     * @return Estimated bytes per chunk.
+     * @throws ArithmeticException if the chunk is so long that its bytes exceed a long; an
+     *                             estimate that wrapped would understate the need silently
+     */
+    public long estimateBytesPerChunk() {
+        long deltas = samplesPerChunk() - 1L;
+        long perDelta = Math.addExact(estimateOrganismBytesPerTick(), TICKDATA_WRAPPER_OVERHEAD);
+        return Math.addExact(estimateBytesPerTick(),
+                Math.addExact(Math.multiplyExact(changedCellsPerChunk(), (long) BYTES_PER_CELL),
+                              Math.multiplyExact(deltas, perDelta)));
     }
 
     /**
      * Estimates serialized bytes per TickDataChunk in protobuf wire format.
      * <p>
-     * Mirrors {@link #estimateBytesPerChunk()} but uses serialized wire format
-     * constants instead of Java heap constants. Used by services that hold
-     * serialized messages on heap (e.g., PersistenceService with Artemis).
+     * Mirrors {@link #estimateBytesPerChunk()} with the serialized sizes. Used by services that
+     * hold serialized messages on heap (e.g., PersistenceService with Artemis).
      *
      * @return Estimated serialized bytes per chunk.
      * @throws ArithmeticException if the chunk is so long that its bytes exceed a long
      */
     public long estimateSerializedBytesPerChunk() {
-        int numSnapshots = snapshotsPerChunk();
-        int numDeltas = samplesPerChunk() - numSnapshots;
-
-        return Math.addExact(Math.multiplyExact((long) numSnapshots, estimateSerializedBytesPerTick()),
-                             Math.multiplyExact((long) numDeltas, estimateSerializedBytesPerDelta()));
+        long deltas = samplesPerChunk() - 1L;
+        long perDelta = Math.addExact(Math.multiplyExact((long) maxOrganisms(), serializedOrganismBytes()),
+                SERIALIZED_TICKDATA_WRAPPER_OVERHEAD);
+        return Math.addExact(estimateSerializedBytesPerTick(),
+                Math.addExact(Math.multiplyExact(changedCellsPerChunk(), (long) SERIALIZED_BYTES_PER_CELL),
+                              Math.multiplyExact(deltas, perDelta)));
     }
 
     // ========================================================================
     // String Representation
     // ========================================================================
-    
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder();
@@ -604,15 +480,16 @@ public record SimulationParameters(
             if (i > 0) sb.append("x");
             sb.append(environmentShape[i]);
         }
-        sb.append("], totalCells=").append(totalCells);
-        sb.append(", occupiedCells=").append(occupiedCells);
-        sb.append(", maxOrganisms=").append(maxOrganisms);
+        sb.append("], totalCells=").append(totalCells());
+        sb.append(", occupiedCells=").append(occupiedCells());
+        sb.append(", maxOrganisms=").append(maxOrganisms());
+        sb.append(", layout=").append(objectLayout);
         sb.append(", env=").append(formatBytes(estimateEnvironmentBytesPerTick()));
         sb.append(", org=").append(formatBytes(estimateOrganismBytesPerTick()));
         sb.append(", total=").append(formatBytes(estimateBytesPerTick())).append("/tick]");
         return sb.toString();
     }
-    
+
     /**
      * Formats bytes as human-readable string (KB, MB, GB).
      *
@@ -631,4 +508,3 @@ public record SimulationParameters(
         }
     }
 }
-

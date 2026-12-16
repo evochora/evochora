@@ -13,6 +13,8 @@ import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -228,7 +230,8 @@ class GenomePopulationPluginTest {
 
     @Test
     void memoryIsBoundedByTheOrganismLimit() {
-        SimulationParameters params = SimulationParameters.of(new int[]{100, 100}, 1000, 1, 10, 50, 50, 0.1);
+        SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 10, 50, 50,
+                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
 
         List<MemoryEstimate> estimates = plugin.estimateWorstCaseMemory(params);
 
@@ -246,7 +249,8 @@ class GenomePopulationPluginTest {
     @Test
     void everyRecordedTickHoldsAtMostOneGenomePerOrganism() {
         // A run recording every tick: ten recorded ticks in ten ticks, each with at most 50 genomes
-        assertThat(plugin.maxRowsIn(SimulationParameters.of(new int[] {32, 32}, 50), 10))
+        assertThat(plugin.maxRowsIn(new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES), 10))
             .isEqualTo(10L * 50);
     }
 

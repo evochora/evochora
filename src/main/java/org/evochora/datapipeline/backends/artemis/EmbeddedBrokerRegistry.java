@@ -7,6 +7,7 @@ import java.net.URISyntaxException;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.activemq.artemis.core.server.embedded.EmbeddedActiveMQ;
+import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +25,9 @@ import ch.qos.logback.classic.Level;
  * What a broker is started with is built by {@link EmbeddedBrokerConfiguration}.
  * <p>
  * A queue or topic resource does not reach a broker through this class. It connects to it, in
- * this JVM as from another machine, and asks it what it needs over that connection.
+ * this JVM as from another machine, and asks it what it needs over that connection. The one
+ * exception is the memory limits of an address ({@link #addressMemoryLimits(int, String)}), which
+ * the memory estimate reads here, without a connection, from a broker of this JVM.
  * <p>
  * Starting and stopping a broker as part of a node's process lifecycle is not this class's
  * concern.
@@ -63,6 +66,38 @@ public final class EmbeddedBrokerRegistry {
      */
     public static boolean isBrokerStarted(int serverId) {
         return brokerRegistry.containsKey(serverId);
+    }
+
+    /**
+     * The memory limits an address has in force at a broker: how many bytes of messages it holds
+     * in memory before it pages them to disk, and how many bytes one queue of the address reads
+     * back from those pages at a time.
+     *
+     * @param maxSizeBytes the bytes of messages the address holds in memory before it pages
+     * @param maxReadPageBytes the bytes one queue of the address reads back from its pages at a time
+     */
+    public record AddressMemoryLimits(long maxSizeBytes, long maxReadPageBytes) {
+    }
+
+    /**
+     * Reads the memory limits a running embedded broker has in force for an address, as its
+     * address settings give them, defaults included.
+     * <p>
+     * <b>Thread Safety:</b> Lock-free read via ConcurrentHashMap; the broker answers from its own
+     * settings, without a connection.
+     *
+     * @param serverId the InVM server-ID of the broker
+     * @param address the name of the address at the broker
+     * @return the limits in force for the address
+     * @throws IllegalStateException if no broker with that server-ID runs in this JVM
+     */
+    public static AddressMemoryLimits addressMemoryLimits(int serverId, String address) {
+        EmbeddedActiveMQ broker = brokerRegistry.get(serverId);
+        if (broker == null) {
+            throw new IllegalStateException("No embedded broker with serverId=" + serverId + " runs in this JVM");
+        }
+        AddressSettings settings = broker.getActiveMQServer().getAddressSettingsRepository().getMatch(address);
+        return new AddressMemoryLimits(settings.getMaxSizeBytes(), settings.getMaxReadPageBytes());
     }
 
     /**

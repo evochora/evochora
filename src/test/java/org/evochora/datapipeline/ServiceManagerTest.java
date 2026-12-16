@@ -178,6 +178,63 @@ public class ServiceManagerTest {
         }
     }
 
+    /** A service whose construction runs out of memory; the reflection that builds it wraps the error. */
+    public static class ConstructionOutOfMemoryService extends org.evochora.datapipeline.services.AbstractService {
+        public ConstructionOutOfMemoryService(String name, Config options, java.util.Map<String, java.util.List<IResource>> resources) {
+            super(name, options, resources);
+            throw new OutOfMemoryError("test-induced");
+        }
+
+        @Override
+        protected void run() {
+        }
+    }
+
+    /** A service that runs out of memory while it is started, outside the reflection that builds it. */
+    public static class StartOutOfMemoryService extends org.evochora.datapipeline.services.AbstractService {
+        public StartOutOfMemoryService(String name, Config options, java.util.Map<String, java.util.List<IResource>> resources) {
+            super(name, options, resources);
+        }
+
+        @Override
+        protected void run() {
+        }
+
+        @Override
+        protected void logStarted() {
+            throw new OutOfMemoryError("test-induced");
+        }
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start service 'broken': out of memory \\(heap [^)]+\\): start again with a larger heap \\(-Xmx\\)")
+    void runningOutOfMemoryWhileAServiceIsBuiltIsLoggedAsOneLine() {
+        assertOutOfMemoryAtStartLeavesTheServiceStopped("ConstructionOutOfMemoryService");
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start service 'broken': out of memory \\(heap [^)]+\\): start again with a larger heap \\(-Xmx\\)")
+    void runningOutOfMemoryWhileAServiceIsStartedIsLoggedAsOneLine() {
+        assertOutOfMemoryAtStartLeavesTheServiceStopped("StartOutOfMemoryService");
+    }
+
+    private void assertOutOfMemoryAtStartLeavesTheServiceStopped(String serviceClass) {
+        Config config = ConfigFactory.parseString("""
+            pipeline {
+              autoStart = false
+              services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$%s"
+            }
+        """.formatted(serviceClass)).withFallback(createTestConfig(true));
+
+        ServiceManager sm = new ServiceManager(config);
+        try {
+            sm.startService("broken");
+            assertEquals(IService.State.STOPPED, sm.getServiceStatus("broken").state());
+        } finally {
+            sm.shutdown();
+        }
+    }
+
     /** A binding a service holds to a {@link BindingRecordingResource}; it records being closed. */
     static final class RecordedBinding implements IWrappedResource, AutoCloseable {
         private volatile boolean closed;
@@ -593,41 +650,6 @@ public class ServiceManagerTest {
         // Graceful error handling: ServiceManager initializes but service 'test' is skipped
         ServiceManager sm2 = new ServiceManager(badClassConfig);
         assertThrows(IllegalArgumentException.class, () -> sm2.getServiceStatus("test"));
-    }
-
-    @Test
-    void constructorRejectsInvalidEngineOptionsBeforeStartingAnything() {
-        // A node without a local engine still reads the engine's options for its memory estimate;
-        // an option the estimate cannot be built on fails the constructor, so no service exists yet.
-        Config config = ConfigFactory.parseString("""
-            pipeline {
-              autoStart = true
-              startupSequence = ["producer"]
-              resources {
-                "test-queue" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
-                }
-              }
-              services {
-                producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources { output = "queue-out:test-queue?window=5" }
-                  options { intervalMs = 10, maxMessages = -1 }
-                }
-                "simulation-engine" {
-                  className = "org.evochora.datapipeline.services.SimulationEngine"
-                  options {
-                    environment { shape = [32, 32] }
-                    samplingInterval = 0
-                  }
-                }
-              }
-            }
-        """);
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> new ServiceManager(config));
-        assertTrue(exception.getMessage().contains("samplingInterval"), exception.getMessage());
     }
 
     /** A service that needs no resources and runs until it is stopped. */

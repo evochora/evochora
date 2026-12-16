@@ -40,8 +40,9 @@ import com.typesafe.config.Config;
  * </ol>
  * <p>
  * Each parsed chunk is GC-eligible immediately after {@code processChunk} returns.
- * Peak heap is dominated by JDBC batch buffers with compressed BLOBs (~5 MB),
- * not by buffered parsed chunks.
+ * Peak heap is dominated by the JDBC batch buffers, not by buffered parsed chunks: they hold the
+ * compressed BLOBs of every organism of every tick written since the last commit, which comes
+ * only after {@code insertBatchSize} chunks.
  * <p>
  * <strong>Wire-level filtering:</strong> {@link ChunkFieldFilter#SKIP_CELLS} avoids
  * parsing ~550 MB of environment cell data per snapshot at the protobuf wire level.
@@ -257,7 +258,12 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      * <p>
      * With streaming, no parsed chunks are buffered. Peak heap consists of:
      * <ul>
-     *   <li>JDBC batch buffers: {@code insertBatchSize × samplesPerChunk × estimatedBytesPerTickBlob}</li>
+     *   <li>JDBC batch buffers: every recorded tick is handed to the database, whose storage
+     *       strategy serializes the organisms of the tick into compressed BLOBs and adds them to
+     *       the JDBC batch; the batch is executed at the commit, after {@code insertBatchSize}
+     *       chunks. Counted as {@code insertBatchSize × samplesPerChunk × maxOrganisms ×
+     *       serializedOrganismBytes}: worst-case assumes compression achieves no reduction, so a
+     *       BLOB is as large as the organisms it holds.</li>
      *   <li>One parsed chunk transient: organisms-only (SKIP_CELLS) per tick</li>
      * </ul>
      */
@@ -265,16 +271,17 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
         int batchSize = getInsertBatchSize();
 
-        // JDBC batch buffers: compressed BLOBs accumulated between commits
-        // Each tick produces one compressed BLOB (~20 KB for SingleBlobOrgStrategy)
-        long estimatedBlobBytesPerTick = 20L * 1024; // Conservative upper bound
-        long batchBufferBytes = (long) batchSize * params.samplesPerChunk() * estimatedBlobBytesPerTick;
+        long batchBufferBytes = Math.multiplyExact(
+            Math.multiplyExact((long) batchSize, (long) params.samplesPerChunk()),
+            Math.multiplyExact((long) params.maxOrganisms(), params.serializedOrganismBytes()));
 
         String batchExplanation = String.format(
-            "%d insertBatchSize x %d samples/chunk x %s/tick BLOB (JDBC batch buffers)",
+            "%d insertBatchSize x %d samples/chunk x %d organisms x %s/organism serialized, "
+                + "no compression (JDBC batch buffers)",
             batchSize,
             params.samplesPerChunk(),
-            SimulationParameters.formatBytes(estimatedBlobBytesPerTick));
+            params.maxOrganisms(),
+            SimulationParameters.formatBytes(params.serializedOrganismBytes()));
 
         // One parsed chunk transient: organisms-only (SKIP_CELLS strips cells at wire level)
         long bytesPerSample = params.estimateOrganismBytesPerTick() + SimulationParameters.TICKDATA_WRAPPER_OVERHEAD;

@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource.UsageState;
 import org.evochora.datapipeline.api.resources.ResourceContext;
@@ -1301,7 +1303,8 @@ class ArtemisQueueResourceTest {
     void shouldEstimateMinimalHeap() throws Exception {
         queue = newQueue("test-memory", baseConfig);
 
-        SimulationParameters params = SimulationParameters.of(new int[]{800, 600}, 1000);
+        SimulationParameters params = new SimulationParameters(new int[] {800, 600}, 1, 5, 10, 1,
+                new EstimateAssumptions(0.002, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         List<MemoryEstimate> estimates = queue.estimateWorstCaseMemory(params);
 
         assertThat(estimates).hasSize(1);

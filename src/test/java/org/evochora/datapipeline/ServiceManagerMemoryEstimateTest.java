@@ -1,11 +1,16 @@
 package org.evochora.datapipeline;
 
 import java.util.List;
+import java.util.Map;
 
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.api.services.ISimulationSource;
+import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
@@ -20,8 +25,9 @@ import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests of the memory estimate the {@link ServiceManager} logs once the pipeline has started:
- * memory a component takes outside the Java heap is reported as a figure of its own and never
- * compared with {@code -Xmx}.
+ * it is made only for a simulation running in this process, and memory a component takes outside
+ * the Java heap, the JVM's own among it, is reported as a figure of its own and never compared
+ * with {@code -Xmx}.
  * <p>
  * The estimates are far larger than any heap a test runs with, so an estimate that was wrongly
  * counted into the heap would raise the warning, which the log watch would report. The tests
@@ -67,14 +73,53 @@ class ServiceManagerMemoryEstimateTest {
         }
     }
 
+    /** A simulation that runs in this process until it is stopped and gives the parameters to estimate for. */
+    public static class SimulationSource extends AbstractService implements ISimulationSource {
+
+        /**
+         * Creates the service as the service manager does.
+         *
+         * @param name      The name of the service
+         * @param options   Not read
+         * @param resources Not used
+         */
+        public SimulationSource(String name, Config options, Map<String, List<IResource>> resources) {
+            super(name, options, resources);
+        }
+
+        @Override
+        protected void run() throws InterruptedException {
+            while (!isStopRequested()) {
+                checkPause();
+                Thread.sleep(10);
+            }
+        }
+
+        @Override
+        public String getRunId() {
+            return "estimated-run";
+        }
+
+        @Override
+        public SimulationParameters getMemoryEstimationParameters() {
+            return new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.ofRunningJvm());
+        }
+    }
+
     private static final long ONE_TIB = 1L << 40;
 
-    /** A pipeline with one service that runs until it is stopped and a simulation engine to estimate for. */
+    /** A pipeline with a simulation running in this process, to estimate for. */
     private static Config pipeline(String estimatingResources) {
+        return pipeline(estimatingResources, "[\"producer\", \"simulation\"]");
+    }
+
+    /** A pipeline with one service that runs until it is stopped and the given services started. */
+    private static Config pipeline(String estimatingResources, String startupSequence) {
         return ConfigFactory.parseString("""
             pipeline {
               autoStart = true
-              startupSequence = ["producer"]
+              startupSequence = %s
               resources {
                 "test-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
@@ -88,13 +133,29 @@ class ServiceManagerMemoryEstimateTest {
                   resources { output = "queue-out:test-queue" }
                   options { intervalMs = 60000, maxMessages = -1 }
                 }
+                simulation {
+                  className = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
+                }
                 "simulation-engine" {
                   className = "org.evochora.datapipeline.services.SimulationEngine"
-                  options { environment { shape = [32, 32] } }
+                  options {
+                    environment { shape = [32, 32] }
+                    memory-estimate {
+                        organism-density-factor = 0.0001
+                        cell-occupancy = 0.5
+                        cell-changes-per-organism-tick = 0.1
+                        avg-call-stack-depth = 2
+                        avg-persistent-state-procedures = 8
+                        avg-data-stack-depth = 2
+                        avg-location-stack-depth = 1
+                        generation-ticks = 10000
+                        max-cells-per-organism = 20000
+                    }
+                  }
                 }
               }
             }
-            """.formatted(estimatingResources));
+            """.formatted(startupSequence, estimatingResources));
     }
 
     private static String estimating(String name, long bytes, MemoryEstimate.Category category) {
@@ -111,23 +172,40 @@ class ServiceManagerMemoryEstimateTest {
 
     @Test
     @FailOnLog(level = LogLevel.INFO)
-    @ExpectLog(level = LogLevel.INFO, messagePattern = "Memory peak estimate: .* \\(-Xmx\\), outside the heap: 1024\\.00 GB")
+    @ExpectLog(level = LogLevel.INFO, messagePattern = "Memory estimate: [^,]*, heap: [^,]* \\(-Xmx\\), outside the heap: 1024\\.\\d\\d GB")
     void memoryOutsideTheHeapIsReportedBesideTheHeapAndNotCompared() {
         manager = new ServiceManager(pipeline(estimating("native-store", ONE_TIB, MemoryEstimate.Category.OUTSIDE_HEAP)));
     }
 
+    /**
+     * The JVM's own memory is a fixed part and a share of the maximum heap, outside the heap. A
+     * resource that takes that share back leaves the fixed part as the figure outside the heap.
+     */
     @Test
     @FailOnLog(level = LogLevel.INFO)
-    @ExpectLog(level = LogLevel.INFO, messagePattern = "Memory peak estimate: [^,]*, [^,]* worst-case, heap: [^,]* \\(-Xmx\\)")
-    void withoutMemoryOutsideTheHeapTheLineSaysNothingOfIt() {
-        manager = new ServiceManager(pipeline(""));
+    @ExpectLog(level = LogLevel.INFO, messagePattern = "Memory estimate: [^,]*, heap: [^,]* \\(-Xmx\\), outside the heap: 250\\.0 MB")
+    void theJvmTakesAFixedPartAndTwoPercentOfTheHeapOutsideTheHeap() {
+        long heapShare = Runtime.getRuntime().maxMemory() / 50;
+        manager = new ServiceManager(pipeline(estimating("heap-share-taken-back", -heapShare, MemoryEstimate.Category.OUTSIDE_HEAP)));
     }
 
     @Test
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Worst-case estimate 2048\\.\\d+ GB exceeds heap .*\\. Largest: heap-store 2048\\.00 GB, (?!.*native-store).*")
-    void theHeapWarningCountsAndNamesOnlyTheHeap() {
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Memory estimate 2048\\.\\d+ GB exceeds heap [^:]*: start again with a larger heap"
+        + " \\(-Xmx2049g\\) or use a smaller environment")
+    void theHeapWarningCountsOnlyTheHeapAndNamesTheEstimateInWholeGigabytes() {
         manager = new ServiceManager(pipeline(
             estimating("heap-store", 2 * ONE_TIB, MemoryEstimate.Category.DATABASE) + "\n"
                 + estimating("native-store", 4 * ONE_TIB, MemoryEstimate.Category.OUTSIDE_HEAP)));
+    }
+
+    /**
+     * A simulation engine that is configured but does not run in this process gives no estimate:
+     * only a running simulation knows the environment and the recording to estimate for.
+     */
+    @Test
+    @FailOnLog(level = LogLevel.INFO)
+    void withoutASimulationInThisProcessNothingIsEstimated() {
+        manager = new ServiceManager(pipeline(estimating("heap-store", 2 * ONE_TIB, MemoryEstimate.Category.DATABASE),
+            "[\"producer\"]"));
     }
 }

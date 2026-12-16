@@ -16,6 +16,10 @@ import java.util.Map;
 import java.util.Set;
 
 import org.evochora.datapipeline.api.contracts.BatchInfo;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareEnvironmentDataWriter;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
@@ -178,7 +182,37 @@ class EnvironmentIndexerTest {
         verify(mockDatabase).commitRawChunks();
     }
 
+    // ==================== Memory Estimate ====================
+
+    @Test
+    void estimateWorstCaseMemory_countsThreeSerializedChunks() {
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        SimulationParameters params = estimateParameters();
+
+        List<MemoryEstimate> estimates = indexer.estimateWorstCaseMemory(params);
+
+        assertThat(estimates).hasSize(1);
+        assertThat(estimates.get(0).estimatedBytes()).isEqualTo(3 * params.estimateSerializedBytesPerChunk());
+    }
+
+    @Test
+    void estimateWorstCaseMemory_doesNotDependOnInsertBatchSize() {
+        Config smallBatches = ConfigFactory.parseString("insertBatchSize = 1").withFallback(config);
+        EnvironmentIndexer<?> large = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> small = new EnvironmentIndexer<>("test-indexer", smallBatches, resources);
+        SimulationParameters params = estimateParameters();
+
+        assertThat(small.estimateWorstCaseMemory(params).get(0).estimatedBytes())
+            .isEqualTo(large.estimateWorstCaseMemory(params).get(0).estimatedBytes());
+    }
+
     // ==================== Helper Methods ====================
+
+    private static SimulationParameters estimateParameters() {
+        return new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+            new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000),
+            ObjectLayout.COMPRESSED_REFERENCES);
+    }
 
     /**
      * Registers a batch in the streaming tracker via reflection.

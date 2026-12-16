@@ -17,6 +17,8 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -294,7 +296,8 @@ class MutationSummaryPluginTest {
 
     @Test
     void theRowsOfARecordingAreBoundedByTheOrganismLimitAndHeldByTheIndexer() {
-        SimulationParameters params = SimulationParameters.of(new int[]{100, 100}, 1000, 1, 10, 50, 50, 0.1);
+        SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 10, 50, 50,
+                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
 
         // The indexer counts the rows it holds from this bound; the plugin keeps nothing of its own
         assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(1000L * 2);
@@ -340,7 +343,8 @@ class MutationSummaryPluginTest {
 
     @Test
     void aGenerationIsBoundedByTwoEventsOnEveryOrganism() {
-        SimulationParameters params = SimulationParameters.of(new int[] {32, 32}, 50);
+        SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(50L * 2);
     }
 

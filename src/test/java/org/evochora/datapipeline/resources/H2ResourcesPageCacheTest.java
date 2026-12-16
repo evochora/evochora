@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 import org.evochora.datapipeline.api.contracts.BatchInfo;
+import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -134,12 +135,14 @@ class H2ResourcesPageCacheTest {
     }
 
     @Test
-    @DisplayName("The memory estimate of a database counts the page cache in force, also where a topic set it")
+    @DisplayName("The memory estimate of a database counts the page cache in force in full, also where a topic set it")
     void theEstimateCountsTheSizeInForce() {
-        topic = new H2TopicResource<>("batch-topic", options("shared", "cacheSizeMb = 64"));
+        topic = new H2TopicResource<>("batch-topic", options("shared", "cacheSizeMb = 96"));
         database = new H2Database("index-database", options("shared", ""));
 
-        assertThat(database.estimateWorstCaseMemory(null).getFirst().explanation()).contains("of 64MB");
+        MemoryEstimate estimate = database.estimateWorstCaseMemory(null).getFirst();
+        assertThat(estimate.estimatedBytes()).isEqualTo((96L + 64) * 1024 * 1024);
+        assertThat(estimate.explanation()).contains("page cache 96MB");
     }
 
     private String url(String file) {

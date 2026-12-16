@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.evochora.datapipeline.api.contracts.BatchInfo;
+import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.resources.IResource.UsageState;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
@@ -134,7 +135,6 @@ class ArtemisTopicIntegrationTest {
             password = "secret"
             claimTimeout = 300
             consumerWindowSize = 1048576
-            maxSizeBytesForEstimation = 20971520
             """);
     }
 
@@ -161,6 +161,39 @@ class ArtemisTopicIntegrationTest {
     static void teardownBroker() throws Exception {
         ArtemisTopicResource.resetKnownSubscriptionsForTesting();
         EmbeddedBrokerRegistry.resetForTesting();
+    }
+
+    /**
+     * The broker holds a topic's messages in memory up to the address limit and reads paged ones
+     * back up to the read-back limit per consumer group, both as the running broker has them in
+     * force: the test broker sets no read-back limit, so it is Artemis' own, two pages.
+     */
+    @Test
+    @DisplayName("The memory estimate counts the limits in force at the broker, the read-back limit once per consumer group")
+    void theEstimateCountsTheLimitsInForceOncePerConsumerGroup() {
+        this.topic = newTopic("estimated-topic", sharedConfig);
+        topic.getWrappedResource(readerOf("estimated-topic", "environment-indexer-1", "environment"));
+        topic.getWrappedResource(readerOf("estimated-topic", "environment-indexer-2", "environment"));
+        topic.getWrappedResource(readerOf("estimated-topic", "organism-indexer-1", "organism"));
+
+        MemoryEstimate estimate = topic.estimateWorstCaseMemory(null).getFirst();
+
+        assertThat(estimate.estimatedBytes()).isEqualTo(20971520L + 2 * (2 * 104857600L));
+        assertThat(estimate.category()).isEqualTo(MemoryEstimate.Category.TOPIC);
+    }
+
+    @Test
+    @DisplayName("A topic on the broker of another node reports no memory of this JVM")
+    void aTopicOnTheBrokerOfAnotherNodeReportsNoMemory() {
+        this.topic = newTopic("remote-estimated-topic", overNetwork.withFallback(sharedConfig));
+        topic.getWrappedResource(readerOf("remote-estimated-topic", "environment-indexer-1", "environment"));
+
+        assertThat(topic.estimateWorstCaseMemory(null)).isEmpty();
+    }
+
+    /** The binding of a reader of the given service to a topic, for the given consumer group. */
+    private static ResourceContext readerOf(String topicName, String serviceName, String consumerGroup) {
+        return new ResourceContext(serviceName, "topic", "topic-read", topicName, Map.of("consumerGroup", consumerGroup));
     }
 
     @Test

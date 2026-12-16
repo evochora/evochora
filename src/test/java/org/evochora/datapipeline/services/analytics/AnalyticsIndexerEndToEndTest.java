@@ -30,6 +30,8 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
@@ -354,7 +356,8 @@ class AnalyticsIndexerEndToEndTest {
 
     @Test
     void theRowsHeldUntilACommitGrowWithTheRowsPerRecordedTickAndTheChunksPerCommit() {
-        SimulationParameters params = SimulationParameters.of(new int[] {100, 100}, 1000);
+        SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 5, 10, 1,
+                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         String genomes = """
             {
                 className = "org.evochora.datapipeline.services.analytics.plugins.GenomePopulationPlugin"
@@ -393,10 +396,8 @@ class AnalyticsIndexerEndToEndTest {
 
     /** The parameters of a world of 100 × 100 cells and 1000 organisms that replace themselves in the given ticks. */
     private static SimulationParameters withGenerationTicks(long generationTicks) {
-        SimulationParameters defaults = SimulationParameters.of(new int[] {100, 100}, 1000);
-        return new SimulationParameters(defaults.environmentShape(), defaults.totalCells(), defaults.occupiedCells(),
-            defaults.maxOrganisms(), defaults.samplingInterval(), defaults.accumulatedDeltaInterval(),
-            defaults.snapshotInterval(), defaults.chunkInterval(), defaults.estimatedDeltaRatio(), generationTicks);
+        return new SimulationParameters(new int[] {100, 100}, 1, 5, 10, 1,
+            new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, generationTicks, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
     }
 
     private static long heldRows(AnalyticsIndexer<?> indexer, SimulationParameters params) {

@@ -107,6 +107,8 @@ public final class DeltaCodec {
         private TickData currentSnapshot;
         private final List<DeltaCapture> currentDeltas = new ArrayList<>();
         private int samplesSinceSnapshot = 0;
+        private int lastCellCount = 0;
+        private int lastSamplesCovered = 0;
 
         // Reusable builder to avoid repeated allocations
         private final CellDataColumns.Builder cellColumnsBuilder = CellDataColumns.newBuilder();
@@ -249,6 +251,8 @@ public final class DeltaCodec {
                 currentDeltas.add(delta);
             }
             
+            lastCellCount = cellColumnsBuilder.getFlatIndicesCount();
+            lastSamplesCovered = isSnapshot ? 0 : isAccumulated ? samplesSinceSnapshot : 1;
             samplesSinceSnapshot++;
 
             // Changes recorded so far belong to this sample
@@ -288,6 +292,27 @@ public final class DeltaCodec {
             return samplesPerChunk;
         }
         
+        /**
+         * Returns the cells the most recent {@link #captureTick} wrote: every occupied cell for a
+         * snapshot, the changed cells for a delta.
+         *
+         * @return the cells of the most recent capture, 0 before the first
+         */
+        public int lastCellCount() {
+            return lastCellCount;
+        }
+
+        /**
+         * Returns the samples whose changes the most recent {@link #captureTick} carries: 0 for a
+         * snapshot, which carries the state and no changes, 1 for an incremental delta, the
+         * samples since the snapshot for an accumulated delta.
+         *
+         * @return the samples the most recent capture covers
+         */
+        public int lastSamplesCovered() {
+            return lastSamplesCovered;
+        }
+
         /**
          * Returns whether a chunk is currently being built.
          *

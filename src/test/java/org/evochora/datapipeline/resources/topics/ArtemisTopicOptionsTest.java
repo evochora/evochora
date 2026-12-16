@@ -25,18 +25,17 @@ class ArtemisTopicOptionsTest {
         topicName = "batches"
         claimTimeout = 300
         consumerWindowSize = 0
-        maxSizeBytesForEstimation = 20971520
         """);
 
     @Test
     void readsEveryOption() {
         assertThat(ArtemisTopicOptions.fromConfig("batch-topic", COMPLETE)).isEqualTo(
-            new ArtemisTopicOptions("vm://0", "tester", "secret", "batches", 300, 0, 20971520));
+            new ArtemisTopicOptions("vm://0", "tester", "secret", "batches", 300, 0));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"brokerUrl", "username", "password", "topicName", "claimTimeout",
-        "consumerWindowSize", "maxSizeBytesForEstimation"})
+        "consumerWindowSize"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> ArtemisTopicOptions.fromConfig("batch-topic", COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)

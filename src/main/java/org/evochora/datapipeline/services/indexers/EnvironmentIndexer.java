@@ -155,18 +155,26 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
      * <p>
      * Estimates memory for the EnvironmentIndexer at worst-case.
      * <p>
-     * With streaming raw-byte processing, peak memory is determined by two buffers
-     * that coexist during compression: the uncompressed raw protobuf bytes (input)
-     * and the compressed output. Worst-case assumes compression achieves no reduction
-     * (random data), so both buffers are the same size.
+     * Chunks are streamed as raw protobuf bytes without being parsed, one at a time. The database
+     * compresses each chunk, writes it to its file at once and keeps only its tick range for the
+     * commit, so no chunk is held until the commit and {@code insertBatchSize} does not change
+     * the figure.
+     * <p>
+     * Peak heap is reached while a chunk is compressed: the raw chunk, the buffer the compressed
+     * bytes are written into, and the copy of them that is returned. Each of the three is counted
+     * as large as a raw chunk, as if compression achieved no reduction; this holds for every
+     * configured compression, none included. Output that does not shrink at all, for which the
+     * buffer would grow beyond the size of a chunk, is not assumed.
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
         long bytesPerRawChunk = params.estimateSerializedBytesPerChunk();
-        long peakBytes = 2 * bytesPerRawChunk;
+        long peakBytes = Math.multiplyExact(3L, bytesPerRawChunk);
 
         String explanation = String.format(
-            "1 raw chunk <= %s + compression buffer <= %s (streaming, no parse)",
+            "1 raw chunk <= %s + compression buffer <= %s + returned copy <= %s"
+                + " (streaming, no parse, no compression assumed)",
+            SimulationParameters.formatBytes(bytesPerRawChunk),
             SimulationParameters.formatBytes(bytesPerRawChunk),
             SimulationParameters.formatBytes(bytesPerRawChunk));
 

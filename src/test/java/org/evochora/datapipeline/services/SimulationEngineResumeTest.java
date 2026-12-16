@@ -18,6 +18,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
@@ -103,6 +104,17 @@ class SimulationEngineResumeTest {
                 enabled = true
             }
             samplingInterval = 1
+            memory-estimate {
+                organism-density-factor = 0.0001
+                cell-occupancy = 0.5
+                cell-changes-per-organism-tick = 0.1
+                avg-call-stack-depth = 2
+                avg-persistent-state-procedures = 8
+                avg-data-stack-depth = 2
+                avg-location-stack-depth = 1
+                generation-ticks = 10000
+                max-cells-per-organism = 20000
+            }
             accumulatedDeltaInterval = 40
             snapshotInterval = 1000
             chunkInterval = 100
@@ -156,6 +168,17 @@ class SimulationEngineResumeTest {
                 }
             }
             samplingInterval = 1
+            memory-estimate {
+                organism-density-factor = 0.0002
+                cell-occupancy = 0.25
+                cell-changes-per-organism-tick = 0.3
+                avg-call-stack-depth = 1.5
+                avg-persistent-state-procedures = 4
+                avg-data-stack-depth = 3
+                avg-location-stack-depth = 0
+                generation-ticks = 500
+                max-cells-per-organism = 1000
+            }
             accumulatedDeltaInterval = 40
             snapshotInterval = 1
             chunkInterval = 1
@@ -177,6 +200,10 @@ class SimulationEngineResumeTest {
         }
 
         assertThat(announced.getValue().getFork().getFirstTick()).isEqualTo(1080);
+        // The metadata carry the assumptions of the fork's memory estimate, not the parent's
+        Config recorded = ConfigFactory.parseString(announced.getValue().getResolvedConfigJson());
+        assertThat(EstimateAssumptions.fromConfig("fork", recorded))
+            .isEqualTo(new EstimateAssumptions(0.0002, 0.25, 0.3, 1.5, 4, 3, 0, 500, 1_000));
     }
 
     @Test
@@ -213,6 +240,17 @@ class SimulationEngineResumeTest {
                 fork { fromTick = 1050 }
             }
             samplingInterval = 1
+            memory-estimate {
+                organism-density-factor = 0.0001
+                cell-occupancy = 0.5
+                cell-changes-per-organism-tick = 0.1
+                avg-call-stack-depth = 2
+                avg-persistent-state-procedures = 8
+                avg-data-stack-depth = 2
+                avg-location-stack-depth = 1
+                generation-ticks = 10000
+                max-cells-per-organism = 20000
+            }
             accumulatedDeltaInterval = 40
             snapshotInterval = 1000
             chunkInterval = 100
@@ -256,6 +294,17 @@ class SimulationEngineResumeTest {
     private SimulationMetadata createTestMetadata() {
         String configJson = """
             {
+              "memory-estimate": {
+                "organism-density-factor": 0.0001,
+                "cell-occupancy": 0.5,
+                "cell-changes-per-organism-tick": 0.1,
+                "avg-call-stack-depth": 2,
+                "avg-persistent-state-procedures": 8,
+                "avg-data-stack-depth": 2,
+                "avg-location-stack-depth": 1,
+                "generation-ticks": 10000,
+                "max-cells-per-organism": 20000
+              },
               "runtime": {
                 "organism": {
                   "max-energy": 32767,
@@ -336,6 +385,17 @@ class SimulationEngineResumeTest {
                 runId = "%s"
             }
             samplingInterval = 1
+            memory-estimate {
+                organism-density-factor = 0.0001
+                cell-occupancy = 0.5
+                cell-changes-per-organism-tick = 0.1
+                avg-call-stack-depth = 2
+                avg-persistent-state-procedures = 8
+                avg-data-stack-depth = 2
+                avg-location-stack-depth = 1
+                generation-ticks = 10000
+                max-cells-per-organism = 20000
+            }
             accumulatedDeltaInterval = 40
             snapshotInterval = 1000
             chunkInterval = 100
@@ -355,6 +415,17 @@ class SimulationEngineResumeTest {
                 }
             }
             samplingInterval = 1
+            memory-estimate {
+                organism-density-factor = 0.0001
+                cell-occupancy = 0.5
+                cell-changes-per-organism-tick = 0.1
+                avg-call-stack-depth = 2
+                avg-persistent-state-procedures = 8
+                avg-data-stack-depth = 2
+                avg-location-stack-depth = 1
+                generation-ticks = 10000
+                max-cells-per-organism = 20000
+            }
             accumulatedDeltaInterval = 40
             snapshotInterval = 1000
             chunkInterval = %d

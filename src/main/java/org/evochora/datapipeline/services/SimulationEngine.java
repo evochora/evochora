@@ -40,6 +40,8 @@ import org.evochora.datapipeline.api.contracts.Vector;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.services.ISimulationSource;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
@@ -131,10 +133,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     /** Last tick before this service started simulating: -1 for a new run, the restored tick otherwise. */
     private final long startTick;
 
-    // Assumptions of the memory estimate; none of them limits the simulation
-    /** Upper bound on the cells one organism owns, read from the options. */
-    private final int maxCellsPerOrganism;
-    /** Share of a world's cells that are labels at most. */
+    /** Share of a world's cells that are labels at most; an assumption of the memory estimate. */
     private static final double LABEL_SHARE_OF_CELLS = 0.05;
 
     private final int metricsWindowSeconds;
@@ -159,6 +158,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     /** The parent tick a fork was restored at; -1 unless the run is a fork. */
     private final long forkCheckpointTick;
     private final SimulationParameters simulationParameters;
+    /** Reports the first recorded tick at which the run exceeds an assumption of the memory estimate. */
+    private final EstimateAssumptionCheck estimateAssumptionCheck;
     private final AtomicLong currentTick = new AtomicLong(-1);
     private final AtomicLong messagesSent = new AtomicLong(0);
     private long lastMetricTime = System.currentTimeMillis();
@@ -202,20 +203,11 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         int accumulatedDeltaInterval,
         int snapshotInterval,
         int chunkInterval,
-        double organismDensityFactor,
-        int maxCellsPerOrganism,
-        double estimatedDeltaRatio
+        EstimateAssumptions assumptions
     ) {}
 
     private RunOptions readRunOptions(Config config) {
-        double organismDensityFactor = readDouble(config, "organismDensityFactor", SimulationParameters.DEFAULT_ORGANISM_DENSITY_FACTOR);
-        if (!(organismDensityFactor >= 0.0)) {
-            throw new IllegalArgumentException("organismDensityFactor must be >= 0, got " + organismDensityFactor);
-        }
-        double estimatedDeltaRatio = readDouble(config, "estimatedDeltaRatio", SimulationParameters.DEFAULT_ESTIMATED_DELTA_RATIO);
-        if (!(estimatedDeltaRatio >= 0.0 && estimatedDeltaRatio <= 1.0)) {
-            throw new IllegalArgumentException("estimatedDeltaRatio must lie between 0.0 and 1.0, got " + estimatedDeltaRatio);
-        }
+        EstimateAssumptions assumptions = EstimateAssumptions.fromConfig("Simulation engine '" + serviceName + "'", config);
         int samplingInterval = readPositiveInt(config, "samplingInterval", 1);
         int accumulatedDeltaInterval = readPositiveInt(config, "accumulatedDeltaInterval", SimulationParameters.DEFAULT_ACCUMULATED_DELTA_INTERVAL);
         int snapshotInterval = readPositiveInt(config, "snapshotInterval", SimulationParameters.DEFAULT_SNAPSHOT_INTERVAL);
@@ -231,10 +223,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                     overflow);
         }
         return new RunOptions(
-            samplingInterval, accumulatedDeltaInterval, snapshotInterval, chunkInterval,
-            organismDensityFactor,
-            readPositiveInt(config, "maxCellsPerOrganism", SimulationParameters.DEFAULT_MAX_CELLS_PER_ORGANISM),
-            estimatedDeltaRatio
+            samplingInterval, accumulatedDeltaInterval, snapshotInterval, chunkInterval, assumptions
         );
     }
 
@@ -243,12 +232,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * This record allows both initialization paths to produce the same output structure.
      * Includes delta compression intervals to ensure resume uses original values from metadata.
      *
-     * @param organismDensityFactor Fraction of totalCells used to derive maxOrganisms for memory
-     *                              estimation. Read from the config that governs this run.
-     * @param maxCellsPerOrganism Upper bound on the cells one organism owns, for pricing the
-     *                            environment's per-organism visit buffers in the memory estimate.
-     * @param estimatedDeltaRatio Expected per-tick change rate for memory estimation, read from
-     *                            the config that governs this run (current config or checkpoint metadata).
+     * @param assumptions what the memory estimate assumes about the run, read from the config
+     *                    that governs this run (current config or checkpoint metadata)
      * @param resumeSnapshot the recorded tick the encoder starts from, or null when the run
      *                       captures its first recorded tick from the live simulation. When
      *                       present, the encoder is initialized with this snapshot so that
@@ -279,9 +264,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         int accumulatedDeltaInterval,
         int snapshotInterval,
         int chunkInterval,
-        double organismDensityFactor,
-        int maxCellsPerOrganism,
-        double estimatedDeltaRatio,
+        EstimateAssumptions assumptions,
         TickData resumeSnapshot,
         Config recordedConfig,
         ForkOrigin forkOrigin
@@ -371,16 +354,15 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         this.accumulatedDeltaInterval = state.accumulatedDeltaInterval();
         this.snapshotInterval = state.snapshotInterval();
         this.chunkInterval = state.chunkInterval();
-        this.maxCellsPerOrganism = state.maxCellsPerOrganism();
 
         // Build SimulationParameters from the actual runtime state (correct for both new and resume)
-        int[] shape = this.simulation.getEnvironment().getShape();
-        int maxOrganisms = Math.max(1, (int) (this.simulation.getEnvironment().getTotalCells() * state.organismDensityFactor()));
-        this.simulationParameters = SimulationParameters.of(
-            shape, maxOrganisms,
+        this.simulationParameters = new SimulationParameters(
+            this.simulation.getEnvironment().getShape(),
             this.samplingInterval, this.accumulatedDeltaInterval,
-            this.snapshotInterval, this.chunkInterval, state.estimatedDeltaRatio()
+            this.snapshotInterval, this.chunkInterval,
+            state.assumptions(), ObjectLayout.ofRunningJvm()
         );
+        this.estimateAssumptionCheck = new EstimateAssumptionCheck(this.simulationParameters, log);
 
         // Common finalization - pass resume snapshot for proper encoder initialization
         this.chunkEncoder = createChunkEncoder(state.resumeSnapshot());
@@ -424,10 +406,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             scalingMaxThreads[i] = entry.getInt("max-threads");
         }
         simulation.setParallelismScaling(scalingOrganisms, scalingMaxThreads);
-    }
-
-    private double readDouble(Config config, String path, double defaultValue) {
-        return config.hasPath(path) ? config.getDouble(path) : defaultValue;
     }
 
     private DeltaCodec.Encoder createChunkEncoder(TickData resumeSnapshot) {
@@ -543,9 +521,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 runOptions.accumulatedDeltaInterval(),
                 runOptions.snapshotInterval(),
                 runOptions.chunkInterval(),
-                runOptions.organismDensityFactor(),
-                runOptions.maxCellsPerOrganism(),
-                runOptions.estimatedDeltaRatio(),
+                runOptions.assumptions(),
                 encoderSnapshot,  // Primes the encoder
                 forkOrigin == null ? null : withRecordingOptions(originalConfig, runOptions),
                 forkOrigin
@@ -627,19 +603,36 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     }
 
     /**
-     * Returns the parent's configuration with the recording options of the fork in place of the
-     * parent's, which is what a forked run's metadata carries: the physics, organisms and
-     * plugins of the parent, and the sampling under which the fork was recorded.
+     * Returns the parent's configuration with the recording options and the memory estimate's
+     * assumptions of the fork in place of the parent's, which is what a forked run's metadata
+     * carries: the physics, organisms and plugins of the parent, and the sampling under which the
+     * fork was recorded.
      */
     private static Config withRecordingOptions(Config parentConfig, RunOptions fork) {
-        return parentConfig
+        return withAssumptions(parentConfig
             .withValue("samplingInterval", ConfigValueFactory.fromAnyRef(fork.samplingInterval()))
             .withValue("accumulatedDeltaInterval", ConfigValueFactory.fromAnyRef(fork.accumulatedDeltaInterval()))
             .withValue("snapshotInterval", ConfigValueFactory.fromAnyRef(fork.snapshotInterval()))
-            .withValue("chunkInterval", ConfigValueFactory.fromAnyRef(fork.chunkInterval()))
-            .withValue("organismDensityFactor", ConfigValueFactory.fromAnyRef(fork.organismDensityFactor()))
-            .withValue("maxCellsPerOrganism", ConfigValueFactory.fromAnyRef(fork.maxCellsPerOrganism()))
-            .withValue("estimatedDeltaRatio", ConfigValueFactory.fromAnyRef(fork.estimatedDeltaRatio()));
+            .withValue("chunkInterval", ConfigValueFactory.fromAnyRef(fork.chunkInterval())), fork.assumptions());
+    }
+
+    /**
+     * Returns the given engine options with the memory estimate's assumptions in place of theirs,
+     * as {@link EstimateAssumptions#fromConfig} reads them back.
+     */
+    private static Config withAssumptions(Config options, EstimateAssumptions assumptions) {
+        return options
+            .withValue(EstimateAssumptions.ORGANISM_DENSITY_FACTOR, ConfigValueFactory.fromAnyRef(assumptions.organismDensityFactor()))
+            .withValue(EstimateAssumptions.CELL_OCCUPANCY, ConfigValueFactory.fromAnyRef(assumptions.cellOccupancy()))
+            .withValue(EstimateAssumptions.CELL_CHANGES_PER_ORGANISM_TICK,
+                ConfigValueFactory.fromAnyRef(assumptions.cellChangesPerOrganismTick()))
+            .withValue(EstimateAssumptions.AVG_CALL_STACK_DEPTH, ConfigValueFactory.fromAnyRef(assumptions.avgCallStackDepth()))
+            .withValue(EstimateAssumptions.AVG_PERSISTENT_STATE_PROCEDURES,
+                ConfigValueFactory.fromAnyRef(assumptions.avgPersistentStateProcedures()))
+            .withValue(EstimateAssumptions.AVG_DATA_STACK_DEPTH, ConfigValueFactory.fromAnyRef(assumptions.avgDataStackDepth()))
+            .withValue(EstimateAssumptions.AVG_LOCATION_STACK_DEPTH, ConfigValueFactory.fromAnyRef(assumptions.avgLocationStackDepth()))
+            .withValue(EstimateAssumptions.GENERATION_TICKS, ConfigValueFactory.fromAnyRef(assumptions.generationTicks()))
+            .withValue(EstimateAssumptions.MAX_CELLS_PER_ORGANISM, ConfigValueFactory.fromAnyRef(assumptions.maxCellsPerOrganism()));
     }
 
     /**
@@ -927,9 +920,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             runOptions.accumulatedDeltaInterval(),
             runOptions.snapshotInterval(),
             runOptions.chunkInterval(),
-            runOptions.organismDensityFactor(),
-            runOptions.maxCellsPerOrganism(),
-            runOptions.estimatedDeltaRatio(),
+            runOptions.assumptions(),
             null,  // No resume snapshot for new simulations
             options,
             null
@@ -1131,6 +1122,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 simulation.getGenomesInDiscoveryOrder(),
                 rngState,
                 pluginStates);
+        estimateAssumptionCheck.check(tick, organismStates, chunkEncoder);
 
         // Prune dead organisms after they have been serialized for their final appearance
         simulation.pruneDeadOrganisms();
@@ -1547,6 +1539,36 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         return true;
     }
     
+    /** Heap bytes of a living organism's object, its fields and its registers. */
+    private static final int LIVING_ORGANISM_BYTES = 2_150;
+    /** Heap bytes of one data stack entry, a boxed scalar. */
+    private static final int LIVING_DATA_STACK_ENTRY_BYTES = 16;
+    /** Heap bytes of one location stack entry, a coordinate array. */
+    private static final int LIVING_LOCATION_STACK_ENTRY_BYTES = 28;
+    /** Heap bytes of one call frame with the registers it saved. */
+    private static final int LIVING_CALL_FRAME_BYTES = 800;
+    /** Heap bytes of one procedure's persistent registers with their map entry. */
+    private static final int LIVING_PERSISTENT_ENTRY_BYTES = 300;
+
+    /**
+     * Returns the heap bytes of one living organism: its object with fields and registers, the
+     * arrays its stacks allocate for their full depth, and the entries, call frames and persistent
+     * registers the estimate assumes on average.
+     */
+    private static long livingOrganismBytes(EstimateAssumptions assumptions, ObjectLayout layout) {
+        // Each stack allocates its array for the most entries it may hold, and one slot more
+        long stackSlots = (long) org.evochora.runtime.Config.STACK_MAX_DEPTH
+            + org.evochora.runtime.Config.LOCATION_STACK_MAX_DEPTH
+            + org.evochora.runtime.Config.CALL_STACK_MAX_DEPTH + 3;
+        double bytes = LIVING_ORGANISM_BYTES
+            + stackSlots * layout.referenceBytes()
+            + assumptions.avgDataStackDepth() * LIVING_DATA_STACK_ENTRY_BYTES
+            + assumptions.avgLocationStackDepth() * LIVING_LOCATION_STACK_ENTRY_BYTES
+            + assumptions.avgCallStackDepth() * LIVING_CALL_FRAME_BYTES
+            + assumptions.avgPersistentStateProcedures() * LIVING_PERSISTENT_ENTRY_BYTES;
+        return (long) Math.ceil(bytes);
+    }
+
     // ==================== ISimulationSource ====================
 
     /** {@inheritDoc} */
@@ -1574,7 +1596,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *   <li>Environment cells array: totalCells × 8 bytes (int molecule + int ownerId)</li>
      *   <li>Environment tracking: three bit sets over the world, the owner index and the
      *       flat-index order keys over the occupied cells</li>
-     *   <li>Organisms: maxOrganisms × ~2KB (registers, stacks, code reference)</li>
+     *   <li>Organisms: maxOrganisms × the bytes of a living organism (registers, stacks with the
+     *       depths the estimate assumes on average)</li>
      *   <li>Compiled programs: cached ProgramArtifacts</li>
      *   <li>Encoder: current snapshot + accumulated deltas + the column lists of a capture</li>
      * </ul>
@@ -1609,10 +1632,11 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         //   to twice that batch: 24 bytes per occupied cell is the bound.
         // owned-cell visit: one 4-byte index and one 8-byte key per cell of the largest organism
         //   ever visited, also grown by doubling, so up to 24 bytes per cell of the largest
-        //   organism the estimate assumes (the maxCellsPerOrganism option).
+        //   organism the estimate assumes (the memory-estimate.max-cells-per-organism option).
         long bitSetBytes = (params.totalCells() + 7) / 8;
         long cellsByOwnerBytes = params.occupiedCells() * 12L + (long) params.maxOrganisms() * 100;
         long flatIndexOrderBytes = params.occupiedCells() * 24L;
+        int maxCellsPerOrganism = params.assumptions().maxCellsPerOrganism();
         long ownedVisitBytes = maxCellsPerOrganism * 24L;
         long trackingBytes = 3 * bitSetBytes + cellsByOwnerBytes + flatIndexOrderBytes + ownedVisitBytes;
         estimates.add(new MemoryEstimate(
@@ -1635,21 +1659,18 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             MemoryEstimate.Category.SERVICE_BATCH
         ));
 
-        // 4. Organisms in memory - realistic worst-case estimate
-        // Per organism breakdown (8-bank architecture, 48 register slots):
-        //   - Base object + fields + registers (48 slots): ~2.1 KB
-        //   - dataStack (128 max × 16 bytes boxed): ~2 KB
-        //   - locationStack (64 max × 28 bytes int[]): ~2 KB
-        //   - callStack (realistic ~20 ProcFrames × 0.8 KB): ~16 KB
-        //   - persistentRegisterState (realistic ~5 entries × 0.3 KB): ~1.5 KB
-        // Total: ~24 KB per organism (conservative for typical deep recursion + persistent state)
-        // Note: Worst-case with full 128-frame call stack + 1024 persistent entries would be ~450 KB
-        long bytesPerOrganism = 24 * 1024; // ~24KB per organism
+        // 4. Living organisms, with the stack depths the estimate assumes on average
+        EstimateAssumptions assumptions = params.assumptions();
+        long bytesPerOrganism = livingOrganismBytes(assumptions, params.objectLayout());
         long organismsBytes = (long) params.maxOrganisms() * bytesPerOrganism;
         estimates.add(new MemoryEstimate(
             serviceName + " (Organisms)",
             organismsBytes,
-            String.format("%d max organisms x ~24 KB (48 registers, stacks, ~20 call frames, ~5 persistent entries)", params.maxOrganisms()),
+            String.format(Locale.ROOT, "%d max organisms x %s (registers, stack capacities, %s call frames, %s persistent entries,"
+                    + " %s data and %s location stack entries on average)",
+                params.maxOrganisms(), SimulationParameters.formatBytes(bytesPerOrganism),
+                assumptions.avgCallStackDepth(), assumptions.avgPersistentStateProcedures(),
+                assumptions.avgDataStackDepth(), assumptions.avgLocationStackDepth()),
             MemoryEstimate.Category.SERVICE_BATCH
         ));
         
@@ -1662,8 +1683,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         // whole scan line of the world's width, which for a 7680-wide world is about 90 KB for a
         // single organism. Declaring that would mean assuming every organism of a window duplicates
         // a full scan line, which needs an empty line of that length and a birth rate equal to the
-        // population. The 500 bytes are a realistic figure in the same way the 24 KB per organism
-        // above are.
+        // population.
         long mutationRecordBytes = (long) params.maxOrganisms() * 500;
         estimates.add(new MemoryEstimate(
             serviceName + " (Birth mutation records)",
@@ -1685,25 +1705,14 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
         
         // 6. Encoder state for delta compression
-        // - currentSnapshot: 1 full TickData (bytesPerTick)
-        // - currentDeltas: up to (samplesPerChunk - 1) deltas
+        // - the chunk in progress: its snapshot and every delta up to the last one
         // - cell columns builder: while a snapshot is captured, three int lists with one entry
         //   per occupied cell (12 bytes per cell) exist next to the message built from them
         // Checked arithmetic throughout: a chunk long enough to overflow a long must fail the
         // estimate rather than understate it
-        long chunkBuilderBytes = 0;
-        
-        // Current snapshot in memory
-        chunkBuilderBytes = Math.addExact(chunkBuilderBytes, params.estimateBytesPerTick());
-        
-        // Accumulated deltas (worst case: all samples before chunk completion)
         int maxDeltas = params.samplesPerChunk() - 1;
-        chunkBuilderBytes = Math.addExact(chunkBuilderBytes,
-                Math.multiplyExact((long) maxDeltas, params.estimateBytesPerDelta()));
-
-        // Column lists of the capture in progress
         long columnListBytes = params.occupiedCells() * 12L;
-        chunkBuilderBytes = Math.addExact(chunkBuilderBytes, columnListBytes);
+        long chunkBuilderBytes = Math.addExact(params.estimateBytesPerChunk(), columnListBytes);
 
         estimates.add(new MemoryEstimate(
             serviceName + " (Encoder)",

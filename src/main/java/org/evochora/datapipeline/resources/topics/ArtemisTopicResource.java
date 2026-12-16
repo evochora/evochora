@@ -88,8 +88,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     
     // Track reader delegates for stuck message detection
     private final Set<ArtemisTopicReaderDelegate<T>> readerDelegates = ConcurrentHashMap.newKeySet();
-    
-    private final long maxSizeBytesForEstimation;
 
 
     // Watchdog for stuck message detection (null if claimTimeout disabled)
@@ -113,7 +111,6 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         this.baseTopicName = topicOptions.topicName();
         this.effectiveTopicName = this.baseTopicName; // Default to base name until runId is set
         this.claimTimeoutSeconds = topicOptions.claimTimeoutSeconds();
-        this.maxSizeBytesForEstimation = topicOptions.maxSizeBytesForEstimation();
 
         // For a vm://N URL the broker runs in this process, so a missing one is always a
         // misconfiguration or a wrong startup order: the broker process has to start before the
@@ -329,18 +326,36 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         }
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The topic's messages are held by its broker, so the topic reports memory only when the
+     * broker runs in this JVM; a topic on the broker of another node reports nothing. The broker
+     * holds messages of the topic's address in memory up to the address's limit, and pages the
+     * rest to disk; each consumer group's queue reads paged messages back up to the read-back
+     * limit. Both limits are the ones the running broker has in force for the address, and the
+     * consumer groups are those of this node's readers of the topic.
+     */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // Estimate Artemis memory usage based on the configured maxSizeBytes for the address,
-        // which represents the max heap buffer before paging. Add a baseline for the broker itself.
-        long brokerBaseline = 32L * 1024 * 1024; // ~32MB baseline for broker internals
-        long estimatedBytes = brokerBaseline + this.maxSizeBytesForEstimation;
+        if (serverId < 0) {
+            return List.of();
+        }
+        EmbeddedBrokerRegistry.AddressMemoryLimits limits =
+            EmbeddedBrokerRegistry.addressMemoryLimits(serverId, effectiveTopicName);
+        long consumerGroups = readerDelegates.stream()
+            .map(ArtemisTopicReaderDelegate::getConsumerGroup)
+            .distinct()
+            .count();
+        long estimatedBytes = Math.addExact(limits.maxSizeBytes(),
+            Math.multiplyExact(consumerGroups, limits.maxReadPageBytes()));
 
         return List.of(new MemoryEstimate(
             getResourceName(),
             estimatedBytes,
-            "Artemis Broker (" + (brokerBaseline / 1024 / 1024) + "MB) + Topic Heap Buffer ("
-                + (this.maxSizeBytesForEstimation / 1024 / 1024) + "MB)",
+            String.format("address limit %s + %d consumer groups x read-back limit %s",
+                SimulationParameters.formatBytes(limits.maxSizeBytes()), consumerGroups,
+                SimulationParameters.formatBytes(limits.maxReadPageBytes())),
             MemoryEstimate.Category.TOPIC
         ));
     }

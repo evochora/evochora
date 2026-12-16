@@ -390,6 +390,15 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // Return the dynamic, active subscription name
         return activeSubscriptionName;
     }
+
+    /**
+     * Returns the consumer group this reader reads for, as its binding names it.
+     *
+     * @return the consumer group
+     */
+    String getConsumerGroup() {
+        return consumerGroup;
+    }
     
     /**
      * Checks if this reader has a stuck message.

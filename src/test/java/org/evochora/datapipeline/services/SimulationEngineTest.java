@@ -36,7 +36,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
@@ -118,7 +120,19 @@ class SimulationEngineTest {
                 "plugins", Collections.emptyList(),
                 "seed", 12345L,
                 "runtime", runtimeConfig
-        ));
+        )).withFallback(ConfigFactory.parseString("""
+                memory-estimate {
+                    organism-density-factor = 0.0001
+                    cell-occupancy = 0.5
+                    cell-changes-per-organism-tick = 0.1
+                    avg-call-stack-depth = 2
+                    avg-persistent-state-procedures = 8
+                    avg-data-stack-depth = 2
+                    avg-location-stack-depth = 1
+                    generation-ticks = 10000
+                    max-cells-per-organism = 20000
+                }
+                """));
     }
 
     // ============ Constructor Validation Tests ============
@@ -129,7 +143,19 @@ class SimulationEngineTest {
                 "organisms", Collections.emptyList(),
                 "environment", Map.of("shape", List.of(32, 32), "topology", "TORUS"),
                 "plugins", Collections.emptyList()
-        ));
+        )).withFallback(ConfigFactory.parseString("""
+                memory-estimate {
+                    organism-density-factor = 0.0001
+                    cell-occupancy = 0.5
+                    cell-changes-per-organism-tick = 0.1
+                    avg-call-stack-depth = 2
+                    avg-persistent-state-procedures = 8
+                    avg-data-stack-depth = 2
+                    avg-location-stack-depth = 1
+                    generation-ticks = 10000
+                    max-cells-per-organism = 20000
+                }
+                """));
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
                 () -> new SimulationEngine("test", emptyConfig, resources)
@@ -271,10 +297,10 @@ class SimulationEngineTest {
     }
 
     @Test
-    void memoryEstimate_pricesTheOwnedCellVisitBuffersByTheConfiguredLargestOrganism() {
-        Config config = createValidConfig().withValue("maxCellsPerOrganism", ConfigValueFactory.fromAnyRef(50_000));
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
-        SimulationParameters params = SimulationParameters.of(new int[]{32, 32}, 10);
+    void memoryEstimate_pricesTheOwnedCellVisitBuffersByTheAssumedLargestOrganism() {
+        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
+        SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+                new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000), ObjectLayout.COMPRESSED_REFERENCES);
 
         MemoryEstimate tracking = engine.estimateWorstCaseMemory(params).stream()
                 .filter(e -> e.componentName().endsWith("(Environment tracking)"))
@@ -287,7 +313,8 @@ class SimulationEngineTest {
     @Test
     void estimateWorstCaseMemory_declaresTheLabelIndexForFivePercentOfTheCells() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
-        SimulationParameters params = SimulationParameters.of(new int[]{2048, 1152}, 10);
+        SimulationParameters params = new SimulationParameters(new int[] {2048, 1152}, 1, 5, 10, 1,
+                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
 
         MemoryEstimate labelIndex = engine.estimateWorstCaseMemory(params).stream()
                 .filter(e -> e.componentName().endsWith("(Label index)"))
@@ -301,7 +328,8 @@ class SimulationEngineTest {
     @Test
     void estimateWorstCaseMemory_declaresTheBirthMutationRecords() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
-        SimulationParameters params = SimulationParameters.of(new int[]{32, 32}, 10);
+        SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+                new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
 
         MemoryEstimate records = engine.estimateWorstCaseMemory(params).stream()
                 .filter(e -> e.componentName().endsWith("(Birth mutation records)"))
@@ -315,14 +343,29 @@ class SimulationEngineTest {
         assertRejected("accumulatedDeltaInterval", 0, "accumulatedDeltaInterval must be >= 1");
         assertRejected("snapshotInterval", 0, "snapshotInterval must be >= 1");
         assertRejected("chunkInterval", -1, "chunkInterval must be >= 1");
-        assertRejected("organismDensityFactor", -0.5, "organismDensityFactor must be >= 0, got -0.5");
-        assertRejected("estimatedDeltaRatio", 1.5, "estimatedDeltaRatio must lie between 0.0 and 1.0, got 1.5");
+        assertRejected("memory-estimate.organism-density-factor", -0.5, "memory-estimate.organism-density-factor must be a number >= 0, got -0.5");
+        assertRejected("memory-estimate.cell-occupancy", 1.5, "memory-estimate.cell-occupancy must lie between 0 and 1, got 1.5");
+        assertRejected("memory-estimate.avg-call-stack-depth", -1, "memory-estimate.avg-call-stack-depth must be a number >= 0, got -1.0");
+        assertRejected("memory-estimate.generation-ticks", 0, "memory-estimate.generation-ticks must be >= 1, got 0");
         Config overflowing = createValidConfig()
                 .withValue("accumulatedDeltaInterval", ConfigValueFactory.fromAnyRef(Integer.MAX_VALUE))
                 .withValue("snapshotInterval", ConfigValueFactory.fromAnyRef(2));
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> new SimulationEngine("test-engine", overflowing, resources));
         assertTrue(exception.getMessage().startsWith("samplingInterval x accumulatedDeltaInterval"), exception.getMessage());
+    }
+
+    @Test
+    void constructor_shouldRequireEveryAssumptionOfTheMemoryEstimate() {
+        for (String key : List.of("memory-estimate.organism-density-factor", "memory-estimate.cell-occupancy",
+                "memory-estimate.cell-changes-per-organism-tick", "memory-estimate.avg-call-stack-depth",
+                "memory-estimate.avg-persistent-state-procedures", "memory-estimate.avg-data-stack-depth",
+                "memory-estimate.avg-location-stack-depth", "memory-estimate.generation-ticks", "memory-estimate.max-cells-per-organism")) {
+            Config config = createValidConfig().withoutPath(key);
+            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                    () -> new SimulationEngine("test-engine", config, resources));
+            assertEquals("Simulation engine 'test-engine': setting '" + key + "' is missing", exception.getMessage());
+        }
     }
 
     private void assertRejected(String option, Object value, String expectedMessage) {
@@ -337,19 +380,19 @@ class SimulationEngineTest {
     @Test
     void memoryEstimate_failsInsteadOfWrappingForAnAbsurdlyLongChunk() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
-        SimulationParameters absurd = SimulationParameters.of(
-                new int[]{32768, 65504}, 10, 1, 1, 1, Integer.MAX_VALUE, 0.1);
+        SimulationParameters absurd = new SimulationParameters(new int[] {32768, 65504}, 1, 1, 1, Integer.MAX_VALUE,
+                new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         assertThrows(ArithmeticException.class, () -> engine.estimateWorstCaseMemory(absurd));
     }
 
     @Test
     void constructor_shouldRejectAMaxCellsPerOrganismBelowOne() {
-        Config config = createValidConfig().withValue("maxCellsPerOrganism", ConfigValueFactory.fromAnyRef(0));
+        Config config = createValidConfig().withValue("memory-estimate.max-cells-per-organism", ConfigValueFactory.fromAnyRef(0));
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
                 () -> new SimulationEngine("test-engine", config, resources)
         );
-        assertEquals("maxCellsPerOrganism must be >= 1", exception.getMessage());
+        assertEquals("memory-estimate.max-cells-per-organism must be >= 1, got 0", exception.getMessage());
     }
 
     @Test

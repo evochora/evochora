@@ -1186,53 +1186,27 @@ public class H2Database extends AbstractDatabaseResource
     /**
      * Estimates worst-case heap memory usage for this H2 database resource.
      * <p>
-     * H2 heap components (worst-case estimates, each a fixed size or share this method holds):
-     * <ul>
-     *   <li><b>Connection overhead</b>: per connection of the pool ({@code maxPoolSize})</li>
-     *   <li><b>MVStore base</b>: internal data structures</li>
-     *   <li><b>CACHE_SIZE on-heap</b>: a share of CACHE_SIZE (rest is off-heap DirectByteBuffer)</li>
-     *   <li><b>Query buffer</b>: concurrent queries, temporary objects</li>
-     *   <li><b>BLOB decompression</b>: per concurrent read (environment BLOBs)</li>
-     * </ul>
-     * <p>
-     * Note: CACHE_SIZE is primarily off-heap but has on-heap components for page metadata.
+     * H2 keeps its page cache on the heap, as Java objects, so the page cache in force counts in
+     * full. Beside it H2 holds a fixed amount: the pages written but not yet saved to the file and
+     * what a write keeps while it runs.
      *
      * @param params Simulation parameters (not used for H2 estimation, but required by interface)
      * @return List containing a single memory estimate for this database
+     * @throws IllegalStateException if the database does not answer the size of its page cache
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // Read configuration values
-        int poolSize = options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10;
-        
         // Page cache in force for this database, in MB
         long cacheSizeMb = pageCacheMegabytesInForce();
-        
-        // Worst-case heap estimation:
-        // 1. Connection overhead: ~5 MB per connection (most idle, active ones hold PreparedStatement cache + ResultSet)
-        long connectionOverhead = (long) poolSize * 5 * 1024 * 1024;
-        
-        // 2. MVStore base overhead: ~80 MB (internal structures, maps, indexes)
-        long mvStoreBase = 80L * 1024 * 1024;
-        
-        // 3. CACHE_SIZE on-heap portion: ~30% of CACHE_SIZE
-        // H2 uses DirectByteBuffer for most cache, but metadata is on-heap
-        long cacheOnHeap = (cacheSizeMb * 1024 * 1024 * 3) / 10;
-        
-        // 4. Query buffer: ~50 MB (concurrent queries, parsing, execution)
-        long queryBuffer = 50L * 1024 * 1024;
-        
-        // 5. BLOB decompression buffer: ~50 MB per concurrent read (assume 2 concurrent reads)
-        long blobBuffer = 2L * 50 * 1024 * 1024;
-        
-        long totalEstimate = connectionOverhead + mvStoreBase + cacheOnHeap + queryBuffer + blobBuffer;
-        
-        String description = String.format(
-            "%d conn x 5MB + 80MB MVStore + %.0fMB cache-heap (30%% of %dMB) + 50MB query + 100MB BLOB",
-            poolSize, 
-            (double) cacheOnHeap / (1024 * 1024),
-            cacheSizeMb);
-        
+        long cacheBytes = cacheSizeMb * 1024 * 1024;
+
+        // Unsaved pages and what a write keeps, beside the page cache
+        long besideCacheBytes = 64L * 1024 * 1024;
+
+        long totalEstimate = cacheBytes + besideCacheBytes;
+
+        String description = String.format("page cache %dMB + 64MB beside it (unsaved pages, writes)", cacheSizeMb);
+
         return List.of(new MemoryEstimate(
             getResourceName(),
             totalEstimate,
