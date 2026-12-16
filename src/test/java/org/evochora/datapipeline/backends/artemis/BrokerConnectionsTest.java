@@ -1,4 +1,4 @@
-package org.evochora.datapipeline.resources.broker;
+package org.evochora.datapipeline.backends.artemis;
 
 import org.apache.activemq.artemis.jms.client.ActiveMQSession;
 import org.evochora.junit.extensions.logging.ExpectLog;

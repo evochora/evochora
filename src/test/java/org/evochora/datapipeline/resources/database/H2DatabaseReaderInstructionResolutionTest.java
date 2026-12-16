@@ -270,7 +270,7 @@ class H2DatabaseReaderInstructionResolutionTest {
                                                     int nextOpcodeId, java.util.List<Integer> nextRawArgs) throws Exception {
         Object connObj = database.acquireDedicatedConnection();
         try (Connection conn = (Connection) connObj) {
-            org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
 
             OrganismState.Builder orgBuilder = OrganismState.newBuilder()
                     .setOrganismId(organismId)
@@ -314,7 +314,7 @@ class H2DatabaseReaderInstructionResolutionTest {
                                                                   int[][] locationRegisters) throws Exception {
         Object connObj = database.acquireDedicatedConnection();
         try (Connection conn = (Connection) connObj) {
-            org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
 
             Vector ipBeforeFetch = Vector.newBuilder().addComponents(1).addComponents(2).build();
             Vector dvBeforeFetch = Vector.newBuilder().addComponents(0).addComponents(1).build();

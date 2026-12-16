@@ -1,4 +1,4 @@
-package org.evochora.datapipeline.resources.broker;
+package org.evochora.datapipeline.backends.artemis;
 
 import org.slf4j.LoggerFactory;
 import org.evochora.datapipeline.resources.Disturbance;
@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.nio.file.Path;
 
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
-import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
+import org.evochora.datapipeline.backends.artemis.BrokerManagement.BrokerManagementException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

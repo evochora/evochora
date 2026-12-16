@@ -1,4 +1,4 @@
-package org.evochora.datapipeline.resources.broker;
+package org.evochora.datapipeline.backends.artemis;
 
 import org.evochora.datapipeline.resources.Disturbance;
 import org.evochora.util.CauseChain;

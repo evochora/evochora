@@ -21,7 +21,7 @@ import java.util.UUID;
 
 import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.IResource;
-import org.evochora.datapipeline.utils.H2SchemaUtil;
+import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;

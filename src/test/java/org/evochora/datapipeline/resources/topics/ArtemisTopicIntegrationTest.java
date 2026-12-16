@@ -1,9 +1,9 @@
 package org.evochora.datapipeline.resources.topics;
 
 import org.slf4j.LoggerFactory;
-import org.evochora.datapipeline.resources.broker.BrokerConnections;
+import org.evochora.datapipeline.backends.artemis.BrokerConnections;
 import org.evochora.datapipeline.resources.Disturbance;
-import org.evochora.datapipeline.resources.broker.BrokerManagement;
+import org.evochora.datapipeline.backends.artemis.BrokerManagement;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.net.ServerSocket;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +28,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
-import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
+import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;

@@ -224,7 +224,7 @@ class H2DatabaseReaderProcedureNameResolutionTest {
     private void writeOrganismWithCallStack(int labelHash) throws Exception {
         Object connObj = database.acquireDedicatedConnection();
         try (Connection conn = (Connection) connObj) {
-            org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
 
             ProcFrame frame = ProcFrame.newBuilder()
                     .setLabelHash(labelHash)
@@ -265,7 +265,7 @@ class H2DatabaseReaderProcedureNameResolutionTest {
     private void writeAncestryWithMaskedCallStack(int grandchildLabelHash) throws Exception {
         Object connObj = database.acquireDedicatedConnection();
         try (Connection conn = (Connection) connObj) {
-            org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
 
             TickData tick = TickData.newBuilder()
                     .setTickNumber(TICK)

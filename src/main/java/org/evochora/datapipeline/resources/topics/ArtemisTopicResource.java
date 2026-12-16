@@ -20,11 +20,11 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.Disturbance;
-import org.evochora.datapipeline.resources.broker.BrokerSession;
-import org.evochora.datapipeline.resources.broker.BrokerConnections;
-import org.evochora.datapipeline.resources.broker.BrokerManagement;
-import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
-import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
+import org.evochora.datapipeline.backends.artemis.BrokerSession;
+import org.evochora.datapipeline.backends.artemis.BrokerConnections;
+import org.evochora.datapipeline.backends.artemis.BrokerManagement;
+import org.evochora.datapipeline.backends.artemis.BrokerManagement.BrokerManagementException;
+import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

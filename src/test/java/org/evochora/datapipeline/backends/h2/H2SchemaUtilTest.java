@@ -1,4 +1,4 @@
-package org.evochora.datapipeline.utils;
+package org.evochora.datapipeline.backends.h2;
 
 import java.util.Locale;
 import org.junit.jupiter.api.Tag;

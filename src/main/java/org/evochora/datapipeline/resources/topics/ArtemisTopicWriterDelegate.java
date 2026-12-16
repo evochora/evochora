@@ -8,7 +8,7 @@ import jakarta.jms.Session;
 
 import org.evochora.datapipeline.api.contracts.TopicEnvelope;
 import org.evochora.datapipeline.api.resources.ResourceContext;
-import org.evochora.datapipeline.resources.broker.BrokerSession;
+import org.evochora.datapipeline.backends.artemis.BrokerSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

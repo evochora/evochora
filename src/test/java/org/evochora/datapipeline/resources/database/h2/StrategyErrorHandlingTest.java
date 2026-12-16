@@ -179,7 +179,7 @@ class StrategyErrorHandlingTest {
             com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
 
             try (Connection conn = dataSource.getConnection()) {
-                org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+                org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, tick, tick);
             }
@@ -198,7 +198,7 @@ class StrategyErrorHandlingTest {
             com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
 
             try (Connection conn = dataSource.getConnection()) {
-                org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+                org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, tick, tick);
             }
@@ -227,7 +227,7 @@ class StrategyErrorHandlingTest {
             com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
 
             try (Connection conn = dataSource.getConnection()) {
-                org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+                org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, firstTick, lastTick);
             }
@@ -262,7 +262,7 @@ class StrategyErrorHandlingTest {
             com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
 
             try (Connection conn = dataSource.getConnection()) {
-                org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+                org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, tick, tick);
             }

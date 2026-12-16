@@ -1,4 +1,4 @@
-package org.evochora.datapipeline.resources.broker;
+package org.evochora.datapipeline.backends.artemis;
 
 import java.util.concurrent.ExecutionException;
 import static org.assertj.core.api.Assertions.assertThatCode;

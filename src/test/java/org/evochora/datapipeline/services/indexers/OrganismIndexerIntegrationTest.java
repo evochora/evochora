@@ -312,7 +312,7 @@ class OrganismIndexerIntegrationTest {
             com.zaxxer.hikari.HikariDataSource dataSource =
                     (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(testDatabase);
             Connection conn = dataSource.getConnection();
-            org.evochora.datapipeline.utils.H2SchemaUtil.setSchema(conn, runId);
+            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
             return conn;
         } catch (ReflectiveOperationException e) {
             throw new SQLException("Failed to access H2 dataSource", e);

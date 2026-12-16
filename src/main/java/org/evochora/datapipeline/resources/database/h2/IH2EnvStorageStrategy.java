@@ -45,7 +45,7 @@ public interface IH2EnvStorageStrategy {
      * before this method is called.
      * <p>
      * <strong>Idempotency:</strong> Must use CREATE TABLE IF NOT EXISTS and CREATE INDEX IF NOT EXISTS.
-     * Multiple indexer instances may call this concurrently. Use {@link org.evochora.datapipeline.utils.H2SchemaUtil#executeDdlIfNotExists(java.sql.Statement, String, String)}
+     * Multiple indexer instances may call this concurrently. Use {@link org.evochora.datapipeline.backends.h2.H2SchemaUtil#executeDdlIfNotExists(java.sql.Statement, String, String)}
      * for race-safe DDL execution.
      *
      * @param conn Database connection (schema already set to SIM_xxx, autoCommit=false)

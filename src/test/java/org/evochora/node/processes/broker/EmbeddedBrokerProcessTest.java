@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
+import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;

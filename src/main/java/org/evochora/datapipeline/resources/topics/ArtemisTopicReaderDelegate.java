@@ -10,8 +10,8 @@ import jakarta.jms.Session;
 import jakarta.jms.Topic;
 
 import org.apache.activemq.artemis.api.jms.ActiveMQJMSConstants;
-import org.evochora.datapipeline.resources.broker.BrokerSession;
-import org.evochora.datapipeline.resources.broker.BrokerManagement.BrokerManagementException;
+import org.evochora.datapipeline.backends.artemis.BrokerSession;
+import org.evochora.datapipeline.backends.artemis.BrokerManagement.BrokerManagementException;
 import org.evochora.datapipeline.api.contracts.TopicEnvelope;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.util.CauseChain;

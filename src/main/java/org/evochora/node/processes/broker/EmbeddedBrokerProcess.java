@@ -2,7 +2,7 @@ package org.evochora.node.processes.broker;
 
 import java.util.Map;
 
-import org.evochora.datapipeline.resources.broker.EmbeddedBrokerRegistry;
+import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IServiceProvider;
 import org.evochora.util.ConfigReader;
