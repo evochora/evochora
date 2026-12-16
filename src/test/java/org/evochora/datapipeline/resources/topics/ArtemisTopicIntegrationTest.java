@@ -11,10 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.io.File;
-import java.util.Comparator;
-import java.nio.file.Path;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
@@ -41,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -69,7 +67,8 @@ import jakarta.jms.Session;
     messagePattern = "AMQ229205: Address .* has bindings")
 class ArtemisTopicIntegrationTest {
 
-    private static File testDir;
+    @TempDir
+    static File testDir;
     private static Config sharedConfig;
     /** The port the test broker accepts network connections on. */
     private static int networkPort;
@@ -87,18 +86,7 @@ class ArtemisTopicIntegrationTest {
     @BeforeAll
     static void setupBroker() throws IOException {
         // A directory of its own for the singleton broker's journal
-        testDir = Files.createTempDirectory("artemis-integration-test-").toFile();
         String testDirPath = testDir.getAbsolutePath();
-
-        // Register shutdown hook to clean up after ALL tests complete.
-        // This ensures no artifacts remain after JVM termination.
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                deleteDirectory(testDir);
-            } catch (IOException e) {
-                System.err.println("Could not remove " + testDir + ": " + e.getMessage());
-            }
-        }, "artemis-test-cleanup"));
 
         // Replace backslashes with forward slashes for Windows compatibility
         // (HOCON interprets backslashes as escape characters)
@@ -171,12 +159,8 @@ class ArtemisTopicIntegrationTest {
 
     @AfterAll
     static void teardownBroker() throws Exception {
-        try {
-            ArtemisTopicResource.resetKnownSubscriptionsForTesting();
-            EmbeddedBrokerRegistry.resetForTesting();
-        } finally {
-            deleteDirectory(testDir);
-        }
+        ArtemisTopicResource.resetKnownSubscriptionsForTesting();
+        EmbeddedBrokerRegistry.resetForTesting();
     }
 
     @Test
@@ -718,20 +702,5 @@ class ArtemisTopicIntegrationTest {
         // Group A should still have no messages (not affected by B's replay)
         assertThat(groupA.poll(500, TimeUnit.MILLISECONDS))
             .describedAs("Group A should still have no messages").isNull();
-    }
-
-    /**
-     * Helper to recursively delete a directory.
-     */
-    /** Removes the directory with everything in it; a path that cannot be deleted fails the caller. */
-    private static void deleteDirectory(File dir) throws IOException {
-        if (dir == null || !dir.exists()) {
-            return;
-        }
-        try (var paths = Files.walk(dir.toPath())) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(path);
-            }
-        }
     }
 }

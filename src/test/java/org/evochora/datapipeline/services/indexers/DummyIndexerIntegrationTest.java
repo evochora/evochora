@@ -8,12 +8,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -47,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -71,15 +70,16 @@ class DummyIndexerIntegrationTest {
     private FileSystemStorageResource testStorage;
     private H2TopicResource<BatchInfo> testBatchTopic;  // Real topic for batch processing tests
     private DummyIndexer<?> indexer;  // Track for cleanup
-    private Path tempStorageDir;
     private String dbUrl;
     private String dbUsername;
     private String dbPassword;
+
+    @TempDir
+    Path tempStorageDir;
     
     @BeforeEach
-    void setup() throws IOException {
+    void setup() {
         // Setup temporary storage
-        tempStorageDir = Files.createTempDirectory("evochora-test-dummy-v1-");
         Config storageConfig = ConfigFactory.parseString(
             "rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\""
         );
@@ -132,14 +132,6 @@ class DummyIndexerIntegrationTest {
         
         if (testDatabase != null) {
             testDatabase.close();
-        }
-        
-        // Cleanup temp directory
-        if (tempStorageDir != null && Files.exists(tempStorageDir)) {
-            Files.walk(tempStorageDir)
-                .sorted(Comparator.reverseOrder())
-                .map(Path::toFile)
-                .forEach(java.io.File::delete);
         }
     }
     

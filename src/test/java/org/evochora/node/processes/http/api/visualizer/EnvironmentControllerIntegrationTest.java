@@ -8,12 +8,9 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -55,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.eclipse.jetty.io.EndPoint;
 import org.eclipse.jetty.server.AbstractConnector;
 import org.eclipse.jetty.server.Connector;
@@ -94,13 +92,14 @@ class EnvironmentControllerIntegrationTest {
     private H2TopicResource<BatchInfo> testBatchTopic;
     private EnvironmentIndexer<?> indexer;
     private Javalin app;
-    private Path tempStorageDir;
     private String dbUrl;
 
+    @TempDir
+    Path tempStorageDir;
+
     @BeforeEach
-    void setUp() throws IOException {
+    void setUp() {
         // Setup temporary storage for file operations
-        tempStorageDir = Files.createTempDirectory("evochora-test-env-controller-");
         Config storageConfig = ConfigFactory.parseString(
             "rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\""
         );
@@ -154,14 +153,6 @@ class EnvironmentControllerIntegrationTest {
 
         if (testDatabase != null) {
             testDatabase.close();
-        }
-
-        // Cleanup temp directory
-        if (tempStorageDir != null && Files.exists(tempStorageDir)) {
-            Files.walk(tempStorageDir)
-                .sorted(Comparator.reverseOrder())
-                .map(Path::toFile)
-                .forEach(java.io.File::delete);
         }
     }
 

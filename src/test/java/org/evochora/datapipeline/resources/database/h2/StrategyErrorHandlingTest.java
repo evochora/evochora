@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
@@ -43,14 +44,16 @@ class StrategyErrorHandlingTest {
     @TempDir
     Path tempChunkDir;
 
+    private String jdbcUrl;
     private H2Database database;
     private String testRunId;
 
     @BeforeEach
     void setUp() throws SQLException {
         String chunkDir = tempChunkDir.toString().replace("\\", "\\\\");
+        jdbcUrl = "jdbc:h2:mem:test-strategy-errors-" + System.nanoTime() + ";MODE=PostgreSQL";
         Config config = ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:mem:test-strategy-errors-" + System.nanoTime() + ";MODE=PostgreSQL\"\n" +
+            "jdbcUrl = \"" + jdbcUrl + "\"\n" +
             "maxPoolSize = 2\n" +
             "h2EnvironmentStrategy {\n" +
             "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
@@ -174,11 +177,7 @@ class StrategyErrorHandlingTest {
 
     private void insertCorruptedChunk(String runId, long tick) throws SQLException {
         try {
-            java.lang.reflect.Field dataSourceField = H2Database.class.getDeclaredField("dataSource");
-            dataSourceField.setAccessible(true);
-            com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
-
-            try (Connection conn = dataSource.getConnection()) {
+            try (Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "")) {
                 org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, tick, tick);
@@ -193,11 +192,7 @@ class StrategyErrorHandlingTest {
 
     private void insertEmptyChunk(String runId, long tick) throws SQLException {
         try {
-            java.lang.reflect.Field dataSourceField = H2Database.class.getDeclaredField("dataSource");
-            dataSourceField.setAccessible(true);
-            com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
-
-            try (Connection conn = dataSource.getConnection()) {
+            try (Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "")) {
                 org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, tick, tick);
@@ -222,11 +217,7 @@ class StrategyErrorHandlingTest {
 
     private void insertChunk(String runId, long firstTick, long lastTick) throws SQLException {
         try {
-            java.lang.reflect.Field dataSourceField = H2Database.class.getDeclaredField("dataSource");
-            dataSourceField.setAccessible(true);
-            com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
-
-            try (Connection conn = dataSource.getConnection()) {
+            try (Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "")) {
                 org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, firstTick, lastTick);
@@ -257,11 +248,7 @@ class StrategyErrorHandlingTest {
 
     private void insertChunkWithCells(String runId, long tick) throws SQLException {
         try {
-            java.lang.reflect.Field dataSourceField = H2Database.class.getDeclaredField("dataSource");
-            dataSourceField.setAccessible(true);
-            com.zaxxer.hikari.HikariDataSource dataSource = (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
-
-            try (Connection conn = dataSource.getConnection()) {
+            try (Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "")) {
                 org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
                 createChunkTable(conn);
                 insertTickRange(conn, tick, tick);

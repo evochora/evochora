@@ -3,7 +3,6 @@ package org.evochora.datapipeline.services.analytics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,13 +12,11 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
-import java.util.stream.Stream;
 
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
@@ -59,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -91,11 +89,12 @@ class AnalyticsIndexerEndToEndTest {
     private H2TopicResource<BatchInfo> testBatchTopic;
     private DuckDbAnalyticsResource store;
     private final List<AnalyticsIndexer<?>> indexers = new ArrayList<>();
-    private Path tempStorageDir;
+
+    @TempDir
+    Path tempStorageDir;
 
     @BeforeEach
-    void setup() throws IOException {
-        tempStorageDir = Files.createTempDirectory("evochora-test-analytics-");
+    void setup() {
         testStorage = new FileSystemStorageResource("test-storage", ConfigFactory.parseString(
             "rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\""));
 
@@ -119,11 +118,6 @@ class AnalyticsIndexerEndToEndTest {
         testBatchTopic.close();
         testDatabase.close();
         store.close();
-        if (Files.exists(tempStorageDir)) {
-            try (Stream<Path> walk = Files.walk(tempStorageDir)) {
-                walk.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
-            }
-        }
     }
 
     private static void stop(AnalyticsIndexer<?> indexer) {

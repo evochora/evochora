@@ -5,10 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
-import java.util.Comparator;
-import java.nio.file.Path;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.util.Map;
 
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
@@ -21,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
 
@@ -42,21 +39,17 @@ import jakarta.jms.Session;
 @ExtendWith(LogWatchExtension.class)
 class EmbeddedBrokerProcessTest {
 
-    private File testDir;
+    @TempDir
+    File testDir;
 
     @BeforeEach
     void ensureCleanState() throws Exception {
         EmbeddedBrokerRegistry.resetForTesting();
-        testDir = Files.createTempDirectory("artemis-process-test-").toFile();
     }
 
     @AfterEach
     void cleanup() throws Exception {
-        try {
-            EmbeddedBrokerRegistry.resetForTesting();
-        } finally {
-            deleteDirectory(testDir);
-        }
+        EmbeddedBrokerRegistry.resetForTesting();
     }
 
     @Test
@@ -227,17 +220,5 @@ class EmbeddedBrokerProcessTest {
                 pageSizeBytes = 104857600
             }
             """.formatted(serverId, dataDirectory, journalRetention, journalRetention, dataDirectory));
-    }
-
-    /** Removes the directory with everything in it; a path that cannot be deleted fails the caller. */
-    private static void deleteDirectory(File dir) throws IOException {
-        if (dir == null || !dir.exists()) {
-            return;
-        }
-        try (var paths = Files.walk(dir.toPath())) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(path);
-            }
-        }
     }
 }

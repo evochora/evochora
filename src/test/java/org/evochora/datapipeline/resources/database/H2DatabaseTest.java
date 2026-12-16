@@ -74,7 +74,6 @@ class H2DatabaseTest {
     }
 
     // ===== Tests for JDBC URL Construction =====
-    // Note: Schema name sanitization tests moved to H2SchemaUtilTest
 
     @Test
     void testJdbcUrl_MissingConfiguration() {

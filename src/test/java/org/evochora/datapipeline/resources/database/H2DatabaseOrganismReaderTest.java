@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
@@ -48,15 +49,13 @@ import com.typesafe.config.ConfigFactory;
 @ExtendWith(LogWatchExtension.class)
 class H2DatabaseOrganismReaderTest {
 
+    private String jdbcUrl;
     private H2Database database;
 
     @BeforeEach
     void setUp() {
-        var config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:test-organism-reader-%s;MODE=PostgreSQL"
-            """.formatted(UUID.randomUUID()));
-
-        database = new H2Database("test-db", config);
+        jdbcUrl = "jdbc:h2:mem:test-organism-reader-" + UUID.randomUUID() + ";MODE=PostgreSQL";
+        database = new H2Database("test-db", ConfigFactory.parseString("jdbcUrl = \"" + jdbcUrl + "\""));
     }
 
     @AfterEach
@@ -462,22 +461,16 @@ class H2DatabaseOrganismReaderTest {
         return builder.build();
     }
 
+    /**
+     * Opens a connection of its own to the database under test, with the run's schema set; the
+     * database lives in memory as long as the resource's pool keeps it open.
+     */
     private Connection getConnectionWithSchema(String runId) throws SQLException {
-        try {
-            java.lang.reflect.Field dataSourceField = H2Database.class.getDeclaredField("dataSource");
-            dataSourceField.setAccessible(true);
-            @SuppressWarnings("resource")
-            com.zaxxer.hikari.HikariDataSource dataSource =
-                    (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(database);
-
-            Connection conn = dataSource.getConnection();
-            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setupRunSchema(conn, runId,
-                    (c, schemaName) -> { /* no-op, tables created by doCreateOrganismTables */ });
-            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
-            return conn;
-        } catch (ReflectiveOperationException e) {
-            throw new SQLException("Failed to access H2 dataSource", e);
-        }
+        Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "");
+        org.evochora.datapipeline.backends.h2.H2SchemaUtil.setupRunSchema(conn, runId,
+                (c, schemaName) -> { /* no-op, tables created by doCreateOrganismTables */ });
+        org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
+        return conn;
     }
 
     /** Label hashes of the two frames written below; the run metadata maps them to names. */

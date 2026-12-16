@@ -10,10 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.io.File;
-import java.util.Comparator;
-import java.nio.file.Path;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -49,6 +46,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.google.protobuf.Any;
 import com.typesafe.config.Config;
@@ -80,7 +78,8 @@ import jakarta.jms.Session;
     messagePattern = "AMQ229205: Address .* has bindings")
 class ArtemisQueueResourceTest {
 
-    private static File testDir;
+    @TempDir
+    static File testDir;
     private static Config baseConfig;
     /** The port the test broker accepts network connections on. */
     private static int networkPort;
@@ -116,16 +115,7 @@ class ArtemisQueueResourceTest {
 
     @BeforeAll
     static void setupBroker() throws IOException {
-        testDir = Files.createTempDirectory("artemis-queue-test-").toFile();
         String testDirPath = testDir.getAbsolutePath();
-
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                deleteDirectory(testDir);
-            } catch (IOException e) {
-                System.err.println("Could not remove " + testDir + ": " + e.getMessage());
-            }
-        }, "artemis-queue-test-cleanup"));
 
         String configPath = testDirPath.replace("\\", "/");
         try (ServerSocket free = new ServerSocket(0)) {
@@ -199,11 +189,7 @@ class ArtemisQueueResourceTest {
 
     @AfterAll
     static void teardownBroker() throws Exception {
-        try {
-            EmbeddedBrokerRegistry.resetForTesting();
-        } finally {
-            deleteDirectory(testDir);
-        }
+        EmbeddedBrokerRegistry.resetForTesting();
     }
 
     // =========================================================================
@@ -1444,22 +1430,6 @@ class ArtemisQueueResourceTest {
             }
         } finally {
             joining.close();
-        }
-    }
-
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
-    /** Removes the directory with everything in it; a path that cannot be deleted fails the caller. */
-    private static void deleteDirectory(File dir) throws IOException {
-        if (dir == null || !dir.exists()) {
-            return;
-        }
-        try (var paths = Files.walk(dir.toPath())) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(path);
-            }
         }
     }
 }

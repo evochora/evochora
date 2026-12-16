@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -19,7 +18,6 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -56,14 +55,15 @@ class MetadataIndexerIntegrationTest {
     private H2Database testDatabase;
     private FileSystemStorageResource testStorage;
     private H2TopicResource<MetadataInfo> testTopic;
-    private Path tempStorageDir;
     private String dbUrl;
     private String dbUsername;
     private String dbPassword;
 
+    @TempDir
+    Path tempStorageDir;
+
     @BeforeEach
-    void setUp() throws IOException {
-        tempStorageDir = Files.createTempDirectory("evochora-test-storage-");
+    void setUp() {
         Config storageConfig = ConfigFactory.parseString("rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\"");
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
 
@@ -102,9 +102,6 @@ class MetadataIndexerIntegrationTest {
                     "Connection leak detected! Active connections should be 0 after test completion");
             
             testDatabase.close();
-        }
-        if (tempStorageDir != null) {
-            Files.walk(tempStorageDir).sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(java.io.File::delete);
         }
     }
 

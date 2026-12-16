@@ -3,6 +3,7 @@ package org.evochora.datapipeline.resources.database;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -42,6 +43,7 @@ import com.typesafe.config.ConfigFactory;
 @ExtendWith(LogWatchExtension.class)
 class H2DatabaseOrganismWriteTest {
 
+    private String jdbcUrl;
     private H2Database database;
 
     @BeforeAll
@@ -51,11 +53,8 @@ class H2DatabaseOrganismWriteTest {
 
     @BeforeEach
     void setUp() {
-        var config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:test-organism-write-%s;MODE=PostgreSQL"
-            """.formatted(UUID.randomUUID()));
-
-        database = new H2Database("test-db", config);
+        jdbcUrl = "jdbc:h2:mem:test-organism-write-" + UUID.randomUUID() + ";MODE=PostgreSQL";
+        database = new H2Database("test-db", ConfigFactory.parseString("jdbcUrl = \"" + jdbcUrl + "\""));
     }
 
     @AfterEach
@@ -164,12 +163,13 @@ class H2DatabaseOrganismWriteTest {
         "org.evochora.datapipeline.resources.database.h2.RowPerOrganismStrategy"
     })
     void deathTick_reachesTheRowWhateverTickItArrivesAt(String strategyClass) throws Exception {
+        String deathUrl = "jdbc:h2:mem:test-death-" + UUID.randomUUID() + ";MODE=PostgreSQL";
         try (H2Database db = new H2Database("death-db", ConfigFactory.parseString("""
-                jdbcUrl = "jdbc:h2:mem:test-death-%s;MODE=PostgreSQL"
+                jdbcUrl = "%s"
                 h2OrganismStrategy { className = "%s" }
-                """.formatted(UUID.randomUUID(), strategyClass)))) {
+                """.formatted(deathUrl, strategyClass)))) {
             String runId = "death-run";
-            try (Connection conn = getConnectionWithSchema(db, runId)) {
+            try (Connection conn = getConnectionWithSchema(deathUrl, runId)) {
                 db.doCreateOrganismTables(conn);
                 // Organism 1 lives on, organism 2 is born and dies within the same commit window
                 db.doWriteOrganismTick(conn, tick(10L, alive(1, 0L)), java.util.Map.of());
@@ -220,25 +220,19 @@ class H2DatabaseOrganismWriteTest {
     }
 
     private Connection getConnectionWithSchema(String runId) throws SQLException {
-        return getConnectionWithSchema(database, runId);
+        return getConnectionWithSchema(jdbcUrl, runId);
     }
 
-    private Connection getConnectionWithSchema(H2Database db, String runId) throws SQLException {
-        try {
-            java.lang.reflect.Field dataSourceField = H2Database.class.getDeclaredField("dataSource");
-            dataSourceField.setAccessible(true);
-            @SuppressWarnings("resource")
-            com.zaxxer.hikari.HikariDataSource dataSource =
-                    (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(db);
-
-            Connection conn = dataSource.getConnection();
-            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setupRunSchema(conn, runId,
-                    (c, schemaName) -> { /* no-op, tables created by doCreateOrganismTables */ });
-            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
-            return conn;
-        } catch (ReflectiveOperationException e) {
-            throw new SQLException("Failed to access H2 dataSource", e);
-        }
+    /**
+     * Opens a connection of its own to the database under test, with the run's schema set; the
+     * database lives in memory as long as the resource's pool keeps it open.
+     */
+    private static Connection getConnectionWithSchema(String url, String runId) throws SQLException {
+        Connection conn = DriverManager.getConnection(url, "sa", "");
+        org.evochora.datapipeline.backends.h2.H2SchemaUtil.setupRunSchema(conn, runId,
+                (c, schemaName) -> { /* no-op, tables created by doCreateOrganismTables */ });
+        org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
+        return conn;
     }
 
     private boolean tableExists(Connection conn, String tableName) throws SQLException {

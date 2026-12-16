@@ -3,11 +3,8 @@ package org.evochora.datapipeline.services.indexers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -56,13 +54,14 @@ class EnvironmentIndexerIntegrationTest {
     private FileSystemStorageResource testStorage;
     private H2TopicResource<BatchInfo> testBatchTopic;
     private EnvironmentIndexer<?> indexer;
-    private Path tempStorageDir;
     private String dbUrl;
+
+    @TempDir
+    Path tempStorageDir;
     
     @BeforeEach
-    void setUp() throws IOException {
+    void setUp() {
         // Setup temporary storage
-        tempStorageDir = Files.createTempDirectory("evochora-test-env-indexer-");
         Config storageConfig = ConfigFactory.parseString(
             "rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\""
         );
@@ -110,14 +109,6 @@ class EnvironmentIndexerIntegrationTest {
         
         if (testDatabase != null) {
             testDatabase.close();
-        }
-        
-        // Cleanup temp directory
-        if (tempStorageDir != null && Files.exists(tempStorageDir)) {
-            Files.walk(tempStorageDir)
-                .sorted(Comparator.reverseOrder())
-                .map(Path::toFile)
-                .forEach(java.io.File::delete);
         }
     }
     

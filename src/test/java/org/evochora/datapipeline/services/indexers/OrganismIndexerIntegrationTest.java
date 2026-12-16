@@ -3,10 +3,9 @@ package org.evochora.datapipeline.services.indexers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
@@ -46,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -71,7 +71,10 @@ class OrganismIndexerIntegrationTest {
     private FileSystemStorageResource testStorage;
     private H2TopicResource<BatchInfo> testBatchTopic;
     private OrganismIndexer<?> indexer;
-    private Path tempStorageDir;
+    private String dbUrl;
+
+    @TempDir
+    Path tempStorageDir;
 
     @BeforeAll
     static void initInstructionSet() {
@@ -79,14 +82,13 @@ class OrganismIndexerIntegrationTest {
     }
 
     @BeforeEach
-    void setUp() throws IOException {
-        tempStorageDir = Files.createTempDirectory("evochora-test-organism-indexer-");
+    void setUp() {
         Config storageConfig = ConfigFactory.parseString(
                 "rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\""
         );
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
 
-        String dbUrl = "jdbc:h2:mem:test-organism-indexer-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
+        dbUrl = "jdbc:h2:mem:test-organism-indexer-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
         Config dbConfig = ConfigFactory.parseString(
                 "jdbcUrl = \"" + dbUrl + "\"\n" +
                 "username = \"sa\"\n" +
@@ -117,13 +119,6 @@ class OrganismIndexerIntegrationTest {
         }
         if (testDatabase != null) {
             testDatabase.close();
-        }
-        // FileSystemStorageResource does not implement AutoCloseable; temp dir is cleaned below.
-        if (tempStorageDir != null && Files.exists(tempStorageDir)) {
-            Files.walk(tempStorageDir)
-                    .sorted(java.util.Comparator.reverseOrder())
-                    .map(Path::toFile)
-                    .forEach(java.io.File::delete);
         }
     }
 
@@ -303,20 +298,11 @@ class OrganismIndexerIntegrationTest {
         topicWriter.close();
     }
 
+    /** Opens a connection of its own to the database under test, with the run's schema set. */
     private Connection getConnectionForRun(String runId) throws SQLException {
-        java.lang.reflect.Field dataSourceField;
-        try {
-            dataSourceField = H2Database.class.getDeclaredField("dataSource");
-            dataSourceField.setAccessible(true);
-            @SuppressWarnings("resource")
-            com.zaxxer.hikari.HikariDataSource dataSource =
-                    (com.zaxxer.hikari.HikariDataSource) dataSourceField.get(testDatabase);
-            Connection conn = dataSource.getConnection();
-            org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
-            return conn;
-        } catch (ReflectiveOperationException e) {
-            throw new SQLException("Failed to access H2 dataSource", e);
-        }
+        Connection conn = DriverManager.getConnection(dbUrl, "sa", "");
+        org.evochora.datapipeline.backends.h2.H2SchemaUtil.setSchema(conn, runId);
+        return conn;
     }
 
     private OrganismState buildOrganismState(int id) {
