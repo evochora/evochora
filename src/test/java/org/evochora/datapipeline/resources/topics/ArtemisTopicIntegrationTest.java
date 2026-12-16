@@ -12,6 +12,7 @@ import static org.awaitility.Awaitility.await;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
@@ -345,6 +346,62 @@ class ArtemisTopicIntegrationTest {
         assertThat(receivedMessage.timestamp()).isPositive();
 
         reader.ack(receivedMessage);
+    }
+
+    /**
+     * A reader that holds one message and acknowledges a later one still holds the first: the
+     * topic's watchdog finds it held and has the broker deliver it again.
+     */
+    @Test
+    @DisplayName("A message left unacknowledged is held after a later one was acknowledged, and comes again after a recovery")
+    void aMessageLeftUnacknowledgedIsHeldAfterALaterOneWasAcknowledged() throws Exception {
+        this.topic = newTopic("held-message-test", sharedConfig);
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "w", "topic-write", "held-message-test", Map.of()));
+        @SuppressWarnings("unchecked")
+        ArtemisTopicReaderDelegate<BatchInfo> reader = (ArtemisTopicReaderDelegate<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("indexer", "i", "topic-read", "held-message-test", Map.of("consumerGroup", "held-group")));
+        this.topic.setSimulationRun("RUN-HELD");
+        writer.send(BatchInfo.newBuilder().setTickStart(1).build());
+        writer.send(BatchInfo.newBuilder().setTickStart(2).build());
+
+        TopicMessage<BatchInfo, jakarta.jms.Message> first = reader.poll(5, TimeUnit.SECONDS);
+        assertThat(first).isNotNull();
+        assertThat(first.payload().getTickStart()).isEqualTo(1L);
+        TopicMessage<BatchInfo, jakarta.jms.Message> second = reader.poll(5, TimeUnit.SECONDS);
+        assertThat(second).isNotNull();
+        assertThat(second.payload().getTickStart()).isEqualTo(2L);
+        reader.ack(second);
+
+        assertThat(reader.isStuck(Instant.now().plusSeconds(60)))
+            .describedAs("the first message is still held").isTrue();
+
+        reader.recover();
+        TopicMessage<BatchInfo, jakarta.jms.Message> again = reader.poll(5, TimeUnit.SECONDS);
+        assertThat(again).describedAs("the held message, delivered again").isNotNull();
+        assertThat(again.payload().getTickStart()).isEqualTo(1L);
+        reader.ack(again);
+    }
+
+    @Test
+    @DisplayName("A reader that has acknowledged every message it received holds none")
+    void aReaderThatAcknowledgedEveryMessageHoldsNone() throws Exception {
+        this.topic = newTopic("nothing-held-test", sharedConfig);
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "w", "topic-write", "nothing-held-test", Map.of()));
+        @SuppressWarnings("unchecked")
+        ArtemisTopicReaderDelegate<BatchInfo> reader = (ArtemisTopicReaderDelegate<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("indexer", "i", "topic-read", "nothing-held-test", Map.of("consumerGroup", "acked-group")));
+        this.topic.setSimulationRun("RUN-NOTHING-HELD");
+        writer.send(BatchInfo.newBuilder().setTickStart(1).build());
+
+        TopicMessage<BatchInfo, jakarta.jms.Message> received = reader.poll(5, TimeUnit.SECONDS);
+        assertThat(received).isNotNull();
+        reader.ack(received);
+
+        assertThat(reader.isStuck(Instant.now().plusSeconds(60))).isFalse();
     }
 
     @Test
