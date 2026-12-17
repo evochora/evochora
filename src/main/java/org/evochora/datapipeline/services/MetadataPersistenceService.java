@@ -17,6 +17,7 @@ import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 
 import com.google.protobuf.ByteString;
 import com.typesafe.config.Config;
@@ -101,9 +102,10 @@ public class MetadataPersistenceService extends AbstractService {
      * Creates a new MetadataPersistenceService.
      *
      * @param name service name for identification
-     * @param options configuration options: {@code retryBackoffMs}, {@code maxRetryBackoffMs}
-     *                (not smaller than {@code retryBackoffMs}) and {@code maxRetries}, which is
-     *                required when a dead letter queue is bound and not read otherwise
+     * @param options configuration options: {@code retryBackoffMs} and {@code maxRetryBackoffMs},
+     *                both required and at least 1, the second not smaller than the first, and
+     *                {@code maxRetries}, which is required when a dead letter queue is bound and
+     *                not read otherwise
      * @param resources resource map containing input queue, storage, and optional topic and DLQ
      * @throws IllegalArgumentException if configuration validation fails
      * @throws IllegalStateException if required resources are missing
@@ -132,17 +134,16 @@ public class MetadataPersistenceService extends AbstractService {
             log.warn("MetadataPersistenceService initialized WITHOUT topic - event-driven metadata indexing disabled!");
         }
 
-        // Configuration with defaults
+        // Configuration
         this.maxRetries = dlq != null ? requiredMaxRetries(name, options) : 0;
-        this.retryBackoffMs = options.hasPath("retryBackoffMs") ? options.getInt("retryBackoffMs") : 1000;
-        this.maxRetryBackoffMs = options.hasPath("maxRetryBackoffMs") ? options.getInt("maxRetryBackoffMs") : 60000;
+        String owner = "Metadata persistence service '" + name + "'";
+        ConfigReader reader = new ConfigReader(owner, options);
+        this.retryBackoffMs = atLeastOne(owner, "retryBackoffMs", reader.requiredInt("retryBackoffMs"));
+        this.maxRetryBackoffMs = atLeastOne(owner, "maxRetryBackoffMs", reader.requiredInt("maxRetryBackoffMs"));
 
         // Validation
         if (dlq != null && maxRetries < 0) {
             throw new IllegalArgumentException("maxRetries cannot be negative");
-        }
-        if (retryBackoffMs < 0) {
-            throw new IllegalArgumentException("retryBackoffMs cannot be negative");
         }
         if (maxRetryBackoffMs < retryBackoffMs) {
             throw new IllegalArgumentException("maxRetryBackoffMs cannot be smaller than retryBackoffMs");
@@ -150,6 +151,13 @@ public class MetadataPersistenceService extends AbstractService {
 
         log.debug("MetadataPersistenceService initialized: maxRetries={}, retryBackoff={}ms, maxRetryBackoff={}ms",
             maxRetries, retryBackoffMs, maxRetryBackoffMs);
+    }
+
+    private static int atLeastOne(String owner, String key, int value) {
+        if (value < 1) {
+            throw new IllegalArgumentException(owner + ": setting '" + key + "' must be at least 1, but was " + value);
+        }
+        return value;
     }
 
     /**

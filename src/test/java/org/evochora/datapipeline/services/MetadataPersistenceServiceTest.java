@@ -74,7 +74,8 @@ class MetadataPersistenceServiceTest {
         resources.put("topic", Collections.singletonList(mockTopic));
 
         config = ConfigFactory.parseMap(Map.of(
-            "retryBackoffMs", 1
+            "retryBackoffMs", 1,
+            "maxRetryBackoffMs", 1
         ));
     }
 
@@ -93,7 +94,7 @@ class MetadataPersistenceServiceTest {
     @Test
     void testConstructorWithInvalidMaxRetries() {
         resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxRetries", -1));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxRetries", -1, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources));
@@ -114,7 +115,7 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void withoutADeadLetterQueueMaxRetriesIsNotRead() {
-        Config wrongType = ConfigFactory.parseMap(Map.of("maxRetries", "not a number"));
+        Config wrongType = ConfigFactory.parseMap(Map.of("maxRetries", "not a number", "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
 
         assertDoesNotThrow(() -> new MetadataPersistenceService("test-metadata-persistence", wrongType, resources));
     }
@@ -138,13 +139,13 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void testConstructorWithInvalidRetryBackoff() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("retryBackoffMs", -1));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("retryBackoffMs", -1, "maxRetryBackoffMs", 1));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
             new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources);
         });
 
-        assertTrue(exception.getMessage().contains("retryBackoffMs cannot be negative"));
+        assertTrue(exception.getMessage().contains("'retryBackoffMs' must be at least 1"), exception.getMessage());
     }
 
     @Test
@@ -181,11 +182,27 @@ class MetadataPersistenceServiceTest {
     }
 
     @Test
-    void constructorAcceptsEmptyConfiguration() {
-        Config emptyConfig = ConfigFactory.parseMap(Map.of());
+    void bothWaitsBetweenAttemptsAreRequired() {
+        Config withoutCap = ConfigFactory.parseMap(Map.of("retryBackoffMs", 1));
+        Config withoutFirstWait = ConfigFactory.parseMap(Map.of("maxRetryBackoffMs", 1));
 
-        assertDoesNotThrow(() ->
-            service = new MetadataPersistenceService("test-metadata-persistence", emptyConfig, resources));
+        IllegalArgumentException noCap = assertThrows(IllegalArgumentException.class, () ->
+            new MetadataPersistenceService("test-metadata-persistence", withoutCap, resources));
+        IllegalArgumentException noFirstWait = assertThrows(IllegalArgumentException.class, () ->
+            new MetadataPersistenceService("test-metadata-persistence", withoutFirstWait, resources));
+
+        assertTrue(noCap.getMessage().contains("maxRetryBackoffMs"), noCap.getMessage());
+        assertTrue(noFirstWait.getMessage().contains("retryBackoffMs"), noFirstWait.getMessage());
+    }
+
+    @Test
+    void aFirstWaitOfZeroIsRejected() {
+        Config noWait = ConfigFactory.parseMap(Map.of("retryBackoffMs", 0, "maxRetryBackoffMs", 1));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
+            new MetadataPersistenceService("test-metadata-persistence", noWait, resources));
+
+        assertTrue(exception.getMessage().contains("'retryBackoffMs' must be at least 1"), exception.getMessage());
     }
 
     // ========== Message Processing Tests ==========
@@ -316,7 +333,7 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata of run sim-stop could not be written and is tried again; .*")
     void aStopEndsTheWaitBetweenTwoAttemptsAndLeavesTheMessageUncommitted() throws Exception {
-        Config longWait = ConfigFactory.parseMap(Map.of("retryBackoffMs", 60000, "shutdownTimeout", 1));
+        Config longWait = ConfigFactory.parseMap(Map.of("retryBackoffMs", 60000, "maxRetryBackoffMs", 60000, "shutdownTimeout", 1));
         service = new MetadataPersistenceService("test-metadata-persistence", longWait, resources);
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -346,7 +363,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "Failed to write metadata sim-456/raw/metadata\\.pb after 2 retries, sending to DLQ")
     void withADeadLetterQueueMetadataIsGivenUpAfterMoreThanMaxRetriesFailures() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1));
+        Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
         service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, resources);
         AtomicBoolean committed = new AtomicBoolean();
         SimulationMetadata metadata = createTestMetadata("sim-456");
@@ -378,7 +395,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "Metadata contains empty or null simulationRunId, sending to DLQ")
     void withADeadLetterQueueMetadataWithoutARunIdIsHandedToIt() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1));
+        Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
         service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, resources);
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
