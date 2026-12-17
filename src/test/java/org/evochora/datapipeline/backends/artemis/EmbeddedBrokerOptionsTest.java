@@ -140,6 +140,18 @@ class EmbeddedBrokerOptionsTest {
         assertThat(EmbeddedBrokerOptions.fromConfig(notForcing).forceWritesToDisk()).isFalse();
     }
 
+    /** An address without a limit, which Artemis takes -1 for, could hold any amount of memory. */
+    @Test
+    void anAddressWithoutALimitIsRejected() {
+        Config unlimited = COMPLETE
+            .withValue("addressSettings.maxSizeBytes", ConfigFactory.parseString("v = -1").getValue("v"));
+
+        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(unlimited))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("addressSettings.maxSizeBytes must be at least 1")
+            .hasMessageContaining("serverId=4");
+    }
+
     @Test
     void journalRetentionIsRejectedForABrokerThatDoesNotForceItsWritesToDisk() {
         Config contradictory = COMPLETE
