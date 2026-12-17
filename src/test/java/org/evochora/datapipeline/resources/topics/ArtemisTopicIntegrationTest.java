@@ -384,6 +384,42 @@ class ArtemisTopicIntegrationTest {
         reader.ack(again);
     }
 
+    /**
+     * A reader that releases a message has it delivered again at once, through its own recovery
+     * and not the watchdog's; a message it acknowledged before the release does not come again.
+     */
+    @Test
+    @DisplayName("A released message comes again; one acknowledged before the release does not")
+    void aReleasedMessageComesAgainAndOneAcknowledgedBeforeDoesNot() throws Exception {
+        this.topic = newTopic("released-message-test", sharedConfig);
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer", "w", "topic-write", "released-message-test", Map.of()));
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
+            new ResourceContext("indexer", "i", "topic-read", "released-message-test", Map.of("consumerGroup", "released-group")));
+        this.topic.setSimulationRun("RUN-RELEASED");
+        writer.send(BatchInfo.newBuilder().setTickStart(1).build());
+        writer.send(BatchInfo.newBuilder().setTickStart(2).build());
+
+        TopicMessage<BatchInfo, jakarta.jms.Message> failed = reader.poll(5, TimeUnit.SECONDS);
+        assertThat(failed).isNotNull();
+        assertThat(failed.payload().getTickStart()).isEqualTo(1L);
+        TopicMessage<BatchInfo, jakarta.jms.Message> finished = reader.poll(5, TimeUnit.SECONDS);
+        assertThat(finished).isNotNull();
+        assertThat(finished.payload().getTickStart()).isEqualTo(2L);
+        reader.ack(finished);
+
+        reader.release(failed);
+
+        TopicMessage<BatchInfo, jakarta.jms.Message> again = reader.poll(5, TimeUnit.SECONDS);
+        assertThat(again).describedAs("the released message, delivered again").isNotNull();
+        assertThat(again.payload().getTickStart()).isEqualTo(1L);
+        reader.ack(again);
+        assertThat(reader.poll(1, TimeUnit.SECONDS))
+            .describedAs("the message acknowledged before the release").isNull();
+    }
+
     @Test
     @DisplayName("A reader that has acknowledged every message it received holds none")
     void aReaderThatAcknowledgedEveryMessageHoldsNone() throws Exception {

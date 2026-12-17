@@ -45,11 +45,7 @@ public class ServiceManagerTest {
                   options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 "consumer-dlq" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue"
-                  options {
-                    capacity = 50
-                    primaryQueueName = "test-queue"
-                  }
+                  className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
                 }
                 "consumer-idempotency-tracker" {
                   className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
@@ -526,8 +522,7 @@ public class ServiceManagerTest {
                   options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 "consumer-dlq" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue"
-                  options { capacity = 50, primaryQueueName = "test-queue" }
+                  className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
                 }
                 "consumer-idempotency-tracker" {
                   className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"

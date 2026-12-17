@@ -58,8 +58,7 @@ class NodeIntegrationTest {
                   options { capacity = 10, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 test-consumer-dlq {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue"
-                  options { capacity = 50, primaryQueueName = "test-queue" }
+                  className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
                 }
                 test-idempotency-tracker {
                   className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"

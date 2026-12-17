@@ -191,6 +191,31 @@ class H2TopicIntegrationTest {
         assertThat(this.topic.activeDelegates).isEmpty();
     }
 
+    /**
+     * The H2 topic does nothing with a released message: the call returns, and the message stays
+     * unacknowledged for the group, to come again when its claim expires.
+     */
+    @Test
+    @DisplayName("A released message stays unacknowledged")
+    void aReleasedMessageStaysUnacknowledged() throws Exception {
+        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-release-" + java.util.UUID.randomUUID() + "\"");
+        this.topic = new H2TopicResource<>("batch-topic", config);
+        @SuppressWarnings("unchecked")
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
+            new ResourceContext("writer-service", "writer-port", "topic-write", "batch-topic", Map.of()));
+        @SuppressWarnings("unchecked")
+        ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
+            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "release-group")));
+        this.topic.setSimulationRun("RUN-RELEASE");
+        writer.send(BatchInfo.newBuilder().setTickStart(1).build());
+        var received = reader.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(received).isNotNull();
+
+        reader.release(received);
+
+        assertThat(this.topic.getMetrics().get("messages_acknowledged")).isEqualTo(0L);
+    }
+
     @Test
     @DisplayName("Should write and read message end-to-end")
     void shouldWriteAndReadMessage() throws Exception {

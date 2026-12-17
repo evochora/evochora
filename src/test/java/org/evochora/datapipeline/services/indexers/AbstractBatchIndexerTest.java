@@ -2,12 +2,14 @@ package org.evochora.datapipeline.services.indexers;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -41,13 +43,21 @@ import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
+import org.evochora.datapipeline.api.resources.IRetryTracker;
+import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
+import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.resources.queues.NullDeadLetterQueue;
+import org.evochora.datapipeline.resources.retry.InMemoryRetryTracker;
 import org.evochora.junit.extensions.logging.AllowLog;
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.stubbing.Answer;
 
 import com.typesafe.config.Config;
@@ -501,6 +511,208 @@ class AbstractBatchIndexerTest {
         verify(mockStorage, never()).forEachChunk(any(), any(), any());
     }
 
+    // ========== Failed Batches: Retry Count and Dead Letter Queue ==========
+
+    /**
+     * With a retry tracker, the first failure of a batch is one warning with a recorded error,
+     * and the second failure of the same batch is neither; the batch is never acknowledged.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch batch_r01\\.pb could not be processed and is tried again; until then it is missing in the index: Storage read failed")
+    void aFailingBatchIsReportedAtItsFirstFailureOnlyAndNotAcknowledged() throws Exception {
+        String runId = "test-run-r01";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r01.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r01", "test-consumer", "ack-r01");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(message)
+            .thenReturn(message)
+            .thenAnswer(emptyPoll());
+        doThrow(new IOException("Storage read failed"))
+            .when(mockStorage).forEachChunk(eq(StoragePath.of(batchInfo.getStoragePath())), any(), any());
+        IRetryTracker tracker = newRetryTracker();
+
+        streamingIndexer = createRetryingIndexer(runId, tracker, null, 3);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS)
+            .until(() -> tracker.getRetryCount("StreamingTestBatchIndexer:batch_r01.pb") == 2);
+        assertEquals(1, streamingIndexer.getErrors().size(), "only the first failure is recorded");
+        assertEquals("BATCH_PROCESSING_FAILED", streamingIndexer.getErrors().get(0).errorType());
+        verify(mockTopic, never()).ack(any());
+    }
+
+    /**
+     * A batch that succeeds after it had failed says so at INFO, is acknowledged, and leaves no
+     * count behind.
+     */
+    @Test
+    @FailOnLog(level = LogLevel.INFO)
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch batch_r02\\.pb could not be processed and is tried again; .*")
+    @ExpectLog(level = LogLevel.INFO, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch batch_r02\\.pb was processed after 1 failed attempts")
+    void aBatchThatSucceedsAfterAFailureIsReportedAndAcknowledged() throws Exception {
+        String runId = "test-run-r02";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r02.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r02", "test-consumer", "ack-r02");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(message)
+            .thenReturn(message)
+            .thenAnswer(emptyPoll());
+        storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
+        AtomicInteger reads = new AtomicInteger();
+        lenient().doAnswer(invocation -> {
+            if (reads.incrementAndGet() == 1) {
+                throw new IOException("Storage read failed");
+            }
+            CheckedConsumer<TickDataChunk> c = invocation.getArgument(2);
+            for (TickDataChunk chunk : storedChunks.get(invocation.<StoragePath>getArgument(0))) {
+                c.accept(chunk);
+            }
+            return null;
+        }).when(mockStorage).forEachChunk(any(), any(), any());
+        IRetryTracker tracker = newRetryTracker();
+
+        streamingIndexer = createRetryingIndexer(runId, tracker, null, 3);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic, times(1)).ack(message));
+        assertEquals(0, tracker.getRetryCount("StreamingTestBatchIndexer:batch_r02.pb"), "the count is cleared");
+    }
+
+    /**
+     * With a dead letter queue bound, a batch that has failed more than {@code maxRetries} times
+     * is moved there and acknowledged.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch batch_r03\\.pb could not be processed and is tried again; .*")
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Moving batch to DLQ after max retries: batch_r03\\.pb")
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*DlqComponent",
+        messagePattern = "Moved message to DLQ after 2 retries: batch_r03\\.pb")
+    void aBatchThatFailedMoreThanMaxRetriesTimesIsMovedAndAcknowledged() throws Exception {
+        String runId = "test-run-r03";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r03.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r03", "test-consumer", "ack-r03");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(message)
+            .thenReturn(message)
+            .thenAnswer(emptyPoll());
+        doThrow(new IOException("Storage read failed"))
+            .when(mockStorage).forEachChunk(eq(StoragePath.of(batchInfo.getStoragePath())), any(), any());
+        NullDeadLetterQueue<BatchInfo> dlq = new NullDeadLetterQueue<>("indexer-dlq", ConfigFactory.empty());
+
+        streamingIndexer = createRetryingIndexer(runId, newRetryTracker(), dlq, 1);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic, times(1)).ack(message));
+        assertEquals(1L, dlq.getMetrics().get("total_messages_received").longValue());
+        assertEquals(1L, streamingIndexer.getMetrics().get("batches_moved_to_dlq").longValue());
+        // Released after the first failure only: the moved batch is acknowledged, not released
+        verify(mockTopic, times(1)).release(message);
+    }
+
+    /**
+     * A failed batch is released only after the pending chunks are committed and the batches
+     * finished with them are acknowledged, so that the topic hands out again only what failed.
+     */
+    @Test
+    @AllowLog(level = LogLevel.WARN, messagePattern = "Failed to process batch.*")
+    void aFailedBatchIsReleasedAfterTheFinishedBatchesAreAcknowledged() throws Exception {
+        String runId = "test-run-r05";
+        BatchInfo finishedBatch = createBatchInfo(runId, "batch_r05a.pb", 0, 0);
+        BatchInfo failedBatch = createBatchInfo(runId, "batch_r05b.pb", 1, 1);
+        TopicMessage<BatchInfo, String> finished = new TopicMessage<>(
+            finishedBatch, System.currentTimeMillis(), "msg-r05a", "test-consumer", "ack-r05a");
+        TopicMessage<BatchInfo, String> failed = new TopicMessage<>(
+            failedBatch, System.currentTimeMillis(), "msg-r05b", "test-consumer", "ack-r05b");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(finished)
+            .thenReturn(failed)
+            .thenAnswer(emptyPoll());
+        // One chunk stays pending: insertBatchSize 3 is not reached, flushTimeoutMs not either
+        storedChunks.put(StoragePath.of(finishedBatch.getStoragePath()), createTestChunks(runId, 0, 1));
+        doThrow(new IOException("Storage read failed"))
+            .when(mockStorage).forEachChunk(eq(StoragePath.of(failedBatch.getStoragePath())), any(), any());
+
+        streamingIndexer = createStreamingIndexer(runId, 3);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic).release(failed));
+        InOrder order = inOrder(mockTopic);
+        order.verify(mockTopic).ack(finished);
+        order.verify(mockTopic).release(failed);
+        verify(mockTopic, never()).ack(failed);
+        assertEquals(1, streamingCommitCount.get(), "the pending chunk is committed before the release");
+    }
+
+    @Test
+    void aBoundDeadLetterQueueRequiresMaxRetries() {
+        Config config = ConfigFactory.parseString("""
+            runId = "test-run-r06"
+            metadataPollIntervalMs = 100
+            metadataMaxPollDurationMs = 5000
+            """);
+        Map<String, List<IResource>> resources = new HashMap<>();
+        resources.put("storage", List.of((IResource) mockStorage));
+        resources.put("topic", List.of((IResource) mockTopic));
+        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        resources.put("retryTracker", List.of((IResource) newRetryTracker()));
+        resources.put("dlq", List.of((IResource) new NullDeadLetterQueue<BatchInfo>("indexer-dlq", ConfigFactory.empty())));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            () -> new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false));
+
+        assertEquals("'maxRetries' is required for indexer 'test-streaming-indexer' because a dead letter queue is bound to it",
+            e.getMessage());
+    }
+
+    /**
+     * A batch that can be neither indexed nor moved ends the indexer in ERROR, unacknowledged.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch batch_r04\\.pb could not be processed and is tried again; .*")
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Moving batch to DLQ after max retries: batch_r04\\.pb")
+    @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "StreamingTestBatchIndexer stopped with ERROR")
+    @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Indexing failed for run: test-run-r04")
+    void aMoveTheDeadLetterQueueRefusesEndsTheIndexerInError() throws Exception {
+        String runId = "test-run-r04";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r04.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r04", "test-consumer", "ack-r04");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(message)
+            .thenReturn(message)
+            .thenAnswer(emptyPoll());
+        doThrow(new IOException("Storage read failed"))
+            .when(mockStorage).forEachChunk(eq(StoragePath.of(batchInfo.getStoragePath())), any(), any());
+        @SuppressWarnings("unchecked")
+        IDeadLetterQueueResource<BatchInfo> dlq = mock(IDeadLetterQueueResource.class);
+        doThrow(new IllegalStateException("dead letter queue refused")).when(dlq).put(any());
+
+        streamingIndexer = createRetryingIndexer(runId, newRetryTracker(), dlq, 1);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS)
+            .until(() -> streamingIndexer.getCurrentState() == IService.State.ERROR);
+        verify(mockTopic, never()).ack(any());
+        assertFalse(streamingIndexer.isHealthy());
+    }
+
     // ========== Shutdown Tests ==========
 
     @Test
@@ -603,6 +815,37 @@ class AbstractBatchIndexerTest {
         return new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, throwOnProcess, throwOnCommit);
     }
 
+    private static IRetryTracker newRetryTracker() {
+        return new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"));
+    }
+
+    /**
+     * An indexer bound to a retry tracker and, if given, to a dead letter queue, as the shipped
+     * indexers name them: both optional.
+     */
+    private StreamingTestBatchIndexer createRetryingIndexer(String runId, IRetryTracker tracker,
+                                                            IDeadLetterQueueResource<BatchInfo> dlq, int maxRetries) {
+        Config config = ConfigFactory.parseString("""
+            runId = "%s"
+            metadataPollIntervalMs = 100
+            metadataMaxPollDurationMs = 5000
+            insertBatchSize = 3
+            flushTimeoutMs = 5000
+            maxRetries = %d
+            """.formatted(runId, maxRetries));
+
+        Map<String, List<IResource>> resources = new java.util.HashMap<>();
+        resources.put("storage", List.of((IResource) mockStorage));
+        resources.put("topic", List.of((IResource) mockTopic));
+        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        resources.put("retryTracker", List.of((IResource) tracker));
+        if (dlq != null) {
+            resources.put("dlq", List.of((IResource) dlq));
+        }
+
+        return new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+    }
+
     private SimulationMetadata createTestMetadata(String runId) {
         return SimulationMetadata.newBuilder()
             .setSimulationRunId(runId)
@@ -663,6 +906,11 @@ class AbstractBatchIndexerTest {
         @Override
         protected Set<ComponentType> getRequiredComponents() {
             return EnumSet.of(ComponentType.METADATA);
+        }
+
+        @Override
+        protected Set<ComponentType> getOptionalComponents() {
+            return EnumSet.of(ComponentType.RETRY_COUNT, ComponentType.DLQ);
         }
 
         @Override

@@ -182,7 +182,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
 
     @Override
     protected Set<ComponentType> getOptionalComponents() {
-        return EnumSet.of(ComponentType.DLQ);
+        return EnumSet.of(ComponentType.RETRY_COUNT, ComponentType.DLQ);
     }
 
     /**

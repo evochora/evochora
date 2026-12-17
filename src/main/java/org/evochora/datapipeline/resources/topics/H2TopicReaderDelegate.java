@@ -465,6 +465,22 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
         }
     }
     
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Does nothing: the message is handed out again when its claim expires, after
+     * {@code claimTimeout}.
+     * <p>
+     * TODO: let a released message come again sooner. Its claim's {@code claimed_at} can be set so
+     * that the claim expires after a wait of its own, a setting of the topic, instead of after
+     * {@code claimTimeout}. It must not expire at once: a message that keeps failing would then be
+     * handed out again without a pause.
+     */
+    @Override
+    protected void releaseMessage(AckToken token) {
+        // Nothing: the claim expires after claimTimeout
+    }
+
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
         super.addCustomMetrics(metrics);  // Includes parent + abstract delegate metrics (including delegate_read_throughput_per_sec)

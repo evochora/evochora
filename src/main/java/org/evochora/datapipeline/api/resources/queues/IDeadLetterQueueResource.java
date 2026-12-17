@@ -14,24 +14,4 @@ import org.evochora.datapipeline.api.contracts.SystemContracts;
  * @param <T> The type of original message elements this DLQ handles (used for type safety in service code).
  */
 public interface IDeadLetterQueueResource<T> extends IOutputQueueResource<SystemContracts.DeadLetterMessage> {
-
-    /**
-     * Gets the name of the primary queue that this DLQ serves.
-     * This helps in routing and monitoring.
-     *
-     * @return The name of the primary queue, or null if this DLQ serves multiple queues.
-     */
-    default String getPrimaryQueueName() {
-        return null;
-    }
-
-    /**
-     * Gets the maximum number of messages this DLQ can hold before alerting or dropping messages.
-     * This is important for preventing DLQ overflow in high-failure scenarios.
-     *
-     * @return The capacity limit, or -1 if unlimited.
-     */
-    default long getCapacityLimit() {
-        return -1L;
-    }
 }

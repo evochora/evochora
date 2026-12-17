@@ -87,5 +87,22 @@ public interface ITopicReader<T extends Message, ACK> extends ISimulationRunAwar
      * @throws NullPointerException if message is null.
      */
     void ack(TopicMessage<T, ACK> message);
+
+    /**
+     * Tells the topic that the caller did not process a message it received.
+     * <p>
+     * The topic may hand the message out again sooner than its claim timeout. This is a hint:
+     * a topic that does nothing with it hands the message out again when its claim expires.
+     * Other messages this reader holds unacknowledged may be handed out again with it. The
+     * message must not be acknowledged afterwards.
+     * <p>
+     * The default does nothing.
+     *
+     * @param message The message that was not processed (must not be null).
+     * @throws NullPointerException if message is null.
+     */
+    default void release(TopicMessage<T, ACK> message) {
+        // A hint: the message is handed out again when its claim expires
+    }
 }
 

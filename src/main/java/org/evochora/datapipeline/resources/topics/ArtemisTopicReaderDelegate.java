@@ -34,13 +34,20 @@ import com.google.protobuf.Message;
  * so every such delivery is reported with a warning. The message is delivered again until a
  * reader can read it; other messages are delivered in between.
  * <p>
- * <strong>Stuck Message Handling:</strong>
- * The reader keeps, for every message it has received and not yet acknowledged, the time it
- * received it. The parent {@link ArtemisTopicResource} runs a watchdog thread that calls
- * {@link #isStuck(Instant)} periodically. If the oldest of these messages has been held too long,
- * the watchdog calls {@link #recover()}: the session is recovered, and the broker delivers every
- * message of this reader that is not acknowledged again, to this or another consumer of the
- * group. A message is forgotten once the broker has taken its acknowledgment; one whose
+ * <strong>Released and Stuck Messages:</strong>
+ * The session is recovered in two cases, and the broker then delivers every message of this
+ * reader that is not acknowledged again, after its redelivery delay, to this or another consumer
+ * of the group:
+ * <ul>
+ *   <li>The reader's own thread recovers it when the caller releases a message it did not
+ *       process ({@link #releaseMessage(jakarta.jms.Message)}).</li>
+ *   <li>The watchdog recovers it for a reader that holds a message longer than the claim timeout
+ *       without releasing it. The reader keeps, for every message it has received and not yet
+ *       acknowledged, the time it received it; the parent {@link ArtemisTopicResource} runs a
+ *       watchdog thread that calls {@link #isStuck(Instant)} periodically and, if the oldest of
+ *       these messages has been held too long, {@link #recover()}.</li>
+ * </ul>
+ * <p> A message is forgotten once the broker has taken its acknowledgment; one whose
  * acknowledgment failed stays held. A recovery, and the loss or replacement
  * of the consumer, forget all of them, since the broker delivers them again.
  * <p>
@@ -389,6 +396,24 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     }
     
     /**
+     * {@inheritDoc}
+     * <p>
+     * Recovers the session on the caller's thread, as {@link #recover()} does: every message of
+     * this reader that is not acknowledged is delivered again after the broker's redelivery delay,
+     * the released one among them. If the broker cannot be reached, the release is given up: the
+     * broker delivers the messages again when the session ends.
+     */
+    @Override
+    protected void releaseMessage(jakarta.jms.Message message) {
+        try {
+            recover();
+        } catch (JMSException e) {
+            log.debug("Release failed, the message is delivered again when the session ends: topic={}, subscription={}: {}",
+                activeTopicName, activeSubscriptionName, CauseChain.messages(e));
+        }
+    }
+
+    /**
      * Forgets every held message, when the broker is to deliver all of them again.
      */
     private void forgetHeldMessages() {
@@ -435,7 +460,8 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     /**
      * Forces session recovery to trigger broker-side redelivery of unacknowledged messages.
      * <p>
-     * Called by the watchdog when a stuck message is detected. This forgets every held
+     * Called by the watchdog when a stuck message is detected, and on the reader's own thread
+     * when a message is released. This forgets every held
      * message and calls {@link Session#recover()}, which tells the broker to redeliver
      * all unacknowledged messages in this session.
      *

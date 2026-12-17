@@ -36,7 +36,7 @@ public record MemoryEstimate(
      */
     public enum Category {
         /**
-         * Queue resources (InMemoryBlockingQueue, DLQ).
+         * Queue resources (InMemoryBlockingQueue).
          * Peak: queue capacity × item size.
          */
         QUEUE("Queues"),

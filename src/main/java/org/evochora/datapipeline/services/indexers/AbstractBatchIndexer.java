@@ -23,7 +23,9 @@ import org.evochora.datapipeline.api.resources.topics.TopicMessage;
 import org.evochora.datapipeline.services.indexers.components.DlqComponent;
 import org.evochora.datapipeline.services.indexers.components.IdempotencyComponent;
 import org.evochora.datapipeline.services.indexers.components.MetadataReadingComponent;
+import org.evochora.datapipeline.services.indexers.components.RetryCountComponent;
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
+import org.evochora.util.CauseChain;
 
 import com.typesafe.config.Config;
 
@@ -34,7 +36,7 @@ import com.typesafe.config.Config;
  * <ul>
  *   <li>Subscribes to batch-topic for BatchInfo notifications</li>
  *   <li>Reads TickDataChunks from storage via streaming ({@code forEachChunk}/{@code forEachRawChunk})</li>
- *   <li>Optional components: metadata reading, DLQ, idempotency</li>
+ *   <li>Optional components: metadata reading, retry count, DLQ, idempotency</li>
  *   <li>Template methods {@link #processChunk} and {@link #commitProcessedChunks} for database writes</li>
  * </ul>
  * <p>
@@ -133,7 +135,13 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         /** Idempotency component (skip duplicate storage reads). */
         IDEMPOTENCY,
 
-        /** DLQ component (move poison messages to DLQ after max retries). */
+        /** Retry count component (count the failures of a batch; needs the resource {@code retryTracker}). */
+        RETRY_COUNT,
+
+        /**
+         * DLQ component (move a batch to the DLQ after more than {@code maxRetries} failures; needs the
+         * resources {@code retryTracker} and {@code dlq}, and brings the retry count component with it).
+         */
         DLQ
     }
 
@@ -172,7 +180,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * <p>
      * <strong>Default:</strong> Returns empty set (no optional components).
      * <p>
-     * IDEMPOTENCY and DLQ are available as optional components.
+     * IDEMPOTENCY, RETRY_COUNT and DLQ are available as optional components.
      * <p>
      * <strong>Examples:</strong>
      * <pre>
@@ -212,7 +220,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * All components use standardized config parameters:
      * <ul>
      *   <li>Metadata: {@code metadataPollIntervalMs}, {@code metadataMaxPollDurationMs}</li>
-     *   <li>DLQ: {@code maxRetries}</li>
+     *   <li>DLQ: {@code maxRetries}, required when a DLQ is bound and not read otherwise</li>
      * </ul>
      *
      * @return component configuration (may be null if no components requested)
@@ -262,47 +270,56 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             });
         }
 
-        // Component 3: DLQ
-        // DLQ requires BOTH retryTracker AND dlq resources to be present
+        // Component 3: Retry count
+        // Created for RETRY_COUNT and for DLQ, which counts with it
+        RetryCountComponent retryCount = null;
+        String indexerClass = this.getClass().getSimpleName();
+        if (required.contains(ComponentType.RETRY_COUNT) || required.contains(ComponentType.DLQ)) {
+            retryCount = new RetryCountComponent(getRequiredResource("retryTracker", IRetryTracker.class), indexerClass);
+        } else if (optional.contains(ComponentType.RETRY_COUNT) || optional.contains(ComponentType.DLQ)) {
+            retryCount = getOptionalResource("retryTracker", IRetryTracker.class)
+                .map(tracker -> new RetryCountComponent(tracker, indexerClass))
+                .orElse(null);
+        }
+        builder.withRetryCount(retryCount);
+
+        // Component 4: DLQ
+        // DLQ requires BOTH retryTracker AND dlq resources to be present, and the option maxRetries
         // REQUIRED component - exception if resources missing
         if (required.contains(ComponentType.DLQ)) {
-            IRetryTracker retryTracker = getRequiredResource("retryTracker", IRetryTracker.class);
             @SuppressWarnings("unchecked")
             IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) getRequiredResource("dlq", IDeadLetterQueueResource.class);
-            int maxRetries = options.hasPath("maxRetries")
-                ? options.getInt("maxRetries")
-                : 3;  // Default: 3 retries
-            builder.withDlq(new DlqComponent<>(retryTracker, dlq, maxRetries, this.serviceName));
+            builder.withDlq(new DlqComponent<>(retryCount, dlq, requiredMaxRetries(), this.serviceName));
         }
         // OPTIONAL DLQ component - graceful skip if resources missing
         else if (optional.contains(ComponentType.DLQ)) {
-            var retryTrackerOpt = getOptionalResource("retryTracker", IRetryTracker.class);
             var dlqOpt = getOptionalResource("dlq", IDeadLetterQueueResource.class);
-
-            if (retryTrackerOpt.isPresent() && dlqOpt.isPresent()) {
-                @SuppressWarnings("unchecked")
-                IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) dlqOpt.get();
-                int maxRetries = options.hasPath("maxRetries")
-                    ? options.getInt("maxRetries")
-                    : 3;  // Default: 3 retries
-                builder.withDlq(new DlqComponent<>(
-                    retryTrackerOpt.get(),
-                    dlq,
-                    maxRetries,
-                    this.serviceName
-                ));
-            } else {
-                // Warn if partial configuration (both resources required for DLQ)
-                if (retryTrackerOpt.isEmpty() && dlqOpt.isPresent()) {
+            if (dlqOpt.isPresent()) {
+                if (retryCount != null) {
+                    @SuppressWarnings("unchecked")
+                    IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) dlqOpt.get();
+                    builder.withDlq(new DlqComponent<>(retryCount, dlq, requiredMaxRetries(), this.serviceName));
+                } else {
                     log.warn("DLQ resource configured but retryTracker missing - DLQ component not created (poison messages will rotate indefinitely)");
-                } else if (retryTrackerOpt.isPresent() && dlqOpt.isEmpty()) {
-                    log.warn("RetryTracker configured but DLQ resource missing - DLQ component not created (poison messages will rotate indefinitely)");
                 }
-                // Both missing: silent (expected for minimal config)
             }
         }
 
         return builder.build();
+    }
+
+    /**
+     * Reads the option {@code maxRetries}, which a bound dead letter queue requires.
+     *
+     * @return how often a batch may fail before it is moved to the DLQ
+     * @throws IllegalArgumentException if the option is not set
+     */
+    private int requiredMaxRetries() {
+        if (!options.hasPath("maxRetries")) {
+            throw new IllegalArgumentException(String.format(
+                "'maxRetries' is required for indexer '%s' because a dead letter queue is bound to it", serviceName));
+        }
+        return options.getInt("maxRetries");
     }
 
     @Override
@@ -337,7 +354,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
                     long pendingMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - streamingOldestPendingSinceNanos);
                     long remainingMs = streamingFlushTimeoutMs - pendingMs;
                     if (remainingMs <= 0) {
-                        commitPendingChunksOnTimeout();
+                        commitPendingChunks();
                         continue;
                     }
                     pollTimeoutMs = remainingMs;
@@ -374,12 +391,14 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     }
 
     /**
-     * Commits the pending chunks because the oldest of them has reached {@code flushTimeoutMs}.
+     * Commits the pending chunks and acknowledges the batches that are finished with them: when
+     * the oldest of them has reached {@code flushTimeoutMs}, and before a failed batch is
+     * released.
      * <p>
      * A failed commit is logged and recorded here and goes no further; what it leaves behind is
      * described at {@link #streamingCommitAndAck()}.
      */
-    private void commitPendingChunksOnTimeout() {
+    private void commitPendingChunks() {
         try {
             streamingCommitAndAck();
         } catch (Exception e) {
@@ -433,10 +452,15 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * Reads TickDataChunks from storage one at a time, processes each via
      * {@link #processChunk}, and acknowledges message after successful processing.
      * <p>
-     * <strong>Error Handling:</strong> Transient errors (storage read failures, database
-     * write failures) are logged as WARN and tracked. The batch is NOT acknowledged,
-     * causing topic redelivery after claimTimeout. The indexer continues processing
-     * other batches, allowing recovery from transient failures without service restart.
+     * <strong>Error Handling:</strong> A batch that fails (storage read failure, database
+     * write failure) is NOT acknowledged: the topic hands it out again after its claim timeout,
+     * and the indexer goes on with other batches. With a retry count component, the first
+     * failure of a batch is logged as WARN and recorded, a further one only at DEBUG; without
+     * one, every failure is logged as WARN and recorded. With a DLQ component, a batch that has
+     * failed more than {@code maxRetries} times is moved to the DLQ and acknowledged; a move that
+     * fails ends the indexer. A failed batch that is not moved is released to the topic, after the
+     * pending chunks have been committed and the finished batches acknowledged, so that only
+     * failed batches are unacknowledged when the topic hands them out again.
      *
      * @param msg Topic message containing BatchInfo
      * @throws InterruptedException if service is shutting down
@@ -474,7 +498,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             StoragePath storagePath = StoragePath.of(batch.getStoragePath());
 
             // Streaming path: process one chunk at a time via forEachChunk.
-            // DLQ retry reset and idempotency marking happen in streamingCommitAndAck()
+            // Retry count clearing and idempotency marking happen in streamingCommitAndAck()
             // after the batch is actually committed.
             processStreamingBatch(batch, batchId, storagePath, msg);
 
@@ -484,34 +508,65 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             throw e;
 
         } catch (Exception e) {
-            // Transient error - log, track, but DON'T stop indexer
-            log.warn("Failed to process batch (will be redelivered after claimTimeout): {}: {}", batchId, e.getMessage());
-            recordError("BATCH_PROCESSING_FAILED", "Batch processing failed",
-                       "BatchId: " + batchId + ", Error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            // Transient error - reported, but the indexer goes on with other batches
+            int failures = reportBatchFailure(batchId, e);
 
-            // DLQ check (if component configured)
-            if (components != null && components.dlq != null) {
-                if (components.dlq.shouldMoveToDlq(batchId)) {
-                    log.warn("Moving batch to DLQ after max retries: {}", batchId);
-                    try {
-                        @SuppressWarnings("unchecked")
-                        DlqComponent<BatchInfo, ACK> dlqComponent = (DlqComponent<BatchInfo, ACK>) components.dlq;
-                        dlqComponent.moveToDlq(msg, e, batchId);
-                        topic.ack(msg);  // ACK original - now in DLQ
-                        batchesProcessed.incrementAndGet();  // Count as processed
-                        batchesMovedToDlq.incrementAndGet();  // Track DLQ moves
-                        return;  // Successfully moved to DLQ
-                    } catch (InterruptedException ie) {
-                        log.debug("Interrupted while moving batch to DLQ: {}", batchId);
-                        Thread.currentThread().interrupt();  // Restore interrupt status
-                        return;  // Exit gracefully on shutdown
-                    }
+            if (components != null && components.dlq != null && components.dlq.shouldMoveToDlq(failures)) {
+                log.warn("Moving batch to DLQ after max retries: {}", batchId);
+                @SuppressWarnings("unchecked")
+                DlqComponent<BatchInfo, ACK> dlqComponent = (DlqComponent<BatchInfo, ACK>) components.dlq;
+                try {
+                    // Any other failure of the move ends the indexer: the batch could be neither
+                    // indexed nor given up
+                    dlqComponent.moveToDlq(msg, e, batchId);
+                } catch (InterruptedException ie) {
+                    log.debug("Interrupted while moving batch to DLQ: {}", batchId);
+                    throw ie;
                 }
+                topic.ack(msg);  // ACK original - now in DLQ
+                batchesProcessed.incrementAndGet();  // Count as processed
+                batchesMovedToDlq.incrementAndGet();  // Track DLQ moves
+                return;
             }
 
-            // NO throw - indexer continues processing other batches!
-            // NO ack - batch remains unclaimed, topic will reassign after claimTimeout
+            // NO ack. What is finished is acknowledged first: the topic may hand out again every
+            // unacknowledged message of this reader with the released one. The failed batch is
+            // no longer in the streaming tracker; processStreamingBatch removed it.
+            if (streamingUncommittedChunks > 0) {
+                commitPendingChunks();
+            }
+            topic.release(msg);
         }
+    }
+
+    /**
+     * Reports a failed attempt at a batch and returns how often the batch has failed.
+     * <p>
+     * With a retry count component the first failure is a WARN with a recorded error, and a
+     * further one is logged at DEBUG only. Without one the indexer cannot tell a first failure
+     * from a repeated one, and every failure is a WARN with a recorded error.
+     *
+     * @param batchId the batch identifier (storage path)
+     * @param e       the cause of the failure
+     * @return the number of failures of the batch, as the retry count component counts them;
+     *         0 without a retry count component
+     */
+    private int reportBatchFailure(String batchId, Exception e) {
+        String details = "BatchId: " + batchId + ", Error: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+        if (components == null || components.retryCount == null) {
+            log.warn("Failed to process batch (will be redelivered after claimTimeout): {}: {}", batchId, e.getMessage());
+            recordError("BATCH_PROCESSING_FAILED", "Batch processing failed", details);
+            return 0;
+        }
+        int failures = components.retryCount.recordFailure(batchId);
+        if (failures == 1) {
+            log.warn("Batch {} could not be processed and is tried again; until then it is missing in the index: {}",
+                batchId, CauseChain.messages(e));
+            recordError("BATCH_PROCESSING_FAILED", "Batch processing failed", details);
+        } else {
+            log.debug("Batch {} failed again ({} failures): {}", batchId, failures, CauseChain.messages(e));
+        }
+        return failures;
     }
 
     /**
@@ -643,8 +698,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             if (components != null && components.idempotency != null) {
                 components.idempotency.markProcessed(completed.batchId());
             }
-            if (components != null && components.dlq != null) {
-                components.dlq.resetRetryCount(completed.batchId());
+            if (components != null && components.retryCount != null) {
+                int failures = components.retryCount.failureCount(completed.batchId());
+                if (failures > 0) {
+                    log.info("Batch {} was processed after {} failed attempts", completed.batchId(), failures);
+                    components.retryCount.clear(completed.batchId());
+                }
             }
         }
     }
@@ -925,6 +984,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * BatchIndexerComponents.builder()
      *     .withMetadata(...)
      *     .withIdempotency(...)
+     *     .withRetryCount(...)
      *     .withDlq(...)
      *     .build()
      * </pre>
@@ -936,14 +996,19 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         /** Idempotency component (optional). */
         public final IdempotencyComponent idempotency;
 
-        /** DLQ component (optional). */
+        /** Retry count component (optional). */
+        public final RetryCountComponent retryCount;
+
+        /** DLQ component (optional; present only together with the retry count component). */
         public final DlqComponent<BatchInfo, Object> dlq;
 
         private BatchIndexerComponents(MetadataReadingComponent metadata,
                                        IdempotencyComponent idempotency,
+                                       RetryCountComponent retryCount,
                                        DlqComponent<BatchInfo, Object> dlq) {
             this.metadata = metadata;
             this.idempotency = idempotency;
+            this.retryCount = retryCount;
             this.dlq = dlq;
         }
 
@@ -965,6 +1030,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         public static class Builder {
             private MetadataReadingComponent metadata;
             private IdempotencyComponent idempotency;
+            private RetryCountComponent retryCount;
             private DlqComponent<BatchInfo, Object> dlq;
 
             /**
@@ -990,6 +1056,17 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             }
 
             /**
+             * Configures retry count component.
+             *
+             * @param c Retry count component (may be null)
+             * @return this builder for chaining
+             */
+            public Builder withRetryCount(RetryCountComponent c) {
+                this.retryCount = c;
+                return this;
+            }
+
+            /**
              * Configures DLQ component.
              *
              * @param c DLQ component (may be null)
@@ -1008,7 +1085,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
              * @return new BatchIndexerComponents instance
              */
             public BatchIndexerComponents build() {
-                return new BatchIndexerComponents(metadata, idempotency, dlq);
+                return new BatchIndexerComponents(metadata, idempotency, retryCount, dlq);
             }
         }
     }

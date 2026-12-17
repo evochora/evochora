@@ -15,7 +15,7 @@ import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker;
 import org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue;
-import org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue;
+import org.evochora.datapipeline.resources.queues.NullDeadLetterQueue;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +31,7 @@ public class EndToEndServiceTest {
         Config consumerConfig = ConfigFactory.parseString("maxMessages=20, processingDelayMs=5");
 
         InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("e2e-queue", ConfigFactory.parseString("capacity=10, metricsWindowSeconds=30, coalescingDelayMs=0, disableTimestamps=false, estimatedBytesPerItem=0"));
-        IDeadLetterQueueResource<DummyMessage> dlq = new InMemoryDeadLetterQueue<>("e2e-dlq", ConfigFactory.parseString("capacity=100"));
+        IDeadLetterQueueResource<DummyMessage> dlq = new NullDeadLetterQueue<>("e2e-dlq", ConfigFactory.empty());
         Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);
 
@@ -68,7 +68,7 @@ public class EndToEndServiceTest {
         Config consumerConfig = ConfigFactory.empty();
 
         InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("pause-queue", ConfigFactory.parseString("capacity=100, metricsWindowSeconds=30, coalescingDelayMs=0, disableTimestamps=false, estimatedBytesPerItem=0"));
-        IDeadLetterQueueResource<DummyMessage> dlq = new InMemoryDeadLetterQueue<>("pause-dlq", ConfigFactory.parseString("capacity=100"));
+        IDeadLetterQueueResource<DummyMessage> dlq = new NullDeadLetterQueue<>("pause-dlq", ConfigFactory.empty());
         Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);
 

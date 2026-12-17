@@ -84,7 +84,7 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
 
     @Override
     protected Set<ComponentType> getOptionalComponents() {
-        return EnumSet.of(ComponentType.DLQ);
+        return EnumSet.of(ComponentType.RETRY_COUNT, ComponentType.DLQ);
     }
 
     /**

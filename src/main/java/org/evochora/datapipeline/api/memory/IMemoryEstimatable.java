@@ -7,7 +7,7 @@ import java.util.List;
  * <p>
  * Implemented by services and resources that hold significant data in memory:
  * <ul>
- *   <li>Queues (InMemoryBlockingQueue, InMemoryDeadLetterQueue)</li>
+ *   <li>Queues (InMemoryBlockingQueue)</li>
  *   <li>Trackers (InMemoryIdempotencyTracker, InMemoryRetryTracker)</li>
  *   <li>Batching services (PersistenceService, EnvironmentIndexer, OrganismIndexer)</li>
  *   <li>Databases with caches (H2Database, H2TopicResource)</li>
