@@ -17,7 +17,7 @@
 #   --fork-storage <name>     storage resource in that configuration (default tick-storage)
 #
 # Environment: EVOCHORA_TREE (default build/install/evochora), TRACE_CONF (default
-# tools/trace/trace.conf), TRACE_XMX (default 2g), TRACE_TIMEOUT seconds (default 3600).
+# tools/trace/trace.conf), TRACE_XMX (default 4g), TRACE_TIMEOUT seconds (default 3600).
 #
 # The node runs from the project root so that relative source roots resolve, writes its log to
 # <outputDir>/node.log, is stopped once the consumer has drained the queue after the engine's
@@ -27,7 +27,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TREE="${EVOCHORA_TREE:-$ROOT/build/install/evochora}"
 CONF="${TRACE_CONF:-$ROOT/tools/trace/trace.conf}"
-XMX="${TRACE_XMX:-2g}"
+XMX="${TRACE_XMX:-4g}"
 TIMEOUT="${TRACE_TIMEOUT:-3600}"
 CHUNK=50
 
