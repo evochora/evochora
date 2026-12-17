@@ -512,6 +512,52 @@ class AbstractBatchIndexerTest {
         verify(mockStorage, never()).forEachChunk(any(), any(), any());
     }
 
+    // ========== Pause and Resume ==========
+
+    /**
+     * A paused indexer first commits what is pending and acknowledges the batches finished with
+     * it, so that it holds no unacknowledged batch; it then fetches no batch until it is resumed.
+     */
+    @Test
+    void aPausedIndexerHoldsNoBatchAndProcessesTheNextOnlyAfterTheResume() throws Exception {
+        String runId = "test-run-p01";
+        BatchInfo beforeBatch = createBatchInfo(runId, "batch_p01a.pb", 0, 0);
+        BatchInfo duringBatch = createBatchInfo(runId, "batch_p01b.pb", 1, 3);
+        TopicMessage<BatchInfo, String> before = new TopicMessage<>(
+            beforeBatch, System.currentTimeMillis(), "msg-p01a", "test-consumer", "ack-p01a");
+        TopicMessage<BatchInfo, String> during = new TopicMessage<>(
+            duringBatch, System.currentTimeMillis(), "msg-p01b", "test-consumer", "ack-p01b");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        // One chunk stays pending: insertBatchSize 3 is not reached, flushTimeoutMs not either
+        storedChunks.put(StoragePath.of(beforeBatch.getStoragePath()), createTestChunks(runId, 0, 1));
+        storedChunks.put(StoragePath.of(duringBatch.getStoragePath()), createTestChunks(runId, 1, 3));
+        java.util.concurrent.atomic.AtomicBoolean published = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicBoolean handedOut = new java.util.concurrent.atomic.AtomicBoolean();
+        Answer<Object> empty = emptyPoll();
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(before)
+            .thenAnswer(invocation -> published.get() && handedOut.compareAndSet(false, true)
+                ? during : empty.answer(invocation));
+
+        streamingIndexer = createStreamingIndexer(runId, 3);
+        streamingIndexer.start();
+        await().atMost(3, TimeUnit.SECONDS).until(() -> streamingProcessedChunks.size() == 1);
+
+        streamingIndexer.pause();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic).ack(before));
+        published.set(true);
+        await().pollInterval(10, TimeUnit.MILLISECONDS)
+            .during(300, TimeUnit.MILLISECONDS)
+            .atMost(2, TimeUnit.SECONDS)
+            .untilAsserted(() -> assertFalse(handedOut.get(), "the paused indexer fetched a batch"));
+
+        streamingIndexer.resume();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic).ack(during));
+        assertEquals(4, streamingProcessedChunks.size());
+    }
+
     // ========== Batches Delivered Again ==========
 
     /**

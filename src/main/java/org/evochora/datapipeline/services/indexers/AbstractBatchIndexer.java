@@ -47,6 +47,12 @@ import com.typesafe.config.Config;
  * is GC-eligible immediately after {@code processChunk}
  * returns. Peak heap usage is O(chunkSize), not O(n &times; chunkSize).
  * <p>
+ * <strong>Pause and Resume:</strong> A pause takes effect after the batch in work, not in the
+ * middle of it. Before it fetches the next batch, a paused indexer commits its pending chunks and
+ * acknowledges the batches finished with them, so that it holds no unacknowledged batch the topic
+ * would hand out again after its claim timeout. It then fetches no batch until it is resumed or
+ * stopped.
+ * <p>
  * <strong>Component System:</strong> Subclasses declare which components to use via
  * {@link #getRequiredComponents()}. Components are created automatically by the
  * final {@link #createComponents()} method.
@@ -348,6 +354,17 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             // Step 3: Topic loop
             // Check both isStopRequested() (graceful) and isInterrupted() (forced)
             while (!isStopRequested() && !Thread.currentThread().isInterrupted()) {
+                // A pause takes effect between two batches. What is pending is committed first, so
+                // that the paused indexer holds no unacknowledged batch the topic would hand out
+                // again after its claim timeout
+                if (getCurrentState() == State.PAUSED) {
+                    if (streamingUncommittedChunks > 0) {
+                        commitPendingChunks();
+                    }
+                    checkPause();
+                    continue;
+                }
+
                 // Without pending chunks the poll only needs to wake up to re-check the stop flag.
                 // With pending chunks it may block no longer than the oldest one is allowed to wait.
                 long pollTimeoutMs = streamingFlushTimeoutMs;
@@ -393,8 +410,8 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
 
     /**
      * Commits the pending chunks and acknowledges the batches that are finished with them: when
-     * the oldest of them has reached {@code flushTimeoutMs}, and before a failed batch is
-     * released.
+     * the oldest of them has reached {@code flushTimeoutMs}, before a failed batch is released,
+     * and when the indexer is paused.
      * <p>
      * A failed commit is logged and recorded here and goes no further; what it leaves behind is
      * described at {@link #streamingCommitAndAck()}.
