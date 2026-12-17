@@ -316,15 +316,21 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     /**
      * Reads the option {@code maxRetries}, which a bound dead letter queue requires.
      *
-     * @return how often a batch may fail before it is moved to the DLQ
-     * @throws IllegalArgumentException if the option is not set
+     * @return how often a batch may fail before it is moved to the DLQ; 0 moves it at its first
+     *         failure
+     * @throws IllegalArgumentException if the option is not set or negative
      */
     private int requiredMaxRetries() {
         if (!options.hasPath("maxRetries")) {
             throw new IllegalArgumentException(String.format(
                 "'maxRetries' is required for indexer '%s' because a dead letter queue is bound to it", serviceName));
         }
-        return options.getInt("maxRetries");
+        int maxRetries = options.getInt("maxRetries");
+        if (maxRetries < 0) {
+            throw new IllegalArgumentException(String.format(
+                "'maxRetries' of indexer '%s' cannot be negative, but was %d", serviceName, maxRetries));
+        }
+        return maxRetries;
     }
 
     @Override
@@ -469,8 +475,8 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * {@link #processChunk}, and acknowledges message after successful processing.
      * <p>
      * <strong>Error Handling:</strong> A batch that fails (storage read failure, database
-     * write failure) is NOT acknowledged: the topic hands it out again after its claim timeout,
-     * and the indexer goes on with other batches. With a retry count component, the first
+     * write failure) is NOT acknowledged but released: the topic hands it out again, and the
+     * indexer goes on with other batches. With a retry count component, the first
      * failure of a batch is logged as WARN and recorded, a further one only at DEBUG; without
      * one, every failure is logged as WARN and recorded. With a DLQ component, a batch that has
      * failed more than {@code maxRetries} times is moved to the DLQ and acknowledged; a move that
@@ -619,7 +625,8 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * @param details the details of the recorded error
      */
     private void reportUncountedBatchFailure(BatchInfo batch, Exception e, String details) {
-        log.warn("Failed to process batch (will be redelivered after claimTimeout): {}: {}", tickRange(batch), e.getMessage());
+        log.warn("Batch {} could not be processed and is tried again; until then it is missing in the index: {}",
+            tickRange(batch), e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
         recordError("BATCH_PROCESSING_FAILED", "Batch processing failed", details);
     }
 

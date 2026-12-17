@@ -17,6 +17,7 @@ import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,15 @@ class MetadataPersistenceServiceTest {
             "retryBackoffMs", 1,
             "maxRetryBackoffMs", 1
         ));
+    }
+
+    /** Stops a service a test left running, so that it does not go on retrying behind later tests. */
+    @AfterEach
+    void stopAServiceLeftRunning() {
+        if (service != null
+                && (service.getCurrentState() == State.RUNNING || service.getCurrentState() == State.PAUSED)) {
+            service.stop();
+        }
     }
 
     // ========== Constructor Tests ==========
@@ -360,7 +370,7 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata of run sim-456 could not be written and is tried again; .*")
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
-               messagePattern = "Failed to write metadata sim-456/raw/metadata\\.pb after 2 retries, sending to DLQ")
+               messagePattern = "Metadata of run sim-456 given up after 2 retries and moved to the dead letter queue")
     void withADeadLetterQueueMetadataIsGivenUpAfterMoreThanMaxRetriesFailures() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
         Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
@@ -384,6 +394,9 @@ class MetadataPersistenceServiceTest {
         assertTrue(committed.get(), "the message is committed once given up");
         assertEquals(1, service.getMetrics().get("metadata_failed").longValue());
         assertEquals(0, service.getMetrics().get("metadata_written").longValue());
+        assertEquals(List.of("METADATA_WRITE_FAILED", "METADATA_MOVED_TO_DLQ"),
+            service.getErrors().stream().map(error -> error.errorType()).toList(),
+            "the first failure and the giving up are recorded under their own types");
     }
 
     /**

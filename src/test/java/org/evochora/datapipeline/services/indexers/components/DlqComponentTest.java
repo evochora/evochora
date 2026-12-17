@@ -129,13 +129,14 @@ class DlqComponentTest {
 
     @Test
     void testConstructor_InvalidMaxRetries() {
-        assertThatThrownBy(() -> new DlqComponent<>(dlq, 0, "DummyIndexer"))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("MaxRetries must be positive");
-
         assertThatThrownBy(() -> new DlqComponent<>(dlq, -1, "DummyIndexer"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("MaxRetries must be positive");
+            .hasMessageContaining("MaxRetries must not be negative");
+
+        // Zero means no further attempt: the first failure is one too many
+        DlqComponent<BatchInfo, Object> noRetry = new DlqComponent<>(dlq, 0, "DummyIndexer");
+        assertThat(noRetry.shouldMoveToDlq(0)).isFalse();
+        assertThat(noRetry.shouldMoveToDlq(1)).isTrue();
     }
 
     @Test

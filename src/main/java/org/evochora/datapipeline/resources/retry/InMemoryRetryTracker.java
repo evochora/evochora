@@ -94,10 +94,9 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
     public InMemoryRetryTracker(String name, Config options) {
         super(name, options);
 
-        String owner = "Retry tracker '" + name + "'";
-        ConfigReader reader = new ConfigReader(owner, options);
-        this.maxKeys = atLeastOne(owner, "maxKeys", reader.requiredInt("maxKeys"));
-        int initialCapacity = atLeastOne(owner, "initialCapacity", reader.requiredInt("initialCapacity"));
+        ConfigReader reader = new ConfigReader("Retry tracker '" + name + "'", options);
+        this.maxKeys = reader.requiredInt("maxKeys", 1);
+        int initialCapacity = reader.requiredInt("initialCapacity", 1);
         
         // Create ring buffer for FIFO eviction
         this.ringBuffer = new Object[maxKeys];
@@ -105,13 +104,6 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         // Create the map with configured capacity
         // Note: ConcurrentHashMap capacity is approximate (load factor applies)
         this.retryCounts = new ConcurrentHashMap<>(initialCapacity);
-    }
-    
-    private static int atLeastOne(String owner, String key, int value) {
-        if (value < 1) {
-            throw new IllegalArgumentException(owner + ": setting '" + key + "' must be at least 1, but was " + value);
-        }
-        return value;
     }
     
     @Override

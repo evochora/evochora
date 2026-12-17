@@ -90,23 +90,15 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
     public InMemoryIdempotencyTracker(String name, Config options) {
         super(name, options);
 
-        String owner = "Idempotency tracker '" + name + "'";
-        ConfigReader reader = new ConfigReader(owner, options);
-        this.maxKeys = atLeastOne(owner, "maxKeys", reader.requiredInt("maxKeys"));
-        int initialCapacity = atLeastOne(owner, "initialCapacity", reader.requiredInt("initialCapacity"));
+        ConfigReader reader = new ConfigReader("Idempotency tracker '" + name + "'", options);
+        this.maxKeys = reader.requiredInt("maxKeys", 1);
+        int initialCapacity = reader.requiredInt("initialCapacity", 1);
 
         // Create ring buffer for FIFO eviction
         this.ringBuffer = new Object[maxKeys];
         
         // Create HashSet for O(1) duplicate detection
         this.seen = new HashSet<>(initialCapacity);
-    }
-
-    private static int atLeastOne(String owner, String key, int value) {
-        if (value < 1) {
-            throw new IllegalArgumentException(owner + ": setting '" + key + "' must be at least 1, but was " + value);
-        }
-        return value;
     }
 
     @Override
@@ -254,7 +246,7 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
         long totalBytes = (long) maxKeys * BYTES_PER_KEY;
 
         String explanation = String.format(
-            "%d maxKeys x %d bytes/key (keys of the batch indexers: class name and storage path)",
+            "%d maxKeys x %d bytes/key (keys of the batch indexers: consumer group and storage path)",
             maxKeys, BYTES_PER_KEY);
         
         return List.of(new MemoryEstimate(

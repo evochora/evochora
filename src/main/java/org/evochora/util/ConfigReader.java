@@ -62,6 +62,26 @@ public final class ConfigReader {
     }
 
     /**
+     * Reads a required int setting that has a lower bound.
+     *
+     * @param key the key of the setting, or a path into a nested block
+     * @param min the smallest value the setting may have
+     * @return the value of the setting
+     * @throws IllegalArgumentException if the setting is missing or smaller than {@code min}; the
+     *                                  message names the component, the setting and, for a value
+     *                                  that is too small, the bound and the value
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not an int
+     */
+    public int requiredInt(String key, int min) {
+        int value = requiredInt(key);
+        if (value < min) {
+            throw new IllegalArgumentException(
+                owner + ": setting '" + key + "' must be at least " + min + ", but was " + value);
+        }
+        return value;
+    }
+
+    /**
      * Reads a required long setting.
      *
      * @param key the key of the setting, or a path into a nested block

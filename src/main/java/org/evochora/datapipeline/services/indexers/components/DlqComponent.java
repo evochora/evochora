@@ -43,7 +43,8 @@ public class DlqComponent<T extends Message, ACK> {
      * which service moved the message to DLQ.
      *
      * @param dlq Dead letter queue resource (must not be null)
-     * @param maxRetries Number of failures a batch may have before it is moved (must be positive)
+     * @param maxRetries Number of failures a batch may have before it is moved (must not be
+     *                   negative; 0 moves a batch at its first failure)
      * @param indexerName Name of indexer for metadata (must not be null/blank)
      * @throws IllegalArgumentException if any parameter is invalid
      */
@@ -53,8 +54,8 @@ public class DlqComponent<T extends Message, ACK> {
         if (dlq == null) {
             throw new IllegalArgumentException("DLQ must not be null");
         }
-        if (maxRetries <= 0) {
-            throw new IllegalArgumentException("MaxRetries must be positive");
+        if (maxRetries < 0) {
+            throw new IllegalArgumentException("MaxRetries must not be negative");
         }
         if (indexerName == null || indexerName.isBlank()) {
             throw new IllegalArgumentException("Indexer name must not be null or blank");

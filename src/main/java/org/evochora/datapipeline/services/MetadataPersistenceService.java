@@ -136,10 +136,9 @@ public class MetadataPersistenceService extends AbstractService {
 
         // Configuration
         this.maxRetries = dlq != null ? requiredMaxRetries(name, options) : 0;
-        String owner = "Metadata persistence service '" + name + "'";
-        ConfigReader reader = new ConfigReader(owner, options);
-        this.retryBackoffMs = atLeastOne(owner, "retryBackoffMs", reader.requiredInt("retryBackoffMs"));
-        this.maxRetryBackoffMs = atLeastOne(owner, "maxRetryBackoffMs", reader.requiredInt("maxRetryBackoffMs"));
+        ConfigReader reader = new ConfigReader("Metadata persistence service '" + name + "'", options);
+        this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);
+        this.maxRetryBackoffMs = reader.requiredInt("maxRetryBackoffMs", 1);
 
         // Validation
         if (dlq != null && maxRetries < 0) {
@@ -151,13 +150,6 @@ public class MetadataPersistenceService extends AbstractService {
 
         log.debug("MetadataPersistenceService initialized: maxRetries={}, retryBackoff={}ms, maxRetryBackoff={}ms",
             maxRetries, retryBackoffMs, maxRetryBackoffMs);
-    }
-
-    private static int atLeastOne(String owner, String key, int value) {
-        if (value < 1) {
-            throw new IllegalArgumentException(owner + ": setting '" + key + "' must be at least 1, but was " + value);
-        }
-        return value;
     }
 
     /**
@@ -326,10 +318,11 @@ public class MetadataPersistenceService extends AbstractService {
      * @param lastException the failure of the last attempt
      */
     private void giveUp(String key, SimulationMetadata metadata, Exception lastException) {
-        log.warn("Failed to write metadata {} after {} retries, sending to DLQ", key, maxRetries);
+        log.warn("Metadata of run {} given up after {} retries and moved to the dead letter queue",
+            metadata.getSimulationRunId(), maxRetries);
         recordError(
-            "METADATA_WRITE_FAILED",
-            "Failed to write metadata after all retries",
+            "METADATA_MOVED_TO_DLQ",
+            "Metadata given up and moved to the dead letter queue",
             String.format("Key: %s, Retries: %d, Exception: %s", key, maxRetries, lastException.getMessage())
         );
         sendToDLQ(metadata, lastException.getMessage(), lastException);

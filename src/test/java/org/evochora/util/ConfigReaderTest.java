@@ -57,6 +57,17 @@ class ConfigReaderTest {
     }
 
     @Test
+    void anIntBelowItsLowerBoundFailsNamingTheComponentTheSettingAndTheValue() {
+        assertThat(reader.requiredInt("count", 3)).isEqualTo(3);
+        assertThatThrownBy(() -> reader.requiredInt("count", 4))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'count' must be at least 4, but was 3");
+        assertThatThrownBy(() -> reader.requiredInt("absent", 1))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'absent' is missing");
+    }
+
+    @Test
     void aSettingSetToNullCountsAsMissing() {
         assertThatThrownBy(() -> reader.requiredString("unset"))
             .isInstanceOf(IllegalArgumentException.class)
