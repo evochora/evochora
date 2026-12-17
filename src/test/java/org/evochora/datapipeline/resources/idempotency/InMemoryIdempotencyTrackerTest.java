@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.idempotency;
 
+import com.typesafe.config.ConfigFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +14,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @BeforeEach
     void setUp() {
-        tracker = new InMemoryIdempotencyTracker<>(1000);  // 1000 keys max
+        tracker = tracker(1000);
     }
 
     @Test
@@ -84,7 +85,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void testFIFO_eviction_oldestKeysRemoved() {
-        InMemoryIdempotencyTracker<Integer> smallTracker = new InMemoryIdempotencyTracker<>(10);
+        InMemoryIdempotencyTracker<Integer> smallTracker = tracker(10);
 
         // Fill to capacity
         for (int i = 0; i < 10; i++) {
@@ -103,7 +104,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void testFIFO_eviction_multipleOldestRemoved() {
-        InMemoryIdempotencyTracker<Integer> smallTracker = new InMemoryIdempotencyTracker<>(5);
+        InMemoryIdempotencyTracker<Integer> smallTracker = tracker(5);
 
         // Fill to capacity: 0, 1, 2, 3, 4
         for (int i = 0; i < 5; i++) {
@@ -125,7 +126,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void testCheckAndMarkProcessed_afterEviction_treatsAsNew() {
-        InMemoryIdempotencyTracker<Integer> smallTracker = new InMemoryIdempotencyTracker<>(5);
+        InMemoryIdempotencyTracker<Integer> smallTracker = tracker(5);
 
         // Fill to capacity and evict key 0
         for (int i = 0; i < 6; i++) {
@@ -139,7 +140,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void testEvictionMetrics_trackCorrectly() {
-        InMemoryIdempotencyTracker<Integer> smallTracker = new InMemoryIdempotencyTracker<>(10);
+        InMemoryIdempotencyTracker<Integer> smallTracker = tracker(10);
 
         // Fill to capacity - no evictions yet
         for (int i = 0; i < 10; i++) {
@@ -180,7 +181,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void testDifferentKeyTypes_String() {
-        InMemoryIdempotencyTracker<String> stringTracker = new InMemoryIdempotencyTracker<>(1000);
+        InMemoryIdempotencyTracker<String> stringTracker = tracker(1000);
 
         assertTrue(stringTracker.checkAndMarkProcessed("msg-001"));
         assertFalse(stringTracker.checkAndMarkProcessed("msg-001"));
@@ -189,7 +190,49 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void testMaxKeysConfiguration() {
-        InMemoryIdempotencyTracker<Integer> customTracker = new InMemoryIdempotencyTracker<>(100);
+        InMemoryIdempotencyTracker<Integer> customTracker = tracker(100);
         assertEquals(100, customTracker.getMaxKeys());
+    }
+
+    @Test
+    void aKeyFoundByIsProcessedCountsAsADuplicate() {
+        tracker.markProcessed(1);
+
+        assertTrue(tracker.isProcessed(1));
+        assertFalse(tracker.isProcessed(2));
+
+        assertEquals(1L, tracker.getMetrics().get("total_duplicates_detected").longValue());
+    }
+
+    /** The estimate is the measured size of a key as the batch indexers form it, once per key. */
+    @Test
+    void theEstimateIsMaxKeysTimesTheMeasuredSizeOfAKey() {
+        InMemoryIdempotencyTracker<String> configured = new InMemoryIdempotencyTracker<>("index-idempotency",
+            ConfigFactory.parseString("maxKeys = 1000, initialCapacity = 1000"));
+
+        assertEquals(1000L * 224, configured.estimateWorstCaseMemory(null).getFirst().estimatedBytes());
+    }
+
+    /** A tracker of the given size, built from its configuration as the program builds it. */
+    private static <K> InMemoryIdempotencyTracker<K> tracker(int maxKeys) {
+        return new InMemoryIdempotencyTracker<>("test-tracker",
+            ConfigFactory.parseString("maxKeys = " + maxKeys + ", initialCapacity = " + maxKeys));
+    }
+
+    @Test
+    void aMissingSettingIsNamed() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
+            new InMemoryIdempotencyTracker<String>("index-idempotency", ConfigFactory.parseString("maxKeys = 10")));
+
+        assertEquals("Idempotency tracker 'index-idempotency': setting 'initialCapacity' is missing", e.getMessage());
+    }
+
+    @Test
+    void aSizeBelowOneIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
+            new InMemoryIdempotencyTracker<String>("index-idempotency",
+                ConfigFactory.parseString("maxKeys = 0, initialCapacity = 10")));
+
+        assertEquals("Idempotency tracker 'index-idempotency': setting 'maxKeys' must be at least 1, but was 0", e.getMessage());
     }
 }

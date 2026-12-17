@@ -46,6 +46,7 @@ import org.evochora.datapipeline.api.resources.topics.TopicMessage;
 import org.evochora.datapipeline.api.resources.IRetryTracker;
 import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker;
 import org.evochora.datapipeline.resources.queues.NullDeadLetterQueue;
 import org.evochora.datapipeline.resources.retry.InMemoryRetryTracker;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -511,18 +512,66 @@ class AbstractBatchIndexerTest {
         verify(mockStorage, never()).forEachChunk(any(), any(), any());
     }
 
+    // ========== Batches Delivered Again ==========
+
+    /**
+     * A batch delivered again after it had been processed is acknowledged without reading the
+     * storage, and is reported and counted.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch 0-2 was delivered again after it had been processed and is skipped")
+    void aBatchDeliveredAgainAfterItWasProcessedIsSkippedAndReported() throws Exception {
+        String runId = "test-run-d01";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_d01.pb", 0, 2);
+        TopicMessage<BatchInfo, String> first = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-d01", "test-consumer", "ack-d01");
+        TopicMessage<BatchInfo, String> again = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-d01", "test-consumer", "ack-d01-again");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(first)
+            .thenReturn(again)
+            .thenAnswer(emptyPoll());
+        storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
+
+        Config config = ConfigFactory.parseString("""
+            runId = "%s"
+            metadataPollIntervalMs = 100
+            metadataMaxPollDurationMs = 5000
+            insertBatchSize = 3
+            flushTimeoutMs = 5000
+            """.formatted(runId));
+        Map<String, List<IResource>> resources = new HashMap<>();
+        resources.put("storage", List.of((IResource) mockStorage));
+        resources.put("topic", List.of((IResource) mockTopic));
+        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        resources.put("idempotency", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
+            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"))));
+        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        streamingIndexer.start();
+
+        // A message equals another of the same message ID: both deliveries are acknowledged
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic, times(2)).ack(again));
+        verify(mockStorage, times(1)).forEachChunk(any(), any(), any());
+        assertEquals(1L, streamingIndexer.getMetrics().get("batches_duplicate").longValue());
+        assertEquals("DUPLICATE_BATCH", streamingIndexer.getErrors().get(0).errorType());
+    }
+
     // ========== Failed Batches: Retry Count and Dead Letter Queue ==========
 
     /**
      * With a retry tracker, the first failure of a batch is one warning with a recorded error,
-     * and the second failure of the same batch is neither; the batch is never acknowledged.
+     * and the second failure of the same batch is neither; the batch is never acknowledged. The
+     * warning names the batch by its ticks and holds only the outermost message of the cause; the
+     * recorded error holds the storage path and the whole chain.
      */
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Batch batch_r01\\.pb could not be processed and is tried again; until then it is missing in the index: Storage read failed")
+        messagePattern = "Batch 1700000-1790000 could not be processed and is tried again; until then it is missing in the index: Storage read failed")
     void aFailingBatchIsReportedAtItsFirstFailureOnlyAndNotAcknowledged() throws Exception {
         String runId = "test-run-r01";
-        BatchInfo batchInfo = createBatchInfo(runId, "batch_r01.pb", 0, 2);
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r01.pb", 1700000, 1790000);
         TopicMessage<BatchInfo, String> message = new TopicMessage<>(
             batchInfo, System.currentTimeMillis(), "msg-r01", "test-consumer", "ack-r01");
         lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
@@ -530,7 +579,7 @@ class AbstractBatchIndexerTest {
             .thenReturn(message)
             .thenReturn(message)
             .thenAnswer(emptyPoll());
-        doThrow(new IOException("Storage read failed"))
+        doThrow(new IOException("Storage read failed", new IOException("/data/run/batch_r01.pb: no such file")))
             .when(mockStorage).forEachChunk(eq(StoragePath.of(batchInfo.getStoragePath())), any(), any());
         IRetryTracker tracker = newRetryTracker();
 
@@ -541,6 +590,8 @@ class AbstractBatchIndexerTest {
             .until(() -> tracker.getRetryCount("StreamingTestBatchIndexer:batch_r01.pb") == 2);
         assertEquals(1, streamingIndexer.getErrors().size(), "only the first failure is recorded");
         assertEquals("BATCH_PROCESSING_FAILED", streamingIndexer.getErrors().get(0).errorType());
+        assertEquals("BatchId: batch_r01.pb, Error: Storage read failed; caused by: /data/run/batch_r01.pb: no such file",
+            streamingIndexer.getErrors().get(0).details());
         verify(mockTopic, never()).ack(any());
     }
 
@@ -551,9 +602,9 @@ class AbstractBatchIndexerTest {
     @Test
     @FailOnLog(level = LogLevel.INFO)
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Batch batch_r02\\.pb could not be processed and is tried again; .*")
+        messagePattern = "Batch 0-2 could not be processed and is tried again; .*")
     @ExpectLog(level = LogLevel.INFO, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Batch batch_r02\\.pb was processed after 1 failed attempts")
+        messagePattern = "Batch 0-2 was processed after 1 failed attempts")
     void aBatchThatSucceedsAfterAFailureIsReportedAndAcknowledged() throws Exception {
         String runId = "test-run-r02";
         BatchInfo batchInfo = createBatchInfo(runId, "batch_r02.pb", 0, 2);
@@ -591,11 +642,11 @@ class AbstractBatchIndexerTest {
      */
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Batch batch_r03\\.pb could not be processed and is tried again; .*")
+        messagePattern = "Batch 0-2 could not be processed and is tried again; .*")
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Moving batch to DLQ after max retries: batch_r03\\.pb")
+        messagePattern = "Moving batch to DLQ after max retries: 0-2")
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*DlqComponent",
-        messagePattern = "Moved message to DLQ after 2 retries: batch_r03\\.pb")
+        messagePattern = "Moved message to DLQ after 2 retries: 0-2")
     void aBatchThatFailedMoreThanMaxRetriesTimesIsMovedAndAcknowledged() throws Exception {
         String runId = "test-run-r03";
         BatchInfo batchInfo = createBatchInfo(runId, "batch_r03.pb", 0, 2);
@@ -681,13 +732,11 @@ class AbstractBatchIndexerTest {
      */
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Batch batch_r04\\.pb could not be processed and is tried again; .*")
+        messagePattern = "Batch 0-2 could not be processed and is tried again; .*")
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Moving batch to DLQ after max retries: batch_r04\\.pb")
+        messagePattern = "Moving batch to DLQ after max retries: 0-2")
     @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*StreamingTestBatchIndexer",
         messagePattern = "StreamingTestBatchIndexer stopped with ERROR")
-    @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Indexing failed for run: test-run-r04")
     void aMoveTheDeadLetterQueueRefusesEndsTheIndexerInError() throws Exception {
         String runId = "test-run-r04";
         BatchInfo batchInfo = createBatchInfo(runId, "batch_r04.pb", 0, 2);
@@ -910,7 +959,7 @@ class AbstractBatchIndexerTest {
 
         @Override
         protected Set<ComponentType> getOptionalComponents() {
-            return EnumSet.of(ComponentType.RETRY_COUNT, ComponentType.DLQ);
+            return EnumSet.of(ComponentType.IDEMPOTENCY, ComponentType.RETRY_COUNT, ComponentType.DLQ);
         }
 
         @Override

@@ -81,6 +81,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     private final AtomicLong ticksProcessed = new AtomicLong(0);
     private final AtomicLong batchesMovedToDlq = new AtomicLong(0);
     private final AtomicLong batchesSkipped = new AtomicLong(0);
+    private final AtomicLong batchesDuplicate = new AtomicLong(0);
 
     // Streaming processing state
     private final StreamingAckTracker<ACK> streamingTracker;
@@ -475,9 +476,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // Idempotency check (skip storage read if already processed)
         if (components != null && components.idempotency != null) {
             if (components.idempotency.isProcessed(batchId)) {
-                log.debug("Skipping duplicate batch (performance optimization): {}", batchId);
+                log.warn("Batch {} was delivered again after it had been processed and is skipped", tickRange(batch));
+                recordError("DUPLICATE_BATCH", "Batch delivered again after it had been processed",
+                    "BatchId: " + batchId);
                 topic.ack(msg);
                 batchesProcessed.incrementAndGet();
+                batchesDuplicate.incrementAndGet();
                 return;
             }
         }
@@ -509,16 +513,16 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
 
         } catch (Exception e) {
             // Transient error - reported, but the indexer goes on with other batches
-            int failures = reportBatchFailure(batchId, e);
+            int failures = reportBatchFailure(batch, e);
 
             if (components != null && components.dlq != null && components.dlq.shouldMoveToDlq(failures)) {
-                log.warn("Moving batch to DLQ after max retries: {}", batchId);
+                log.warn("Moving batch to DLQ after max retries: {}", tickRange(batch));
                 @SuppressWarnings("unchecked")
                 DlqComponent<BatchInfo, ACK> dlqComponent = (DlqComponent<BatchInfo, ACK>) components.dlq;
                 try {
                     // Any other failure of the move ends the indexer: the batch could be neither
                     // indexed nor given up
-                    dlqComponent.moveToDlq(msg, e, batchId);
+                    dlqComponent.moveToDlq(msg, e, batchId, tickRange(batch));
                 } catch (InterruptedException ie) {
                     log.debug("Interrupted while moving batch to DLQ: {}", batchId);
                     throw ie;
@@ -545,28 +549,43 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * With a retry count component the first failure is a WARN with a recorded error, and a
      * further one is logged at DEBUG only. Without one the indexer cannot tell a first failure
      * from a repeated one, and every failure is a WARN with a recorded error.
+     * <p>
+     * The lines name the batch by its tick range and the WARN carries only the outermost message
+     * of the cause; the recorded error carries the storage path and the whole cause chain, and so
+     * does the DEBUG line of a repeated failure, apart from the path.
      *
-     * @param batchId the batch identifier (storage path)
-     * @param e       the cause of the failure
+     * @param batch the batch that failed
+     * @param e     the cause of the failure
      * @return the number of failures of the batch, as the retry count component counts them;
      *         0 without a retry count component
      */
-    private int reportBatchFailure(String batchId, Exception e) {
-        String details = "BatchId: " + batchId + ", Error: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+    private int reportBatchFailure(BatchInfo batch, Exception e) {
+        String batchId = batch.getStoragePath();
+        String details = "BatchId: " + batchId + ", Error: " + CauseChain.messages(e);
         if (components == null || components.retryCount == null) {
-            log.warn("Failed to process batch (will be redelivered after claimTimeout): {}: {}", batchId, e.getMessage());
+            log.warn("Failed to process batch (will be redelivered after claimTimeout): {}: {}", tickRange(batch), e.getMessage());
             recordError("BATCH_PROCESSING_FAILED", "Batch processing failed", details);
             return 0;
         }
         int failures = components.retryCount.recordFailure(batchId);
         if (failures == 1) {
             log.warn("Batch {} could not be processed and is tried again; until then it is missing in the index: {}",
-                batchId, CauseChain.messages(e));
+                tickRange(batch), e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
             recordError("BATCH_PROCESSING_FAILED", "Batch processing failed", details);
         } else {
-            log.debug("Batch {} failed again ({} failures): {}", batchId, failures, CauseChain.messages(e));
+            log.debug("Batch {} failed again ({} failures): {}", tickRange(batch), failures, CauseChain.messages(e));
         }
         return failures;
+    }
+
+    /**
+     * Names a batch in the log by the ticks it holds, such as {@code 1700000-1790000}.
+     *
+     * @param batch the batch
+     * @return the first and the last tick of the batch, joined by a hyphen
+     */
+    private static String tickRange(BatchInfo batch) {
+        return batch.getTickStart() + "-" + batch.getTickEnd();
     }
 
     /**
@@ -701,7 +720,8 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             if (components != null && components.retryCount != null) {
                 int failures = components.retryCount.failureCount(completed.batchId());
                 if (failures > 0) {
-                    log.info("Batch {} was processed after {} failed attempts", completed.batchId(), failures);
+                    log.info("Batch {} was processed after {} failed attempts",
+                        tickRange(batchMsg.payload()), failures);
                     components.retryCount.clear(completed.batchId());
                 }
             }
@@ -819,12 +839,13 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         super.addCustomMetrics(metrics);
 
         // batches_processed counts every acknowledged batch, including those never read: the ones
-        // recognised as duplicates and the ones holding no relevant tick. batches_skipped is that
-        // second group, so the two must not be added up.
+        // recognised as duplicates and the ones holding no relevant tick. batches_duplicate is the
+        // first group and batches_skipped the second, so neither must be added to it.
         metrics.put("batches_processed", batchesProcessed.get());
         metrics.put("ticks_processed", ticksProcessed.get());
         metrics.put("batches_moved_to_dlq", batchesMovedToDlq.get());
         metrics.put("batches_skipped", batchesSkipped.get());
+        metrics.put("batches_duplicate", batchesDuplicate.get());
     }
 
     /**

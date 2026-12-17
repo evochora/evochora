@@ -80,7 +80,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
 
     @Override
     protected Set<ComponentType> getOptionalComponents() {
-        return EnumSet.of(ComponentType.RETRY_COUNT, ComponentType.DLQ);
+        return EnumSet.of(ComponentType.IDEMPOTENCY, ComponentType.RETRY_COUNT, ComponentType.DLQ);
     }
 
     /**

@@ -11,11 +11,11 @@ import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IRetryTracker;
 import org.evochora.datapipeline.resources.AbstractResource;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * Retry tracker that keeps its counts on the heap. The services of the process that are bound to
@@ -33,6 +33,12 @@ import com.typesafe.config.ConfigFactory;
  * {@link #estimateWorstCaseMemory(SimulationParameters)} reports the memory the tracker takes
  * when every slot of the ring buffer holds a different message.
  * <p>
+ * <strong>Configuration Options:</strong>
+ * <ul>
+ *   <li><b>maxKeys</b>: Number of ring buffer slots, the most messages tracked (required, at least 1)</li>
+ *   <li><b>initialCapacity</b>: Initial capacity of the maps (required, at least 1)</li>
+ * </ul>
+ * <p>
  * <strong>Thread Safety:</strong> All methods are synchronized for thread-safe access
  * from multiple competing consumers.
  * <p>
@@ -42,6 +48,12 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
     
     private static final Logger log = LoggerFactory.getLogger(InMemoryRetryTracker.class);
     
+    /**
+     * Bytes one tracked message takes on the heap: its ring buffer slot and its entry in each of
+     * {@code retryCounts}, {@code lastRetryAt} and {@code movedToDlq}. Measured.
+     */
+    private static final long BYTES_PER_ENTRY = 330;
+
     // Ring buffer for FIFO eviction
     private final Object[] ringBuffer;
     private int writeIndex = 0;
@@ -61,21 +73,19 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      * This constructor is used by ServiceManager for resource instantiation.
      *
      * @param name    The resource name from configuration.
-     * @param options The TypeSafe Config object containing tracker options.
+     * @param options The TypeSafe Config object containing tracker options: {@code maxKeys}, the
+     *                number of ring buffer slots, and {@code initialCapacity}, the initial
+     *                capacity of the maps; both required and at least 1.
+     * @throws IllegalArgumentException if {@code maxKeys} or {@code initialCapacity} is missing
+     *                                  or smaller than 1
      */
     public InMemoryRetryTracker(String name, Config options) {
         super(name, options);
-        
-        // Set defaults
-        Config defaults = ConfigFactory.parseMap(Map.of(
-            "maxKeys", 100_000,
-            "initialCapacity", 100_000
-        ));
-        Config config = options.withFallback(defaults);
-        
-        // Parse configuration
-        this.maxKeys = config.getInt("maxKeys");
-        int initialCapacity = config.getInt("initialCapacity");
+
+        String owner = "Retry tracker '" + name + "'";
+        ConfigReader reader = new ConfigReader(owner, options);
+        this.maxKeys = atLeastOne(owner, "maxKeys", reader.requiredInt("maxKeys"));
+        int initialCapacity = atLeastOne(owner, "initialCapacity", reader.requiredInt("initialCapacity"));
         
         // Create ring buffer for FIFO eviction
         this.ringBuffer = new Object[maxKeys];
@@ -87,18 +97,11 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         this.movedToDlq = new ConcurrentHashMap<>(initialCapacity);
     }
     
-    /**
-     * Test constructor for unit tests.
-     *
-     * @param maxKeys Maximum number of keys to track before FIFO eviction.
-     */
-    public InMemoryRetryTracker(int maxKeys) {
-        super("test-retry-tracker", ConfigFactory.empty());
-        this.maxKeys = maxKeys;
-        this.ringBuffer = new Object[maxKeys];
-        this.retryCounts = new ConcurrentHashMap<>(maxKeys);
-        this.lastRetryAt = new ConcurrentHashMap<>(maxKeys);
-        this.movedToDlq = new ConcurrentHashMap<>(maxKeys);
+    private static int atLeastOne(String owner, String key, int value) {
+        if (value < 1) {
+            throw new IllegalArgumentException(owner + ": setting '" + key + "' must be at least 1, but was " + value);
+        }
+        return value;
     }
     
     @Override
@@ -210,7 +213,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      * <p>
      * Estimates memory for the retry tracker at full capacity.
      * <p>
-     * The estimate multiplies {@code maxKeys} by a fixed size per key, made up of one ring buffer
+     * The estimate multiplies {@code maxKeys} by {@link #BYTES_PER_ENTRY}, one ring buffer
      * reference and one entry in each of {@code retryCounts}, {@code lastRetryAt} and
      * {@code movedToDlq}: the worst case, in which all three maps hold the same keys.
      * <p>
@@ -219,12 +222,10 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // One ring buffer reference and one entry in each of the three maps per key
-        long bytesPerKey = 232;
-        long totalBytes = (long) maxKeys * bytesPerKey;
-        
-        String explanation = String.format("%d maxKeys x ~232 bytes/key (ring buffer + 3 ConcurrentHashMaps)",
-            maxKeys);
+        long totalBytes = (long) maxKeys * BYTES_PER_ENTRY;
+
+        String explanation = String.format("%d maxKeys x %d bytes/entry (ring buffer + 3 ConcurrentHashMaps)",
+            maxKeys, BYTES_PER_ENTRY);
         
         return List.of(new MemoryEstimate(
             getResourceName(),

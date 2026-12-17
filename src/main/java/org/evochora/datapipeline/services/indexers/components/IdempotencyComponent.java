@@ -5,11 +5,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Component for optional idempotency tracking (performance optimization).
+ * Component that recognises a batch an indexer has already processed.
  * <p>
- * Wraps {@link IIdempotencyTracker} with indexer-specific context and provides convenient
- * methods for duplicate detection. This is a <strong>PERFORMANCE optimization only</strong> - 
- * correctness is guaranteed by MERGE statements in indexers.
+ * Wraps {@link IIdempotencyTracker} with indexer-specific context. With it, an indexer skips a
+ * batch that is delivered to it again and can report the redelivery. The database is right
+ * without it as well: the indexers write with MERGE, so a batch that is processed twice changes
+ * nothing.
  * <p>
  * <strong>Thread Safety:</strong> This component is <strong>NOT thread-safe</strong>
  * and must not be accessed concurrently by multiple threads. It is designed for
@@ -24,13 +25,12 @@ import org.slf4j.LoggerFactory;
  * its own {@code IdempotencyComponent} in {@code createComponents()}. Components are
  * never shared between service instances or threads.
  * <p>
- * <strong>Important:</strong> This component is optional. MERGE statements
- * provide 100% correctness without it. Only use if performance monitoring shows
- * storage reads as bottleneck.
+ * <strong>Optional:</strong> an indexer without a bound tracker processes a batch that is
+ * delivered again a second time.
  * <p>
  * <strong>Critical Safety:</strong> {@link #markProcessed(String)} must ONLY be called
  * AFTER successful ACK to prevent data loss with buffering. See implementation in
- * {@code AbstractBatchIndexer.flushAndAcknowledge()}.
+ * {@code AbstractBatchIndexer.ackCompletedBatches()}.
  */
 public class IdempotencyComponent {
     private static final Logger log = LoggerFactory.getLogger(IdempotencyComponent.class);

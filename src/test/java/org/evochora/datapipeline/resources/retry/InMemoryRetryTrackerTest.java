@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.retry;
 
+import com.typesafe.config.ConfigFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for InMemoryRetryTracker.
@@ -24,7 +26,7 @@ class InMemoryRetryTrackerTest {
     
     @BeforeEach
     void setup() {
-        tracker = new InMemoryRetryTracker(100);  // Small size for testing FIFO
+        tracker = tracker(100);  // Small size for testing FIFO
     }
     
     @Test
@@ -88,7 +90,7 @@ class InMemoryRetryTrackerTest {
     @Test
     void testFIFO_Eviction_OldestRemoved() throws Exception {
         // Given: Tracker with maxKeys=100
-        InMemoryRetryTracker smallTracker = new InMemoryRetryTracker(10);
+        InMemoryRetryTracker smallTracker = tracker(10);
         
         // Fill to capacity: batch-0 to batch-9
         for (int i = 0; i < 10; i++) {
@@ -110,7 +112,7 @@ class InMemoryRetryTrackerTest {
     @Test
     void testConcurrency_MultipleThreads() throws Exception {
         // Given: Tracker and concurrent executors
-        InMemoryRetryTracker sharedTracker = new InMemoryRetryTracker(10000);
+        InMemoryRetryTracker sharedTracker = tracker(10000);
         ExecutorService executor = Executors.newFixedThreadPool(10);
         CountDownLatch latch = new CountDownLatch(100);
         AtomicInteger errors = new AtomicInteger(0);
@@ -185,7 +187,7 @@ class InMemoryRetryTrackerTest {
     @Test
     void testFIFO_Eviction_MetricsTracked() throws Exception {
         // Given: Tracker with small capacity
-        InMemoryRetryTracker smallTracker = new InMemoryRetryTracker(5);
+        InMemoryRetryTracker smallTracker = tracker(5);
         
         // Fill to capacity + 3 more (should trigger 3 evictions)
         for (int i = 0; i < 8; i++) {
@@ -200,5 +202,34 @@ class InMemoryRetryTrackerTest {
         assertThat(metrics.get("tracked_messages")).isEqualTo(5);  // Max capacity
         assertThat(metrics.get("capacity_utilization_percent")).isEqualTo(100.0);
     }
-}
 
+    /** The estimate is the measured size of an entry, once per key. */
+    @Test
+    void theEstimateIsMaxKeysTimesTheMeasuredSizeOfAnEntry() {
+        InMemoryRetryTracker configured = new InMemoryRetryTracker("indexer-retry",
+            ConfigFactory.parseString("maxKeys = 1000, initialCapacity = 1000"));
+
+        assertThat(configured.estimateWorstCaseMemory(null).getFirst().estimatedBytes()).isEqualTo(1000L * 330);
+    }
+
+    /** A tracker of the given size, built from its configuration as the program builds it. */
+    private static InMemoryRetryTracker tracker(int maxKeys) {
+        return new InMemoryRetryTracker("test-retry-tracker",
+            ConfigFactory.parseString("maxKeys = " + maxKeys + ", initialCapacity = " + maxKeys));
+    }
+
+    @Test
+    void aMissingSettingIsNamed() {
+        assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("initialCapacity = 10")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Retry tracker 'indexer-retry': setting 'maxKeys' is missing");
+    }
+
+    @Test
+    void aSizeBelowOneIsRejected() {
+        assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry",
+                ConfigFactory.parseString("maxKeys = 10, initialCapacity = 0")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Retry tracker 'indexer-retry': setting 'initialCapacity' must be at least 1, but was 0");
+    }
+}

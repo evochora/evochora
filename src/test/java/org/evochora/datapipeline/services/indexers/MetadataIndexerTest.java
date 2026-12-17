@@ -118,8 +118,6 @@ class MetadataIndexerTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to index metadata for run: test-run-123")
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Indexing failed for run: test-run-123")
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "MetadataIndexer stopped with ERROR")
     void databaseFailure_entersErrorState() throws Exception {
         // Arrange

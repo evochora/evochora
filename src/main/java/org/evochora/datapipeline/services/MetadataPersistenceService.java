@@ -272,7 +272,7 @@ public class MetadataPersistenceService extends AbstractService {
                 failures++;
                 if (failures == 1) {
                     log.warn("Metadata of run {} could not be written and is tried again; until then the run cannot be resumed or forked and is not indexed: {}",
-                        runId, CauseChain.messages(e));
+                        runId, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
                     recordError("METADATA_WRITE_FAILED", "Metadata could not be written, trying again",
                         "Key: " + key + ", Error: " + CauseChain.messages(e));
                 } else {

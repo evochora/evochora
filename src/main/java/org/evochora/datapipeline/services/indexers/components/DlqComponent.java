@@ -100,13 +100,15 @@ public class DlqComponent<T extends Message, ACK> {
      * @param message Original topic message (must not be null)
      * @param error Exception that caused the failure (may be null)
      * @param storageKey Storage key for metadata (must not be null)
+     * @param logName How the log names the message, such as the tick range of a batch
      * @throws InterruptedException if the DLQ write is interrupted
      * @throws IllegalArgumentException if message or storageKey is null
      * @throws RuntimeException if the DLQ refuses the message
      */
     public void moveToDlq(TopicMessage<T, ACK> message, 
                           Exception error,
-                          String storageKey) throws InterruptedException {
+                          String storageKey,
+                          String logName) throws InterruptedException {
         if (message == null) {
             throw new IllegalArgumentException("message must not be null");
         }
@@ -144,6 +146,6 @@ public class DlqComponent<T extends Message, ACK> {
 
         retryCount.clearAfterMoveToDlq(storageKey);
 
-        log.warn("Moved message to DLQ after {} retries: {}", retries, storageKey);
+        log.warn("Moved message to DLQ after {} retries: {}", retries, logName);
     }
 }

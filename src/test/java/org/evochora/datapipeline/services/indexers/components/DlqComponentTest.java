@@ -62,12 +62,12 @@ class DlqComponentTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Moved message to DLQ after 3 retries: batch-001")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Moved message to DLQ after 3 retries: 0-999")
     void testMoveToDlq_Success() throws Exception {
         when(tracker.getRetryCount(SCOPED_KEY)).thenReturn(3);
         DlqComponent<BatchInfo, String> component = new DlqComponent<>(retryCount, dlq, 3, "DummyIndexer");
 
-        component.moveToDlq(message(), new RuntimeException("Parse error"), "batch-001");
+        component.moveToDlq(message(), new RuntimeException("Parse error"), "batch-001", "0-999");
 
         ArgumentCaptor<SystemContracts.DeadLetterMessage> captor =
             ArgumentCaptor.forClass(SystemContracts.DeadLetterMessage.class);
@@ -87,7 +87,7 @@ class DlqComponentTest {
         when(tracker.getRetryCount(SCOPED_KEY)).thenReturn(5);
         DlqComponent<BatchInfo, String> component = new DlqComponent<>(retryCount, dlq, 3, "DummyIndexer");
 
-        component.moveToDlq(message(), new RuntimeException("Test error"), "batch-001");
+        component.moveToDlq(message(), new RuntimeException("Test error"), "batch-001", "0-999");
 
         ArgumentCaptor<SystemContracts.DeadLetterMessage> captor =
             ArgumentCaptor.forClass(SystemContracts.DeadLetterMessage.class);
@@ -106,7 +106,7 @@ class DlqComponentTest {
         doThrow(new IllegalStateException("queue full")).when(dlq).put(any());
         DlqComponent<BatchInfo, String> component = new DlqComponent<>(retryCount, dlq, 3, "DummyIndexer");
 
-        assertThatThrownBy(() -> component.moveToDlq(message(), new RuntimeException("Parse error"), "batch-001"))
+        assertThatThrownBy(() -> component.moveToDlq(message(), new RuntimeException("Parse error"), "batch-001", "0-999"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("queue full");
         verify(tracker, never()).markMovedToDlq(anyString());

@@ -386,7 +386,7 @@ See `.agents/architecture-guidelines.md` for full review criteria.
 - where Evochora works and what it runs: the project directory and the configuration file, the run the simulation engine started, resumed or forked, the memory estimate
 - how to reach the node: the address of the web interface and of the database
 - that the node is up, that it is shutting down and that it has stopped
-- an event that person caused or that concerns the run: services paused, resumed or restarted through the API (one line for the action, not one per service), an automatic pause, a limit that was reached, messages of an earlier run that were discarded, a write to the dead letter queue
+- an event that person caused or that concerns the run: services paused, resumed or restarted through the API (one line for the action, not one per service), an automatic pause, a limit that was reached, messages of an earlier run that were discarded
 
 `DEBUG` is the bookkeeping of the parts: every service, resource and process that is instantiated, started, paused, resumed, stopped or closed, the configuration a service started with, and all operational detail (batch processing, retries, interrupts, shutdown and drain steps, connection pools, schema setup, message claim and ack). Whoever needs it sets the level of that one class in `logging.levels`.
 

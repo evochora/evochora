@@ -182,7 +182,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
 
     @Override
     protected Set<ComponentType> getOptionalComponents() {
-        return EnumSet.of(ComponentType.RETRY_COUNT, ComponentType.DLQ);
+        return EnumSet.of(ComponentType.IDEMPOTENCY, ComponentType.RETRY_COUNT, ComponentType.DLQ);
     }
 
     /**
@@ -202,9 +202,6 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                 prepared.add(new PluginTable(plugin, plugin.getMetricId(),
                     plugin.getTickInterval()));
             } catch (Exception e) {
-                // What fails here is not known at this point - the store or a defect of the plugin -
-                // so the trace stays. The service's own error log names only the wrapper
-                log.error("Failed to initialize analytics plugin: {}", plugin.getMetricId(), e);
                 throw new RuntimeException("Failed to initialize plugin: " + plugin.getMetricId(), e);
             }
         }
