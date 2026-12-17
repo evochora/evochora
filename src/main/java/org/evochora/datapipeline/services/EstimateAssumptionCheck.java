@@ -17,8 +17,13 @@ import org.slf4j.Logger;
  * It reads only what the recording of a tick holds anyway: the organism states handed to the
  * encoder and the cells the encoder wrote. The organism density and the averages of the stacks are
  * checked at every recorded tick, the share of occupied cells at every snapshot, which holds every
- * occupied cell, and the cells changed per organism and tick at every delta. The averages are taken
- * over all organisms of the recorded tick, never over a single one. Once every assumption has been
+ * occupied cell. The changed cells are checked over a chunk, as the estimate plans them: the cells
+ * of the deltas since the last snapshot are summed and compared with the cells the estimate plans
+ * for the deltas of one chunk, so that a single recorded tick with many changes reports nothing
+ * while the chunk stays within the plan. The entries of the stacks and the procedures with
+ * persistent state are counted over all organisms of the recorded tick and compared with what the
+ * estimate plans for the largest number of organisms, so that few organisms with deep stacks
+ * report nothing while they hold less than planned for all. Once every assumption has been
  * reported, a check costs one comparison.
  * <p>
  * <strong>Thread Safety:</strong> not thread-safe; used by the engine's simulation thread only.
@@ -31,6 +36,12 @@ final class EstimateAssumptionCheck {
     private final int maxOrganisms;
     private final long occupiedCells;
     private final int samplingInterval;
+    private final long changedCellsPerChunk;
+
+    /** The cells of the deltas recorded since the last snapshot. */
+    private long deltaCellsSinceSnapshot;
+    /** The ticks the deltas recorded since the last snapshot cover, added up delta by delta. */
+    private long deltaTicksSinceSnapshot;
 
     private boolean densityReported;
     private boolean occupancyReported;
@@ -54,6 +65,7 @@ final class EstimateAssumptionCheck {
         this.maxOrganisms = params.maxOrganisms();
         this.occupiedCells = params.occupiedCells();
         this.samplingInterval = params.samplingInterval();
+        this.changedCellsPerChunk = params.changedCellsPerChunk();
     }
 
     /**
@@ -75,15 +87,20 @@ final class EstimateAssumptionCheck {
         int samplesCovered = encoder.lastSamplesCovered();
         int cells = encoder.lastCellCount();
         if (samplesCovered == 0) {
+            deltaCellsSinceSnapshot = 0;
+            deltaTicksSinceSnapshot = 0;
             if (!occupancyReported && cells > occupiedCells) {
                 occupancyReported = report(EstimateAssumptions.CELL_OCCUPANCY, assumptions.cellOccupancy(),
                         (double) cells / totalCells, tick);
             }
-        } else if (!changesReported && count > 0) {
-            double changesPerOrganismTick = cells / ((double) count * samplesCovered * samplingInterval);
-            if (changesPerOrganismTick > assumptions.cellChangesPerOrganismTick()) {
+        } else if (!changesReported) {
+            deltaCellsSinceSnapshot += cells;
+            deltaTicksSinceSnapshot += (long) samplesCovered * samplingInterval;
+            if (deltaCellsSinceSnapshot > changedCellsPerChunk) {
+                // The rate at which the assumed organisms would have changed these cells in these ticks
                 changesReported = report(EstimateAssumptions.CELL_CHANGES_PER_ORGANISM_TICK,
-                        assumptions.cellChangesPerOrganismTick(), changesPerOrganismTick, tick);
+                        assumptions.cellChangesPerOrganismTick(),
+                        deltaCellsSinceSnapshot / ((double) maxOrganisms * deltaTicksSinceSnapshot), tick);
             }
         }
         if (count > 0 && !(callStackReported && persistentStateReported && dataStackReported && locationStackReported)) {
@@ -104,22 +121,23 @@ final class EstimateAssumptionCheck {
             dataEntries += organism.getDataStackCount();
             locationEntries += organism.getLocationStackCount();
         }
-        double count = organisms.size();
+        // What all organisms of the tick hold together, per organism the estimate plans for
+        double planned = maxOrganisms;
         if (!callStackReported) {
             callStackReported = reportIfAbove(EstimateAssumptions.AVG_CALL_STACK_DEPTH,
-                    assumptions.avgCallStackDepth(), callFrames / count, tick);
+                    assumptions.avgCallStackDepth(), callFrames / planned, tick);
         }
         if (!persistentStateReported) {
             persistentStateReported = reportIfAbove(EstimateAssumptions.AVG_PERSISTENT_STATE_PROCEDURES,
-                    assumptions.avgPersistentStateProcedures(), persistentProcedures / count, tick);
+                    assumptions.avgPersistentStateProcedures(), persistentProcedures / planned, tick);
         }
         if (!dataStackReported) {
             dataStackReported = reportIfAbove(EstimateAssumptions.AVG_DATA_STACK_DEPTH,
-                    assumptions.avgDataStackDepth(), dataEntries / count, tick);
+                    assumptions.avgDataStackDepth(), dataEntries / planned, tick);
         }
         if (!locationStackReported) {
             locationStackReported = reportIfAbove(EstimateAssumptions.AVG_LOCATION_STACK_DEPTH,
-                    assumptions.avgLocationStackDepth(), locationEntries / count, tick);
+                    assumptions.avgLocationStackDepth(), locationEntries / planned, tick);
         }
     }
 

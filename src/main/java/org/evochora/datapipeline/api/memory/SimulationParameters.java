@@ -413,9 +413,10 @@ public record SimulationParameters(
      * The accumulated deltas grow with their distance from the snapshot until they hold every
      * occupied cell, so their sum is taken in closed form instead of delta by delta.
      *
+     * @return the changed cells of all deltas of one chunk
      * @throws ArithmeticException if the cells exceed a long
      */
-    private long changedCellsPerChunk() {
+    public long changedCellsPerChunk() {
         int deltas = samplesPerChunk() - 1;
         long accumulated = deltas / accumulatedDeltaInterval;
         long incremental = deltas - accumulated;
