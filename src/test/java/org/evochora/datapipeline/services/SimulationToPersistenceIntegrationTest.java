@@ -198,10 +198,7 @@ class SimulationToPersistenceIntegrationTest {
                         "className", "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker",
                         "options", Map.of(
                             "maxKeys", 1000,
-                            "initialCapacity", 1000,
-                            "ttlSeconds", 3600,
-                            "cleanupThresholdMessages", 100000,
-                            "cleanupIntervalSeconds", 300
+                            "initialCapacity", 1000
                         )
                     )
                 ),

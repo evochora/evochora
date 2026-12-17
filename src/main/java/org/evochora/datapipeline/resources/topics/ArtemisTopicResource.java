@@ -353,8 +353,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         return List.of(new MemoryEstimate(
             getResourceName(),
             estimatedBytes,
-            String.format("address limit %s + %d consumer groups x read-back limit %s",
+            String.format("address limit %s + %d consumer %s x read-back limit %s",
                 SimulationParameters.formatBytes(limits.maxSizeBytes()), consumerGroups,
+                consumerGroups == 1 ? "group" : "groups",
                 SimulationParameters.formatBytes(limits.maxReadPageBytes())),
             MemoryEstimate.Category.TOPIC
         ));

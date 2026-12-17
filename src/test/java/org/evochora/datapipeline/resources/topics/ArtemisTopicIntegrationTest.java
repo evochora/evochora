@@ -187,6 +187,18 @@ class ArtemisTopicIntegrationTest {
 
         assertThat(estimate.estimatedBytes()).isEqualTo(20971520L + 2 * (2 * 104857600L));
         assertThat(estimate.category()).isEqualTo(MemoryEstimate.Category.TOPIC);
+        assertThat(estimate.explanation()).contains(" + 2 consumer groups x ");
+    }
+
+    @Test
+    @DisplayName("The memory estimate of a topic with one consumer group names it in the singular")
+    void theEstimateNamesASingleConsumerGroupInTheSingular() {
+        this.topic = newTopic("single-group-topic", sharedConfig);
+        topic.getWrappedResource(readerOf("single-group-topic", "environment-indexer-1", "environment"));
+
+        MemoryEstimate estimate = topic.estimateWorstCaseMemory(null).getFirst();
+
+        assertThat(estimate.explanation()).contains(" + 1 consumer group x ");
     }
 
     @Test

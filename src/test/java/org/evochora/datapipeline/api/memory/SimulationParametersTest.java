@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.api.memory;
 
+import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.PersistentRegisterStore;
 import org.evochora.datapipeline.api.contracts.ProcFrame;
@@ -188,6 +189,28 @@ class SimulationParametersTest {
         return vector
                 ? RegisterValue.newBuilder().setVector(widestVector()).build()
                 : RegisterValue.newBuilder().setScalar(Integer.MIN_VALUE).build();
+    }
+
+    /**
+     * A cell at its widest adds to the packed columns of a recording exactly what the estimate
+     * counts per serialized cell: the cell's share of the columns is the difference between two
+     * cells and one, so the tags and lengths of the columns drop out.
+     */
+    @Test
+    void aSerializedCellCostsWhatTheWidestCellAddsToTheColumns() {
+        CellDataColumns oneCell = widestCells(1);
+        CellDataColumns twoCells = widestCells(2);
+        assertEquals(SimulationParameters.SERIALIZED_BYTES_PER_CELL,
+                twoCells.getSerializedSize() - oneCell.getSerializedSize());
+    }
+
+    /** Cells whose flat index and owner are the largest int and whose molecule has its highest marker bit set. */
+    private static CellDataColumns widestCells(int count) {
+        CellDataColumns.Builder columns = CellDataColumns.newBuilder();
+        for (int i = 0; i < count; i++) {
+            columns.addFlatIndices(Integer.MAX_VALUE).addMoleculeData(Integer.MIN_VALUE).addOwnerIds(Integer.MAX_VALUE);
+        }
+        return columns.build();
     }
 
     @Test

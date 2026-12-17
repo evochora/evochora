@@ -38,9 +38,6 @@ public class ServiceManagerIntegrationTest {
                   options {
                     maxKeys = 1000
                     initialCapacity = 1000
-                    ttlSeconds = 3600
-                    cleanupThresholdMessages = 100
-                    cleanupIntervalSeconds = 60
                   }
                 }
               }

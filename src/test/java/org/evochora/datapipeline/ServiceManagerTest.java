@@ -52,9 +52,6 @@ public class ServiceManagerTest {
                   options {
                     maxKeys = 1000
                     initialCapacity = 1000
-                    ttlSeconds = 3600
-                    cleanupThresholdMessages = 100
-                    cleanupIntervalSeconds = 60
                   }
                 }
               }
@@ -528,7 +525,7 @@ public class ServiceManagerTest {
                 }
                 "consumer-idempotency-tracker" {
                   className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
-                  options { maxKeys = 1000, initialCapacity = 1000, ttlSeconds = 3600, cleanupThresholdMessages = 100, cleanupIntervalSeconds = 60 }
+                  options { maxKeys = 1000, initialCapacity = 1000 }
                 }
               }
               services {

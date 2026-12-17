@@ -1219,7 +1219,7 @@ public class ServiceManager implements IMonitorable {
         // - HttpServerProcess: Jetty thread pool (mostly idle, stack-only) + request buffers = ~100 MB
         // - H2ConsoleProcess: Small embedded HTTP server = ~20 MB
         // - H2TcpServerProcess: TCP server for DB connections = ~30 MB
-        long nodeProcessOverhead = 150L * 1024 * 1024; // 150 MB for Node processes
+        long nodeProcessOverhead = 150L * 1024 * 1024;
 
         // The JVM's own memory: a fixed part for its classes, compiled code and threads, and the
         // structures of the garbage collector, which grow with the heap

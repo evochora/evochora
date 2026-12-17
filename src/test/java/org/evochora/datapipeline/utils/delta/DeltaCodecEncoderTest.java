@@ -166,6 +166,20 @@ class DeltaCodecEncoderTest {
     }
     
     @Test
+    void lastSamplesCovered_isNoneForASnapshotOneForAnIncrementalDeltaAndTheSamplesSinceTheSnapshotForAnAccumulatedDelta() {
+        DeltaCodec.Encoder encoder = new DeltaCodec.Encoder(RUN_ID, 1, 3, 10, 1);
+
+        captureTick(encoder, 0);
+        assertEquals(0, encoder.lastSamplesCovered(), "snapshot");
+        captureTick(encoder, 1);
+        assertEquals(1, encoder.lastSamplesCovered(), "incremental delta");
+        captureTick(encoder, 2);
+        assertEquals(1, encoder.lastSamplesCovered(), "incremental delta");
+        captureTick(encoder, 3);
+        assertEquals(3, encoder.lastSamplesCovered(), "accumulated delta");
+    }
+
+    @Test
     void captureTick_accumulatedDelta_containsAllChangesSinceSnapshot() {
         DeltaCodec.Encoder encoder = new DeltaCodec.Encoder(RUN_ID, 1, 2, 10, 1);
         

@@ -86,6 +86,18 @@ class EstimateAssumptionCheckTest {
     }
 
     @Test
+    void theDataStackAndTheLocationStackAreEachReportedUnderTheirOwnSetting() {
+        environment.setMolecule(Molecule.fromInt(1), new int[] {0, 0});
+        // Only the data stacks exceed their average at the first tick, only the location stacks at the second
+        record(0, List.of(organism(1, 1, 2, 1)));
+        verify(log).info(LINE, EstimateAssumptions.AVG_DATA_STACK_DEPTH, "1", "2", 0L);
+        verify(log, never()).info(eq(LINE), eq(EstimateAssumptions.AVG_LOCATION_STACK_DEPTH), any(), any(), any());
+
+        record(1, List.of(organism(1, 1, 1, 3)));
+        verify(log).info(LINE, EstimateAssumptions.AVG_LOCATION_STACK_DEPTH, "1", "3", 1L);
+    }
+
+    @Test
     void averagesAreTakenOverAllOrganismsNeverOverASingleOne() {
         environment.setMolecule(Molecule.fromInt(1), new int[] {0, 0});
         // One organism far above the averages, nine with empty stacks: the averages stay at or below one
