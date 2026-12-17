@@ -89,6 +89,11 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
     }
     
     @Override
+    public final String getConsumerGroup() {
+        return consumerGroup;
+    }
+
+    @Override
     public final TopicMessage<T, ACK> receive() throws InterruptedException {
         ReceivedEnvelope<ACK> received = receiveEnvelope(0, null);  // Block indefinitely
         if (received == null) {

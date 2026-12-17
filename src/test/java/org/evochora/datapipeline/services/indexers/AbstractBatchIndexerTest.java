@@ -92,6 +92,7 @@ class AbstractBatchIndexerTest {
         @SuppressWarnings("unchecked")
         IResourceTopicReader<BatchInfo, String> topicMock = mock(IResourceTopicReader.class);
         mockTopic = topicMock;
+        lenient().when(mockTopic.getConsumerGroup()).thenReturn("test-group");
         mockStorage = mock(IResourceBatchStorageRead.class);
         mockMetadataReader = mock(IResourceSchemaAwareMetadataReader.class);
 
@@ -598,9 +599,11 @@ class AbstractBatchIndexerTest {
         streamingIndexer.start();
 
         // A message equals another of the same message ID: both deliveries are acknowledged
-        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic, times(2)).ack(again));
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            verify(mockTopic, times(2)).ack(again);
+            assertEquals(1L, streamingIndexer.getMetrics().get("batches_duplicate").longValue());
+        });
         verify(mockStorage, times(1)).forEachChunk(any(), any(), any());
-        assertEquals(1L, streamingIndexer.getMetrics().get("batches_duplicate").longValue());
         assertEquals("DUPLICATE_BATCH", streamingIndexer.getErrors().get(0).errorType());
     }
 
@@ -633,7 +636,7 @@ class AbstractBatchIndexerTest {
         streamingIndexer.start();
 
         await().atMost(3, TimeUnit.SECONDS)
-            .until(() -> tracker.getRetryCount("StreamingTestBatchIndexer:batch_r01.pb") == 2);
+            .until(() -> tracker.getRetryCount("test-group:batch_r01.pb") == 2);
         assertEquals(1, streamingIndexer.getErrors().size(), "only the first failure is recorded");
         assertEquals("BATCH_PROCESSING_FAILED", streamingIndexer.getErrors().get(0).errorType());
         assertEquals("BatchId: batch_r01.pb, Error: Storage read failed; caused by: /data/run/batch_r01.pb: no such file",
@@ -678,21 +681,22 @@ class AbstractBatchIndexerTest {
         streamingIndexer = createRetryingIndexer(runId, tracker, null, 3);
         streamingIndexer.start();
 
-        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic, times(1)).ack(message));
-        assertEquals(0, tracker.getRetryCount("StreamingTestBatchIndexer:batch_r02.pb"), "the count is cleared");
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            verify(mockTopic, times(1)).ack(message);
+            assertEquals(0, tracker.getRetryCount("test-group:batch_r02.pb"), "the count is cleared");
+        });
     }
 
     /**
      * With a dead letter queue bound, a batch that has failed more than {@code maxRetries} times
-     * is moved there and acknowledged.
+     * is moved there and acknowledged. The move is one warning, said when it is done, and one
+     * recorded error with the storage path and the whole cause chain.
      */
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
         messagePattern = "Batch 0-2 could not be processed and is tried again; .*")
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Moving batch to DLQ after max retries: 0-2")
-    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*DlqComponent",
-        messagePattern = "Moved message to DLQ after 2 retries: 0-2")
+        messagePattern = "Moved batch 0-2 to the dead letter queue after 2 failed attempts: Storage read failed")
     void aBatchThatFailedMoreThanMaxRetriesTimesIsMovedAndAcknowledged() throws Exception {
         String runId = "test-run-r03";
         BatchInfo batchInfo = createBatchInfo(runId, "batch_r03.pb", 0, 2);
@@ -703,18 +707,125 @@ class AbstractBatchIndexerTest {
             .thenReturn(message)
             .thenReturn(message)
             .thenAnswer(emptyPoll());
-        doThrow(new IOException("Storage read failed"))
+        doThrow(new IOException("Storage read failed", new IOException("/data/run/batch_r03.pb: no such file")))
             .when(mockStorage).forEachChunk(eq(StoragePath.of(batchInfo.getStoragePath())), any(), any());
         NullDeadLetterQueue<BatchInfo> dlq = new NullDeadLetterQueue<>("indexer-dlq", ConfigFactory.empty());
 
         streamingIndexer = createRetryingIndexer(runId, newRetryTracker(), dlq, 1);
         streamingIndexer.start();
 
-        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic, times(1)).ack(message));
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            verify(mockTopic, times(1)).ack(message);
+            assertEquals(1L, streamingIndexer.getMetrics().get("batches_moved_to_dlq").longValue());
+            assertEquals(2, streamingIndexer.getErrors().size());
+        });
         assertEquals(1L, dlq.getMetrics().get("total_messages_received").longValue());
-        assertEquals(1L, streamingIndexer.getMetrics().get("batches_moved_to_dlq").longValue());
+        assertEquals("BATCH_MOVED_TO_DLQ", streamingIndexer.getErrors().get(1).errorType());
+        assertEquals("BatchId: batch_r03.pb, Failures: 2, Error: Storage read failed; caused by: /data/run/batch_r03.pb: no such file",
+            streamingIndexer.getErrors().get(1).details());
         // Released after the first failure only: the moved batch is acknowledged, not released
         verify(mockTopic, times(1)).release(message);
+    }
+
+    /**
+     * A retry tracker that cannot count a failure is reported, and the failure is treated as one
+     * without a tracker: a warning for the batch at every attempt, and never a move to the dead
+     * letter queue on a count nobody made.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "The retry tracker could not count the failure of batch 0-2: tracker down", occurrences = 2)
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Failed to process batch \\(will be redelivered after claimTimeout\\): 0-2: Storage read failed", occurrences = 2)
+    void aFailureTheRetryTrackerCannotCountIsReportedAtEveryAttemptAndNeverMoved() throws Exception {
+        String runId = "test-run-r07";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r07.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r07", "test-consumer", "ack-r07");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(message)
+            .thenReturn(message)
+            .thenAnswer(emptyPoll());
+        doThrow(new IOException("Storage read failed"))
+            .when(mockStorage).forEachChunk(eq(StoragePath.of(batchInfo.getStoragePath())), any(), any());
+        IRetryTracker tracker = mock(IRetryTracker.class);
+        when(tracker.incrementAndGetRetryCount(any())).thenThrow(new IllegalStateException("tracker down"));
+        NullDeadLetterQueue<BatchInfo> dlq = new NullDeadLetterQueue<>("indexer-dlq", ConfigFactory.empty());
+
+        streamingIndexer = createRetryingIndexer(runId, tracker, dlq, 1);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> verify(mockTopic, times(2)).release(message));
+        assertEquals(List.of("RETRY_TRACKING_FAILED", "BATCH_PROCESSING_FAILED", "RETRY_TRACKING_FAILED", "BATCH_PROCESSING_FAILED"),
+            streamingIndexer.getErrors().stream().map(e -> e.errorType()).toList());
+        assertEquals(0L, dlq.getMetrics().get("total_messages_received").longValue());
+        verify(mockTopic, never()).ack(any());
+    }
+
+    /**
+     * A processed batch whose count the retry tracker cannot read is acknowledged; the tracker's
+     * failure is reported, and the line that names the earlier failures is left out.
+     */
+    @Test
+    @FailOnLog(level = LogLevel.INFO)
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "The retry tracker could not read the count of batch 0-2: tracker down")
+    void aCountTheRetryTrackerCannotReadIsReportedAndTheBatchAcknowledged() throws Exception {
+        String runId = "test-run-r08";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r08.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r08", "test-consumer", "ack-r08");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(message)
+            .thenAnswer(emptyPoll());
+        storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
+        IRetryTracker tracker = mock(IRetryTracker.class);
+        when(tracker.getRetryCount(any())).thenThrow(new IllegalStateException("tracker down"));
+
+        streamingIndexer = createRetryingIndexer(runId, tracker, null, 3);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            verify(mockTopic, times(1)).ack(message);
+            assertEquals(1, streamingIndexer.getErrors().size());
+        });
+        assertEquals("RETRY_TRACKING_FAILED", streamingIndexer.getErrors().get(0).errorType());
+        verify(tracker, never()).resetRetryCount(any());
+    }
+
+    /**
+     * A count the retry tracker cannot clear is reported; the batch is acknowledged all the same.
+     */
+    @Test
+    @FailOnLog(level = LogLevel.INFO)
+    @ExpectLog(level = LogLevel.INFO, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch 0-2 was processed after 1 failed attempts")
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "The retry tracker could not clear the count of batch 0-2: tracker down")
+    void aCountTheRetryTrackerCannotClearIsReportedAndTheBatchAcknowledged() throws Exception {
+        String runId = "test-run-r09";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r09.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r09", "test-consumer", "ack-r09");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(message)
+            .thenAnswer(emptyPoll());
+        storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
+        IRetryTracker tracker = mock(IRetryTracker.class);
+        when(tracker.getRetryCount(any())).thenReturn(1);
+        doThrow(new IllegalStateException("tracker down")).when(tracker).resetRetryCount(any());
+
+        streamingIndexer = createRetryingIndexer(runId, tracker, null, 3);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            verify(mockTopic, times(1)).ack(message);
+            assertEquals(1, streamingIndexer.getErrors().size());
+        });
+        assertEquals("RETRY_TRACKING_FAILED", streamingIndexer.getErrors().get(0).errorType());
     }
 
     /**
@@ -779,8 +890,6 @@ class AbstractBatchIndexerTest {
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
         messagePattern = "Batch 0-2 could not be processed and is tried again; .*")
-    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Moving batch to DLQ after max retries: 0-2")
     @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*StreamingTestBatchIndexer",
         messagePattern = "StreamingTestBatchIndexer stopped with ERROR")
     void aMoveTheDeadLetterQueueRefusesEndsTheIndexerInError() throws Exception {

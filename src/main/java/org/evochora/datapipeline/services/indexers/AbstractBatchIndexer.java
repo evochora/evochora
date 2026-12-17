@@ -264,28 +264,26 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         if (required.contains(ComponentType.IDEMPOTENCY)) {
             @SuppressWarnings("unchecked")
             IIdempotencyTracker<String> tracker = (IIdempotencyTracker<String>) getRequiredResource("idempotency", IIdempotencyTracker.class);
-            String indexerClass = this.getClass().getSimpleName();
-            builder.withIdempotency(new IdempotencyComponent(tracker, indexerClass));
+            builder.withIdempotency(new IdempotencyComponent(tracker, topic.getConsumerGroup()));
         }
         // OPTIONAL idempotency component - graceful skip if resource missing
         else if (optional.contains(ComponentType.IDEMPOTENCY)) {
             getOptionalResource("idempotency", IIdempotencyTracker.class).ifPresent(rawTracker -> {
                 @SuppressWarnings("unchecked")
                 IIdempotencyTracker<String> tracker = (IIdempotencyTracker<String>) rawTracker;
-                String indexerClass = this.getClass().getSimpleName();
-                builder.withIdempotency(new IdempotencyComponent(tracker, indexerClass));
+                builder.withIdempotency(new IdempotencyComponent(tracker, topic.getConsumerGroup()));
             });
         }
 
         // Component 3: Retry count
         // Created for RETRY_COUNT and for DLQ, which counts with it
         RetryCountComponent retryCount = null;
-        String indexerClass = this.getClass().getSimpleName();
+        String consumerGroup = topic.getConsumerGroup();
         if (required.contains(ComponentType.RETRY_COUNT) || required.contains(ComponentType.DLQ)) {
-            retryCount = new RetryCountComponent(getRequiredResource("retryTracker", IRetryTracker.class), indexerClass);
+            retryCount = new RetryCountComponent(getRequiredResource("retryTracker", IRetryTracker.class), consumerGroup);
         } else if (optional.contains(ComponentType.RETRY_COUNT) || optional.contains(ComponentType.DLQ)) {
             retryCount = getOptionalResource("retryTracker", IRetryTracker.class)
-                .map(tracker -> new RetryCountComponent(tracker, indexerClass))
+                .map(tracker -> new RetryCountComponent(tracker, consumerGroup))
                 .orElse(null);
         }
         builder.withRetryCount(retryCount);
@@ -296,7 +294,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         if (required.contains(ComponentType.DLQ)) {
             @SuppressWarnings("unchecked")
             IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) getRequiredResource("dlq", IDeadLetterQueueResource.class);
-            builder.withDlq(new DlqComponent<>(retryCount, dlq, requiredMaxRetries(), this.serviceName));
+            builder.withDlq(new DlqComponent<>(dlq, requiredMaxRetries(), this.serviceName));
         }
         // OPTIONAL DLQ component - graceful skip if resources missing
         else if (optional.contains(ComponentType.DLQ)) {
@@ -305,7 +303,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
                 if (retryCount != null) {
                     @SuppressWarnings("unchecked")
                     IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) dlqOpt.get();
-                    builder.withDlq(new DlqComponent<>(retryCount, dlq, requiredMaxRetries(), this.serviceName));
+                    builder.withDlq(new DlqComponent<>(dlq, requiredMaxRetries(), this.serviceName));
                 } else {
                     log.warn("DLQ resource configured but retryTracker missing - DLQ component not created (poison messages will rotate indefinitely)");
                 }
@@ -533,13 +531,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             int failures = reportBatchFailure(batch, e);
 
             if (components != null && components.dlq != null && components.dlq.shouldMoveToDlq(failures)) {
-                log.warn("Moving batch to DLQ after max retries: {}", tickRange(batch));
                 @SuppressWarnings("unchecked")
                 DlqComponent<BatchInfo, ACK> dlqComponent = (DlqComponent<BatchInfo, ACK>) components.dlq;
                 try {
                     // Any other failure of the move ends the indexer: the batch could be neither
                     // indexed nor given up
-                    dlqComponent.moveToDlq(msg, e, batchId, tickRange(batch));
+                    dlqComponent.moveToDlq(msg, e, failures);
                 } catch (InterruptedException ie) {
                     log.debug("Interrupted while moving batch to DLQ: {}", batchId);
                     throw ie;
@@ -547,6 +544,15 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
                 topic.ack(msg);  // ACK original - now in DLQ
                 batchesProcessed.incrementAndGet();  // Count as processed
                 batchesMovedToDlq.incrementAndGet();  // Track DLQ moves
+                log.warn("Moved batch {} to the dead letter queue after {} failed attempts: {}",
+                    tickRange(batch), failures, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+                recordError("BATCH_MOVED_TO_DLQ", "Batch moved to the dead letter queue",
+                    "BatchId: " + batchId + ", Failures: " + failures + ", Error: " + CauseChain.messages(e));
+                try {
+                    components.retryCount.clearAfterMoveToDlq(batchId);
+                } catch (Exception trackerFailure) {
+                    reportRetryTrackingFailure("clear the count of", batch, trackerFailure);
+                }
                 return;
             }
 
@@ -565,7 +571,9 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * <p>
      * With a retry count component the first failure is a WARN with a recorded error, and a
      * further one is logged at DEBUG only. Without one the indexer cannot tell a first failure
-     * from a repeated one, and every failure is a WARN with a recorded error.
+     * from a repeated one, and every failure is a WARN with a recorded error. A failure the retry
+     * tracker cannot count is reported as one without a retry count component, after the
+     * tracker's own failure.
      * <p>
      * The lines name the batch by its tick range and the WARN carries only the outermost message
      * of the cause; the recorded error carries the storage path and the whole cause chain, and so
@@ -574,17 +582,24 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * @param batch the batch that failed
      * @param e     the cause of the failure
      * @return the number of failures of the batch, as the retry count component counts them;
-     *         0 without a retry count component
+     *         0 without a retry count component or when the tracker cannot count the failure,
+     *         which never moves the batch to a dead letter queue
      */
     private int reportBatchFailure(BatchInfo batch, Exception e) {
         String batchId = batch.getStoragePath();
         String details = "BatchId: " + batchId + ", Error: " + CauseChain.messages(e);
         if (components == null || components.retryCount == null) {
-            log.warn("Failed to process batch (will be redelivered after claimTimeout): {}: {}", tickRange(batch), e.getMessage());
-            recordError("BATCH_PROCESSING_FAILED", "Batch processing failed", details);
+            reportUncountedBatchFailure(batch, e, details);
             return 0;
         }
-        int failures = components.retryCount.recordFailure(batchId);
+        int failures;
+        try {
+            failures = components.retryCount.recordFailure(batchId);
+        } catch (Exception trackerFailure) {
+            reportRetryTrackingFailure("count the failure of", batch, trackerFailure);
+            reportUncountedBatchFailure(batch, e, details);
+            return 0;
+        }
         if (failures == 1) {
             log.warn("Batch {} could not be processed and is tried again; until then it is missing in the index: {}",
                 tickRange(batch), e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
@@ -593,6 +608,38 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             log.debug("Batch {} failed again ({} failures): {}", tickRange(batch), failures, CauseChain.messages(e));
         }
         return failures;
+    }
+
+    /**
+     * Reports a failed attempt at a batch whose failures are not counted, as a WARN with a
+     * recorded error at every attempt.
+     *
+     * @param batch   the batch that failed
+     * @param e       the cause of the failure
+     * @param details the details of the recorded error
+     */
+    private void reportUncountedBatchFailure(BatchInfo batch, Exception e, String details) {
+        log.warn("Failed to process batch (will be redelivered after claimTimeout): {}: {}", tickRange(batch), e.getMessage());
+        recordError("BATCH_PROCESSING_FAILED", "Batch processing failed", details);
+    }
+
+    /**
+     * Reports that the retry tracker failed, as a WARN with a recorded error. The indexer goes on:
+     * what the tracker could not do is left undone, and no count is made up in its place.
+     * <p>
+     * An interrupt the tracker reports is kept on the thread, so that the indexer stops.
+     *
+     * @param operation what the tracker was to do, such as {@code "count the failure of"}
+     * @param batch     the batch the tracker was asked about
+     * @param e         the tracker's failure
+     */
+    private void reportRetryTrackingFailure(String operation, BatchInfo batch, Exception e) {
+        if (e instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+        }
+        log.warn("The retry tracker could not {} batch {}: {}", operation, tickRange(batch), e.getMessage());
+        recordError("RETRY_TRACKING_FAILED", "Retry tracking failed",
+            "BatchId: " + batch.getStoragePath() + ", Error: " + CauseChain.messages(e));
     }
 
     /**
@@ -735,13 +782,36 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
                 components.idempotency.markProcessed(completed.batchId());
             }
             if (components != null && components.retryCount != null) {
-                int failures = components.retryCount.failureCount(completed.batchId());
-                if (failures > 0) {
-                    log.info("Batch {} was processed after {} failed attempts",
-                        tickRange(batchMsg.payload()), failures);
-                    components.retryCount.clear(completed.batchId());
-                }
+                clearRetryCount(batchMsg.payload(), completed.batchId());
             }
+        }
+    }
+
+    /**
+     * Forgets the failures of a processed batch and, if it had failed before, reports that it is
+     * processed now. A failure of the retry tracker is reported, and what it could not do is left
+     * undone: without the count the INFO line is left out, and an uncleared count stays until the
+     * tracker evicts it.
+     *
+     * @param batch   the processed batch
+     * @param batchId the batch identifier, its storage path
+     */
+    private void clearRetryCount(BatchInfo batch, String batchId) {
+        int failures;
+        try {
+            failures = components.retryCount.failureCount(batchId);
+        } catch (Exception trackerFailure) {
+            reportRetryTrackingFailure("read the count of", batch, trackerFailure);
+            return;
+        }
+        if (failures == 0) {
+            return;
+        }
+        log.info("Batch {} was processed after {} failed attempts", tickRange(batch), failures);
+        try {
+            components.retryCount.clear(batchId);
+        } catch (Exception trackerFailure) {
+            reportRetryTrackingFailure("clear the count of", batch, trackerFailure);
         }
     }
 

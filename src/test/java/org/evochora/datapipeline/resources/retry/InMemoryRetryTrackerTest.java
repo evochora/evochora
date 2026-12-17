@@ -163,7 +163,7 @@ class InMemoryRetryTrackerTest {
         
         // Verify cleanup worked (both entries removed)
         assertThat(metrics.get("tracked_messages")).isEqualTo(0);
-        assertThat(metrics.get("dlq_moved_count")).isEqualTo(1);
+        assertThat(metrics.get("dlq_moved_count")).isEqualTo(1L);
         assertThat(metrics.get("total_retries")).isEqualTo(3L);  // 2 + 1 increments
     }
     
@@ -203,13 +203,49 @@ class InMemoryRetryTrackerTest {
         assertThat(metrics.get("capacity_utilization_percent")).isEqualTo(100.0);
     }
 
+    /**
+     * A message moved to the dead letter queue leaves its slot behind; when that slot comes up
+     * for eviction, it does not take the newer count of the same message with it.
+     */
+    @Test
+    void aMessageMovedToTheDlqCannotEraseANewerCountThroughItsOldSlot() throws Exception {
+        InMemoryRetryTracker smallTracker = tracker(3);
+        smallTracker.incrementAndGetRetryCount("batch-a");
+        smallTracker.markMovedToDlq("batch-a");
+        smallTracker.incrementAndGetRetryCount("batch-a");
+        smallTracker.incrementAndGetRetryCount("batch-b");
+
+        // The ring wraps to the slot batch-a had before it was moved
+        smallTracker.incrementAndGetRetryCount("batch-c");
+
+        assertThat(smallTracker.getRetryCount("batch-a")).isEqualTo(1);
+    }
+
+    /**
+     * A message whose count was cleared leaves its slot behind; when that slot comes up for
+     * eviction, it does not take the newer count of the same message with it.
+     */
+    @Test
+    void aClearedMessageCannotEraseANewerCountThroughItsOldSlot() throws Exception {
+        InMemoryRetryTracker smallTracker = tracker(3);
+        smallTracker.incrementAndGetRetryCount("batch-a");
+        smallTracker.resetRetryCount("batch-a");
+        smallTracker.incrementAndGetRetryCount("batch-a");
+        smallTracker.incrementAndGetRetryCount("batch-b");
+
+        // The ring wraps to the slot batch-a had before it was cleared
+        smallTracker.incrementAndGetRetryCount("batch-c");
+
+        assertThat(smallTracker.getRetryCount("batch-a")).isEqualTo(1);
+    }
+
     /** The estimate is the measured size of an entry, once per key. */
     @Test
     void theEstimateIsMaxKeysTimesTheMeasuredSizeOfAnEntry() {
         InMemoryRetryTracker configured = new InMemoryRetryTracker("indexer-retry",
             ConfigFactory.parseString("maxKeys = 1000, initialCapacity = 1000"));
 
-        assertThat(configured.estimateWorstCaseMemory(null).getFirst().estimatedBytes()).isEqualTo(1000L * 330);
+        assertThat(configured.estimateWorstCaseMemory(null).getFirst().estimatedBytes()).isEqualTo(1000L * 270);
     }
 
     /** A tracker of the given size, built from its configuration as the program builds it. */

@@ -68,7 +68,6 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     private final BrokerSession connection;
     /** The session the consumer was created on: another session needs another consumer. */
     private volatile Session consumerSession;
-    private final String consumerGroup; // The base name for the subscription
     
     // Volatile and lazily initialized to ensure thread-safety and robustness
     // against out-of-order calls to setSimulationRun()
@@ -93,7 +92,6 @@ public class ArtemisTopicReaderDelegate<T extends Message>
      */
     public ArtemisTopicReaderDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
-        this.consumerGroup = context.parameters().get("consumerGroup");
         // INDIVIDUAL_ACKNOWLEDGE: each message is confirmed by itself, when it has been processed
         this.connection = parent.newSession(false, ActiveMQJMSConstants.INDIVIDUAL_ACKNOWLEDGE);
 
@@ -400,15 +398,16 @@ public class ArtemisTopicReaderDelegate<T extends Message>
      * <p>
      * Recovers the session on the caller's thread, as {@link #recover()} does: every message of
      * this reader that is not acknowledged is delivered again after the broker's redelivery delay,
-     * the released one among them. If the broker cannot be reached, the release is given up: the
-     * broker delivers the messages again when the session ends.
+     * the released one among them. If the broker does not take the recovery, the reader gives up
+     * its consumer, as {@link #recover()} describes: the broker then delivers every message the
+     * consumer held again, and the reader subscribes anew at its next poll.
      */
     @Override
     protected void releaseMessage(jakarta.jms.Message message) {
         try {
             recover();
         } catch (JMSException e) {
-            log.debug("Release failed, the message is delivered again when the session ends: topic={}, subscription={}: {}",
+            log.debug("Release failed, the consumer is given up and its messages are delivered again: topic={}, subscription={}: {}",
                 activeTopicName, activeSubscriptionName, CauseChain.messages(e));
         }
     }
@@ -430,15 +429,6 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         return activeSubscriptionName;
     }
 
-    /**
-     * Returns the consumer group this reader reads for, as its binding names it.
-     *
-     * @return the consumer group
-     */
-    String getConsumerGroup() {
-        return consumerGroup;
-    }
-    
     /**
      * Checks if this reader has a stuck message: whether the oldest message it holds without
      * acknowledgment was received before the given threshold.
@@ -464,8 +454,12 @@ public class ArtemisTopicReaderDelegate<T extends Message>
      * when a message is released. This forgets every held
      * message and calls {@link Session#recover()}, which tells the broker to redeliver
      * all unacknowledged messages in this session.
+     * <p>
+     * If the broker does not take the recovery, the reader gives up its consumer: the broker
+     * delivers every message of a closed consumer again, so the forgotten messages are not left
+     * unacknowledged with no one to recover them, and the next receive subscribes anew.
      *
-     * @throws JMSException if session recovery fails
+     * @throws JMSException if session recovery fails; the consumer is given up by then
      */
     synchronized void recover() throws JMSException {
         // Forgotten before the recovery: a message the reader receives in between is delivered
@@ -477,7 +471,12 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // connection the broker has put them back already.
         Session open = connection.current();
         if (open != null && open == consumerSession) {
-            open.recover();
+            try {
+                open.recover();
+            } catch (JMSException e) {
+                invalidateConsumer();
+                throw e;
+            }
         }
         
         log.debug("Session recovered for Artemis reader (topic: {}, subscription: {})", activeTopicName, activeSubscriptionName);

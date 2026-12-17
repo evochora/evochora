@@ -89,6 +89,17 @@ public interface ITopicReader<T extends Message, ACK> extends ISimulationRunAwar
     void ack(TopicMessage<T, ACK> message);
 
     /**
+     * Returns the consumer group this reader reads for, as its binding names it.
+     * <p>
+     * The readers of one consumer group compete for the messages of the topic: each message is
+     * handed to one of them. What these readers share about a message, such as how often it
+     * failed or whether it was processed, belongs to the group.
+     *
+     * @return the consumer group, never null or blank
+     */
+    String getConsumerGroup();
+
+    /**
      * Tells the topic that the caller did not process a message it received.
      * <p>
      * The topic may hand the message out again sooner than its claim timeout. This is a hint:

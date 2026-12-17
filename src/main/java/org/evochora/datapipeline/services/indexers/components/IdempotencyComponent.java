@@ -36,28 +36,30 @@ public class IdempotencyComponent {
     private static final Logger log = LoggerFactory.getLogger(IdempotencyComponent.class);
     
     private final IIdempotencyTracker<String> tracker;
-    private final String indexerClass;
+    private final String consumerGroup;
     
     /**
      * Creates idempotency component.
      * <p>
-     * The indexer class name is used to scope the idempotency tracking
-     * (e.g., "DummyIndexer", "EnvironmentIndexer"). This allows different
-     * indexers to track the same batch IDs independently.
+     * The consumer group of the indexer's topic reader scopes the idempotency tracking: the
+     * readers of one group compete for the batches, and each batch is processed once for the
+     * group. Consumer groups that share the tracker resource track the same batch IDs
+     * independently.
      *
      * @param tracker Database capability for idempotency tracking (must not be null)
-     * @param indexerClass Class name of the indexer for tracking scope (must not be null/blank)
-     * @throws IllegalArgumentException if tracker is null or indexerClass is null/blank
+     * @param consumerGroup Consumer group of the indexer's topic reader, the tracking scope
+     *                      (must not be null/blank)
+     * @throws IllegalArgumentException if tracker is null or consumerGroup is null/blank
      */
-    public IdempotencyComponent(IIdempotencyTracker<String> tracker, String indexerClass) {
+    public IdempotencyComponent(IIdempotencyTracker<String> tracker, String consumerGroup) {
         if (tracker == null) {
             throw new IllegalArgumentException("Tracker must not be null");
         }
-        if (indexerClass == null || indexerClass.isBlank()) {
-            throw new IllegalArgumentException("Indexer class must not be null or blank");
+        if (consumerGroup == null || consumerGroup.isBlank()) {
+            throw new IllegalArgumentException("Consumer group must not be null or blank");
         }
         this.tracker = tracker;
-        this.indexerClass = indexerClass;
+        this.consumerGroup = consumerGroup;
     }
     
     /**
@@ -79,8 +81,8 @@ public class IdempotencyComponent {
         }
         
         try {
-            // Use indexerClass as scope to allow different indexers to track independently
-            String scopedKey = indexerClass + ":" + batchId;
+            // Scoped by the consumer group, so that consumer groups track independently
+            String scopedKey = consumerGroup + ":" + batchId;
             return tracker.isProcessed(scopedKey);
         } catch (Exception e) {
             // If tracker fails, assume NOT processed (safe default)
@@ -114,8 +116,8 @@ public class IdempotencyComponent {
         }
         
         try {
-            // Use indexerClass as scope to allow different indexers to track independently
-            String scopedKey = indexerClass + ":" + batchId;
+            // Scoped by the consumer group, so that consumer groups track independently
+            String scopedKey = consumerGroup + ":" + batchId;
             tracker.markProcessed(scopedKey);
         } catch (Exception e) {
             // If marking fails, log but continue (not critical)

@@ -56,8 +56,9 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
 
     /**
      * Bytes one tracked key takes on the heap, with its ring buffer slot and its {@link HashSet}
-     * entry, for keys as the batch indexers form them: the indexer's class name and the storage
-     * path of a batch. Measured; other keys take another size.
+     * entry, for keys as the batch indexers form them: the consumer group and the storage path of
+     * a batch. Measured with keys that carried the indexer's class name in place of the group,
+     * which is no shorter than the shipped consumer groups; other keys take another size.
      */
     private static final long BYTES_PER_KEY = 224;
 

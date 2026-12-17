@@ -8,7 +8,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -16,18 +20,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link RetryCountComponent}: the counts are kept per indexer, and a tracker that
- * fails does not stop the indexer.
+ * Unit tests for {@link RetryCountComponent}: the counts are kept per consumer group, and a
+ * tracker that fails is not hidden behind a made-up count.
  */
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)
 class RetryCountComponentTest {
 
     @Test
-    void indexersSharingATrackerCountApart() {
+    void consumerGroupsSharingATrackerCountApart() throws Exception {
         IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"));
-        RetryCountComponent environment = new RetryCountComponent(tracker, "EnvironmentIndexer");
-        RetryCountComponent organism = new RetryCountComponent(tracker, "OrganismIndexer");
+        RetryCountComponent environment = new RetryCountComponent(tracker, "environment");
+        RetryCountComponent organism = new RetryCountComponent(tracker, "organism");
 
         assertThat(environment.recordFailure("run/batch-1")).isEqualTo(1);
         assertThat(environment.recordFailure("run/batch-1")).isEqualTo(2);
@@ -40,51 +44,52 @@ class RetryCountComponentTest {
     }
 
     @Test
-    void theInstancesOfOneIndexerCountTogether() {
+    void theReadersOfOneConsumerGroupCountTogether() throws Exception {
         IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"));
-        RetryCountComponent first = new RetryCountComponent(tracker, "EnvironmentIndexer");
-        RetryCountComponent second = new RetryCountComponent(tracker, "EnvironmentIndexer");
+        RetryCountComponent first = new RetryCountComponent(tracker, "environment");
+        RetryCountComponent second = new RetryCountComponent(tracker, "environment");
 
         first.recordFailure("run/batch-1");
 
         assertThat(second.recordFailure("run/batch-1")).isEqualTo(2);
     }
 
+    /** A batch keeps one slot of the tracker however often it fails, so its count is never lost to its own failures. */
+    @Test
+    void aBatchThatKeepsFailingKeepsItsCount() throws Exception {
+        IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 3, initialCapacity = 3"));
+        RetryCountComponent count = new RetryCountComponent(tracker, "environment");
+        List<Integer> answers = new ArrayList<>();
+
+        for (int i = 0; i < 6; i++) {
+            answers.add(count.recordFailure("run/raw/batch-1.pb"));
+        }
+
+        assertThat(answers).containsExactly(1, 2, 3, 4, 5, 6);
+    }
+
     @Test
     void aMovedBatchIsMarkedAtTheTracker() throws Exception {
         IRetryTracker tracker = mock(IRetryTracker.class);
 
-        new RetryCountComponent(tracker, "EnvironmentIndexer").clearAfterMoveToDlq("run/batch-1");
+        new RetryCountComponent(tracker, "environment").clearAfterMoveToDlq("run/batch-1");
 
-        verify(tracker).markMovedToDlq("EnvironmentIndexer:run/batch-1");
+        verify(tracker).markMovedToDlq("environment:run/batch-1");
     }
 
     @Test
-    void aFailureTheTrackerCannotRecordCountsAsTheFirst() throws Exception {
+    void aFailingTrackerIsLetThroughByEveryOperation() throws Exception {
         IRetryTracker tracker = mock(IRetryTracker.class);
-        when(tracker.incrementAndGetRetryCount(anyString())).thenThrow(new IllegalStateException("tracker down"));
+        IllegalStateException down = new IllegalStateException("tracker down");
+        when(tracker.incrementAndGetRetryCount(anyString())).thenThrow(down);
+        when(tracker.getRetryCount(anyString())).thenThrow(down);
+        doThrow(down).when(tracker).resetRetryCount(anyString());
+        doThrow(down).when(tracker).markMovedToDlq(anyString());
+        RetryCountComponent component = new RetryCountComponent(tracker, "environment");
 
-        assertThat(new RetryCountComponent(tracker, "EnvironmentIndexer").recordFailure("run/batch-1")).isEqualTo(1);
-    }
-
-    @Test
-    void aCountTheTrackerCannotReadIsZero() throws Exception {
-        IRetryTracker tracker = mock(IRetryTracker.class);
-        when(tracker.getRetryCount(anyString())).thenThrow(new IllegalStateException("tracker down"));
-
-        assertThat(new RetryCountComponent(tracker, "EnvironmentIndexer").failureCount("run/batch-1")).isZero();
-    }
-
-    @Test
-    void aClearTheTrackerRefusesDoesNotThrow() throws Exception {
-        IRetryTracker tracker = mock(IRetryTracker.class);
-        doThrow(new IllegalStateException("tracker down")).when(tracker).resetRetryCount(anyString());
-        doThrow(new IllegalStateException("tracker down")).when(tracker).markMovedToDlq(anyString());
-        RetryCountComponent component = new RetryCountComponent(tracker, "EnvironmentIndexer");
-
-        component.clear("run/batch-1");
-        component.clearAfterMoveToDlq("run/batch-1");
-
-        verify(tracker).resetRetryCount("EnvironmentIndexer:run/batch-1");
+        assertThatThrownBy(() -> component.recordFailure("run/batch-1")).isSameAs(down);
+        assertThatThrownBy(() -> component.failureCount("run/batch-1")).isSameAs(down);
+        assertThatThrownBy(() -> component.clear("run/batch-1")).isSameAs(down);
+        assertThatThrownBy(() -> component.clearAfterMoveToDlq("run/batch-1")).isSameAs(down);
     }
 }
