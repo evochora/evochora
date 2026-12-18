@@ -585,7 +585,9 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * further one is logged at DEBUG only. Without one the indexer cannot tell a first failure
      * from a repeated one, and every failure is a WARN with a recorded error. A failure the retry
      * tracker cannot count is reported as one without a retry count component, after the
-     * tracker's own failure.
+     * tracker's own failure. A failure at which the batch is moved to the dead letter queue is
+     * not reported here: the caller reports the move, so that a batch moved at its first failure
+     * is not said to be tried again.
      * <p>
      * The lines name the batch by its tick range and the WARN carries only the outermost message
      * of the cause; the recorded error carries the storage path and the whole cause chain, and so

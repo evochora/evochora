@@ -385,13 +385,14 @@ class MetadataPersistenceServiceTest {
             .thenReturn(batchOf(committed, metadata));
         when(mockInputQueue.getResourceName()).thenReturn("metadata-queue");
         doThrow(new IOException("Storage failure")).when(mockStorage).writeMessage(anyString(), any());
-        when(mockDLQ.offer(any())).thenReturn(true);
+        // A queue that holds its writers back while it is full cannot refuse and has no offer
+        lenient().when(mockDLQ.offer(any())).thenThrow(new UnsupportedOperationException("no offer"));
 
         service.start();
 
         await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
         verify(mockStorage, times(3)).writeMessage("sim-456/raw/metadata.pb", metadata);
-        verify(mockDLQ).offer(argThat(dlqMsg ->
+        verify(mockDLQ).put(argThat(dlqMsg ->
             dlqMsg.getMessageType().equals("SimulationMetadata")
                 && dlqMsg.getMetadataOrDefault("simulationRunId", "").equals("sim-456")
                 && dlqMsg.getFailureReason().contains("Storage failure")));
@@ -404,15 +405,15 @@ class MetadataPersistenceServiceTest {
     }
 
     /**
-     * A dead letter queue that refuses the metadata leaves no record of a move: only the first
-     * failure and the full queue are recorded.
+     * A dead letter queue that fails to take the metadata ends the service in ERROR: the metadata
+     * is not committed out of its queue, and no move is recorded.
      */
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata of run sim-457 could not be written and is tried again; .*")
-    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
-               messagePattern = "DLQ is full, failed metadata lost for simulation sim-457")
-    void aDeadLetterQueueThatRefusesTheMetadataIsNotRecordedAsAMove() throws Exception {
+    @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*MetadataPersistenceService.*",
+               messagePattern = "MetadataPersistenceService stopped with ERROR")
+    void aDeadLetterQueueThatFailsToTakeTheMetadataEndsTheServiceWithoutCommitting() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
         Config noRetry = ConfigFactory.parseMap(Map.of("maxRetries", 0, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
         service = new MetadataPersistenceService("test-metadata-persistence", noRetry, resources);
@@ -421,12 +422,13 @@ class MetadataPersistenceServiceTest {
             .thenReturn(batchOf(committed, createTestMetadata("sim-457")));
         when(mockInputQueue.getResourceName()).thenReturn("metadata-queue");
         doThrow(new IOException("Storage failure")).when(mockStorage).writeMessage(anyString(), any());
-        when(mockDLQ.offer(any())).thenReturn(false);
+        doThrow(new IllegalStateException("the queue is closed")).when(mockDLQ).put(any());
 
         service.start();
 
-        await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
-        assertEquals(List.of("METADATA_WRITE_FAILED", "DLQ_FULL"),
+        await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.ERROR);
+        assertFalse(committed.get(), "the metadata stays in its queue");
+        assertEquals(List.of("METADATA_WRITE_FAILED", "SERVICE_FAILED"),
             service.getErrors().stream().map(error -> error.errorType()).toList());
     }
 
@@ -436,7 +438,7 @@ class MetadataPersistenceServiceTest {
      */
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
-               messagePattern = "Metadata contains empty or null simulationRunId, sending to DLQ")
+               messagePattern = "Metadata without a simulation run ID handed to the dead letter queue")
     void withADeadLetterQueueMetadataWithoutARunIdIsHandedToIt() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
         Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
@@ -445,13 +447,12 @@ class MetadataPersistenceServiceTest {
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, SimulationMetadata.newBuilder().setInitialSeed(42).build()));
         when(mockInputQueue.getResourceName()).thenReturn("metadata-queue");
-        when(mockDLQ.offer(any())).thenReturn(true);
 
         service.start();
 
         await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
         verify(mockStorage, never()).writeMessage(anyString(), any());
-        verify(mockDLQ).offer(any(SystemContracts.DeadLetterMessage.class));
+        verify(mockDLQ).put(any(SystemContracts.DeadLetterMessage.class));
         assertTrue(committed.get(), "the message is committed once given up");
         assertEquals(1, service.getMetrics().get("metadata_failed").longValue());
         assertEquals("INVALID_SIMULATION_RUN_ID", service.getErrors().get(0).errorType());

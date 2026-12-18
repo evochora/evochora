@@ -208,14 +208,14 @@ public class MetadataPersistenceService extends AbstractService {
                         throw new IllegalStateException(
                             "The metadata carries no simulation run ID and can never be written");
                     }
-                    log.warn("Metadata contains empty or null simulationRunId, sending to DLQ");
+                    sendToDLQ(metadata, "Empty or null simulationRunId",
+                        new IllegalStateException("Empty or null simulationRunId"));
+                    log.warn("Metadata without a simulation run ID handed to the dead letter queue");
                     recordError(
                         "INVALID_SIMULATION_RUN_ID",
                         "Metadata contains empty or null simulationRunId",
                         "Cannot persist metadata without valid simulation run ID"
                     );
-                    sendToDLQ(metadata, "Empty or null simulationRunId",
-                        new IllegalStateException("Empty or null simulationRunId"));
                     metadataFailed.incrementAndGet();
                     batch.commit();
                     return;
@@ -314,90 +314,69 @@ public class MetadataPersistenceService extends AbstractService {
      * dead letter queue and, once the queue has accepted it, reports and records the move. Called
      * only with a dead letter queue.
      *
+     * @throws InterruptedException if the service is stopped while the dead letter queue is waited for
+     *
      * @param key storage key for the metadata file
      * @param metadata the metadata that could not be written
      * @param lastException the failure of the last attempt
      */
-    private void giveUp(String key, SimulationMetadata metadata, Exception lastException) {
-        if (sendToDLQ(metadata, lastException.getMessage(), lastException)) {
-            log.warn("Metadata of run {} given up after {} retries and moved to the dead letter queue",
-                metadata.getSimulationRunId(), maxRetries);
-            recordError(
-                "METADATA_MOVED_TO_DLQ",
-                "Metadata given up and moved to the dead letter queue",
-                String.format("Key: %s, Retries: %d, Exception: %s", key, maxRetries, lastException.getMessage())
-            );
-        }
+    private void giveUp(String key, SimulationMetadata metadata, Exception lastException) throws InterruptedException {
+        sendToDLQ(metadata, lastException.getMessage(), lastException);
+        log.warn("Metadata of run {} given up after {} retries and moved to the dead letter queue",
+            metadata.getSimulationRunId(), maxRetries);
+        recordError(
+            "METADATA_MOVED_TO_DLQ",
+            "Metadata given up and moved to the dead letter queue",
+            String.format("Key: %s, Retries: %d, Exception: %s", key, maxRetries, lastException.getMessage())
+        );
         metadataFailed.incrementAndGet();
     }
 
     /**
-     * Sends failed metadata to the dead letter queue for manual recovery. Called only with a
-     * dead letter queue. A queue that refuses the metadata, or cannot be reached, is logged and
-     * recorded here.
+     * Hands failed metadata to the dead letter queue and returns once the queue has accepted it:
+     * a queue that is full or disturbed is waited for. Called only with a dead letter queue.
      *
      * @param metadata the metadata that failed to persist
      * @param errorMessage description of the failure
      * @param exception the exception that caused the failure
-     * @return whether the dead letter queue accepted the metadata
+     * @throws InterruptedException if the service is stopped while the queue is waited for
      */
-    private boolean sendToDLQ(SimulationMetadata metadata, String errorMessage, Exception exception) {
-        try {
-            String simulationRunId = metadata.getSimulationRunId() != null ?
-                metadata.getSimulationRunId() : "UNKNOWN";
-            String storageKey = simulationRunId + "/raw/metadata.pb";
+    private void sendToDLQ(SimulationMetadata metadata, String errorMessage, Exception exception)
+            throws InterruptedException {
+        String simulationRunId = metadata.getSimulationRunId() != null ?
+            metadata.getSimulationRunId() : "UNKNOWN";
+        String storageKey = simulationRunId + "/raw/metadata.pb";
 
-            // Build stack trace
-            List<String> stackTraceLines = new ArrayList<>();
-            if (exception != null) {
-                for (StackTraceElement element : exception.getStackTrace()) {
-                    stackTraceLines.add(element.toString());
-                    if (stackTraceLines.size() >= 10) break; // Limit stack trace size
-                }
+        // Build stack trace
+        List<String> stackTraceLines = new ArrayList<>();
+        if (exception != null) {
+            for (StackTraceElement element : exception.getStackTrace()) {
+                stackTraceLines.add(element.toString());
+                if (stackTraceLines.size() >= 10) break; // Limit stack trace size
             }
-
-            // Get source queue name from IResource interface
-            String sourceQueue = inputQueue.getResourceName();
-
-            SystemContracts.DeadLetterMessage dlqMessage = SystemContracts.DeadLetterMessage.newBuilder()
-                .setOriginalMessage(ByteString.copyFrom(metadata.toByteArray()))
-                .setMessageType("SimulationMetadata")
-                .setFirstFailureTimeMs(System.currentTimeMillis())
-                .setLastFailureTimeMs(System.currentTimeMillis())
-                .setRetryCount(maxRetries)
-                .setFailureReason(errorMessage)
-                .setSourceService(serviceName)
-                .setSourceQueue(sourceQueue)
-                .addAllStackTraceLines(stackTraceLines)
-                .putMetadata("simulationRunId", simulationRunId)
-                .putMetadata("initialSeed", String.valueOf(metadata.getInitialSeed()))
-                .putMetadata("startTimeMs", String.valueOf(metadata.getStartTimeMs()))
-                .putMetadata("storageKey", storageKey)
-                .putMetadata("exceptionType", exception != null ? exception.getClass().getName() : "Unknown")
-                .build();
-
-            if (dlq.offer(dlqMessage)) {
-                log.info("Sent failed metadata to DLQ for simulation {}", simulationRunId);
-                return true;
-            } else {
-                log.warn("DLQ is full, failed metadata lost for simulation {}", simulationRunId);
-                recordError(
-                    "DLQ_FULL",
-                    "Dead letter queue is full, failed metadata lost",
-                    String.format("SimulationRunId: %s", simulationRunId)
-                );
-            }
-
-        } catch (Exception e) {
-            log.warn("Failed to send metadata to DLQ");
-            recordError(
-                "DLQ_SEND_FAILED",
-                "Failed to send metadata to dead letter queue",
-                String.format("SimulationRunId: %s, Exception: %s",
-                    metadata.getSimulationRunId(), e.getMessage())
-            );
         }
-        return false;
+
+        // Get source queue name from IResource interface
+        String sourceQueue = inputQueue.getResourceName();
+
+        SystemContracts.DeadLetterMessage dlqMessage = SystemContracts.DeadLetterMessage.newBuilder()
+            .setOriginalMessage(ByteString.copyFrom(metadata.toByteArray()))
+            .setMessageType("SimulationMetadata")
+            .setFirstFailureTimeMs(System.currentTimeMillis())
+            .setLastFailureTimeMs(System.currentTimeMillis())
+            .setRetryCount(maxRetries)
+            .setFailureReason(errorMessage)
+            .setSourceService(serviceName)
+            .setSourceQueue(sourceQueue)
+            .addAllStackTraceLines(stackTraceLines)
+            .putMetadata("simulationRunId", simulationRunId)
+            .putMetadata("initialSeed", String.valueOf(metadata.getInitialSeed()))
+            .putMetadata("startTimeMs", String.valueOf(metadata.getStartTimeMs()))
+            .putMetadata("storageKey", storageKey)
+            .putMetadata("exceptionType", exception != null ? exception.getClass().getName() : "Unknown")
+            .build();
+
+        dlq.put(dlqMessage);
     }
 
     /**
