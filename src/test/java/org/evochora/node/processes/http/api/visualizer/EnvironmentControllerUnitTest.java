@@ -50,14 +50,6 @@ import com.typesafe.config.ConfigFactory;
  * <strong>Note:</strong> CellWithCoordinates tests were removed as the API now returns
  * Protobuf binary instead of JSON. See EnvironmentControllerIntegrationTest for 
  * Protobuf response validation.
- * <p>
- * <strong>AGENTS.md Compliance:</strong>
- * <ul>
- *   <li>Tagged as @Tag("unit") - <0.2s runtime, no I/O</li>
- *   <li>No database dependencies - pure unit tests</li>
- *   <li>Inline test data - all test data constructed inline</li>
- *   <li>Fast execution - no external dependencies</li>
- * </ul>
  */
 @Tag("unit")
 @DisplayName("EnvironmentController Unit Tests")

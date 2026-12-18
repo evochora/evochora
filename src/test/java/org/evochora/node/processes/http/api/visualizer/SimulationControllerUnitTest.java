@@ -27,14 +27,6 @@ import static org.assertj.core.api.Assertions.*;
  *   <li>Route registration for /metadata and /ticks endpoints</li>
  *   <li>Configuration handling</li>
  * </ul>
- * <p>
- * <strong>AGENTS.md Compliance:</strong>
- * <ul>
- *   <li>Tagged as @Tag("unit") - <0.2s runtime, no I/O</li>
- *   <li>No database dependencies - pure unit tests</li>
- *   <li>Fast execution - no external dependencies</li>
- *   <li>LogWatchExtension ensures no unexpected WARN/ERROR logs</li>
- * </ul>
  */
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)
