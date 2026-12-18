@@ -85,7 +85,7 @@ jobs:
 
             ## How to work
 
-            1. Read the testing section of AGENTS.md, then the whole diff (`gh pr diff`) and as
+            1. Read .claude/rules/testing.md, then the whole diff (`gh pr diff`) and as
                much of the surrounding code as a suspicion needs.
             2. Collect suspected defects. Drop any you cannot tie to a concrete input or state.
             3. Confirm suspicions with probes: a short JUnit 5 test under src/test/java, tagged

@@ -78,7 +78,7 @@ jobs:
             ## Your Review Process
 
             1. First, read the project guidelines:
-               - Read AGENTS.md for general agent guidelines
+               - Read AGENTS.md for general agent guidelines, and the files under .claude/rules/ it names for the parts of the code the change touches
                - Read .agents/architecture-guidelines.md for the detailed architectural review checklist
 
             2. Then analyze the PR changes at: ${{ github.repository }}/pull/${{ github.event.pull_request.number }}

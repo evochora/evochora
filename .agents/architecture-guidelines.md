@@ -53,7 +53,7 @@ You will conduct comprehensive architectural reviews of the Evochora simulation 
 - **Assess** algorithmic complexity and identify potential bottlenecks
 
 ### 6. Documentation Standards
-- **Check** JavaDoc and comments against the documentation rules in `AGENTS.md` ("JavaDoc Requirements" and the rules beside it); they are the standard, this list does not add to them
+- **Check** JavaDoc and comments against the documentation rules in `.claude/rules/javadoc.md` and "Source Code Comments" in `AGENTS.md`; they are the standard, this list does not add to them
 - **Validate** that configuration options in reference.conf are documented
 - **Check** that deployment mode differences are clearly documented
 
@@ -62,7 +62,7 @@ You will conduct comprehensive architectural reviews of the Evochora simulation 
 - **Treat** an edit to that test as a design change requiring justification, not as a routine fix for a failing build
 
 ### 8. Compiler Structure
-- **Check** changes under `compiler/` against the Compiler section of `AGENTS.md`; `CompilerArchitectureRulesTest` enforces the structural part, and an edit to that test is a design change like an edit to `PackageDependencyRulesTest`
+- **Check** changes under `compiler/` against `.claude/rules/compiler.md`; `CompilerArchitectureRulesTest` enforces the structural part, and an edit to that test is a design change like an edit to `PackageDependencyRulesTest`
 - **Flag** a method or field on a phase class or a phase context that names a directive or a feature (`isInSourceChain`, `collectConstant`): the phase has learned a feature. A feature's results reach the artifact under a key the feature owns, not through a method the core provides for it
 - **Flag** a feature that recognises another feature through a string on a token, an AST node or an IR item, such as comparing a token value to a directive name
 - **Flag** a layout, linking or emission handler that reads anything but the IR and the instruction set; the symbol table, the AST and the tokens belong to the frontend
@@ -83,7 +83,7 @@ You will conduct comprehensive architectural reviews of the Evochora simulation 
 
 ## Design Judgement
 
-The requirements above catch known mistakes. Beyond them, judge whether the change is the right design, measured against "How decisions are made" in `AGENTS.md`. Ask of every change of substance:
+The requirements above catch known mistakes. Beyond them, judge whether the change is the right design, measured against "Decisions" in `AGENTS.md`. Ask of every change of substance:
 
 - **Simpler way**: Could the same result come from less code, fewer new types, or an existing abstraction extended instead of a new one introduced?
 - **Duplication**: Does the change rebuild something that already exists — a utility, a resource, a conversion, a parser? Search the code base before concluding either way.
