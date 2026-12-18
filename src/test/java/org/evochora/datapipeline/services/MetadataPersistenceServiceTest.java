@@ -85,7 +85,11 @@ class MetadataPersistenceServiceTest {
     void stopAServiceLeftRunning() {
         if (service != null
                 && (service.getCurrentState() == State.RUNNING || service.getCurrentState() == State.PAUSED)) {
-            service.stop();
+            try {
+                service.stop();
+            } catch (IllegalStateException endedByItself) {
+                // The service ended between the look at its state and the stop: nothing is left running
+            }
         }
     }
 
@@ -397,6 +401,33 @@ class MetadataPersistenceServiceTest {
         assertEquals(List.of("METADATA_WRITE_FAILED", "METADATA_MOVED_TO_DLQ"),
             service.getErrors().stream().map(error -> error.errorType()).toList(),
             "the first failure and the giving up are recorded under their own types");
+    }
+
+    /**
+     * A dead letter queue that refuses the metadata leaves no record of a move: only the first
+     * failure and the full queue are recorded.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
+               messagePattern = "Metadata of run sim-457 could not be written and is tried again; .*")
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
+               messagePattern = "DLQ is full, failed metadata lost for simulation sim-457")
+    void aDeadLetterQueueThatRefusesTheMetadataIsNotRecordedAsAMove() throws Exception {
+        resources.put("dlq", Collections.singletonList(mockDLQ));
+        Config noRetry = ConfigFactory.parseMap(Map.of("maxRetries", 0, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
+        service = new MetadataPersistenceService("test-metadata-persistence", noRetry, resources);
+        AtomicBoolean committed = new AtomicBoolean();
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
+            .thenReturn(batchOf(committed, createTestMetadata("sim-457")));
+        when(mockInputQueue.getResourceName()).thenReturn("metadata-queue");
+        doThrow(new IOException("Storage failure")).when(mockStorage).writeMessage(anyString(), any());
+        when(mockDLQ.offer(any())).thenReturn(false);
+
+        service.start();
+
+        await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
+        assertEquals(List.of("METADATA_WRITE_FAILED", "DLQ_FULL"),
+            service.getErrors().stream().map(error -> error.errorType()).toList());
     }
 
     /**

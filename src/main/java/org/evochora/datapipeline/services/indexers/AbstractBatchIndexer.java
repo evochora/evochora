@@ -533,6 +533,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             throw e;
 
         } catch (Exception e) {
+            if (CauseChain.isInterruptInduced(e)) {
+                // A stop broke the handling off, e.g. a read from a channel that an interrupt
+                // closes: that is no failure of the batch, which stays unacknowledged
+                log.debug("Interrupted while processing batch: {}", batchId);
+                throw new InterruptedException("Interrupted while processing batch " + batchId);
+            }
             // Transient error - reported, but the indexer goes on with other batches
             int failures = reportBatchFailure(batch, e);
 
@@ -605,6 +611,10 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             reportRetryTrackingFailure("count the failure of", batch, trackerFailure);
             reportUncountedBatchFailure(batch, e, details);
             return 0;
+        }
+        if (components.dlq != null && components.dlq.shouldMoveToDlq(failures)) {
+            // Not tried again: the move to the dead letter queue is its report
+            return failures;
         }
         if (failures == 1) {
             log.warn("Batch {} could not be processed and is tried again; until then it is missing in the index: {}",

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -693,8 +694,6 @@ class AbstractBatchIndexerTest {
      */
     @Test
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
-        messagePattern = "Batch 0-2 could not be processed and is tried again; .*")
-    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
         messagePattern = "Moved batch 0-2 to the dead letter queue after 1 failed attempts: Storage read failed")
     void withMaxRetriesOfZeroABatchIsMovedAtItsFirstFailure() throws Exception {
         String runId = "test-run-r08";
@@ -718,6 +717,46 @@ class AbstractBatchIndexerTest {
         });
         assertEquals(1L, dlq.getMetrics().get("total_messages_received").longValue());
         verify(mockTopic, never()).release(message);
+        // The batch is not tried again, so nothing says it is: the move is the only report
+        assertEquals(List.of("BATCH_MOVED_TO_DLQ"),
+            streamingIndexer.getErrors().stream().map(error -> error.errorType()).toList());
+    }
+
+    /**
+     * A stop that breaks off the handling of a batch is not a failure of the batch: it is not
+     * counted, not reported and, with {@code maxRetries = 0}, not moved to the dead letter queue.
+     */
+    @Test
+    void aStopThatBreaksOffTheHandlingOfABatchIsNotAFailureOfTheBatch() throws Exception {
+        String runId = "test-run-r09";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_r09.pb", 0, 2);
+        TopicMessage<BatchInfo, String> message = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-r09", "test-consumer", "ack-r09");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class))).thenReturn(message).thenAnswer(emptyPoll());
+        java.util.concurrent.CountDownLatch reading = new java.util.concurrent.CountDownLatch(1);
+        // A read that an interrupt breaks off the way it breaks off a read from a channel
+        doAnswer(invocation -> {
+            reading.countDown();
+            try {
+                new java.util.concurrent.CountDownLatch(1).await();
+            } catch (InterruptedException e) {
+                throw new java.nio.channels.ClosedByInterruptException();
+            }
+            return null;
+        }).when(mockStorage).forEachChunk(eq(StoragePath.of(batchInfo.getStoragePath())), any(), any());
+        IRetryTracker tracker = newRetryTracker();
+        NullDeadLetterQueue<BatchInfo> dlq = new NullDeadLetterQueue<>("indexer-dlq", ConfigFactory.empty());
+
+        streamingIndexer = createRetryingIndexer(runId, tracker, dlq, 0);
+        streamingIndexer.start();
+        assertTrue(reading.await(3, TimeUnit.SECONDS));
+        streamingIndexer.stop();
+
+        assertEquals(0L, dlq.getMetrics().get("total_messages_received").longValue(), "nothing is moved");
+        verify(mockTopic, never()).ack(message);
+        assertEquals(0, tracker.getRetryCount("test-group:batch_r09.pb"), "the stop is not counted");
+        assertEquals(0, streamingIndexer.getErrors().size());
     }
 
     /**

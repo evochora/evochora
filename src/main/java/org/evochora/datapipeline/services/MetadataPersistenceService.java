@@ -310,34 +310,38 @@ public class MetadataPersistenceService extends AbstractService {
     }
 
     /**
-     * Gives the metadata up after more than {@code maxRetries} failed attempts: records it and
-     * hands it to the dead letter queue. Called only with a dead letter queue.
+     * Gives the metadata up after more than {@code maxRetries} failed attempts: hands it to the
+     * dead letter queue and, once the queue has accepted it, reports and records the move. Called
+     * only with a dead letter queue.
      *
      * @param key storage key for the metadata file
      * @param metadata the metadata that could not be written
      * @param lastException the failure of the last attempt
      */
     private void giveUp(String key, SimulationMetadata metadata, Exception lastException) {
-        log.warn("Metadata of run {} given up after {} retries and moved to the dead letter queue",
-            metadata.getSimulationRunId(), maxRetries);
-        recordError(
-            "METADATA_MOVED_TO_DLQ",
-            "Metadata given up and moved to the dead letter queue",
-            String.format("Key: %s, Retries: %d, Exception: %s", key, maxRetries, lastException.getMessage())
-        );
-        sendToDLQ(metadata, lastException.getMessage(), lastException);
+        if (sendToDLQ(metadata, lastException.getMessage(), lastException)) {
+            log.warn("Metadata of run {} given up after {} retries and moved to the dead letter queue",
+                metadata.getSimulationRunId(), maxRetries);
+            recordError(
+                "METADATA_MOVED_TO_DLQ",
+                "Metadata given up and moved to the dead letter queue",
+                String.format("Key: %s, Retries: %d, Exception: %s", key, maxRetries, lastException.getMessage())
+            );
+        }
         metadataFailed.incrementAndGet();
     }
 
     /**
      * Sends failed metadata to the dead letter queue for manual recovery. Called only with a
-     * dead letter queue.
+     * dead letter queue. A queue that refuses the metadata, or cannot be reached, is logged and
+     * recorded here.
      *
      * @param metadata the metadata that failed to persist
      * @param errorMessage description of the failure
      * @param exception the exception that caused the failure
+     * @return whether the dead letter queue accepted the metadata
      */
-    private void sendToDLQ(SimulationMetadata metadata, String errorMessage, Exception exception) {
+    private boolean sendToDLQ(SimulationMetadata metadata, String errorMessage, Exception exception) {
         try {
             String simulationRunId = metadata.getSimulationRunId() != null ?
                 metadata.getSimulationRunId() : "UNKNOWN";
@@ -374,6 +378,7 @@ public class MetadataPersistenceService extends AbstractService {
 
             if (dlq.offer(dlqMessage)) {
                 log.info("Sent failed metadata to DLQ for simulation {}", simulationRunId);
+                return true;
             } else {
                 log.warn("DLQ is full, failed metadata lost for simulation {}", simulationRunId);
                 recordError(
@@ -392,6 +397,7 @@ public class MetadataPersistenceService extends AbstractService {
                     metadata.getSimulationRunId(), e.getMessage())
             );
         }
+        return false;
     }
 
     /**
