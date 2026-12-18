@@ -1,6 +1,8 @@
 package org.evochora.datapipeline.resources.topics;
 
 import java.time.Instant;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.jms.BytesMessage;
@@ -32,11 +34,25 @@ import com.google.protobuf.Message;
  * so every such delivery is reported with a warning. The message is delivered again until a
  * reader can read it; other messages are delivered in between.
  * <p>
- * <strong>Stuck Message Handling:</strong>
- * Tracks when messages are received (claimed). The parent {@link ArtemisTopicResource}
- * runs a watchdog thread that calls {@link #isStuck(Instant)} periodically. If a message
- * has been held too long without acknowledgment, {@link #recover()} is called to force
- * session recovery, causing the broker to redeliver the message to another consumer.
+ * <strong>Released and Stuck Messages:</strong>
+ * The session is recovered in two cases, and the broker then delivers every message of this
+ * reader that is not acknowledged again, after its redelivery delay, to this or another consumer
+ * of the group:
+ * <ul>
+ *   <li>The reader's own thread recovers it when the caller releases a message it did not
+ *       process ({@link #releaseMessage(jakarta.jms.Message)}).</li>
+ *   <li>The watchdog recovers it for a reader that holds a message longer than the claim timeout
+ *       without releasing it. The reader keeps, for every message it has received and not yet
+ *       acknowledged, the time it received it; the parent {@link ArtemisTopicResource} runs a
+ *       watchdog thread that calls {@link #isStuck(Instant)} periodically and, if the oldest of
+ *       these messages has been held too long, {@link #recover()}.</li>
+ * </ul>
+ * <p> A message is forgotten once the broker has taken its acknowledgment; one whose
+ * acknowledgment failed stays held. A recovery, and the loss or replacement
+ * of the consumer, forget all of them, since the broker delivers them again.
+ * <p>
+ * <strong>Thread Safety:</strong> the record of held messages is written by the thread that
+ * receives and acknowledges, and read and cleared by the watchdog thread.
  *
  * @param <T> The message type (must be a Protobuf {@link Message}).
  */
@@ -52,7 +68,6 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     private final BrokerSession connection;
     /** The session the consumer was created on: another session needs another consumer. */
     private volatile Session consumerSession;
-    private final String consumerGroup; // The base name for the subscription
     
     // Volatile and lazily initialized to ensure thread-safety and robustness
     // against out-of-order calls to setSimulationRun()
@@ -62,8 +77,12 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     private volatile String activeTopicName;
     private volatile String activeSubscriptionName;
     
-    // Stuck message tracking - volatile for watchdog thread visibility
-    private volatile Instant claimedAt;
+    /**
+     * The messages received and not yet acknowledged, with the time each was received. A message
+     * is its own key: it is the acknowledge token handed out with it, and Artemis compares its
+     * messages by identity.
+     */
+    private final Map<jakarta.jms.Message, Instant> heldMessages = new ConcurrentHashMap<>();
 
     /**
      * Creates a new Artemis reader delegate.
@@ -73,7 +92,6 @@ public class ArtemisTopicReaderDelegate<T extends Message>
      */
     public ArtemisTopicReaderDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
-        this.consumerGroup = context.parameters().get("consumerGroup");
         // INDIVIDUAL_ACKNOWLEDGE: each message is confirmed by itself, when it has been processed
         this.connection = parent.newSession(false, ActiveMQJMSConstants.INDIVIDUAL_ACKNOWLEDGE);
 
@@ -120,6 +138,8 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 recordError("CONSUMER_CLOSE_FAILED", "Failed to close an invalidated consumer",
                     "Subscription: " + activeSubscriptionName + ", Cause: " + e.getMessage());
             } finally {
+                // The broker delivers the messages of a closed consumer again
+                forgetHeldMessages();
                 this.consumer = null;
                 this.activeTopicName = null;
                 this.activeSubscriptionName = null;
@@ -143,7 +163,9 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     private synchronized void ensureConsumerInitialized() throws JMSException {
         final Session session = connection.get();
         if (session != consumerSession) {
-            // The consumer went with the connection it was on
+            // The consumer went with the connection it was on, and the broker delivers the
+            // messages it held again
+            forgetHeldMessages();
             this.consumer = null;
             this.activeTopicName = null;
             this.activeSubscriptionName = null;
@@ -286,8 +308,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                 return null;
             }
             
-            // Track claim time for stuck message detection
-            this.claimedAt = Instant.now();
+            heldMessages.put(message, Instant.now());
             
             if (message instanceof BytesMessage bytesMessage) {
                 // Read bytes
@@ -312,7 +333,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                     parent.recordUnreadableMessage();
 
                     session.recover();
-                    clearClaimTracking();
+                    forgetHeldMessages();
                     return null;
                 }
 
@@ -331,7 +352,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
                         + ", Type: " + message.getClass().getName());
                 parent.recordUnreadableMessage();
                 session.recover();
-                clearClaimTracking();
+                forgetHeldMessages();
                 return null;
             }
 
@@ -360,25 +381,42 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     protected void acknowledgeMessage(jakarta.jms.Message message) {
         try {
             message.acknowledge();
+            heldMessages.remove(message);
             // Record metrics (O(1) - AtomicLong increment)
             parent.recordAcknowledge();
         } catch (JMSException e) {
-            // ACK failures during shutdown are harmless - message will be redelivered.
-            // Consumers are idempotent, so redelivery on next startup is safe.
-            // Log at DEBUG to keep shutdown logs clean.
-            log.debug("ACK failed (will redeliver on restart): topic={}, subscription={}", 
+            // The message stays held: the broker has not taken the acknowledgment, so it is
+            // delivered again, after the claim timeout or when the session ends. Consumers are
+            // idempotent, so that is safe. At DEBUG, because this happens at every shutdown.
+            log.debug("ACK failed (the message is delivered again): topic={}, subscription={}",
                 activeTopicName, activeSubscriptionName);
-        } finally {
-            // Clear tracking regardless of ACK success
-            clearClaimTracking();
         }
     }
     
     /**
-     * Clears the claim tracking state after successful acknowledgment or recovery.
+     * {@inheritDoc}
+     * <p>
+     * Recovers the session on the caller's thread, as {@link #recover()} does: every message of
+     * this reader that is not acknowledged is delivered again after the broker's redelivery delay,
+     * the released one among them. If the broker does not take the recovery, the reader gives up
+     * its consumer, as {@link #recover()} describes: the broker then delivers every message the
+     * consumer held again, and the reader subscribes anew at its next poll.
      */
-    private void clearClaimTracking() {
-        this.claimedAt = null;
+    @Override
+    protected void releaseMessage(jakarta.jms.Message message) {
+        try {
+            recover();
+        } catch (JMSException e) {
+            log.debug("Release failed, the consumer is given up and its messages are delivered again: topic={}, subscription={}: {}",
+                activeTopicName, activeSubscriptionName, CauseChain.messages(e));
+        }
+    }
+
+    /**
+     * Forgets every held message, when the broker is to deliver all of them again.
+     */
+    private void forgetHeldMessages() {
+        heldMessages.clear();
     }
     
     /**
@@ -392,46 +430,53 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     }
 
     /**
-     * Returns the consumer group this reader reads for, as its binding names it.
-     *
-     * @return the consumer group
-     */
-    String getConsumerGroup() {
-        return consumerGroup;
-    }
-    
-    /**
-     * Checks if this reader has a stuck message.
+     * Checks if this reader has a stuck message: whether the oldest message it holds without
+     * acknowledgment was received before the given threshold.
      * <p>
-     * A message is considered stuck if it was received before the given threshold
-     * and has not been acknowledged.
+     * Called by the watchdog thread of the parent resource.
      *
      * @param threshold Messages received before this time are considered stuck
      * @return {@code true} if there is a stuck message
      */
     boolean isStuck(Instant threshold) {
-        Instant claimed = this.claimedAt;
-        return claimed != null && claimed.isBefore(threshold);
+        for (Instant receivedAt : heldMessages.values()) {
+            if (receivedAt.isBefore(threshold)) {
+                return true;
+            }
+        }
+        return false;
     }
     
     /**
      * Forces session recovery to trigger broker-side redelivery of unacknowledged messages.
      * <p>
-     * Called by the watchdog when a stuck message is detected. This clears the claim
-     * tracking and calls {@link Session#recover()}, which tells the broker to redeliver
+     * Called by the watchdog when a stuck message is detected, and on the reader's own thread
+     * when a message is released. This forgets every held
+     * message and calls {@link Session#recover()}, which tells the broker to redeliver
      * all unacknowledged messages in this session.
+     * <p>
+     * If the broker does not take the recovery, the reader gives up its consumer: the broker
+     * delivers every message of a closed consumer again, so the forgotten messages are not left
+     * unacknowledged with no one to recover them, and the next receive subscribes anew.
      *
-     * @throws JMSException if session recovery fails
+     * @throws JMSException if session recovery fails; the consumer is given up by then
      */
     synchronized void recover() throws JMSException {
-        // Clear tracking first (message will be redelivered)
-        clearClaimTracking();
+        // Forgotten before the recovery: a message the reader receives in between is delivered
+        // again and stays recorded until it is acknowledged, where the other order would forget
+        // a message delivered after the recovery
+        forgetHeldMessages();
 
         // Session.recover() marks all unacknowledged messages for redelivery. Without a
         // connection the broker has put them back already.
         Session open = connection.current();
         if (open != null && open == consumerSession) {
-            open.recover();
+            try {
+                open.recover();
+            } catch (JMSException e) {
+                invalidateConsumer();
+                throw e;
+            }
         }
         
         log.debug("Session recovered for Artemis reader (topic: {}, subscription: {})", activeTopicName, activeSubscriptionName);

@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <ul>
  *   <li>Implement {@link #receiveEnvelope(long, TimeUnit)} to read from the underlying topic</li>
  *   <li>Implement {@link #acknowledgeMessage(Object)} for technology-specific acknowledgment</li>
+ *   <li>Implement {@link #releaseMessage(Object)} for a message the caller did not process</li>
  *   <li>Optionally override {@link #onSimulationRunSet(String)} for run-specific setup (inherited from {@link AbstractTopicDelegate})</li>
  * </ul>
  *
@@ -88,6 +89,11 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
     }
     
     @Override
+    public final String getConsumerGroup() {
+        return consumerGroup;
+    }
+
+    @Override
     public final TopicMessage<T, ACK> receive() throws InterruptedException {
         ReceivedEnvelope<ACK> received = receiveEnvelope(0, null);  // Block indefinitely
         if (received == null) {
@@ -129,6 +135,19 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
         messagesAcknowledged.incrementAndGet();
     }
     
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Passes the message's token to {@link #releaseMessage(Object)}.
+     */
+    @Override
+    public final void release(TopicMessage<T, ACK> message) {
+        if (message == null) {
+            throw new NullPointerException("Message cannot be null");
+        }
+        releaseMessage(message.acknowledgeToken());
+    }
+
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
         super.addCustomMetrics(metrics);  // Parent's aggregate metrics
@@ -168,6 +187,17 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
      * @param acknowledgeToken The acknowledgment token.
      */
     protected abstract void acknowledgeMessage(ACK acknowledgeToken);
+
+    /**
+     * Releases a message that the caller did not process, using the implementation-specific token.
+     * <p>
+     * The subclass may let its topic hand the message out again sooner than the claim timeout, as
+     * {@link org.evochora.datapipeline.api.resources.topics.ITopicReader#release} describes, or do
+     * nothing, in which case the message comes again when its claim expires.
+     *
+     * @param acknowledgeToken The acknowledgment token of the message.
+     */
+    protected abstract void releaseMessage(ACK acknowledgeToken);
     
     /**
      * Unwraps a TopicEnvelope to extract the payload and create a TopicMessage.

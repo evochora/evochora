@@ -1,12 +1,12 @@
 package org.evochora.datapipeline.resources.idempotency;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IIdempotencyTracker;
 import org.evochora.datapipeline.resources.AbstractResource;
+import org.evochora.util.ConfigReader;
 
 import java.util.HashSet;
 import java.util.List;
@@ -39,8 +39,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>
  * <strong>Configuration Options:</strong>
  * <ul>
- *   <li><b>maxKeys</b>: Maximum number of keys to track (default: 5000000)</li>
- *   <li><b>initialCapacity</b>: Initial HashSet capacity (default: maxKeys)</li>
+ *   <li><b>maxKeys</b>: Maximum number of keys to track (required, at least 1)</li>
+ *   <li><b>initialCapacity</b>: Initial HashSet capacity (required, at least 1)</li>
  * </ul>
  * <p>
  * <strong>Limitations:</strong>
@@ -53,6 +53,14 @@ import java.util.concurrent.atomic.AtomicLong;
  * @param <K> The type of the idempotency key.
  */
 public class InMemoryIdempotencyTracker<K> extends AbstractResource implements IIdempotencyTracker<K>, IMemoryEstimatable {
+
+    /**
+     * Bytes one tracked key takes on the heap, with its ring buffer slot and its {@link HashSet}
+     * entry, for keys as the batch indexers form them: the consumer group and the storage path of
+     * a batch. Measured with keys that carried the indexer's class name in place of the group,
+     * which is no shorter than the shipped consumer groups; other keys take another size.
+     */
+    private static final long BYTES_PER_KEY = 224;
 
     // Ring buffer for FIFO eviction (explicit circular array)
     private final Object[] ringBuffer;
@@ -76,20 +84,15 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
      *
      * @param name    The resource name from configuration.
      * @param options The TypeSafe Config object containing tracker options.
+     * @throws IllegalArgumentException if {@code maxKeys} or {@code initialCapacity} is missing
+     *                                  or smaller than 1
      */
     public InMemoryIdempotencyTracker(String name, Config options) {
         super(name, options);
 
-        // Set defaults
-        Config defaults = ConfigFactory.parseMap(Map.of(
-            "maxKeys", 5_000_000,
-            "initialCapacity", 5_000_000
-        ));
-        Config config = options.withFallback(defaults);
-
-        // Parse configuration
-        this.maxKeys = config.getInt("maxKeys");
-        int initialCapacity = config.getInt("initialCapacity");
+        ConfigReader reader = new ConfigReader("Idempotency tracker '" + name + "'", options);
+        this.maxKeys = reader.requiredInt("maxKeys", 1);
+        int initialCapacity = reader.requiredInt("initialCapacity", 1);
 
         // Create ring buffer for FIFO eviction
         this.ringBuffer = new Object[maxKeys];
@@ -98,26 +101,14 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
         this.seen = new HashSet<>(initialCapacity);
     }
 
-    /**
-     * Test constructor for unit tests.
-     *
-     * @param maxKeys Maximum number of keys to track before FIFO eviction.
-     */
-    public InMemoryIdempotencyTracker(int maxKeys) {
-        super("test-tracker", ConfigFactory.empty());
-        this.maxKeys = maxKeys;
-
-        // Create ring buffer for FIFO eviction
-        this.ringBuffer = new Object[maxKeys];
-        
-        // Create HashSet for O(1) duplicate detection
-        this.seen = new HashSet<>(maxKeys);
-    }
-
     @Override
     public synchronized boolean isProcessed(K key) {
         totalChecks.incrementAndGet();
-        return seen.contains(key);
+        boolean processed = seen.contains(key);
+        if (processed) {
+            totalDuplicates.incrementAndGet();
+        }
+        return processed;
     }
 
     @Override
@@ -244,20 +235,19 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
      * <p>
      * Estimates memory for the idempotency tracker at full capacity.
      * <p>
-     * The estimate multiplies {@code maxKeys} by a fixed size per key, made up of one ring buffer
-     * reference and one {@link HashSet} entry.
+     * The estimate multiplies {@code maxKeys} by {@link #BYTES_PER_KEY}, the measured size of a
+     * key as the batch indexers form it, with its ring buffer slot and its {@link HashSet} entry.
      * <p>
      * This estimate is independent of simulation parameters since the tracker
      * has a fixed maximum size regardless of environment size.
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        // One ring buffer reference and one HashSet entry per key
-        long bytesPerKey = 32;
-        long totalBytes = (long) maxKeys * bytesPerKey;
-        
-        String explanation = String.format("%d maxKeys x ~32 bytes/key (ring buffer + HashSet)",
-            maxKeys);
+        long totalBytes = (long) maxKeys * BYTES_PER_KEY;
+
+        String explanation = String.format(
+            "%d maxKeys x %d bytes/key (keys of the batch indexers: consumer group and storage path)",
+            maxKeys, BYTES_PER_KEY);
         
         return List.of(new MemoryEstimate(
             getResourceName(),

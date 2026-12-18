@@ -308,6 +308,7 @@ class SimulationMetadataIntegrationTest {
                   options {
                     maxRetries = 3
                     retryBackoffMs = 100
+                    maxRetryBackoffMs = 1000
                   }
                 }
 

@@ -215,9 +215,8 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
             throw e;
         } catch (TimeoutException e) {
             log.error("Run discovery timeout after {}ms", maxPollDurationMs);
-            throw new RuntimeException("Run discovery timeout", e);  // Fatal → ERROR state
+            throw new RuntimeException("Run discovery timeout after " + maxPollDurationMs + "ms", e);  // Fatal → ERROR state
         } catch (Exception e) {
-            log.error("Failed to discover run: {}", e.getMessage());
             throw new RuntimeException("Run discovery failed", e);  // Fatal → ERROR state
         }
         
@@ -229,10 +228,9 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
             throw e;
         } catch (TimeoutException e) {
             log.error("Indexing timeout for run: {}", runId);
-            throw new RuntimeException("Indexing timeout", e);  // Fatal → ERROR state
+            throw new RuntimeException("Indexing timeout for run: " + runId, e);  // Fatal → ERROR state
         } catch (Exception e) {
-            log.error("Indexing failed for run: {}", runId);
-            throw new RuntimeException("Indexing failed", e);  // Fatal → ERROR state
+            throw new RuntimeException("Indexing failed for run: " + runId, e);  // Fatal → ERROR state
         }
     }
 }

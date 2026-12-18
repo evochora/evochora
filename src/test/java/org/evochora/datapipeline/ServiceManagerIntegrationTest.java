@@ -31,18 +31,13 @@ public class ServiceManagerIntegrationTest {
                   options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
                 }
                 "consumer-dlq" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue"
-                  options {
-                    capacity = 50
-                    primaryQueueName = "message-queue"
-                  }
+                  className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
                 }
                 "consumer-idempotency-tracker" {
                   className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
                   options {
-                    ttlSeconds = 3600
-                    cleanupThresholdMessages = 100
-                    cleanupIntervalSeconds = 60
+                    maxKeys = 1000
+                    initialCapacity = 1000
                   }
                 }
               }

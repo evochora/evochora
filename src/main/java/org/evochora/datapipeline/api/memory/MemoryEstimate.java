@@ -36,7 +36,7 @@ public record MemoryEstimate(
      */
     public enum Category {
         /**
-         * Queue resources (InMemoryBlockingQueue, DLQ).
+         * Queue resources (InMemoryBlockingQueue).
          * Peak: queue capacity × item size.
          */
         QUEUE("Queues"),
@@ -64,12 +64,6 @@ public record MemoryEstimate(
          * Peak: configured cache size + pending messages.
          */
         TOPIC("Topics"),
-        
-        /**
-         * JVM baseline overhead (thread stacks, class metadata, etc.).
-         * Fixed overhead independent of configuration.
-         */
-        JVM_OVERHEAD("JVM Overhead"),
 
         /**
          * Memory a component takes from the operating system outside the Java heap, such as the

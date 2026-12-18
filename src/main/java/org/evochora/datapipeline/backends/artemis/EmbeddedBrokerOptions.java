@@ -49,10 +49,11 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
      *
      * @param config the broker's options
      * @return the options as read
-     * @throws IllegalArgumentException if an option is missing, or journal retention or the
+     * @throws IllegalArgumentException if an option is missing, if journal retention or the
      *                                  network is enabled for a broker without persistence or
-     *                                  for one that does not force its writes to disk; the
-     *                                  message names the option
+     *                                  for one that does not force its writes to disk, or if
+     *                                  the memory limit of an address is below 1; the message
+     *                                  names the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static EmbeddedBrokerOptions fromConfig(Config config) {
@@ -95,9 +96,18 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
                 + "written would be missing, and nobody sends it again.");
         }
 
+        AddressSettings addressSettings = AddressSettings.read(reader);
+        if (addressSettings.maxSizeBytes() < 1) {
+            // Artemis takes -1 for an address without a limit, whose memory nothing bounds
+            throw new IllegalArgumentException(
+                AddressSettings.MAX_SIZE_BYTES + " must be at least 1, but was " + addressSettings.maxSizeBytes()
+                + " (broker serverId=" + serverId + "). An address holds messages in memory up to this limit "
+                + "and pages the rest to disk; without a limit its memory is not bounded.");
+        }
+
         return new EmbeddedBrokerOptions(serverId, reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
             network, persistenceEnabled, dataDirectory, forceWritesToDisk,
-            reader.requiredInt(MAX_DISK_USAGE), journalRetention, AddressSettings.read(reader));
+            reader.requiredInt(MAX_DISK_USAGE), journalRetention, addressSettings);
     }
 
     /**
@@ -155,7 +165,8 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
      *                          delivered again
      * @param redeliveryMultiplier the factor the delay grows by with every further delivery
      * @param maxRedeliveryDelayMs the milliseconds the delay grows to at most
-     * @param maxSizeBytes the bytes of messages an address holds in memory before it pages to disk
+     * @param maxSizeBytes the bytes of messages an address holds in memory before it pages to
+     *                     disk; at least 1, since an address without a limit is rejected
      * @param pageSizeBytes the bytes of one page file
      */
     record AddressSettings(long redeliveryDelayMs, double redeliveryMultiplier, long maxRedeliveryDelayMs,

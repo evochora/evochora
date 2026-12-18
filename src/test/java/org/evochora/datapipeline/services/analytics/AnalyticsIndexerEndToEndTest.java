@@ -210,7 +210,7 @@ class AnalyticsIndexerEndToEndTest {
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Plugin wrong failed, its table 'wrong' is not written in this "
         + "commit: at the recorded tick 0: Metric 'wrong' returned a row of table 'wrong' with the tick 10 for the "
         + "recorded tick 0")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to process batch .*Analytics commit failed for 1 of 2 tables")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Batch .* could not be processed and is tried again; until then it is missing in the index: .*Analytics commit failed for 1 of 2 tables")
     void aRowWithTheTickOfAnotherRecordedTickIsTheFailureOfItsPlugin() throws Exception {
         String runId = newRun(STEP);
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
@@ -236,7 +236,7 @@ class AnalyticsIndexerEndToEndTest {
     @Test
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to write the rows of plugin counted: Table 'counted' has a "
         + "summed column and two rows of the tick 0.*")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to process batch .*Analytics commit failed for 1 of 2 tables")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Batch .* could not be processed and is tried again; until then it is missing in the index: .*Analytics commit failed for 1 of 2 tables")
     void theStoresRefusalOfSeveralRowsForOneRecordedTickInATableWithSummedColumnsIsTheFailureOfItsPlugin()
             throws Exception {
         String runId = newRun(STEP);
@@ -258,7 +258,7 @@ class AnalyticsIndexerEndToEndTest {
 
     @Test
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to write the rows of plugin counted: .*")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to process batch .*Analytics commit failed for 1 of 1 tables")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Batch .* could not be processed and is tried again; until then it is missing in the index: .*Analytics commit failed for 1 of 1 tables")
     void aChunkDeliveredAgainWhilePluginNowFailsKeepsTheRowsWrittenTheFirstTime() throws Exception {
         String runId = newRun(STEP);
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
@@ -277,7 +277,7 @@ class AnalyticsIndexerEndToEndTest {
 
     @Test
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to write the rows of plugin counted: .*")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to process batch .*Analytics commit failed for 1 of 2 tables")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Batch .* could not be processed and is tried again; until then it is missing in the index: .*Analytics commit failed for 1 of 2 tables")
     void aFailedCommitOfSeveralBatchesLeavesEveryOneOfThemUnacknowledged() throws Exception {
         String runId = newRun(STEP);
         StoragePath firstBatch = writeBatch(chunk(runId, 0, 5, STEP));

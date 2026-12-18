@@ -26,16 +26,16 @@ class IdempotencyComponentTest {
         // Given: Tracker returns false (not processed)
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
-        when(tracker.isProcessed("DummyIndexer:batch_001.pb")).thenReturn(false);
+        when(tracker.isProcessed("dummy:batch_001.pb")).thenReturn(false);
         
-        IdempotencyComponent component = new IdempotencyComponent(tracker, "DummyIndexer");
+        IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
         // When: Check if batch is processed
         boolean isProcessed = component.isProcessed("batch_001.pb");
         
         // Then: Returns false (safe to process)
         assertThat(isProcessed).isFalse();
-        verify(tracker).isProcessed("DummyIndexer:batch_001.pb");
+        verify(tracker).isProcessed("dummy:batch_001.pb");
     }
     
     @Test
@@ -43,16 +43,16 @@ class IdempotencyComponentTest {
         // Given: Tracker returns true (already processed)
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
-        when(tracker.isProcessed("DummyIndexer:batch_001.pb")).thenReturn(true);
+        when(tracker.isProcessed("dummy:batch_001.pb")).thenReturn(true);
         
-        IdempotencyComponent component = new IdempotencyComponent(tracker, "DummyIndexer");
+        IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
         // When: Check if batch is processed
         boolean isProcessed = component.isProcessed("batch_001.pb");
         
         // Then: Returns true (can skip)
         assertThat(isProcessed).isTrue();
-        verify(tracker).isProcessed("DummyIndexer:batch_001.pb");
+        verify(tracker).isProcessed("dummy:batch_001.pb");
     }
     
     @Test
@@ -60,13 +60,13 @@ class IdempotencyComponentTest {
         // Given: Tracker works normally
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
-        IdempotencyComponent component = new IdempotencyComponent(tracker, "DummyIndexer");
+        IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
         // When: Mark batch as processed
         component.markProcessed("batch_001.pb");
         
         // Then: Tracker was called with scoped key
-        verify(tracker).markProcessed("DummyIndexer:batch_001.pb");
+        verify(tracker).markProcessed("dummy:batch_001.pb");
     }
     
     @Test
@@ -76,7 +76,7 @@ class IdempotencyComponentTest {
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
         when(tracker.isProcessed(anyString())).thenThrow(new RuntimeException("Database error"));
         
-        IdempotencyComponent component = new IdempotencyComponent(tracker, "DummyIndexer");
+        IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
         // When: Check if batch is processed (tracker fails)
         boolean isProcessed = component.isProcessed("batch_001.pb");
@@ -93,46 +93,46 @@ class IdempotencyComponentTest {
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
         doThrow(new RuntimeException("Database error")).when(tracker).markProcessed(anyString());
         
-        IdempotencyComponent component = new IdempotencyComponent(tracker, "DummyIndexer");
+        IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
         // When: Mark batch as processed (tracker fails)
         // Then: Should NOT throw exception (marking is not critical)
         component.markProcessed("batch_001.pb");
         
         // Verify tracker was called (even though it failed)
-        verify(tracker).markProcessed("DummyIndexer:batch_001.pb");
+        verify(tracker).markProcessed("dummy:batch_001.pb");
     }
     
     @Test
     void testConstructor_NullTracker() {
         // When/Then: Constructor rejects null tracker
-        assertThatThrownBy(() -> new IdempotencyComponent(null, "DummyIndexer"))
+        assertThatThrownBy(() -> new IdempotencyComponent(null, "dummy"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Tracker must not be null");
     }
     
     @Test
-    void testConstructor_NullIndexerClass() {
+    void testConstructor_NullConsumerGroup() {
         // Given: Valid tracker
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
         
-        // When/Then: Constructor rejects null indexer class
+        // When/Then: Constructor rejects a null consumer group
         assertThatThrownBy(() -> new IdempotencyComponent(tracker, null))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Indexer class must not be null or blank");
+            .hasMessageContaining("Consumer group must not be null or blank");
     }
     
     @Test
-    void testConstructor_BlankIndexerClass() {
+    void testConstructor_BlankConsumerGroup() {
         // Given: Valid tracker
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
         
-        // When/Then: Constructor rejects blank indexer class
+        // When/Then: Constructor rejects a blank consumer group
         assertThatThrownBy(() -> new IdempotencyComponent(tracker, "   "))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Indexer class must not be null or blank");
+            .hasMessageContaining("Consumer group must not be null or blank");
     }
     
     @Test
@@ -140,7 +140,7 @@ class IdempotencyComponentTest {
         // Given: Valid component
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
-        IdempotencyComponent component = new IdempotencyComponent(tracker, "DummyIndexer");
+        IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
         // When/Then: isProcessed rejects null batchId
         assertThatThrownBy(() -> component.isProcessed(null))
@@ -153,7 +153,7 @@ class IdempotencyComponentTest {
         // Given: Valid component
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
-        IdempotencyComponent component = new IdempotencyComponent(tracker, "DummyIndexer");
+        IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
         // When/Then: markProcessed rejects null batchId
         assertThatThrownBy(() -> component.markProcessed(null))

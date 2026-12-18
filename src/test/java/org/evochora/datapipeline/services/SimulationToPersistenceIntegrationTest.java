@@ -194,16 +194,11 @@ class SimulationToPersistenceIntegrationTest {
                         "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
                         "options", Map.of("capacity", 100, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)
                     ),
-                    "persistence-dlq", Map.of(
-                        "className", "org.evochora.datapipeline.resources.queues.InMemoryDeadLetterQueue",
-                        "options", Map.of("capacity", 100)
-                    ),
                     "persistence-idempotency", Map.of(
                         "className", "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker",
                         "options", Map.of(
-                            "ttlSeconds", 3600,
-                            "cleanupThresholdMessages", 100000,
-                            "cleanupIntervalSeconds", 300
+                            "maxKeys", 1000,
+                            "initialCapacity", 1000
                         )
                     )
                 ),
@@ -258,7 +253,6 @@ class SimulationToPersistenceIntegrationTest {
                             "input", "queue-in:raw-tick-data",
                             "storage", "storage-write:storage-main",
                             "topic", "topic-write:batch-topic",
-                            "dlq", "queue-out:persistence-dlq",
                             "idempotencyTracker", "persistence-idempotency"
                         ),
                         "options", Map.of(
@@ -293,7 +287,6 @@ class SimulationToPersistenceIntegrationTest {
                     "input", "queue-in:raw-tick-data",
                     "storage", "storage-write:storage-main",
                     "topic", "topic-write:batch-topic",
-                    "dlq", "queue-out:persistence-dlq",
                     "idempotencyTracker", "persistence-idempotency"
                 ),
                 "options", Map.of(

@@ -213,9 +213,6 @@ class DummyIndexerIntegrationTest {
     @ExpectLogs({
         @ExpectLog(level = ERROR,
                    loggerPattern = ".*DummyIndexer.*",
-                   messagePattern = "Failed to discover run:.*"),
-        @ExpectLog(level = ERROR,
-                   loggerPattern = ".*DummyIndexer.*",
                    messagePattern = ".*DummyIndexer.* stopped with ERROR")
     })
     void testMetadataReading_Timeout() throws Exception {
