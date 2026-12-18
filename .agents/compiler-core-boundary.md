@@ -1,7 +1,7 @@
 # Compiler Core Boundary
 
 This document records where the core of the compiler still knows more about a feature than the
-rules in AGENTS.md allow. It describes the state as it is. The couplings listed here are
+rules in `.claude/rules/compiler.md` allow. It describes the state as it is. The couplings listed here are
 accepted, not sanctioned: a change may not widen them, a coupling enters this list only with the
 maintainer's explicit confirmation, and each is a candidate for a later decoupling.
 
@@ -20,7 +20,7 @@ These phases are pure dispatch and hold no language logic: the preprocessor, the
 the IR rewriter and the linker; so is `Compiler.java`, which runs them.
 
 The core does contain logic for four groups of concepts. None of them is declared a core
-concept in AGENTS.md; they are listed here because they are where the coupling lives.
+concept in `.claude/rules/compiler.md`; they are listed here because they are where the coupling lives.
 
 1. **The module system.** The Lexer phase detects cycles between files, records a
    placement of a module at every import under its alias chain, each after the placements it
@@ -138,7 +138,7 @@ A feature cannot, without a core change:
 - put data of its own into `ProgramArtifact`, whose fields are fixed (issue #153);
 - introduce a symbol kind, because `Symbol.Type` is closed.
 
-What the core fixes by decision is listed in AGENTS.md under "Fixed Kinds".
+What the core fixes by decision is listed in `.claude/rules/compiler.md` under "Fixed Kinds".
 
 ## Candidates for decoupling
 

@@ -32,7 +32,7 @@ class MetadataReaderRunIdTest {
     
     @BeforeEach
     void setUp() {
-        // Use in-memory H2 database (AGENTS.md: "If database needed: use in-memory")
+        // Use in-memory H2 database
         Config config = ConfigFactory.parseString(
             "jdbcUrl = \"jdbc:h2:mem:test-runid-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n" +
             "maxPoolSize = 2\n" +

@@ -51,15 +51,14 @@ import org.evochora.compiler.model.expression.Value;
 import org.evochora.compiler.model.symbols.Resolution;
 
 /**
- * Enforces the structure of the compiler described in the <em>Compiler</em> section of
- * {@code AGENTS.md}: a feature-agnostic core, features that know each other only where one
+ * Enforces the structure of the compiler: a feature-agnostic core, features that know each other only where one
  * declares that it requires another and that hold no state, three data formats that do not reach into one another, and phases that meet only in
  * {@code Compiler}.
  * <p>
- * Each rule here is the enforceable form of one sentence of that section. A rule fires naming
+ * Each rule here is the enforceable form of one rule of the compiler's architecture. A rule fires naming
  * the classes involved, and the ways forward are the same as for the package graph: withdraw the
  * dependency, or edit this class and let the edit be reviewed. The rules are kept to what the
- * section states, so that a new one is a decision about the architecture, not a reflex.
+ * architecture has decided, so that a new one is a decision about the architecture, not a reflex.
  */
 @AnalyzeClasses(packages = "org.evochora", importOptions = {ImportOption.DoNotIncludeTests.class, ExcludeTestFixturesAndJmh.class})
 @ArchTag("integration")

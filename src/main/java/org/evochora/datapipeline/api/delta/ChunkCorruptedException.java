@@ -8,7 +8,7 @@ package org.evochora.datapipeline.api.delta;
  * {@link org.evochora.datapipeline.utils.compression.CompressionException}.
  * <p>
  * <strong>Error Handling Pattern:</strong> Callers (services, indexers) should catch this
- * exception and handle according to AGENTS.md guidelines:
+ * exception and handle it this way:
  * <ul>
  *   <li>{@code log.warn("msg", args)} - NO exception parameter (stack trace at DEBUG level)</li>
  *   <li>{@code recordError(code, msg, details)} - for health monitoring</li>
