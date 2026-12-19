@@ -1,8 +1,7 @@
 package org.evochora.cli.commands.node;
 
-import java.util.concurrent.Callable;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractSubcommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -10,7 +9,6 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 import picocli.CommandLine.Command;
-import picocli.CommandLine.ParentCommand;
 
 /**
  * The {@code node show} subcommand: starts a node that serves the runs already in the database and
@@ -25,22 +23,18 @@ import picocli.CommandLine.ParentCommand;
     description = "Starts the Evochora Node server for viewing indexed runs only",
     mixinStandardHelpOptions = true
 )
-public class NodeShowCommand implements Callable<Integer> {
+public class NodeShowCommand extends AbstractSubcommand<NodeCommand, NodeCommandOptions> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(NodeShowCommand.class);
 
-    /** Configuration of the network the HTTP process listens on. */
-    private static final String HTTP_NETWORK_PATH = "node.processes.http.options.network";
-
-    @ParentCommand
-    private NodeCommand parent;
+    /** Configuration of the network the HTTP process listens on, within the block {@code node}. */
+    private static final String HTTP_NETWORK_PATH = "processes.http.options.network";
 
     @Override
     public Integer call() {
-        final CommandLineInterface cli = parent.getParent();
-        final Config config = cli.getConfig(overrides());
-        NodeLauncher.start(cli, config);
-        warnIfNothingIsServed(config);
+        final Config nodeBlock = optionsWith(overrides()).node();
+        NodeLauncher.start(command(), nodeBlock);
+        warnIfNothingIsServed(nodeBlock);
         return NodeLauncher.awaitShutdown();
     }
 
@@ -61,11 +55,11 @@ public class NodeShowCommand implements Callable<Integer> {
      * Warns when the node has no HTTP server, since a node that simulates nothing is then of no use.
      * Where the web interface can be reached is reported by the HTTP server itself.
      *
-     * @param config the configuration the node was started with
+     * @param nodeBlock the block {@code node} the node was started with
      */
-    private void warnIfNothingIsServed(final Config config) {
-        if (!config.hasPath(HTTP_NETWORK_PATH)) {
-            LOGGER.warn("No HTTP server process is configured under {}, so this node serves nothing.",
+    private void warnIfNothingIsServed(final Config nodeBlock) {
+        if (!nodeBlock.hasPath(HTTP_NETWORK_PATH)) {
+            LOGGER.warn("No HTTP server process is configured under node.{}, so this node serves nothing.",
                 HTTP_NETWORK_PATH);
         }
     }

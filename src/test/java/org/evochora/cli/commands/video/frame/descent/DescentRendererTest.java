@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.awt.Rectangle;
 import java.util.List;
 
+import org.evochora.cli.commands.TestCommandContext;
 import org.evochora.cli.commands.video.RenderVideoCommand;
 import org.evochora.cli.commands.video.frame.shared.EnvironmentBackgroundLayer;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -103,7 +104,9 @@ class DescentRendererTest {
     @Test
     void isRegisteredAsTheVideoSubcommandDescent() {
         assertThat(new CommandLine(new DescentRenderer()).getCommandName()).isEqualTo("descent");
-        assertThat(new CommandLine(new RenderVideoCommand()).getSubcommands()).containsKey("descent");
+        assertThat(new CommandLine(new RenderVideoCommand(TestCommandContext.withOptions("video",
+            "resources { tick-storage { className = a.Storage } }, storage = tick-storage"))).getSubcommands())
+            .containsKey("descent");
     }
 
     @Test

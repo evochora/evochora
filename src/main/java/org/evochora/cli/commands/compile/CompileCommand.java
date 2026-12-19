@@ -2,8 +2,8 @@ package org.evochora.cli.commands.compile;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.typesafe.config.Config;
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractCommand;
+import org.evochora.cli.spi.ICommandContext;
 import org.evochora.compiler.Compiler;
 import org.evochora.compiler.api.CompilationException;
 import org.evochora.compiler.api.CompilerOptions;
@@ -17,12 +17,9 @@ import org.evochora.compiler.internal.JsonProgramArtifact;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Topology;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.ParentCommand;
 
-import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
-import java.util.concurrent.Callable;
 
 /**
  * The {@code compile} subcommand: translates one assembly source file and writes the resulting
@@ -38,9 +34,8 @@ import java.util.concurrent.Callable;
  * A successful run returns exit code 0; a compilation or I/O failure prints its message to the
  * command's error stream and returns exit code 1.
  * <p>
- * Of the configuration the command reads only the environment, as the default of {@code --env}:
- * the file a {@code --config} of the root command names, else {@code config/evochora.conf} of the
- * project directory. The program, its source roots, flags and values are named on the command line.
+ * Of its options the command reads only {@code environment}, the default of {@code --env}; see
+ * {@link CompileCommandOptions}. The program, its source roots, flags and values are named on the command line.
  * <p>
  * The options mean:
  * <ul>
@@ -78,7 +73,17 @@ import java.util.concurrent.Callable;
     description = "Compiles an assembly source file to a ProgramArtifact JSON",
     mixinStandardHelpOptions = true
 )
-public class CompileCommand implements Callable<Integer> {
+public class CompileCommand extends AbstractCommand<CompileCommandOptions> {
+
+    /**
+     * Creates the command and reads its options.
+     *
+     * @param context the context of the command, from which its options are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     */
+    public CompileCommand(ICommandContext context) {
+        super(context, CompileCommandOptions::fromConfig);
+    }
 
     @Option(
         names = {"-f", "--file"},
@@ -114,12 +119,6 @@ public class CompileCommand implements Callable<Integer> {
     )
     private List<String> valueArgs;
 
-    @CommandLine.Spec
-    CommandLine.Model.CommandSpec spec;
-
-    @ParentCommand
-    private CommandLineInterface parent;
-
     @Override
     public Integer call() throws Exception {
         Instruction.init();
@@ -130,7 +129,7 @@ public class CompileCommand implements Callable<Integer> {
             defines = parseDefines(defineArgs != null ? defineArgs : List.of());
             values = parseValues(valueArgs != null ? valueArgs : List.of());
         } catch (IllegalArgumentException e) {
-            throw new CommandLine.ParameterException(spec.commandLine(), e.getMessage(), e);
+            throw wrongCall(e.getMessage());
         }
         boolean hasSourceRoots = sourceRootArgs != null && !sourceRootArgs.isEmpty();
         // Without source roots the main file's directory is the root, and the main file is named
@@ -140,13 +139,13 @@ public class CompileCommand implements Callable<Integer> {
         try {
             compilerOptions = buildCompilerOptions(programPath, defines, values);
         } catch (IllegalArgumentException e) {
-            throw new CommandLine.ParameterException(spec.commandLine(), e.getMessage(), e);
+            throw wrongCall(e.getMessage());
         }
         EnvironmentProperties envProps;
         try {
             envProps = parseEnvironmentProperties(env);
         } catch (IllegalArgumentException e) {
-            throw new CommandLine.ParameterException(spec.commandLine(), e.getMessage(), e);
+            throw wrongCall(e.getMessage());
         }
 
         Compiler compiler = new Compiler();
@@ -155,12 +154,11 @@ public class CompileCommand implements Callable<Integer> {
             JsonProgramArtifact jsonForm = artifact.toJsonForm(envProps);
 
             Gson gson = new GsonBuilder().setPrettyPrinting().create();
-            PrintWriter out = spec.commandLine().getOut();
-            out.println(gson.toJson(jsonForm));
+            out().println(gson.toJson(jsonForm));
 
             return 0;
         } catch (CompilationException | IOException e) {
-            spec.commandLine().getErr().println(e.getMessage());
+            err().println(e.getMessage());
             return 1;
         }
     }
@@ -282,16 +280,14 @@ public class CompileCommand implements Callable<Integer> {
     /**
      * Reads --env: the environment's shape, and its topology in the words of the simulation's
      * configuration, {@code torus} or {@code bound}. Without --env, the environment of the
-     * configuration the root command loads.
+     * command's option {@code environment}.
      *
      * @throws IllegalArgumentException if a dimension is not a number, or the topology is missing
      *                                  or another word
      */
     private EnvironmentProperties parseEnvironmentProperties(String env) {
         if (env == null || env.isEmpty()) {
-            Config environment = parent.getConfig().getConfig("pipeline.services.simulation-engine.options.environment");
-            int[] shape = environment.getIntList("shape").stream().mapToInt(i -> i).toArray();
-            return new EnvironmentProperties(shape, Topology.parse(environment.getString("topology")).isToroidal());
+            return options().environment();
         }
 
         String[] parts = env.split(":", -1);

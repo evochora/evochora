@@ -79,15 +79,15 @@ class RunLookupTest {
     }
 
     /**
-     * Builds a configuration that holds one file system storage resource pointing at the
-     * temporary directory of this test.
+     * Builds the definitions of the resources, which hold one file system storage resource
+     * pointing at the temporary directory of this test.
      *
-     * @param name the name the resource carries under {@code pipeline.resources}
-     * @return the configuration a lookup reads the resource from
+     * @param name the name the resource carries among the resources
+     * @return the resources a lookup reads the resource from
      */
     private Config storageConfig(final String name) {
         return ConfigFactory.parseString("""
-            pipeline.resources."%s" {
+            "%s" {
               className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
               options.rootDirectory = %s
             }

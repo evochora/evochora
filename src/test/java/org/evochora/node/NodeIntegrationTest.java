@@ -125,7 +125,7 @@ class NodeIntegrationTest {
         RestAssured.port = port;
 
         final Config testConfig = ConfigFactory.parseString(TEST_CONFIG.formatted(port)).resolve();
-        testNode = new Node(testConfig);
+        testNode = new Node(testConfig.getConfig("node"));
 
         executor.submit(testNode::start);
 

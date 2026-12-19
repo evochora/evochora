@@ -1,40 +1,46 @@
 package org.evochora.cli.commands.cleanup;
 
-import org.evochora.cli.CommandLineInterface;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.evochora.cli.commands.CommandRun;
+import org.evochora.cli.commands.TestCommandContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+
 import picocli.CommandLine;
-
-import java.io.PrintWriter;
-import java.io.StringWriter;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Smoke tests for the cleanup command.
  * Tests command parsing and validation.
+ * <p>
+ * The command is built from options of the test; none of the calls here reaches the data directory
+ * or the database they name.
  */
 @Tag("unit")
 public class CleanupCommandTest {
 
+    private static final String OPTIONS = """
+        resources { }
+        data-directory = "/no/such/directory"
+        database { jdbcUrl = "jdbc:h2:mem:cleanup-command-test", username = "sa", password = "" }
+        """;
+
+    private static CleanupCommand command() {
+        return new CleanupCommand(TestCommandContext.withOptions("cleanup", OPTIONS));
+    }
+
     @Test
     void testCommandParses() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandLine cmdLine = new CommandLine(command());
 
-        assertThat(cmdLine.getSubcommands()).containsKey("cleanup");
+        assertThat(cmdLine.getCommandName()).isEqualTo("cleanup");
     }
 
     @Test
     void testHelpOutput() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandRun run = CommandRun.of(command(), "--help");
 
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-        cmdLine.execute("cleanup", "--help");
-
-        String output = out.toString() + err.toString();
+        String output = run.out() + run.err();
         assertThat(output).contains("cleanup");
         assertThat(output).contains("--keep");
         assertThat(output).contains("--delete");
@@ -45,43 +51,26 @@ public class CleanupCommandTest {
 
     @Test
     void testRequiresPatternOrCompact() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        // Run without any pattern - a wrong call
+        CommandRun run = CommandRun.of(command());
 
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-
-        // Run without any pattern - should fail
-        int exitCode = cmdLine.execute("cleanup");
-
-        assertThat(exitCode).isNotEqualTo(0);
-        assertThat(err.toString()).contains("--keep").contains("--delete").contains("--compact");
+        assertThat(run.exitCode()).isEqualTo(2);
+        assertThat(run.err()).contains("--keep").contains("--delete").contains("--compact");
     }
 
     @Test
     void compactWithoutForceOnlyPreviews() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandRun run = CommandRun.of(command(), "--compact");
 
-        StringWriter out = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-
-        int exitCode = cmdLine.execute("cleanup", "--compact");
-
-        assertThat(exitCode).isEqualTo(0);
-        assertThat(out.toString()).contains("Would compact the database").doesNotContain("Compacting");
+        assertThat(run.exitCode()).isEqualTo(0);
+        assertThat(run.out()).contains("Would compact the database").doesNotContain("Compacting");
     }
 
     @Test
     void testMutuallyExclusivePatterns() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-
-        StringWriter err = new StringWriter();
-        cmdLine.setErr(new PrintWriter(err));
-
         // Both --keep and --delete should fail
-        int exitCode = cmdLine.execute("cleanup", "--keep", "run-*", "--delete", "run-*");
+        CommandRun run = CommandRun.of(command(), "--keep", "run-*", "--delete", "run-*");
 
-        assertThat(exitCode).isNotEqualTo(0);
+        assertThat(run.exitCode()).isNotEqualTo(0);
     }
 }

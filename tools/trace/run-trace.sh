@@ -7,7 +7,7 @@
 #               span; with fork options: at least --fork-from to --fork-from + ticks - 1,
 #               rounded outwards to whole chunks
 #   hocon-line  HOCON appended to the generated configuration, one setting per argument, e.g.
-#               'pipeline.services.simulation-engine.options.environment.shape = [256, 160]'
+#               'shared.run.environment.shape = [256, 160]'
 #
 # Fork options - trace a window of a recorded run instead of a new one:
 #   --fork-run <runId>        the recorded run (required in fork mode)

@@ -1,0 +1,78 @@
+package org.evochora.cli.commands.node;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.evochora.cli.commands.CommandRun;
+import org.evochora.cli.commands.TestCommandContext;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The storage in which {@code node resume} and {@code node fork} look for a run is the one
+ * {@code --storage} names, or else the one the option {@code storage} names. The storage of the
+ * option holds no run, so each call ends at the lookup, before a node is built; a name the option
+ * {@code resources} does not define is a wrong call.
+ */
+@Tag("integration")
+class NodeStorageSwitchTest {
+
+    @TempDir
+    Path dir;
+
+    @Test
+    void resumeWithoutStorageLooksInTheStorageOfTheOption() throws IOException {
+        CommandRun run = CommandRun.of(nodeCommand(), "resume");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err()).contains("Storage resource 'node-test-storage' holds no simulation run");
+    }
+
+    @Test
+    void forkWithoutStorageLooksInTheStorageOfTheOption() throws IOException {
+        CommandRun run = CommandRun.of(nodeCommand(), "fork", "--from", "0", "--to", "10");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err()).contains("Storage resource 'node-test-storage' holds no simulation run");
+    }
+
+    @Test
+    void resumeWithStorageLooksInTheStorageItNames() throws IOException {
+        CommandRun run = CommandRun.of(nodeCommand(), "resume", "--storage", "other-storage");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err()).contains("Storage resource 'other-storage' holds no simulation run");
+    }
+
+    @Test
+    void aStorageTheResourcesDoNotDefineIsAWrongCall() throws IOException {
+        CommandRun run = CommandRun.of(nodeCommand(), "fork", "--from", "0", "--to", "10", "--storage", "missing");
+
+        assertThat(run.exitCode()).isEqualTo(2);
+        assertThat(run.err()).contains("--storage: Resource 'missing' is not configured")
+            .contains("node-test-storage, other-storage");
+    }
+
+    /** A node command whose two storages lie in the temporary directory and hold no run. */
+    private NodeCommand nodeCommand() throws IOException {
+        return new NodeCommand(TestCommandContext.withOptions("node", """
+            resources {
+              node-test-storage { className = "%1$s", options { rootDirectory = "%2$s" } }
+              other-storage { className = "%1$s", options { rootDirectory = "%3$s" } }
+            }
+            storage = "node-test-storage"
+            profiles { sparse {} }
+            node { processes {} }
+            show-welcome-message = false
+            """.formatted("org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
+                directory("storage"), directory("other"))));
+    }
+
+    private String directory(String name) throws IOException {
+        return Files.createDirectories(dir.resolve(name)).toString().replace("\\", "/");
+    }
+}

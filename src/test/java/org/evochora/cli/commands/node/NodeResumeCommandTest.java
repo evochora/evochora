@@ -37,7 +37,7 @@ class NodeResumeCommandTest {
     void overridesNameTheRunAndTurnResumeOn() {
         NodeResumeCommand command = CommandLine.populateCommand(new NodeResumeCommand());
 
-        Config overrides = command.overrides("20260101-12000000-a-run");
+        Config overrides = command.overrides("20260101-12000000-a-run", "tick-storage");
 
         assertThat(overrides.getString("shared.runId")).isEqualTo("20260101-12000000-a-run");
         assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
@@ -48,7 +48,7 @@ class NodeResumeCommandTest {
     void aRunIdWithHoconSpecialCharactersIsCarriedVerbatim() {
         NodeResumeCommand command = CommandLine.populateCommand(new NodeResumeCommand());
 
-        Config overrides = command.overrides("odd\"id # with = \\ and ${braces}");
+        Config overrides = command.overrides("odd\"id # with = \\ and ${braces}", "tick-storage");
 
         assertThat(overrides.getString("shared.runId")).isEqualTo("odd\"id # with = \\ and ${braces}");
         assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
@@ -58,7 +58,7 @@ class NodeResumeCommandTest {
     void theRunReachesTheEngineAndTheIndexers() {
         NodeResumeCommand command = CommandLine.populateCommand(new NodeResumeCommand(), "--run", "20260101-12000000-a-run");
 
-        Config config = resolve(command.overrides("20260101-12000000-a-run"));
+        Config config = resolve(command.overrides("20260101-12000000-a-run", "tick-storage"));
 
         assertThat(config.getString("pipeline.services.simulation-engine.options.resume.runId"))
             .isEqualTo("20260101-12000000-a-run");
@@ -71,9 +71,9 @@ class NodeResumeCommandTest {
 
     @Test
     void theStorageTheRunWasLookedUpInIsTheOneTheEngineRestoresFrom() {
-        NodeResumeCommand command = CommandLine.populateCommand(new NodeResumeCommand(), "--storage", "archive");
+        NodeResumeCommand command = CommandLine.populateCommand(new NodeResumeCommand());
 
-        Config overrides = command.overrides("20260101-12000000-a-run");
+        Config overrides = command.overrides("20260101-12000000-a-run", "archive");
 
         assertThat(overrides.getString("pipeline.services.simulation-engine.resources.resumeStorage"))
             .isEqualTo("storage-read:archive");
@@ -83,7 +83,8 @@ class NodeResumeCommandTest {
     void theCommandOffersRunAndStorage() {
         String usage = new CommandLine(new NodeResumeCommand()).getUsageMessage(CommandLine.Help.Ansi.OFF);
 
-        assertThat(usage).contains("--run").contains("--storage").contains("tick-storage");
+        assertThat(usage.replaceAll("\\s+", " ")).contains("--run").contains("--storage")
+            .contains("the option storage of the command");
     }
 
     /**

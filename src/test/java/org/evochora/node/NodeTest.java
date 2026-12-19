@@ -1,6 +1,7 @@
 package org.evochora.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
@@ -36,14 +37,12 @@ class NodeTest {
         TestProcess2.started = false;
         TestProcess2.stopped = false;
         testConfig = ConfigFactory.parseString("""
-            node {
-              processes {
-                test-process-1 {
-                  className = "org.evochora.node.NodeTest$TestProcess1"
-                }
-                test-process-2 {
-                  className = "org.evochora.node.NodeTest$TestProcess2"
-                }
+            processes {
+              test-process-1 {
+                className = "org.evochora.node.NodeTest$TestProcess1"
+              }
+              test-process-2 {
+                className = "org.evochora.node.NodeTest$TestProcess2"
               }
             }
             """);
@@ -86,24 +85,23 @@ class NodeTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "Configuration path 'node.processes' not found. No processes will be loaded.")
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "No processes configured to start. The node will be idle.")
-    @DisplayName("Should handle missing process configuration gracefully")
+    @DisplayName("Should end the construction when its block holds no processes")
     void constructor_shouldHandleMissingProcessConfiguration() {
-        // Arrange - Config without processes
-        Config emptyConfig = ConfigFactory.parseString("""
-            node {
-              # No processes configured
-            }
-            """);
+        Config blockWithoutProcesses = ConfigFactory.parseString("other = true");
 
-        // Act & Assert - Should not throw exception
-        testNode = new Node(emptyConfig);
-        assertThat(testNode).isNotNull();
+        assertThatThrownBy(() -> new Node(blockWithoutProcesses))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Node: setting 'processes' is missing");
+    }
 
-        // Should handle start/stop gracefully
-        testNode.start();
-        testNode.stop();
+    @Test
+    @DisplayName("Should take the processes from its own block, not from a block node within the configuration")
+    void constructor_shouldTakeTheProcessesFromItsOwnBlock() {
+        Config wholeConfiguration = ConfigFactory.parseString("node { processes { } }");
+
+        assertThatThrownBy(() -> new Node(wholeConfiguration))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Node: setting 'processes' is missing");
     }
 
     @Test
@@ -111,11 +109,9 @@ class NodeTest {
     @DisplayName("Should skip a process whose definition cannot be read")
     void constructor_shouldSkipAProcessWhoseDefinitionCannotBeRead() {
         Config config = ConfigFactory.parseString("""
-            node {
-              processes {
-                no-class {
-                  options {}
-                }
+            processes {
+              no-class {
+                options {}
               }
             }
             """);
@@ -131,11 +127,9 @@ class NodeTest {
     void constructor_shouldHandleInvalidProcessClassName() {
         // Arrange - Config with invalid class name
         Config invalidConfig = ConfigFactory.parseString("""
-            node {
-              processes {
-                invalid-process {
-                  className = "org.nonexistent.InvalidProcess"
-                }
+            processes {
+              invalid-process {
+                className = "org.nonexistent.InvalidProcess"
               }
             }
             """);
@@ -153,11 +147,9 @@ class NodeTest {
     void constructor_shouldHandleProcessThatDoesNotImplementIProcess() {
         // Arrange - Config with class that doesn't implement IProcess
         Config invalidConfig = ConfigFactory.parseString("""
-            node {
-              processes {
-                invalid-process {
-                  className = "org.evochora.node.NodeTest$InvalidProcess"
-                }
+            processes {
+              invalid-process {
+                className = "org.evochora.node.NodeTest$InvalidProcess"
               }
             }
             """);
@@ -175,11 +167,9 @@ class NodeTest {
     void constructor_shouldHandleProcessConstructorException() {
         // Arrange - Config with process that throws exception in constructor
         Config failingConfig = ConfigFactory.parseString("""
-            node {
-              processes {
-                failing-process {
-                  className = "org.evochora.node.NodeTest$FailingProcess"
-                }
+            processes {
+              failing-process {
+                className = "org.evochora.node.NodeTest$FailingProcess"
               }
             }
             """);
@@ -197,11 +187,9 @@ class NodeTest {
     void constructor_shouldHandleProcessStartException() {
         // Arrange - Config with process that throws exception in start
         Config failingStartConfig = ConfigFactory.parseString("""
-            node {
-              processes {
-                failing-start-process {
-                  className = "org.evochora.node.NodeTest$FailingStartProcess"
-                }
+            processes {
+              failing-start-process {
+                className = "org.evochora.node.NodeTest$FailingStartProcess"
               }
             }
             """);
@@ -219,11 +207,9 @@ class NodeTest {
     void stop_shouldHandleProcessStopException() {
         // Arrange - Config with process that throws exception in stop
         Config failingStopConfig = ConfigFactory.parseString("""
-            node {
-              processes {
-                failing-stop-process {
-                  className = "org.evochora.node.NodeTest$FailingStopProcess"
-                }
+            processes {
+              failing-stop-process {
+                className = "org.evochora.node.NodeTest$FailingStopProcess"
               }
             }
             """);
@@ -245,14 +231,12 @@ class NodeTest {
     void constructor_shouldHandleMixedValidAndInvalidProcesses() {
         // Arrange - Config with both valid and invalid processes
         Config mixedConfig = ConfigFactory.parseString("""
-            node {
-              processes {
-                valid-process {
-                  className = "org.evochora.node.NodeTest$TestProcess1"
-                }
-                invalid-process {
-                  className = "org.nonexistent.InvalidProcess"
-                }
+            processes {
+              valid-process {
+                className = "org.evochora.node.NodeTest$TestProcess1"
+              }
+              invalid-process {
+                className = "org.nonexistent.InvalidProcess"
               }
             }
             """);
@@ -481,11 +465,9 @@ class NodeTest {
     void constructor_leavesOutAProcessSetToNull() {
         RecordingProcess.constructed.clear();
         Config config = ConfigFactory.parseString("""
-            node {
-              processes {
-                kept { className = "org.evochora.node.NodeTest$RecordingProcess" }
-                gone = null
-              }
+            processes {
+              kept { className = "org.evochora.node.NodeTest$RecordingProcess" }
+              gone = null
             }
             """);
 
@@ -503,15 +485,13 @@ class NodeTest {
     void constructor_leavesOutARequireEntrySetToNull() {
         RecordingProcess.constructed.clear();
         Config config = ConfigFactory.parseString("""
-            node {
-              processes {
-                provider { className = "org.evochora.node.NodeTest$RecordingProcess" }
-                user {
-                  className = "org.evochora.node.NodeTest$RecordingProcess"
-                  require {
-                    kept = "provider"
-                    gone = null
-                  }
+            processes {
+              provider { className = "org.evochora.node.NodeTest$RecordingProcess" }
+              user {
+                className = "org.evochora.node.NodeTest$RecordingProcess"
+                require {
+                  kept = "provider"
+                  gone = null
                 }
               }
             }

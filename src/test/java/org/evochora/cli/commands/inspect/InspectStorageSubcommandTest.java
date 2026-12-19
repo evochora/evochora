@@ -1,6 +1,7 @@
 package org.evochora.cli.commands.inspect;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.CommandRun;
+import org.evochora.cli.commands.TestCommandContext;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -10,8 +11,6 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,10 +30,12 @@ public class InspectStorageSubcommandTest {
 
     @Test
     public void anUnknownFormatIsRejectedAsAnInvalidCommandLine() {
-        var commandLine = CommandLineInterface.createCommandLine();
-        commandLine.setErr(new PrintWriter(new StringWriter()));
+        InspectCommand inspect = new InspectCommand(TestCommandContext.withOptions("inspect", """
+            resources { tick-storage { className = "a.Storage" } }
+            storage = "tick-storage"
+            """));
 
-        int exitCode = commandLine.execute("inspect", "storage", "-r", "run", "-t", "1", "-f", "xml");
+        int exitCode = CommandRun.of(inspect, "storage", "-r", "run", "-t", "1", "-f", "xml").exitCode();
 
         assertEquals(2, exitCode);
     }

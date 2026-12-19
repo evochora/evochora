@@ -2,7 +2,8 @@ package org.evochora.cli.commands.compile;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.CommandRun;
+import org.evochora.cli.commands.TestCommandContext;
 import org.evochora.compiler.api.FlagSetting;
 import org.evochora.runtime.isa.Instruction;
 import org.junit.jupiter.api.BeforeAll;
@@ -11,9 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
-import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,9 +25,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Smoke tests for the compile command.
  * Tests basic functionality: parsing, compilation of simple programs.
  * <p>
+ * The command is built from options of the test, whose environment is 64 × 32 cells, bounded.
  * Every call that reaches the compilation names its environment with {@code -e}, except those that
- * test the default: without it the command lays the program out for the environment of the
- * configuration, and a test must not depend on the configuration of the checkout.
+ * test the default: without it the command lays the program out for the environment of its options.
  */
 @Tag("unit")
 public class CompileCommandTest {
@@ -42,24 +40,24 @@ public class CompileCommandTest {
         Instruction.init();
     }
 
+    /** The compile command, with the environment of these tests in its options. */
+    private static CompileCommand command() {
+        return new CompileCommand(TestCommandContext.withOptions("compile",
+            "environment { shape = [64, 32], topology = \"BOUND\" }"));
+    }
+
     @Test
     void testCommandParses() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandLine cmdLine = new CommandLine(command());
 
-        assertThat(cmdLine.getSubcommands()).containsKey("compile");
+        assertThat(cmdLine.getCommandName()).isEqualTo("compile");
     }
 
     @Test
     void testHelpOutput() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandRun run = CommandRun.of(command(), "--help");
 
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-        cmdLine.execute("compile", "--help");
-
-        String output = out.toString() + err.toString();
+        String output = run.out() + run.err();
         assertThat(output).contains("compile");
         assertThat(output).contains("--file");
         assertThat(output).contains("--env");
@@ -75,19 +73,13 @@ public class CompileCommandTest {
             NOP
             """);
 
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-
-        int exitCode = cmdLine.execute("compile", "-f", sourceFile.toString(), "-e", "50x50:torus");
+        CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "-e", "50x50:torus");
+        int exitCode = run.exitCode();
 
         assertThat(exitCode)
-            .describedAs("Exit code should be 0. stderr: %s, stdout: %s", err.toString(), out.toString())
+            .describedAs("Exit code should be 0. stderr: %s, stdout: %s", run.err(), run.out())
             .isEqualTo(0);
-        assertThat(out.toString()).contains("programId"); // JSON output contains programId
+        assertThat(run.out()).contains("programId"); // JSON output contains programId
     }
 
     @Test
@@ -98,12 +90,8 @@ public class CompileCommandTest {
             NOP
             """);
 
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-
-        StringWriter out = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-
-        int exitCode = cmdLine.execute("compile", "-f", sourceFile.toString(), "-e", "50x50:bound");
+        CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "-e", "50x50:bound");
+        int exitCode = run.exitCode();
 
         assertThat(exitCode).isEqualTo(0);
     }
@@ -124,103 +112,66 @@ public class CompileCommandTest {
         assertThat(compiledAsToroidal(sourceFile, "50x50:bound")).isFalse();
 
         for (String env : List.of("50x50", "50x50:toroidal")) {
-            CommandLine cmdLine = CommandLineInterface.createCommandLine();
-            StringWriter err = new StringWriter();
-            cmdLine.setErr(new PrintWriter(err));
-            assertThat(cmdLine.execute("compile", "-f", sourceFile.toString(), "-e", env)).describedAs(env).isEqualTo(2);
-            assertThat(err.toString()).describedAs(env).contains("torus or bound");
+            CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "-e", env);
+            assertThat(run.exitCode()).describedAs(env).isEqualTo(2);
+            assertThat(run.err()).describedAs(env).contains("torus or bound");
         }
     }
 
     private static boolean compiledAsToroidal(Path sourceFile, String env) {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter out = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        assertThat(cmdLine.execute("compile", "-f", sourceFile.toString(), "-e", env)).isEqualTo(0);
-        return com.google.gson.JsonParser.parseString(out.toString()).getAsJsonObject()
+        CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "-e", env);
+        assertThat(run.exitCode()).isEqualTo(0);
+        return com.google.gson.JsonParser.parseString(run.out()).getAsJsonObject()
             .getAsJsonObject("envProps").get("isToroidal").getAsBoolean();
     }
 
     @Test
     void testCompileNonexistentFileReturnsError() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-
-        StringWriter err = new StringWriter();
-        cmdLine.setErr(new PrintWriter(err));
-
-        int exitCode = cmdLine.execute("compile", "-f", "/nonexistent/file.asm", "-e", "50x50:torus");
+        CommandRun run = CommandRun.of(command(), "-f", "/nonexistent/file.asm", "-e", "50x50:torus");
+        int exitCode = run.exitCode();
 
         assertThat(exitCode).isNotEqualTo(0);
     }
 
     /**
-     * Without {@code -e} the program is laid out for the environment of the configuration that
-     * {@code --config} names.
+     * Without {@code -e} the program is laid out for the environment of the command's options.
      */
     @Test
     void withoutEnvTheEnvironmentOfTheNamedConfigurationHolds() throws Exception {
         Path sourceFile = tempDir.resolve("test.evo");
         Files.writeString(sourceFile, "NOP\n");
-        Path experiment = experimentWithEnvironment();
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
+        CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString());
+        int exitCode = run.exitCode();
 
-        int exitCode = cmdLine.execute("--config", experiment.toString(), "compile", "-f", sourceFile.toString());
-
-        assertThat(exitCode).describedAs("stderr: %s", err).isEqualTo(0);
-        JsonObject envProps = JsonParser.parseString(out.toString()).getAsJsonObject().getAsJsonObject("envProps");
+        assertThat(exitCode).describedAs("stderr: %s", run.err()).isEqualTo(0);
+        JsonObject envProps = JsonParser.parseString(run.out()).getAsJsonObject().getAsJsonObject("envProps");
         assertThat(envProps.get("worldShape").toString()).isEqualTo("[64,32]");
         assertThat(envProps.get("isToroidal").getAsBoolean()).isFalse();
     }
 
     /**
-     * {@code -e} wins over the environment of the configuration.
+     * {@code -e} wins over the environment of the command's options.
      */
     @Test
     void envWinsOverTheEnvironmentOfTheConfiguration() throws Exception {
         Path sourceFile = tempDir.resolve("test.evo");
         Files.writeString(sourceFile, "NOP\n");
-        Path experiment = experimentWithEnvironment();
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
+        CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "-e", "50x50:torus");
+        int exitCode = run.exitCode();
 
-        int exitCode = cmdLine.execute("--config", experiment.toString(), "compile", "-f", sourceFile.toString(),
-                "-e", "50x50:torus");
-
-        assertThat(exitCode).describedAs("stderr: %s", err).isEqualTo(0);
-        JsonObject envProps = JsonParser.parseString(out.toString()).getAsJsonObject().getAsJsonObject("envProps");
+        assertThat(exitCode).describedAs("stderr: %s", run.err()).isEqualTo(0);
+        JsonObject envProps = JsonParser.parseString(run.out()).getAsJsonObject().getAsJsonObject("envProps");
         assertThat(envProps.get("worldShape").toString()).isEqualTo("[50,50]");
         assertThat(envProps.get("isToroidal").getAsBoolean()).isTrue();
     }
 
-    private Path experimentWithEnvironment() throws IOException {
-        Path experiment = tempDir.resolve("experiment.conf");
-        Files.writeString(experiment, """
-            pipeline.services.simulation-engine.options.environment {
-              shape = [64, 32]
-              topology = "BOUND"
-            }
-            """);
-        return experiment;
-    }
-
     @Test
     void testMissingRequiredFileOption() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-
-        StringWriter err = new StringWriter();
-        cmdLine.setErr(new PrintWriter(err));
-
-        int exitCode = cmdLine.execute("compile");
+        CommandRun run = CommandRun.of(command());
+        int exitCode = run.exitCode();
 
         assertThat(exitCode).isNotEqualTo(0);
-        assertThat(err.toString()).contains("--file");
+        assertThat(run.err()).contains("--file");
     }
 
     @Test
@@ -270,14 +221,11 @@ public class CompileCommandTest {
         Files.writeString(sourceFile, "NOP\n");
 
         for (String form : List.of("A=+3", "A=0o8")) {
-            CommandLine cmdLine = CommandLineInterface.createCommandLine();
-            StringWriter err = new StringWriter();
-            cmdLine.setErr(new PrintWriter(err));
-
-            int exitCode = cmdLine.execute("compile", "-f", sourceFile.toString(), "-e", "50x50:torus", "--define", form);
+            CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "-e", "50x50:torus", "--define", form);
+            int exitCode = run.exitCode();
 
             assertThat(exitCode).describedAs(form).isEqualTo(2);
-            assertThat(err.toString()).contains("not a number");
+            assertThat(run.err()).contains("not a number");
         }
     }
 
@@ -319,14 +267,12 @@ public class CompileCommandTest {
     void testTwoDefinesThatDifferOnlyInCaseAreAUsageError() throws Exception {
         Path sourceFile = tempDir.resolve("test.evo");
         Files.writeString(sourceFile, "NOP\n");
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter err = new StringWriter();
-        cmdLine.setErr(new PrintWriter(err));
 
-        int exitCode = cmdLine.execute("compile", "-f", sourceFile.toString(), "--define", "a", "--define", "A=2");
+        CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "--define", "a", "--define", "A=2");
+        int exitCode = run.exitCode();
 
         assertThat(exitCode).isEqualTo(2);
-        assertThat(err.toString()).contains("case-insensitive");
+        assertThat(run.err()).contains("case-insensitive");
     }
 
     @Test
@@ -367,14 +313,12 @@ public class CompileCommandTest {
     void testInvalidDefineIsAUsageError() throws Exception {
         Path sourceFile = tempDir.resolve("test.evo");
         Files.writeString(sourceFile, "NOP\n");
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter err = new StringWriter();
-        cmdLine.setErr(new PrintWriter(err));
 
-        int exitCode = cmdLine.execute("compile", "-f", sourceFile.toString(), "--define", "A=x");
+        CommandRun run = CommandRun.of(command(), "-f", sourceFile.toString(), "--define", "A=x");
+        int exitCode = run.exitCode();
 
         assertThat(exitCode).isEqualTo(2);
-        assertThat(err.toString()).contains("not a number");
+        assertThat(run.err()).contains("not a number");
     }
 
     @Test
@@ -430,31 +374,25 @@ public class CompileCommandTest {
             List.of("--value", "a=1", "--value", "A=2"));
 
         for (List<String> form : forms) {
-            CommandLine cmdLine = CommandLineInterface.createCommandLine();
-            StringWriter err = new StringWriter();
-            cmdLine.setErr(new PrintWriter(err));
-            List<String> args = new ArrayList<>(List.of("compile", "-f", sourceFile.toString()));
+            List<String> args = new ArrayList<>(List.of("-f", sourceFile.toString()));
             args.addAll(form);
 
-            int exitCode = cmdLine.execute(args.toArray(String[]::new));
+            CommandRun run = CommandRun.of(command(), args.toArray(String[]::new));
+            int exitCode = run.exitCode();
 
             assertThat(exitCode).describedAs("%s", form).isEqualTo(2);
         }
     }
 
     private static String compileToJson(String file, String... extraArgs) {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-        List<String> args = new ArrayList<>(List.of("compile", "-f", file, "-e", "50x50:torus"));
+        List<String> args = new ArrayList<>(List.of("-f", file, "-e", "50x50:torus"));
         args.addAll(List.of(extraArgs));
 
-        int exitCode = cmdLine.execute(args.toArray(String[]::new));
+        CommandRun run = CommandRun.of(command(), args.toArray(String[]::new));
+        int exitCode = run.exitCode();
 
-        assertThat(exitCode).describedAs("stderr: %s", err).isEqualTo(0);
-        return out.toString();
+        assertThat(exitCode).describedAs("stderr: %s", run.err()).isEqualTo(0);
+        return run.out();
     }
 
     private static String programIdOf(String json) {

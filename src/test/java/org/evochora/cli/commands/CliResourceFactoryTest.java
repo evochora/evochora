@@ -1,5 +1,6 @@
-package org.evochora.cli;
+package org.evochora.cli.commands;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
@@ -43,5 +44,38 @@ class CliResourceFactoryTest {
         assertThatThrownBy(() -> CliResourceFactory.create("storage", IResource.class, config))
             .hasMessage("Failed to create resource 'storage' with class " + ConstructionFailingResource.class.getName()
                 + ": cannot build storage");
+    }
+
+    @Test
+    void aNamedResourceIsBuiltFromItsDefinitionAmongTheResources() {
+        Config resources = ConfigFactory.parseString(
+            "\"a.storage\" { className = \"" + ConstructionFailingResource.class.getName() + "\" }");
+
+        // The construction is reached, so the definition was found under its name with the dot
+        assertThatThrownBy(() -> CliResourceFactory.createNamed("a.storage", IResource.class, resources))
+            .hasMessageContaining("cannot build a.storage");
+    }
+
+    @Test
+    void aNameWithoutADefinitionIsNamedInTheError() {
+        assertThatThrownBy(() -> CliResourceFactory.createNamed("archive", IResource.class, ConfigFactory.empty()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Resource 'archive' is not configured in the option resources of the command; configured: none.");
+    }
+
+    @Test
+    void anUnknownNameIsDescribedWithTheNamesThatAreConfigured() {
+        Config resources = ConfigFactory.parseString("b { className = x }, a { className = y }");
+
+        assertThat(CliResourceFactory.unknownResource("c", resources))
+            .isEqualTo("Resource 'c' is not configured in the option resources of the command; configured: a, b.");
+    }
+
+    @Test
+    void aResourceIsDefinedOnlyUnderItsName() {
+        Config resources = ConfigFactory.parseString("\"a.storage\" { className = x }");
+
+        assertThat(CliResourceFactory.isDefined("a.storage", resources)).isTrue();
+        assertThat(CliResourceFactory.isDefined("a", resources)).isFalse();
     }
 }

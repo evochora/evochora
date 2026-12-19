@@ -20,8 +20,8 @@ import com.typesafe.config.Config;
  * the keys directly in the block. An options class builds its reader this way and reads a nested
  * block through {@link #block(String, Keys)}, which checks the keys of that block in the same way;
  * its keys are then single keys. A nested block whose keys are names the user chooses is taken as
- * it stands through {@link #freeBlock(String)}. A key that begins with {@code x-} passes every check:
- * it belongs to whoever writes the configuration and holds a value of theirs that several entries of
+ * it stands through {@link #freeBlock(String)}, and so is a block whose keys another class checks.
+ * A key that begins with {@code x-} passes every check: it belongs to whoever writes the configuration and holds a value of theirs that several entries of
  * the block refer to, and no code reads it. A reader built without known keys checks no key, and a key given
  * to it may also be a path into a nested block, such as {@code memory-estimate.cell-occupancy}.
  * <p>
@@ -201,9 +201,24 @@ public final class ConfigReader {
     }
 
     /**
+     * Reads a required list of ints. An empty list is a value like any other.
+     *
+     * @param key the key of the setting
+     * @return the value of the setting
+     * @throws IllegalArgumentException if the setting is missing; the message names the component
+     *                                  and the setting
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a list of ints
+     */
+    public List<Integer> requiredIntList(String key) {
+        require(key);
+        return config.getIntList(key);
+    }
+
+    /**
      * Returns the block under a key as it stands, for a block whose keys are names the user
-     * chooses, such as the names of the services of a pipeline. The reader does not look into
-     * the block: its keys are not checked, and what it holds is read by whoever receives it.
+     * chooses, such as the names of the services of a pipeline, and for a block whose keys another
+     * class checks, the one that receives the block. The reader does not look into the block: its
+     * keys are not checked here, and what it holds is read by whoever receives it.
      *
      * @param key the key of the block
      * @return the block; it may be empty

@@ -40,11 +40,11 @@ class MissingDataCleanupTest {
                messagePattern = ".*Database does not exist.*")
     void databaseCleaner_createsNoDatabase() {
         Path databaseDir = tempDir.resolve("database");
-        Config config = ConfigFactory.parseMap(Map.of(
-            "shared.database.jdbcUrl", "jdbc:h2:" + databaseDir.resolve("indexdb").toAbsolutePath(),
-            "shared.database.username", "sa",
-            "shared.database.password", ""));
-        DatabaseCleaner cleaner = new DatabaseCleaner(config);
+        Config database = ConfigFactory.parseMap(Map.of(
+            "jdbcUrl", "jdbc:h2:" + databaseDir.resolve("indexdb").toAbsolutePath(),
+            "username", "sa",
+            "password", ""));
+        DatabaseCleaner cleaner = new DatabaseCleaner(database, ConfigFactory.empty());
         StringWriter output = new StringWriter();
 
         assertThat(cleaner.listRunIds()).isEmpty();
@@ -66,12 +66,12 @@ class MissingDataCleanupTest {
              Statement statement = connection.createStatement()) {
             statement.execute("CREATE SCHEMA \"SIM_20260117_22042059_D59177FC_1EBA_4CE8_85A6_36BD2032E3CB\"");
         }
-        Config config = ConfigFactory.parseMap(Map.of(
-            "shared.database.jdbcUrl", jdbcUrl,
-            "shared.database.username", "sa",
-            "shared.database.password", ""));
+        Config database = ConfigFactory.parseMap(Map.of(
+            "jdbcUrl", jdbcUrl,
+            "username", "sa",
+            "password", ""));
 
-        assertThat(new DatabaseCleaner(config).listRunIds())
+        assertThat(new DatabaseCleaner(database, ConfigFactory.empty()).listRunIds())
             .containsExactly("20260117-22042059-d59177fc-1eba-4ce8-85a6-36bd2032e3cb");
     }
 
@@ -80,9 +80,7 @@ class MissingDataCleanupTest {
                messagePattern = ".*Topic directory does not exist.*")
     void topicCleaner_startsNoBroker() {
         Path topicDir = tempDir.resolve("topic");
-        Config config = ConfigFactory.parseMap(Map.of(
-            "node.processes.topic-broker.options.data-directory", topicDir.toAbsolutePath().toString()));
-        TopicCleaner cleaner = new TopicCleaner(config);
+        TopicCleaner cleaner = new TopicCleaner(tempDir.toAbsolutePath().toString());
 
         assertThat(cleaner.listRunIds()).isEmpty();
         CleanupService.AreaStats stats = cleaner.cleanup(List.of(), List.of(), false,

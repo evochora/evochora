@@ -7,6 +7,7 @@ import java.io.File;
 import java.net.URL;
 import java.security.CodeSource;
 import java.security.ProtectionDomain;
+import java.util.Optional;
 
 /**
  * Central configuration loader for all CLI entry points.
@@ -146,12 +147,12 @@ public final class ConfigLoader {
      *
      * @param explicitConfigFile config file from CLI option, or {@code null} for auto-discovery.
      * @param handler            callback for resolution progress messages (must not be {@code null}).
-     * @return the fully resolved application {@link Config}.
+     * @return the fully resolved application {@link Config}, with the file it was loaded from.
      * @throws IllegalArgumentException                if an explicitly specified config file
      *                                                 (via parameter or {@code -Dconfig.file}) does not exist.
      * @throws com.typesafe.config.ConfigException     if the configuration cannot be parsed or resolved.
      */
-    public static Config resolve(final File explicitConfigFile, final ConfigMessageHandler handler) {
+    public static LoadedConfiguration resolve(final File explicitConfigFile, final ConfigMessageHandler handler) {
         return resolve(explicitConfigFile, ConfigFactory.empty(), handler);
     }
 
@@ -177,12 +178,12 @@ public final class ConfigLoader {
      * @param explicitConfigFile config file from CLI option, or {@code null} for auto-discovery.
      * @param overrides          the layer placed above every other source; empty for none.
      * @param handler            callback for resolution progress messages (must not be {@code null}).
-     * @return the fully resolved application {@link Config}.
+     * @return the fully resolved application {@link Config}, with the file it was loaded from.
      * @throws IllegalArgumentException                if an explicitly specified config file
      *                                                 (via parameter or {@code -Dconfig.file}) does not exist.
      * @throws com.typesafe.config.ConfigException     if the configuration cannot be parsed or resolved.
      */
-    public static Config resolve(final File explicitConfigFile, final Config overrides,
+    public static LoadedConfiguration resolve(final File explicitConfigFile, final Config overrides,
                                  final ConfigMessageHandler handler) {
         final ProjectDirectory projectDirectory = projectDirectory();
         handler.log(MessageLevel.INFO, "Project: " + projectDirectory.directory());
@@ -196,7 +197,7 @@ public final class ConfigLoader {
             }
             handler.log(MessageLevel.INFO, "Configuration: " + explicitConfigFile.getAbsolutePath());
             handler.log(MessageLevel.DEBUG, "Configuration file specified via --config");
-            return loadFromFile(explicitConfigFile, overrides);
+            return loaded(explicitConfigFile, overrides);
         }
 
         // 2) Standard Typesafe Config system property -Dconfig.file
@@ -213,7 +214,7 @@ public final class ConfigLoader {
             }
             handler.log(MessageLevel.INFO, "Configuration: " + systemConfigFile.getAbsolutePath());
             handler.log(MessageLevel.DEBUG, "Configuration file specified via -Dconfig.file");
-            return loadFromFile(systemConfigFile, overrides);
+            return loaded(systemConfigFile, overrides);
         }
 
         // 3) config/evochora.conf in the project directory
@@ -221,14 +222,22 @@ public final class ConfigLoader {
         if (projectConfigFile.exists()) {
             handler.log(MessageLevel.INFO, "Configuration: " + projectConfigFile.getAbsolutePath());
             handler.log(MessageLevel.DEBUG, "Configuration file of the project directory");
-            return loadFromFile(projectConfigFile, overrides);
+            return loaded(projectConfigFile, overrides);
         }
 
         // 4) Fall back to classpath defaults only
         handler.log(MessageLevel.WARN,
                 "No '" + CONFIG_DIR + "/" + CONFIG_FILE_NAME + "' found in the project directory. "
                         + "Using default configuration from classpath.");
-        return loadDefaults(overrides);
+        return new LoadedConfiguration(loadDefaults(overrides), Optional.empty());
+    }
+
+    /**
+     * Loads the configuration from a file and names the file beside it.
+     */
+    private static LoadedConfiguration loaded(final File configFile, final Config overrides) {
+        return new LoadedConfiguration(loadFromFile(configFile, overrides),
+            Optional.of(configFile.getAbsoluteFile().toPath()));
     }
 
     /**

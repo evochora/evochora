@@ -34,8 +34,9 @@ public class DatabaseCleaner {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseCleaner.class);
 
+    /** Where the index database's resource names the directory of its chunks, within the resources. */
     private static final String CHUNK_DIR_CONFIG_PATH =
-            "pipeline.resources.index-database.options.h2EnvironmentStrategy.options.chunkDirectory";
+            "index-database.options.h2EnvironmentStrategy.options.chunkDirectory";
 
     private final String jdbcUrl;
     private final String username;
@@ -45,15 +46,18 @@ public class DatabaseCleaner {
     /**
      * Creates a new DatabaseCleaner.
      *
-     * @param config application configuration
+     * @param database the block of the database, with {@code jdbcUrl}, {@code username} and
+     *                 {@code password}
+     * @param resources the definitions of the resources of the pipeline, keyed by their names; the
+     *                  directory of the chunks is the one the resource {@code index-database}
+     *                  names, if it names one
      */
-    public DatabaseCleaner(Config config) {
-        Config dbConfig = config.getConfig("shared.database");
-        this.jdbcUrl = dbConfig.getString("jdbcUrl");
-        this.username = dbConfig.getString("username");
-        this.password = dbConfig.getString("password");
-        this.chunkDirectory = config.hasPath(CHUNK_DIR_CONFIG_PATH)
-                ? Path.of(config.getString(CHUNK_DIR_CONFIG_PATH))
+    public DatabaseCleaner(Config database, Config resources) {
+        this.jdbcUrl = database.getString("jdbcUrl");
+        this.username = database.getString("username");
+        this.password = database.getString("password");
+        this.chunkDirectory = resources.hasPath(CHUNK_DIR_CONFIG_PATH)
+                ? Path.of(resources.getString(CHUNK_DIR_CONFIG_PATH))
                 : null;
     }
 

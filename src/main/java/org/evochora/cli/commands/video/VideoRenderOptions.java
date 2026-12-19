@@ -62,13 +62,13 @@ public class VideoRenderOptions {
     public boolean verbose;
 
     /**
-     * Name of the storage resource below {@code pipeline.resources} in the configuration that
-     * supplies the recorded ticks, {@code tick-storage} by default.
+     * Name of the storage resource in the option {@code resources} of the command {@code video}
+     * that supplies the recorded ticks; when {@code null}, the one the command's option
+     * {@code storage} names.
      * <p>
-     * Rendering stops with a failure exit code if the configuration contains no resource of
-     * that name.
+     * Rendering stops with a failure exit code if the option contains no resource of that name.
      */
-    @Option(names = {"-s", "--storage"}, description = "Storage resource name to use (default: tick-storage)", defaultValue = "tick-storage")
+    @Option(names = {"-s", "--storage"}, description = "Storage resource name to use (default: the option storage of the command video)")
     public String storageName;
 
     /**

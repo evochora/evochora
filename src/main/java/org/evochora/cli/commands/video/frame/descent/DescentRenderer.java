@@ -367,7 +367,7 @@ public class DescentRenderer extends AbstractFrameRenderer {
             final long start = System.nanoTime();
             try {
                 final DescentRecord record = DescentRecord.read(file, runId, endTick);
-                System.out.println(PrePassProgress.totals("Ancestry read from " + file, record,
+                out().println(PrePassProgress.totals("Ancestry read from " + file, record,
                     (System.nanoTime() - start) / 1e9));
                 return record;
             } catch (DescentRecord.UnusableFileException e) {
@@ -375,12 +375,12 @@ public class DescentRenderer extends AbstractFrameRenderer {
                     throw new IllegalArgumentException("The ancestry file " + file + " " + e.getMessage()
                         + "; give --ancestry-overwrite to replace it", e);
                 }
-                System.out.println("The ancestry file " + file + " " + e.getMessage() + "; replacing it");
+                out().println("The ancestry file " + file + " " + e.getMessage() + "; replacing it");
             }
         }
         final DescentRecord record = scan(storage, batchPaths, endTick);
         record.write(file, runId);
-        System.out.println("Ancestry written to " + file);
+        out().println("Ancestry written to " + file);
         return record;
     }
 
@@ -389,7 +389,7 @@ public class DescentRenderer extends AbstractFrameRenderer {
      */
     private DescentRecord scan(final IBatchStorageRead storage, final List<StoragePath> batchPaths,
                                final long endTick) throws Exception {
-        final PrePassProgress progress = new PrePassProgress(System.out, System::nanoTime, endTick);
+        final PrePassProgress progress = new PrePassProgress(out(), System::nanoTime, endTick);
         final DescentRecord record = DescentHistory.scan(storage, batchPaths, endTick,
             videoOptions.threadCount, progress);
         progress.finish(record);

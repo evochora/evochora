@@ -105,7 +105,7 @@ class ShippedConfigurationTest {
         assertThat(h2ServerSettings(shippedConfig())).containsOnly(false);
 
         Config opened = ConfigLoader.resolve(new File("config/evochora.conf"),
-                ConfigFactory.parseString("shared.database.reachableFromNetwork = true"), (level, message) -> { });
+                ConfigFactory.parseString("shared.database.reachableFromNetwork = true"), (level, message) -> { }).config();
         assertThat(h2ServerSettings(opened)).containsOnly(true);
     }
 
@@ -119,6 +119,6 @@ class ShippedConfigurationTest {
 
     /** The shipped configuration, resolved through the loader a node uses. */
     private static Config shippedConfig() {
-        return ConfigLoader.resolve(new File("config/evochora.conf"), (level, message) -> { });
+        return ConfigLoader.resolve(new File("config/evochora.conf"), (level, message) -> { }).config();
     }
 }

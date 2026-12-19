@@ -2,54 +2,60 @@ package org.evochora.cli.commands.video;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.CommandRun;
+import org.evochora.cli.commands.TestCommandContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The video commands read the configuration the root command's {@code --config} names, like every
- * other command.
+ * The video commands read the storage the options of the command {@code video} define: the one
+ * {@code --storage} names, or else the one the option {@code storage} names.
  */
 @Tag("integration")
 class VideoConfigurationTest {
 
+    @TempDir
+    Path dir;
+
     /**
-     * The storage the renderer is pointed at exists only in the given file: had the renderer read
-     * any other configuration, it would report the storage as not configured instead of finding no
-     * run in it.
+     * The storage the renderer is pointed at exists only in the options of the command: had the
+     * renderer read anything else, it would not find the storage instead of finding no run in it.
      */
     @Test
-    void aVideoCommandReadsTheConfigurationTheRootCommandNames(@TempDir Path dir) throws Exception {
-        Path storage = Files.createDirectory(dir.resolve("storage"));
-        Path config = dir.resolve("video.conf");
-        Files.writeString(config, """
-            pipeline.resources.video-test-storage {
-              className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-              options { rootDirectory = "%s" }
-            }
-            """.formatted(storage.toString().replace("\\", "/")));
+    void aVideoCommandReadsTheConfigurationTheRootCommandNames() throws Exception {
+        CommandRun run = CommandRun.of(command(), "exact", "--storage", "video-test-storage");
 
-        PrintStream originalErr = System.err;
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        System.setErr(new PrintStream(err, true, StandardCharsets.UTF_8));
-        int exitCode;
-        try {
-            exitCode = CommandLineInterface.createCommandLine()
-                .execute("-c", config.toString(), "video", "exact", "--storage", "video-test-storage");
-        } finally {
-            System.setErr(originalErr);
-        }
-
-        assertThat(exitCode).isEqualTo(1);
-        assertThat(err.toString(StandardCharsets.UTF_8))
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err())
             .contains("No simulation runs found.")
             .doesNotContain("not configured");
+    }
+
+    /** The storage of the option cannot be built, so reading it shows in the error. */
+    @Test
+    void withoutStorageAVideoCommandReadsTheStorageOfTheOption() throws Exception {
+        CommandRun run = CommandRun.of(command(), "exact");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err()).contains("Failed to create resource 'unbuildable-storage'");
+    }
+
+    private RenderVideoCommand command() throws IOException {
+        String storage = Files.createDirectories(dir.resolve("storage")).toString().replace("\\", "/");
+        return new RenderVideoCommand(TestCommandContext.withOptions("video", """
+            resources {
+              unbuildable-storage { className = "org.evochora.NoSuchStorage" }
+              video-test-storage {
+                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                options { rootDirectory = "%s" }
+              }
+            }
+            storage = "unbuildable-storage"
+            """.formatted(storage)));
     }
 }

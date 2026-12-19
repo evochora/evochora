@@ -22,7 +22,7 @@ import com.typesafe.config.ConfigValueType;
 /**
  * Cleans up the analytics data of simulation runs.
  * <p>
- * It works on every resource under {@code pipeline.resources} whose class takes analytics data
+ * It works on every resource of the pipeline whose class takes analytics data
  * ({@link IAnalyticsDataWriter}) and removes a run ({@link IRunCleanup}), built from its
  * configuration through the constructor {@code (String name, Config options)} as the service
  * manager builds a resource. It lists and removes runs through {@link IRunCleanup} alone, and knows
@@ -36,9 +36,8 @@ public class AnalyticsCleaner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(AnalyticsCleaner.class);
 
-    private static final String RESOURCES_PATH = "pipeline.resources";
-
-    private final Config config;
+    /** The definitions of the resources of the pipeline, keyed by their names. */
+    private final Config resourcesConfig;
 
     /** The analytics resources, by their name, once built. */
     private Map<String, IRunCleanup> resources;
@@ -49,10 +48,10 @@ public class AnalyticsCleaner implements AutoCloseable {
     /**
      * Creates a new AnalyticsCleaner.
      *
-     * @param config application configuration
+     * @param resources the definitions of the resources of the pipeline, keyed by their names
      */
-    public AnalyticsCleaner(Config config) {
-        this.config = config;
+    public AnalyticsCleaner(Config resources) {
+        this.resourcesConfig = resources;
     }
 
     /**
@@ -157,10 +156,6 @@ public class AnalyticsCleaner implements AutoCloseable {
             return resources;
         }
         resources = new LinkedHashMap<>();
-        if (!config.hasPath(RESOURCES_PATH)) {
-            return resources;
-        }
-        Config resourcesConfig = config.getConfig(RESOURCES_PATH);
         for (String name : resourcesConfig.root().keySet()) {
             if (resourcesConfig.root().get(name).valueType() != ConfigValueType.OBJECT) {
                 continue;

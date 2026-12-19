@@ -268,7 +268,7 @@ Every part of Evochora reads only its own block. The blocks that are read:
 
 | Block | Read by |
 |---|---|
-| `commandline` | the command line: the commands that start a node, `cleanup`, `compile`, `inspect`, the video rendering |
+| `commandline` | the command line, which builds its commands from it and hands each command its options |
 | `logging` | the set-up of the logging |
 | `node` | the node, which hands each of its processes its options |
 | `pipeline` | the service manager, which hands each service and resource its options |
@@ -277,16 +277,18 @@ The block `shared` holds what several of them refer to. No code reads it.
 
 Two rules follow, and each is enforced by a test.
 
-A reference in `reference.conf` points into `shared`, or it stays inside the service, resource or
-process it stands in, or an entry is as a whole the copy of the entry beside it, as a second
-indexer is the copy of the first. Nothing else is allowed, so no service, resource or process
-depends on the options of another one. One kind of reference is the exception: a block handed as a
-whole to the process that reads it, as `pipeline` is handed to the pipeline process of the node.
+A reference in `reference.conf` points into `shared`, or it stays inside the service, resource,
+process or command it stands in, or an entry is as a whole the copy of the entry beside it, as a
+second indexer is the copy of the first. Nothing else is allowed, so that no service, resource,
+process or command depends on the options of another one. Three references hand a block as a whole
+to the part that reads it, and the test names exactly these: `pipeline` to the pipeline process of
+the node, the resources of the pipeline to a command that uses resources, in its option
+`resources`, and the block `node` to the command `node`, in its option `node`.
 
 No code reads outside the block it is given. `CommandLineInterface` loads the configuration and
-keeps it to itself. It hands the block `commandline` to the commands and the block `node` to the
-node. Whoever holds a block cannot read beside or above it. The test checks that nothing else
-loads the configuration.
+keeps it to itself. A command receives its options and nothing else; the command `node` hands the
+block `node` it finds there to the node. Whoever holds a block cannot read beside or above it. The
+test checks that nothing else loads the configuration.
 
 ### The structure
 
@@ -308,17 +310,28 @@ shared {
     pipelines    { standard, no-analytics, redundant, none }
   }
 
-  storage, database, broker { queue, topic }
+  database, broker { queue, topic }
   analytics { analysis-interval, plugins }
 }
 
 commandline {
-  node {
-    switches { name, latest, until, from-run, from-tick, recording, pipeline }
-    commands { run, show }
-    lookup   { storage, environments, latest, name, from-run, and the two lines its results are written with }
+  commands {
+    node {
+      className = ...
+      options {
+        resources = ${pipeline.resources}
+        node      = ${node}
+        switches { name, latest, until, from-run, from-tick, recording, pipeline }
+        commands { run, show }
+        lookup   { storage, environments, latest, name, from-run, and the two lines its results are written with }
+      }
+    }
+    compile { className = ..., options { environment = ${shared.run.environment} } }
+    inspect { className = ..., options { resources = ${pipeline.resources}, storage } }
+    video   { className = ..., options { resources = ${pipeline.resources}, storage } }
+    cleanup { className = ..., options { resources = ${pipeline.resources}, data-directory, database } }
   }
-  cleanup, compile, inspect, video
+  help-order = [node, compile, inspect, video, cleanup]
 }
 
 logging  { format, default-level, levels }
@@ -332,9 +345,12 @@ pipeline {
 node { processes { ... } }
 ```
 
-The definitions of the storage, the database and the brokers stand in `shared` because both the
-pipeline and the command line need them. `pipeline` stays at the top level: it is the largest
-block, and every experiment configuration uses its paths.
+The database and the brokers stand in `shared` because several parts need them. The resources
+stay where they are, under `pipeline.resources`: a command that works with a resource gets the
+definitions of the resources as a whole, names the one it needs as a service does in its bindings,
+and uses it through its interface, so that it works with another implementation of that resource
+as well. `pipeline` stays at the top level: it is the largest block, and every experiment
+configuration uses its paths.
 
 `config/evochora.conf` sets the project directory, the data directory and the environment under
 `shared`, and below them the options of the simulation engine as today, without the `compiler`
@@ -425,8 +441,9 @@ stopped.
 
 - `ConfigReader` takes the keys a block may hold and reports every other key by name. Every
   options class reads through it.
-- `CommandLineInterface` hands out the block `commandline` and the block `node`. `Node` takes its
-  block. No class is added for this.
+- `CommandLineInterface` loads the configuration, sets up the logging and reports errors. A
+  class beside it builds the commands from the block `commandline` and takes nothing else, as the
+  service manager takes `pipeline`. `Node` takes the block `node`.
 - The service manager takes the block `pipeline`; the pipeline process no longer wraps it into a
   configuration of its own making.
 - An architecture test checks that only `CommandLineInterface` uses `ConfigLoader`. A test of the
@@ -442,12 +459,50 @@ stopped.
 
 ## The command line
 
+### How a command is built
+
+The command line builds its commands from the configuration, as the service manager builds services
+and the node its processes. An entry under `commandline.commands` names the class of a command and
+its options; the name of the entry is the name the command is called by. A jar in `plugins/` can
+bring a command in the same way.
+
+| Type | Package | What it is |
+|---|---|---|
+| `ICommand` | `cli.spi` | the contract of a command: carry it out and return the exit code. Its class has a public constructor that takes an `ICommandContext`, and describes its switches and its help with the annotations of PicoCLI |
+| `ICommandContext` | `cli.spi` | what a command receives: the name of its entry, its options, its options once more with settings it lays over the configuration, and whether the console is read by people or by a machine |
+| `AbstractCommand` | `cli.commands` | reads the options with the options class the command names, when the command is built, and gives the command its output for results and for errors |
+| `AbstractCommandGroup` | `cli.commands` | a command that has only subcommands; called without one it answers with the help and exit code 2 |
+| `AbstractSubcommand` | `cli.commands` | a part of a command that PicoCLI builds with it, such as `inspect storage`; it gets its command and the output, and reads no configuration |
+
+Each command has a package under `cli.commands` with everything that belongs to it. Three rules
+hold between the packages, each enforced by a test: `cli.spi` uses nothing else of `cli`; a command
+uses `cli.spi` and `cli.commands`, and neither the start nor the package of another command; the
+start names no class of a command.
+
+The options of every command are read when the command line starts, whichever command is called:
+the keys, the values, and that a named resource exists. A fault is one line that names the command
+and the setting, without a stack trace, and ends the call with exit code 1; this holds for
+`--help` too, and `--version` alone answers without a configuration. The exit codes are the same
+for every command: 0 carried out, 1 failed, 2 called wrongly.
+
+The help of a command that has a class stands in the class. `evochora --help` lists the commands
+in the order of `commandline.help-order`; a command the list does not name follows the named ones
+in alphabetical order.
+
+The welcome message is the command `node`'s: its setting stands in that command's options, and it
+is shown only when the console is read by people.
+
+A test builds what it tests itself: an options class from a text, a command through its constructor
+with a context of the test, the building of commands from a block `commandline` of the test. Only
+the tests of the start load a file, which is theirs and replaces the shipped commands, and only the
+tests whose subject is the shipped configuration read `reference.conf`.
+
 ### Commands and switches
 
 A command names a role of the node: what it hosts. `run` hosts everything, `show` the web server
 alone. The switches describe the run. A command is a piece of configuration that is laid over the
-rest, a switch is one line of configuration with a gap for its value, and both stand under
-`commandline.node`. Each command lists the switches it takes; a switch a command does not list is
+rest, a switch is one line of configuration with a gap for its value, and both stand in the
+options of the command `node`. Each command lists the switches it takes; a switch a command does not list is
 rejected with a reference to the help and exit code 2. The help is built from the same entries:
 `evochora node --help` lists the commands with their descriptions, `evochora node <command>
 --help` the switches of that command.
@@ -526,8 +581,9 @@ configurations of the repository it touches.
 1. The check for unknown keys in `ConfigReader`; the six existing options classes adopt it and
    kebab-case.
 2. The structure of the configuration: `shared`, `pipeline` as the part of the service manager
-   with its options class, the named pipelines, the two tests, own sections for `cleanup`,
-   `compile`, `inspect` and the video rendering.
+   with its options class, the named pipelines, the two tests; the commands of the command line as
+   entries of the configuration with their contract, their base classes and their packages; the
+   environment under `shared.run`.
 3. Recording profiles and environments in place of the tuning profiles; the defaults of the other
    services; the options class of the analytics plugins.
 4. The command line from the configuration: commands, switches, `--set`, the help, the logging

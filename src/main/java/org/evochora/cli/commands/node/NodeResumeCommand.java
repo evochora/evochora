@@ -1,18 +1,15 @@
 package org.evochora.cli.commands.node;
 
-import java.util.concurrent.Callable;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.cli.commands.CliResourceFactory;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigUtil;
 
 import picocli.CommandLine.Command;
-import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.ParentCommand;
-import picocli.CommandLine.Spec;
 
 /**
  * The {@code node resume} subcommand: takes a run up again where it was interrupted and continues
@@ -27,7 +24,7 @@ import picocli.CommandLine.Spec;
     description = "Continues a simulation run from its latest checkpoint",
     mixinStandardHelpOptions = true
 )
-public class NodeResumeCommand implements Callable<Integer> {
+public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeCommandOptions> {
 
     @Option(
         names = {"-r", "--run"},
@@ -37,32 +34,29 @@ public class NodeResumeCommand implements Callable<Integer> {
 
     @Option(
         names = {"-s", "--storage"},
-        description = "Storage resource the run is read from (default: tick-storage)"
+        description = "Storage resource the run is read from (default: the option storage of the command)"
     )
-    private String storageName = "tick-storage";
-
-    @ParentCommand
-    private NodeCommand parent;
-
-    @Spec
-    private CommandSpec spec;
+    private String storageName;
 
     @Override
     public Integer call() {
-        final CommandLineInterface cli = parent.getParent();
+        final NodeCommandOptions options = options();
+        if (storageName != null && !CliResourceFactory.isDefined(storageName, options.resources())) {
+            throw wrongCall("--storage: " + CliResourceFactory.unknownResource(storageName, options.resources()));
+        }
+        final String storage = storageName != null ? storageName : options.storage();
 
         final String targetRunId;
         try {
             targetRunId = runId != null
-                ? RunLookup.existing(cli.getConfig(), storageName, runId)
-                : RunLookup.newest(cli.getConfig(), storageName);
+                ? RunLookup.existing(options.resources(), storage, runId)
+                : RunLookup.newest(options.resources(), storage);
         } catch (Exception e) {
-            spec.commandLine().getErr().println(e.getMessage());
+            err().println(e.getMessage());
             return 1;
         }
 
-        final Config config = cli.getConfig(overrides(targetRunId));
-        NodeLauncher.start(cli, config);
+        NodeLauncher.start(command(), optionsWith(overrides(targetRunId, storage)).node());
         return NodeLauncher.awaitShutdown();
     }
 
@@ -76,14 +70,15 @@ public class NodeResumeCommand implements Callable<Integer> {
      * checkpoint instead of seeding a new world.
      *
      * @param targetRunId the run to continue
+     * @param storage     the storage the run was looked up in, which the engine restores it from
      * @return an unresolved configuration to be placed above every other source
      */
-    Config overrides(final String targetRunId) {
+    Config overrides(final String targetRunId, final String storage) {
         return ConfigFactory.parseString("""
             shared.runId = %s
             pipeline.startup.auto-start = true
             pipeline.services."simulation-engine".options.resume.enabled = true
             pipeline.services."simulation-engine".resources.resumeStorage = %s
-            """.formatted(ConfigUtil.quoteString(targetRunId), ConfigUtil.quoteString("storage-read:" + storageName)));
+            """.formatted(ConfigUtil.quoteString(targetRunId), ConfigUtil.quoteString("storage-read:" + storage)));
     }
 }

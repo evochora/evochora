@@ -3,8 +3,9 @@ package org.evochora.cli.commands.inspect;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.Callable;
 
+import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.cli.commands.CliResourceFactory;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -24,13 +25,8 @@ import org.evochora.runtime.model.MoleculeTypeRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.typesafe.config.ConfigFactory;
-
 import picocli.CommandLine.Command;
-import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.ParentCommand;
-import picocli.CommandLine.Spec;
 
 /**
  * CLI subcommand for inspecting tick data from storage.
@@ -43,7 +39,7 @@ import picocli.CommandLine.Spec;
     description = "Inspect tick data from storage for debugging purposes",
     mixinStandardHelpOptions = true
 )
-public class InspectStorageSubcommand implements Callable<Integer> {
+public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand, InspectCommandOptions> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InspectStorageSubcommand.class);
 
@@ -73,28 +69,27 @@ public class InspectStorageSubcommand implements Callable<Integer> {
 
     @Option(
         names = {"-s", "--storage"},
-        description = "Storage resource name (default: tick-storage)"
+        description = "Storage resource name (default: the option storage of the command)"
     )
-    private String storageName = "tick-storage";
-
-    @ParentCommand
-    private InspectCommand parent;
-
-    @Spec
-    private CommandSpec spec;
+    private String storageName;
 
     @Override
     public Integer call() throws Exception {
-        com.typesafe.config.Config config = parent.getParent().getConfig();
-        
+        InspectCommandOptions options = options();
+        if (storageName != null && !CliResourceFactory.isDefined(storageName, options.resources())) {
+            throw wrongCall("--storage: " + CliResourceFactory.unknownResource(storageName, options.resources()));
+        }
+        String storageToRead = storageName != null ? storageName : options.storage();
+
         try {
             // Create storage resource
-            IBatchStorageRead storage = createStorageResource(config);
+            IBatchStorageRead storage = CliResourceFactory.createNamed(storageToRead, IBatchStorageRead.class,
+                options.resources());
             
             // Load metadata to get totalCells for decoder
             Optional<StoragePath> metadataPath = storage.findMetadataPath(runId);
             if (metadataPath.isEmpty()) {
-                spec.commandLine().getErr().println("Metadata not found for run " + runId);
+                err().println("Metadata not found for run " + runId);
                 return 1;
             }
             
@@ -109,11 +104,11 @@ public class InspectStorageSubcommand implements Callable<Integer> {
             StoragePath batchPath = storage.findBatchFileContaining(runId + "/raw/", tickNumber).orElse(null);
 
             if (batchPath == null) {
-                spec.commandLine().getErr().println("No batch file found containing tick " + tickNumber + " for run " + runId);
+                err().println("No batch file found containing tick " + tickNumber + " for run " + runId);
                 return 1;
             }
             
-            spec.commandLine().getErr().println("Found batch file: " + batchPath.asString());
+            err().println("Found batch file: " + batchPath.asString());
             
             // Find the chunk containing the target tick (early exit on match)
             TickDataChunk[] found = {null};
@@ -130,7 +125,7 @@ public class InspectStorageSubcommand implements Callable<Integer> {
             TickDataChunk targetChunk = found[0];
 
             if (targetChunk == null) {
-                spec.commandLine().getErr().println("Tick " + tickNumber + " not found in any chunk in batch " + batchPath);
+                err().println("Tick " + tickNumber + " not found in any chunk in batch " + batchPath);
                 printChunkRanges(chunkRanges);
                 return 1;
             }
@@ -151,7 +146,7 @@ public class InspectStorageSubcommand implements Callable<Integer> {
             try {
                 targetTick = decoder.decompressTick(targetChunk, tickNumber);
             } catch (ChunkCorruptedException e) {
-                spec.commandLine().getErr().println("Failed to decompress tick " + tickNumber + ": " + e.getMessage());
+                err().println("Failed to decompress tick " + tickNumber + ": " + e.getMessage());
                 return 1;
             }
             
@@ -161,8 +156,8 @@ public class InspectStorageSubcommand implements Callable<Integer> {
             return 0;
             
         } catch (Exception e) {
-            spec.commandLine().getErr().println("Error inspecting storage: " + e.getMessage());
-            e.printStackTrace(spec.commandLine().getErr());
+            err().println("Error inspecting storage: " + e.getMessage());
+            e.printStackTrace(err());
             return 1;
         }
     }
@@ -190,28 +185,9 @@ public class InspectStorageSubcommand implements Callable<Integer> {
         return (int) total;
     }
 
-    private IBatchStorageRead createStorageResource(com.typesafe.config.Config config) throws Exception {
-        // Get storage configuration
-        com.typesafe.config.Config pipelineConfig = config.getConfig("pipeline");
-        com.typesafe.config.Config resourcesConfig = pipelineConfig.getConfig("resources");
-        com.typesafe.config.Config storageConfig = resourcesConfig.getConfig(storageName);
-        
-        String className = storageConfig.getString("className");
-        com.typesafe.config.Config options = storageConfig.hasPath("options") 
-            ? storageConfig.getConfig("options") 
-            : ConfigFactory.empty();
-        
-        // Create storage resource
-        IBatchStorageRead storage = (IBatchStorageRead) Class.forName(className)
-            .getConstructor(String.class, com.typesafe.config.Config.class)
-            .newInstance(storageName, options);
-        
-        return storage;
-    }
-
     private void printChunkRanges(List<String> chunkRanges) {
-        spec.commandLine().getErr().println("Available chunks in batch:");
-        chunkRanges.forEach(range -> spec.commandLine().getErr().println(range));
+        err().println("Available chunks in batch:");
+        chunkRanges.forEach(range -> err().println(range));
     }
 
     /**
@@ -220,9 +196,9 @@ public class InspectStorageSubcommand implements Callable<Integer> {
      */
     private void outputTickData(TickData tick, TickDataChunk chunk, TickDelta delta, Format format) {
         switch (format) {
-            case json -> spec.commandLine().getOut().println(tickAsJson(tick));
+            case json -> out().println(tickAsJson(tick));
             case summary -> outputSummary(tick, chunk, delta);
-            case raw -> spec.commandLine().getOut().println(tick.toString());
+            case raw -> out().println(tick.toString());
         }
     }
 
@@ -237,7 +213,7 @@ public class InspectStorageSubcommand implements Callable<Integer> {
     }
 
     private void outputSummary(TickData tick, TickDataChunk chunk, TickDelta delta) {
-        var out = spec.commandLine().getOut();
+        var out = out();
         
         // Calculate sizes
         long organismsSize = tick.getOrganismsList().stream().mapToLong(org.evochora.datapipeline.api.contracts.OrganismState::getSerializedSize).sum();

@@ -2,6 +2,7 @@ package org.evochora.cli.commands.video;
 
 import java.io.File;
 import java.io.OutputStream;
+import java.io.PrintWriter;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.Channels;
@@ -16,7 +17,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.evochora.cli.CliResourceFactory;
 import org.evochora.datapipeline.api.contracts.DeltaType;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -31,22 +31,23 @@ import org.evochora.runtime.model.EnvironmentProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.typesafe.config.Config;
-
-
 /**
  * Video rendering engine that orchestrates the rendering pipeline.
  * <p>
- * Handles config loading, storage access, ffmpeg process management,
- * and single/multi-threaded rendering loops with optimized sampling support.
+ * Handles storage access, ffmpeg process management,
+ * and single/multi-threaded rendering loops with optimized sampling support. It writes what it
+ * reports to the outputs of the command that runs it.
  */
 public class VideoRenderEngine {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VideoRenderEngine.class);
 
     private final VideoRenderOptions options;
-    private final java.util.function.Supplier<Config> config;
+    private final java.util.function.Supplier<IBatchStorageRead> storage;
     private final IVideoFrameRenderer frameRenderer;
+    private final PrintWriter out;
+    private final PrintWriter err;
+    private final java.util.function.Function<String, RuntimeException> wrongCall;
 
     /** Interval at which the run recorded its ticks, read from the run's metadata. */
     private int recordingInterval = 1;
@@ -64,24 +65,33 @@ public class VideoRenderEngine {
 
     /**
      * Creates an engine bound to one set of command line options, one frame renderer and the
-     * configuration of the invocation.
+     * storage the run is read from.
      * <p>
-     * The references are stored as given; no configuration, storage or ffmpeg process is
-     * touched until {@link #execute()} is called.
+     * The references are stored as given; no storage or ffmpeg process is touched until
+     * {@link #execute()} is called.
      *
      * @param options       the video rendering options that control tick range, sampling,
      *                      output file and encoder settings.
      * @param frameRenderer the renderer producing the pixel data of each frame; when more than
      *                      one thread is configured, the engine derives one instance per thread
      *                      from it.
-     * @param config        the configuration, asked for once the options have been validated; the
-     *                      command line's root command supplies it, from its {@code --config}.
+     * @param storage       the storage the run is read from, asked for once the options have been
+     *                      validated; the command {@code video} builds it from its options.
+     * @param out           the output for what the rendering reports: its progress and its result
+     * @param err           the output for its errors
+     * @param wrongCall     creates the report of a wrong call from what is wrong with it, which the
+     *                      engine throws; the subcommand that runs the engine supplies its own
      */
     public VideoRenderEngine(VideoRenderOptions options, IVideoFrameRenderer frameRenderer,
-                             java.util.function.Supplier<Config> config) {
+                             java.util.function.Supplier<IBatchStorageRead> storage,
+                             PrintWriter out, PrintWriter err,
+                             java.util.function.Function<String, RuntimeException> wrongCall) {
         this.options = options;
         this.frameRenderer = frameRenderer;
-        this.config = config;
+        this.storage = storage;
+        this.out = out;
+        this.err = err;
+        this.wrongCall = wrongCall;
     }
 
     /**
@@ -91,18 +101,20 @@ public class VideoRenderEngine {
      * @throws Exception if reading the recorded ticks, writing frames to ffmpeg or waiting for
      *                   the ffmpeg process fails, in particular when ffmpeg terminates while
      *                   frames are still being written. Conditions detected before encoding
-     *                   starts, such as a missing configuration, an unknown storage resource,
-     *                   a run without metadata or an ffmpeg binary that cannot be launched, are
-     *                   reported on standard error and signalled through the return value
-     *                   instead.
+     *                   starts, such as a run without metadata or an ffmpeg binary that cannot
+     *                   be launched, are reported on the error output and signalled through the
+     *                   return value instead.
+     * @throws RuntimeException the report of a wrong call, as the {@code wrongCall} given to the
+     *                          constructor creates it, if a switch has a value that cannot be:
+     *                          checked before the storage is asked for, and for the switches of
+     *                          the renderer when it is initialised
      */
     public Integer execute() throws Exception {
-        if (!optionsAreValid()) return 1;
+        checkOptions();
         keepCoresFree();
 
         // Initialize storage
-        IBatchStorageRead storage = initializeStorage(config.get());
-        if (storage == null) return 1;
+        IBatchStorageRead storage = initializeStorage();
 
         // Resolve run ID
         String targetRunId = resolveRunId(storage);
@@ -130,7 +142,7 @@ public class VideoRenderEngine {
             // What the user asked for cannot be done with what the renderer found: an option or a
             // file of theirs. That is said in a line, as every condition met before encoding is;
             // a fault in the recorded data or in reading it is not caught here.
-            System.err.println(e.getMessage());
+            err.println(e.getMessage());
             return 1;
         }
 
@@ -148,7 +160,7 @@ public class VideoRenderEngine {
 
         int width = frameRenderer.getImageWidth();
         int height = frameRenderer.getImageHeight();
-        System.out.println(String.format("Video: %dx%d, %d frames, %d fps", width, height, totalFrames, options.fps));
+        out.println(String.format("Video: %dx%d, %d frames, %d fps", width, height, totalFrames, options.fps));
 
         // Render
         AtomicBoolean shutdownRequested = new AtomicBoolean(false);
@@ -181,7 +193,7 @@ public class VideoRenderEngine {
             }
 
             removeShutdownHook(shutdownHook);
-            System.out.println("\nFinished rendering. Closing...");
+            out.println("\nFinished rendering. Closing...");
 
         } catch (Exception e) {
             removeShutdownHook(shutdownHook);
@@ -197,10 +209,10 @@ public class VideoRenderEngine {
 
         int exitCode = ffmpeg.waitFor();
         if (exitCode == 0) {
-            System.out.println("Video created: " + outputFile.getAbsolutePath());
+            out.println("Video created: " + outputFile.getAbsolutePath());
             return 0;
         } else {
-            System.err.println("ffmpeg failed with exit code " + exitCode);
+            err.println("ffmpeg failed with exit code " + exitCode);
             return 1;
         }
     }
@@ -327,7 +339,7 @@ public class VideoRenderEngine {
         int free = cores >= 4 ? 2 : cores >= 2 ? 1 : 0;
         int usable = Math.max(1, cores - free);
         if (options.threadCount > usable) {
-            System.out.println(String.format("Threads: %d of the %d asked for, %d of %d core(s) stay free",
+            out.println(String.format("Threads: %d of the %d asked for, %d of %d core(s) stay free",
                 usable, options.threadCount, free, cores));
             options.threadCount = usable;
         }
@@ -397,7 +409,7 @@ public class VideoRenderEngine {
                                       long totalFrames, long startTime,
                                       AtomicBoolean shutdownRequested,
                                       Process ffmpeg, AtomicBoolean ffmpegDied) throws Exception {
-        System.out.println("Rendering: 1 thread, incremental (delta-optimized)");
+        out.println("Rendering: 1 thread, incremental (delta-optimized)");
 
         // Direct buffer for zero-copy writes (int[] → channel without byte conversion)
         int frameSize = frameRenderer.getImageWidth() * frameRenderer.getImageHeight() * 4;
@@ -420,7 +432,7 @@ public class VideoRenderEngine {
                     continue;
                 }
                 if (!ffmpeg.isAlive() || ffmpegDied.get()) {
-                    System.err.println("\nffmpeg died unexpectedly");
+                    err.println("\nffmpeg died unexpectedly");
                     throw new RuntimeException("ffmpeg died");
                 }
 
@@ -515,10 +527,10 @@ public class VideoRenderEngine {
         int pipelineSize = Math.min(options.threadCount, maxInFlight);
 
         if (pipelineSize < options.threadCount) {
-            System.out.println(String.format("Rendering: %d/%d thread(s), memory-limited (frame: %.1f MB)",
+            out.println(String.format("Rendering: %d/%d thread(s), memory-limited (frame: %.1f MB)",
                 pipelineSize, options.threadCount, frameSize / 1e6));
         } else {
-            System.out.println(String.format("Rendering: %d thread(s), incremental (delta-optimized)",
+            out.println(String.format("Rendering: %d thread(s), incremental (delta-optimized)",
                 options.threadCount));
         }
 
@@ -552,7 +564,7 @@ public class VideoRenderEngine {
                 // If pipeline is full, wait for oldest chunk and write it
                 if (inFlight >= pipelineSize) {
                     if (!ffmpeg.isAlive() || ffmpegDied.get()) {
-                        System.err.println("\nffmpeg died");
+                        err.println("\nffmpeg died");
                         executor.shutdownNow();
                         throw new RuntimeException("ffmpeg died");
                     }
@@ -588,7 +600,7 @@ public class VideoRenderEngine {
         // Write remaining chunks in pipeline
         while (inFlight > 0 && !shutdownRequested.get()) {
             if (!ffmpeg.isAlive() || ffmpegDied.get()) {
-                System.err.println("\nffmpeg died");
+                err.println("\nffmpeg died");
                 executor.shutdownNow();
                 throw new RuntimeException("ffmpeg died");
             }
@@ -632,13 +644,13 @@ public class VideoRenderEngine {
                 bar.append(i < filled ? "=" : " ");
             }
             bar.append("]");
-            System.out.print(String.format("\r%s %d%% | Frame %d/%d | %.1f fps | Elapsed: %s | ETA: %s",
+            out.print(String.format("\r%s %d%% | Frame %d/%d | %.1f fps | Elapsed: %s | ETA: %s",
                 bar, pct, totalWritten, totalFrames, fps, formatTime(elapsed), formatTime(remaining)));
         } else {
-            System.out.print(String.format("\rFrame %d | %.1f fps | Elapsed: %s",
+            out.print(String.format("\rFrame %d | %.1f fps | Elapsed: %s",
                 totalWritten, fps, formatTime(elapsed)));
         }
-        System.out.flush();
+        out.flush();
 
         return currentTime;
     }
@@ -672,30 +684,31 @@ public class VideoRenderEngine {
      * @return {@code true} if rendering can proceed; otherwise a message has been written to
      *         standard error
      */
-    private boolean optionsAreValid() {
+    /**
+     * Checks the switches of the rendering that the engine can check before it reads anything.
+     *
+     * @throws RuntimeException the report of a wrong call, as {@code wrongCall} creates it, for the
+     *                          first switch whose value cannot be
+     */
+    private void checkOptions() {
         if (options.samplingInterval < 1) {
-            System.err.println("--sampling-interval must be 1 or greater, got " + options.samplingInterval);
-            return false;
+            throw wrongCall.apply("--sampling-interval must be 1 or greater, got " + options.samplingInterval);
         }
         if (options.startTick != null && options.endTick != null && options.startTick > options.endTick) {
-            System.err.println("--from (" + options.startTick + ") must not be greater than --to ("
+            throw wrongCall.apply("--from (" + options.startTick + ") must not be greater than --to ("
                     + options.endTick + ")");
-            return false;
         }
         if (!SUPPORTED_FORMATS.contains(options.format.toLowerCase(Locale.ROOT))) {
-            System.err.println("Unknown format '" + options.format + "' for --format; supported: "
+            throw wrongCall.apply("Unknown format '" + options.format + "' for --format; supported: "
                     + String.join(", ", SUPPORTED_FORMATS));
-            return false;
         }
         if (options.overlayNames != null) {
             for (String name : options.overlayNames) {
                 if (!overlayClassExists(name)) {
-                    System.err.println("Unknown overlay '" + name + "' for --overlay; see --help for the names available");
-                    return false;
+                    throw wrongCall.apply("Unknown overlay '" + name + "' for --overlay; see --help for the names available");
                 }
             }
         }
-        return true;
     }
 
     /**
@@ -725,38 +738,32 @@ public class VideoRenderEngine {
             + "OverlayRenderer";
     }
 
-    private IBatchStorageRead initializeStorage(Config config) {
-        String path = "pipeline.resources." + options.storageName;
-        if (!config.hasPath(path)) {
-            System.err.println("Storage resource '" + options.storageName + "' not configured.");
-            return null;
-        }
-        IBatchStorageRead storage = CliResourceFactory.create("cli-video-renderer",
-            IBatchStorageRead.class, config.getConfig(path));
-        System.out.println("Using storage: " + options.storageName + " (" + storage.getClass().getSimpleName() + ")");
-        return storage;
+    private IBatchStorageRead initializeStorage() {
+        IBatchStorageRead built = storage.get();
+        out.println("Using storage: " + built.getResourceName() + " (" + built.getClass().getSimpleName() + ")");
+        return built;
     }
 
     private String resolveRunId(IBatchStorageRead storage) throws java.io.IOException {
         if (options.runId != null) return options.runId;
 
-        System.out.println("No run specified, discovering latest run...");
+        out.println("No run specified, discovering latest run...");
         List<String> runIds = storage.listRunIds(java.time.Instant.EPOCH);
         if (runIds.isEmpty()) {
-            System.err.println("No simulation runs found.");
+            err.println("No simulation runs found.");
             return null;
         }
         String runId = runIds.get(runIds.size() - 1);
-        System.out.println("Found latest run: " + runId);
+        out.println("Found latest run: " + runId);
         return runId;
     }
 
     private EnvironmentProperties loadMetadataAndInit(IBatchStorageRead storage, String runId)
             throws java.io.IOException {
-        System.out.println("Reading metadata...");
+        out.println("Reading metadata...");
         java.util.Optional<StoragePath> metaPath = storage.findMetadataPath(runId);
         if (metaPath.isEmpty()) {
-            System.err.println("Metadata not found for run: " + runId);
+            err.println("Metadata not found for run: " + runId);
             return null;
         }
 
@@ -770,7 +777,12 @@ public class VideoRenderEngine {
             MetadataConfigHelper.getEnvironmentShape(metadata),
             MetadataConfigHelper.isEnvironmentToroidal(metadata));
 
-        frameRenderer.init(envProps);
+        try {
+            frameRenderer.init(envProps);
+        } catch (IllegalArgumentException e) {
+            // The renderer rejects a value of one of its switches
+            throw wrongCall.apply(e.getMessage());
+        }
         frameRenderer.setOverlays(loadOverlays(options.overlayNames));
 
         return envProps;
@@ -811,7 +823,7 @@ public class VideoRenderEngine {
 
     private BatchScanResult scanBatchFiles(IBatchStorageRead storage, String runId)
             throws java.io.IOException {
-        System.out.print("Scanning batch files... ");
+        out.print("Scanning batch files... ");
 
         List<StoragePath> paths = new ArrayList<>();
         long minTick = Long.MAX_VALUE;
@@ -843,7 +855,7 @@ public class VideoRenderEngine {
             token = result.getNextContinuationToken();
         } while (token != null);
 
-        System.out.println(String.format("%d files found, tick range: %d-%d",
+        out.println(String.format("%d files found, tick range: %d-%d",
             paths.size(), minTick < Long.MAX_VALUE ? minTick : 0, maxTick));
 
         return new BatchScanResult(paths, minTick, maxTick);
@@ -951,7 +963,7 @@ public class VideoRenderEngine {
             pb.redirectErrorStream(true);
             return pb.start();
         } catch (Exception e) {
-            System.err.println("Failed to start ffmpeg: " + e.getMessage());
+            err.println("Failed to start ffmpeg: " + e.getMessage());
             return null;
         }
     }
@@ -963,7 +975,8 @@ public class VideoRenderEngine {
                 int bytesRead;
                 while ((bytesRead = stream.read(buffer)) != -1) {
                     if (options.verbose) {
-                        System.err.print("[ffmpeg] " + new String(buffer, 0, bytesRead));
+                        err.print("[ffmpeg] " + new String(buffer, 0, bytesRead));
+                        err.flush();
                     }
                 }
             } catch (Exception e) {
@@ -977,7 +990,7 @@ public class VideoRenderEngine {
 
     private Thread createShutdownHook(AtomicBoolean shutdownRequested, ExecutorService executor) {
         return new Thread(() -> {
-            System.out.println("\n\nShutdown requested...");
+            out.println("\n\nShutdown requested...");
             shutdownRequested.set(true);
             if (executor != null) executor.shutdownNow();
         }, "video-shutdown-hook");

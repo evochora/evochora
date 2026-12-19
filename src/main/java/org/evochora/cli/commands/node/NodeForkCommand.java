@@ -1,19 +1,16 @@
 package org.evochora.cli.commands.node;
 
 import java.util.Set;
-import java.util.concurrent.Callable;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.cli.commands.CliResourceFactory;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigUtil;
 
 import picocli.CommandLine.Command;
-import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.ParentCommand;
-import picocli.CommandLine.Spec;
 
 /**
  * The {@code node fork} subcommand: records a window of an existing run again as a new run, so a
@@ -29,7 +26,7 @@ import picocli.CommandLine.Spec;
     description = "Records a tick window of a run again as a new run",
     mixinStandardHelpOptions = true
 )
-public class NodeForkCommand implements Callable<Integer> {
+public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommandOptions> {
 
     @Option(
         names = {"-r", "--run"},
@@ -69,45 +66,39 @@ public class NodeForkCommand implements Callable<Integer> {
 
     @Option(
         names = {"-s", "--storage"},
-        description = "Storage resource the run is read from (default: tick-storage)"
+        description = "Storage resource the run is read from (default: the option storage of the command)"
     )
-    private String storageName = "tick-storage";
-
-    @ParentCommand
-    private NodeCommand parent;
-
-    @Spec
-    private CommandSpec spec;
+    private String storageName;
 
     @Override
     public Integer call() {
         final String rangeError = rangeError();
         if (rangeError != null) {
-            spec.commandLine().getErr().println(rangeError);
-            return 1;
+            throw wrongCall(rangeError);
         }
 
-        final CommandLineInterface cli = parent.getParent();
-        final Config plainConfig = cli.getConfig();
-
-        final String profileError = profileError(plainConfig);
+        final NodeCommandOptions options = options();
+        final String profileError = profileError(options.profiles());
         if (profileError != null) {
-            spec.commandLine().getErr().println(profileError);
-            return 1;
+            throw wrongCall(profileError);
         }
+
+        if (storageName != null && !CliResourceFactory.isDefined(storageName, options.resources())) {
+            throw wrongCall("--storage: " + CliResourceFactory.unknownResource(storageName, options.resources()));
+        }
+        final String storage = storageName != null ? storageName : options.storage();
 
         final String parentRunId;
         try {
             parentRunId = runId != null
-                ? RunLookup.existing(plainConfig, storageName, runId)
-                : RunLookup.newest(plainConfig, storageName);
+                ? RunLookup.existing(options.resources(), storage, runId)
+                : RunLookup.newest(options.resources(), storage);
         } catch (Exception e) {
-            spec.commandLine().getErr().println(e.getMessage());
+            err().println(e.getMessage());
             return 1;
         }
 
-        final Config config = cli.getConfig(overrides(parentRunId));
-        NodeLauncher.start(cli, config);
+        NodeLauncher.start(command(), optionsWith(overrides(parentRunId, storage)).node());
         return NodeLauncher.awaitShutdown();
     }
 
@@ -132,30 +123,20 @@ public class NodeForkCommand implements Callable<Integer> {
     }
 
     /**
-     * Checks the tuning profile the command line asks for against the profiles the configuration
-     * defines, so that a mistyped name is reported before a node is built rather than as a failed
-     * substitution.
+     * Checks the tuning profile the command line asks for against the profiles of the command's
+     * option {@code profiles}, so that a mistyped name is reported before a node is built rather
+     * than as a failed substitution.
      *
-     * @param config the resolved configuration of the invocation
+     * @param profiles the tuning profiles, keyed by their names
      * @return what is wrong with the profile, or {@code null} when none was asked for or it exists
      */
-    String profileError(final Config config) {
-        if (profile == null || profileNames(config).contains(profile)) {
+    String profileError(final Config profiles) {
+        final Set<String> names = profiles.root().keySet();
+        if (profile == null || names.contains(profile)) {
             return null;
         }
         return "Unknown tuning profile '" + profile + "'. Configured profiles: "
-            + String.join(", ", profileNames(config)) + ".";
-    }
-
-    /**
-     * Returns the names of the tuning profiles the configuration defines, in the order the
-     * configuration lists them.
-     *
-     * @param config the resolved configuration of the invocation
-     * @return the keys of the {@code shared.profiles} block, empty when the block is absent
-     */
-    private Set<String> profileNames(final Config config) {
-        return config.hasPath("shared.profiles") ? config.getObject("shared.profiles").keySet() : Set.of();
+            + String.join(", ", names) + ".";
     }
 
     /**
@@ -172,13 +153,14 @@ public class NodeForkCommand implements Callable<Integer> {
      * wins however the profile is composed.
      *
      * @param parentRunId the run the window is taken from
+     * @param storage     the storage the run was looked up in, which the engine restores it from
      * @return an unresolved configuration to be placed above every other source
      */
-    Config overrides(final String parentRunId) {
+    Config overrides(final String parentRunId, final String storage) {
         final StringBuilder document = new StringBuilder()
             .append("pipeline.startup.auto-start = true\n")
             .append("pipeline.services.\"simulation-engine\".resources.resumeStorage = ")
-            .append(ConfigUtil.quoteString("storage-read:" + storageName)).append("\n")
+            .append(ConfigUtil.quoteString("storage-read:" + storage)).append("\n")
             .append("pipeline.services.\"simulation-engine\".options.resume {\n")
             .append("  enabled = true\n")
             .append("  runId = ").append(ConfigUtil.quoteString(parentRunId)).append("\n")

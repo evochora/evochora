@@ -1,13 +1,14 @@
 package org.evochora.cli.commands.node;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractCommandGroup;
+import org.evochora.cli.spi.ICommandContext;
+
 import picocli.CommandLine.Command;
-import picocli.CommandLine.ParentCommand;
 
 /**
- * The {@code node} subcommand: a container that groups the commands managing the Evochora node
- * server. It carries out no work of its own and exists to make the root command — and with it the
- * configuration of the invocation — reachable for its subcommands.
+ * The {@code node} command: a group of the subcommands that start the Evochora node server. It
+ * carries out no work of its own; its subcommands read its options (see
+ * {@link NodeCommandOptions}), and it prints the welcome message before they start a node.
  * <p>
  * Invoked without a subcommand it reports the missing subcommand, prints the usage text listing
  * the ones it has, and exits with code 2. That differs from the root command, which prints its
@@ -24,18 +25,35 @@ import picocli.CommandLine.ParentCommand;
         NodeShowCommand.class
     }
 )
-public class NodeCommand {
-    @ParentCommand
-    private CommandLineInterface parent;
+public class NodeCommand extends AbstractCommandGroup<NodeCommandOptions> {
 
     /**
-     * Returns the root command of the running invocation, through which subcommands reach the
-     * configuration selected on the command line. The reference is injected while the command line
-     * is parsed and is therefore {@code null} before then.
+     * Creates the command and reads its options.
      *
-     * @return the root command this subcommand was invoked from
+     * @param context the context of the command, from which its options are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
      */
-    public CommandLineInterface getParent() {
-        return parent;
+    public NodeCommand(ICommandContext context) {
+        super(context, NodeCommandOptions::fromConfig);
+    }
+
+    /**
+     * Prints the ASCII art banner to the output of the command, when the option
+     * {@code show-welcome-message} is {@code true} and people read the console; otherwise it does
+     * nothing.
+     */
+    void showWelcomeMessage() {
+        if (!options().showWelcomeMessage() || !consoleReadByPeople()) {
+            return;
+        }
+        out().println("\nWelcome to...\n" +
+            "  ■■■■■  ■   ■   ■■■    ■■■   ■   ■   ■■■   ■■■■     ■   \n" +
+            "  ■      ■   ■  ■   ■  ■   ■  ■   ■  ■   ■  ■   ■   ■ ■  \n" +
+            "  ■      ■   ■  ■   ■  ■      ■   ■  ■   ■  ■   ■  ■   ■ \n" +
+            "  ■■■■    ■ ■   ■   ■  ■      ■■■■■  ■   ■  ■■■■   ■   ■ \n" +
+            "  ■       ■ ■   ■   ■  ■      ■   ■  ■   ■  ■ ■    ■■■■■ \n" +
+            "  ■       ■ ■   ■   ■  ■   ■  ■   ■  ■   ■  ■  ■   ■   ■ \n" +
+            "  ■■■■■    ■     ■■■    ■■■   ■   ■   ■■■   ■   ■  ■   ■ \n" +
+            "    Simulation Platform for Digital Evolution Research\n");
     }
 }

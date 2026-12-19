@@ -3,7 +3,7 @@ package org.evochora.cli.commands.node;
 import java.time.Instant;
 import java.util.List;
 
-import org.evochora.cli.CliResourceFactory;
+import org.evochora.cli.commands.CliResourceFactory;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,15 +28,15 @@ final class RunLookup {
     /**
      * Returns the ID of the newest run in the named storage resource.
      *
-     * @param config      the configuration of the invocation
-     * @param storageName the name of the storage resource under {@code pipeline.resources}
+     * @param resources   the definitions of the resources of the pipeline, keyed by their names
+     * @param storageName the name of the storage resource among them
      * @return the ID of the newest run
-     * @throws IllegalArgumentException if the configuration has no such storage resource
+     * @throws IllegalArgumentException if the resources hold no such storage resource
      * @throws IllegalStateException    if the storage holds no run
      * @throws Exception                if the storage cannot be built or read
      */
-    static String newest(final Config config, final String storageName) throws Exception {
-        return withStorage(config, storageName, storage -> {
+    static String newest(final Config resources, final String storageName) throws Exception {
+        return withStorage(resources, storageName, storage -> {
             final List<String> runIds = storage.listRunIds(Instant.EPOCH);
             if (runIds.isEmpty()) {
                 throw new IllegalStateException(
@@ -50,16 +50,16 @@ final class RunLookup {
     /**
      * Returns the given run ID after making sure the named storage resource holds that run.
      *
-     * @param config      the configuration of the invocation
-     * @param storageName the name of the storage resource under {@code pipeline.resources}
+     * @param resources   the definitions of the resources of the pipeline, keyed by their names
+     * @param storageName the name of the storage resource among them
      * @param runId       the run named on the command line
      * @return the run ID, unchanged
-     * @throws IllegalArgumentException if the configuration has no such storage resource, or the
+     * @throws IllegalArgumentException if the resources hold no such storage resource, or the
      *                                  storage holds no run of that ID
      * @throws Exception                if the storage cannot be built or read
      */
-    static String existing(final Config config, final String storageName, final String runId) throws Exception {
-        return withStorage(config, storageName, storage -> {
+    static String existing(final Config resources, final String storageName, final String runId) throws Exception {
+        return withStorage(resources, storageName, storage -> {
             if (storage.findMetadataPath(runId).isEmpty()) {
                 throw new IllegalArgumentException(
                     "Storage resource '" + storageName + "' holds no run '" + runId + "'.");
@@ -69,26 +69,20 @@ final class RunLookup {
     }
 
     /**
-     * Builds the named storage resource from {@code pipeline.resources.<storageName>}, hands it
-     * to the lookup and closes it again, so nothing of it outlives the lookup.
+     * Builds the named storage resource from its definition among the resources, hands it to the
+     * lookup and closes it again, so nothing of it outlives the lookup.
      *
-     * @param config      the configuration of the invocation
-     * @param storageName the name of the storage resource under {@code pipeline.resources}
+     * @param resources   the definitions of the resources of the pipeline, keyed by their names
+     * @param storageName the name of the storage resource among them
      * @param lookup      what to ask the storage
      * @return what the lookup answered
-     * @throws IllegalArgumentException if the configuration has no such storage resource
+     * @throws IllegalArgumentException if the resources hold no such storage resource
      * @throws Exception                if the storage cannot be built or read
      */
-    private static String withStorage(final Config config, final String storageName,
+    private static String withStorage(final Config resources, final String storageName,
                                       final Lookup lookup) throws Exception {
-        final String path = "pipeline.resources." + storageName;
-        if (!config.hasPath(path)) {
-            throw new IllegalArgumentException(
-                "Storage resource '" + storageName + "' is not configured under pipeline.resources.");
-        }
-
         final IBatchStorageRead storage =
-            CliResourceFactory.create(storageName, IBatchStorageRead.class, config.getConfig(path));
+            CliResourceFactory.createNamed(storageName, IBatchStorageRead.class, resources);
         try {
             return lookup.answer(storage);
         } finally {

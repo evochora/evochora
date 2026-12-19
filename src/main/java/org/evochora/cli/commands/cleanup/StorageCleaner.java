@@ -13,12 +13,12 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.typesafe.config.Config;
 
 /**
  * Cleans up storage directories for simulation runs.
  * <p>
- * Storage structure: {shared.data-directory}/storage/{runId}/
+ * Storage structure: {data-directory}/storage/{runId}/, the data directory being the option
+ * {@code data-directory} of the cleanup command
  */
 public class StorageCleaner {
 
@@ -29,10 +29,9 @@ public class StorageCleaner {
     /**
      * Creates a new StorageCleaner.
      *
-     * @param config application configuration
+     * @param dataDirectory the directory whose folder {@code storage} holds the runs
      */
-    public StorageCleaner(Config config) {
-        String dataDirectory = config.getString("shared.data-directory");
+    public StorageCleaner(String dataDirectory) {
         this.storageDir = Path.of(dataDirectory, "storage");
     }
 

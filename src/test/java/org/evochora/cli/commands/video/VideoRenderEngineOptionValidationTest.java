@@ -1,17 +1,19 @@
 package org.evochora.cli.commands.video;
 
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
  * Checks that the render options which would otherwise fail late are rejected up front.
  * <p>
- * The validation runs before configuration and storage are touched, so these cases need no
+ * The validation runs before the storage is touched, so these cases need no
  * simulation data and no renderer.
  */
 @Tag("unit")
@@ -30,27 +32,46 @@ class VideoRenderEngineOptionValidationTest {
         return options;
     }
 
-    /** Fails the test: the options are validated before the configuration is asked for. */
-    private static com.typesafe.config.Config noConfiguration() {
-        throw new AssertionError("the configuration was asked for before the options were validated");
+    /** Fails the test: the options are validated before the storage is asked for. */
+    private static IBatchStorageRead noStorage() {
+        throw new AssertionError("the storage was asked for before the options were validated");
     }
 
-    /** Ends the run where the options have passed validation and the configuration is asked for. */
-    private static com.typesafe.config.Config configurationReached() {
+    /** Ends the run where the options have passed validation and the storage is asked for. */
+    private static IBatchStorageRead storageReached() {
         throw new IllegalStateException("the options passed validation");
     }
 
-    private String executeAndCaptureError(VideoRenderOptions options) throws Exception {
-        PrintStream originalErr = System.err;
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        System.setErr(new PrintStream(captured));
-        try {
-            Integer exitCode = new VideoRenderEngine(options, null, VideoRenderEngineOptionValidationTest::noConfiguration).execute();
-            assertThat(exitCode).isEqualTo(1);
-        } finally {
-            System.setErr(originalErr);
+    /** The report of a wrong call in these tests, as the subcommand that runs the engine would throw it. */
+    private static final class WrongCall extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        WrongCall(String message) {
+            super(message);
         }
+    }
+
+    /** Runs the engine on options it has to reject, and returns what it reports as the wrong call. */
+    private String executeAndCaptureError(VideoRenderOptions options) {
+        Throwable thrown = catchThrowable(() -> engine(options, VideoRenderEngineOptionValidationTest::noStorage).execute());
+        assertThat(thrown).isInstanceOf(WrongCall.class);
+        return thrown.getMessage();
+    }
+
+    /** Runs the engine on options it has to accept, up to where it asks for the storage, and returns its error output. */
+    private String executeUpToTheStorage(VideoRenderOptions options, String described) {
+        StringWriter captured = new StringWriter();
+        Throwable thrown = catchThrowable(() -> new VideoRenderEngine(options, null,
+            VideoRenderEngineOptionValidationTest::storageReached, new PrintWriter(new StringWriter()),
+            new PrintWriter(captured), WrongCall::new).execute());
+        assertThat(thrown).as(described).isInstanceOf(IllegalStateException.class).hasMessage("the options passed validation");
         return captured.toString();
+    }
+
+    private static VideoRenderEngine engine(VideoRenderOptions options,
+                                            java.util.function.Supplier<IBatchStorageRead> storage) {
+        return new VideoRenderEngine(options, null, storage, new PrintWriter(new StringWriter()),
+            new PrintWriter(new StringWriter()), WrongCall::new);
     }
 
     @Test
@@ -94,17 +115,8 @@ class VideoRenderEngineOptionValidationTest {
             VideoRenderOptions options = defaultOptions();
             options.overlayNames = java.util.List.of(name);
 
-            java.io.PrintStream originalErr = System.err;
-            ByteArrayOutputStream captured = new ByteArrayOutputStream();
-            System.setErr(new PrintStream(captured));
-            try {
-                new VideoRenderEngine(options, null, VideoRenderEngineOptionValidationTest::configurationReached).execute();
-            } catch (Exception expected) {
-                // getting past validation is what this asserts
-            } finally {
-                System.setErr(originalErr);
-            }
-            assertThat(captured.toString()).as("overlay %s", name).doesNotContain("Unknown overlay");
+            String captured = executeUpToTheStorage(options, String.valueOf(options.format) + " " + options.overlayNames);
+            assertThat(captured).as("overlay %s", name).doesNotContain("Unknown overlay");
         }
     }
 
@@ -123,17 +135,8 @@ class VideoRenderEngineOptionValidationTest {
             VideoRenderOptions options = defaultOptions();
             options.format = format;
 
-            java.io.PrintStream originalErr = System.err;
-            ByteArrayOutputStream captured = new ByteArrayOutputStream();
-            System.setErr(new PrintStream(captured));
-            try {
-                new VideoRenderEngine(options, null, VideoRenderEngineOptionValidationTest::configurationReached).execute();
-            } catch (Exception expected) {
-                // getting past validation is what this asserts
-            } finally {
-                System.setErr(originalErr);
-            }
-            assertThat(captured.toString()).as("format %s", format).doesNotContain("Unknown format");
+            String captured = executeUpToTheStorage(options, String.valueOf(options.format) + " " + options.overlayNames);
+            assertThat(captured).as("format %s", format).doesNotContain("Unknown format");
         }
     }
 
@@ -143,17 +146,8 @@ class VideoRenderEngineOptionValidationTest {
         options.startTick = 100L;
         options.endTick = 100L;
 
-        // Passes validation and stops where the configuration is asked for, not because of the range.
-        PrintStream originalErr = System.err;
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        System.setErr(new PrintStream(captured));
-        try {
-            new VideoRenderEngine(options, null, VideoRenderEngineOptionValidationTest::configurationReached).execute();
-        } catch (Exception expected) {
-            // reaching configuration loading is what this asserts
-        } finally {
-            System.setErr(originalErr);
-        }
-        assertThat(captured.toString()).doesNotContain("--from");
+        // Passes validation and stops where the storage is asked for, not because of the range.
+        String captured = executeUpToTheStorage(options, String.valueOf(options.format) + " " + options.overlayNames);
+        assertThat(captured).doesNotContain("--from");
     }
 }

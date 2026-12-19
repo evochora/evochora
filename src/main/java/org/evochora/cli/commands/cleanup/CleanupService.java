@@ -21,7 +21,7 @@ public class CleanupService {
     private final StorageCleaner storageCleaner;
     private final DatabaseCleaner databaseCleaner;
     private final TopicCleaner topicCleaner;
-    private final Config config;
+    private final Config resources;
 
     /**
      * Statistics for a single cleanup area.
@@ -48,15 +48,20 @@ public class CleanupService {
     ) {}
 
     /**
-     * Creates a new CleanupService with the given configuration.
+     * Creates a new CleanupService.
      *
-     * @param config the application configuration
+     * @param resources the definitions of the resources of the pipeline, keyed by their names; the
+     *                  analytics resources among them are cleaned, and the database cleaner finds
+     *                  the directory of the chunks of the index database there
+     * @param dataDirectory the directory in which the storage and the topics of the runs lie
+     * @param database the block of the database whose runs are listed and deleted, with
+     *                 {@code jdbcUrl}, {@code username} and {@code password}
      */
-    public CleanupService(Config config) {
-        this.storageCleaner = new StorageCleaner(config);
-        this.databaseCleaner = new DatabaseCleaner(config);
-        this.topicCleaner = new TopicCleaner(config);
-        this.config = config;
+    public CleanupService(Config resources, String dataDirectory, Config database) {
+        this.storageCleaner = new StorageCleaner(dataDirectory);
+        this.databaseCleaner = new DatabaseCleaner(database, resources);
+        this.topicCleaner = new TopicCleaner(dataDirectory);
+        this.resources = resources;
     }
 
     /**
@@ -82,7 +87,7 @@ public class CleanupService {
             boolean doAnalytics,
             boolean force,
             PrintWriter out) throws Exception {
-        try (AnalyticsCleaner analyticsCleaner = new AnalyticsCleaner(config)) {
+        try (AnalyticsCleaner analyticsCleaner = new AnalyticsCleaner(resources)) {
             return cleanup(pattern, keepMode, doStorage, doDatabase, doTopics, doAnalytics ? analyticsCleaner : null,
                 force, out);
         }

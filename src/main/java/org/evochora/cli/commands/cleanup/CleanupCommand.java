@@ -1,22 +1,21 @@
 package org.evochora.cli.commands.cleanup;
 
-import java.util.concurrent.Callable;
-
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractCommand;
 import org.evochora.cli.commands.cleanup.CleanupService.CleanupResult;
+import org.evochora.cli.spi.ICommandContext;
 
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
-import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.ParentCommand;
-import picocli.CommandLine.Spec;
 
 /**
  * CLI command to clean up simulation runs from storage, database, topics and analytics.
  * <p>
  * Supports glob patterns to specify which runs to keep or delete.
  * Default mode is dry-run (preview only), use --force to execute deletion.
+ * <p>
+ * Its options name the resources of the pipeline, the data directory and the database; see
+ * {@link CleanupCommandOptions}.
  */
 @Command(
     name = "cleanup",
@@ -24,8 +23,17 @@ import picocli.CommandLine.Spec;
         + "--database, --topics or --analytics is given)",
     mixinStandardHelpOptions = true
 )
-public class CleanupCommand implements Callable<Integer> {
+public class CleanupCommand extends AbstractCommand<CleanupCommandOptions> {
 
+    /**
+     * Creates the command and reads its options.
+     *
+     * @param context the context of the command, from which its options are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     */
+    public CleanupCommand(ICommandContext context) {
+        super(context, CleanupCommandOptions::fromConfig);
+    }
 
     /**
      * Mutually exclusive pattern options: either --keep or --delete, but not both.
@@ -83,27 +91,22 @@ public class CleanupCommand implements Callable<Integer> {
     )
     private boolean compact;
 
-    @ParentCommand
-    private CommandLineInterface parent;
-
-    @Spec
-    private CommandSpec spec;
-
     @Override
     public Integer call() {
-        var out = spec.commandLine().getOut();
-        var err = spec.commandLine().getErr();
+        var out = out();
+        var err = err();
+
+        // Without a pattern only --compact can be carried out
+        if (patternOptions == null && !compact) {
+            throw wrongCall("Either --keep or --delete pattern is required, or use --compact alone.");
+        }
 
         try {
-            var config = parent.getConfig();
-            var service = new CleanupService(config);
+            var options = options();
+            var service = new CleanupService(options.resources(), options.dataDirectory(), options.database());
 
             // Handle --compact only mode (no pattern specified)
             if (patternOptions == null) {
-                if (!compact) {
-                    err.println("Error: Either --keep or --delete pattern is required, or use --compact alone.");
-                    return 1;
-                }
                 return executeCompactOnly(service, out, err);
             }
 

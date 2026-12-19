@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -287,9 +288,11 @@ class ConfigLoaderTest {
         ConfigFactory.invalidateCaches();
         List<String> messages = new ArrayList<>();
 
-        Config config = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
+        LoadedConfiguration loaded = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
+        Config config = loaded.config();
 
         assertEquals("project-value", config.getString("test.value"));
+        assertEquals(Optional.of(dir.resolve("config").resolve("evochora.conf").toAbsolutePath()), loaded.file());
         assertEquals(dir.toFile().getAbsolutePath(), config.getString(ConfigLoader.HOME_KEY));
         assertTrue(messages.contains("Project: " + dir.toFile().getAbsolutePath()), "Messages: " + messages);
         assertTrue(messages.contains("Project directory taken from -Devochora.home"), "Messages: " + messages);
@@ -303,8 +306,10 @@ class ConfigLoaderTest {
         List<String> messages = new ArrayList<>();
         String absolute = new File("my-project").getAbsolutePath();
 
-        Config config = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
+        LoadedConfiguration loaded = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
+        Config config = loaded.config();
 
+        assertEquals(Optional.empty(), loaded.file(), "no file is found, only the shipped defaults hold");
         assertEquals(absolute, config.getString(ConfigLoader.HOME_KEY));
         assertTrue(new File(config.getString("shared.data-directory")).isAbsolute(),
             "shared.data-directory is relative: " + config.getString("shared.data-directory"));
@@ -318,9 +323,11 @@ class ConfigLoaderTest {
         System.setProperty(ConfigLoader.HOME_KEY, dir.toString());
         ConfigFactory.invalidateCaches();
 
-        Config config = ConfigLoader.resolve(testResource("test-config.conf"), (level, message) -> { });
+        LoadedConfiguration loaded = ConfigLoader.resolve(testResource("test-config.conf"), (level, message) -> { });
+        Config config = loaded.config();
 
         assertEquals("file-value", config.getString("test.value"));
+        assertEquals(Optional.of(testResource("test-config.conf").getAbsoluteFile().toPath()), loaded.file());
         assertEquals(dir.toFile().getAbsolutePath(), config.getString(ConfigLoader.HOME_KEY));
     }
 
@@ -333,11 +340,31 @@ class ConfigLoaderTest {
         System.setProperty(ConfigLoader.HOME_KEY, dir.toString());
         ConfigFactory.invalidateCaches();
 
-        Config config = ConfigLoader.resolve(file.toFile(), (level, message) -> { });
+        Config config = ConfigLoader.resolve(file.toFile(), (level, message) -> { }).config();
 
         String moved = elsewhere.toString().replace("\\", "/");
         assertEquals(moved + "/data", config.getString("shared.data-directory"));
         assertEquals(moved, config.getString("pipeline.services.simulation-engine.options.compiler.base-directory"));
+    }
+
+    @Test
+    @DisplayName("A file named by -Dconfig.file is loaded and handed back as the loaded file")
+    void resolve_systemPropertyFileIsTheLoadedFile() {
+        File file = testResource("test-config.conf");
+        System.setProperty("config.file", file.getPath());
+        ConfigFactory.invalidateCaches();
+        try {
+            List<String> messages = new ArrayList<>();
+
+            LoadedConfiguration loaded = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
+
+            assertEquals("file-value", loaded.config().getString("test.value"));
+            assertEquals(Optional.of(file.getAbsoluteFile().toPath()), loaded.file());
+            assertTrue(messages.contains("Configuration: " + file.getAbsolutePath()), "Messages: " + messages);
+        } finally {
+            System.clearProperty("config.file");
+            ConfigFactory.invalidateCaches();
+        }
     }
 
     private static File jarIn(Path directory) throws IOException {

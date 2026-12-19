@@ -2,9 +2,8 @@ package org.evochora.cli.commands.video.frame.descent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Tag;
@@ -19,12 +18,12 @@ class PrePassProgressTest {
 
     private static final long SECOND = 1_000_000_000L;
 
-    private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    private final PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+    private final StringWriter written = new StringWriter();
+    private final PrintWriter out = new PrintWriter(written, true);
     private final AtomicLong clock = new AtomicLong();
 
     private String printed() {
-        return bytes.toString(StandardCharsets.UTF_8);
+        return written.toString();
     }
 
     @Test

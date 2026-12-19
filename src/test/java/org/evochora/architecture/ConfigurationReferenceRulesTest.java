@@ -21,11 +21,12 @@ import com.typesafe.config.ConfigUtil;
 import com.typesafe.config.ConfigValue;
 
 /**
- * Keeps every service, resource and process of the shipped configuration independent of the
- * options of every other one.
+ * Keeps every service, resource, process and command of the shipped configuration independent of
+ * the options of every other one.
  * <p>
- * An <em>entry</em> is one named service, resource or process: {@code pipeline.services.<name>},
- * {@code pipeline.resources.<name>} or {@code node.processes.<name>}. A substitution
+ * An <em>entry</em> is one named service, resource, process or command:
+ * {@code pipeline.services.<name>}, {@code pipeline.resources.<name>},
+ * {@code node.processes.<name>} or {@code commandline.commands.<name>}. A substitution
  * ({@code ${path}} or {@code ${?path}}) in {@code reference.conf} is allowed when
  * <ol>
  *   <li>its target lies in the top-level block {@code shared}, which holds what several parts
@@ -37,12 +38,16 @@ import com.typesafe.config.ConfigValue;
  * Everything else is forbidden: a reference from inside one entry to the inside of another, from a
  * place outside every entry into an entry, and from one top-level block into another. A reference
  * that stands in a top-level block but in no entry may point only into {@code shared}. So no
- * service, resource or process depends on the options of another one, and each of them can be
- * changed or taken out without touching the others.
+ * service, resource, process or command depends on the options of another one, and each of them
+ * can be changed or taken out without touching the others.
  * <p>
  * Two kinds of substitution are allowed besides, each named in a list of its own: a target that is
- * no path of the configuration but a system property or an environment variable, and a top-level
- * block handed as a whole to the process that reads it.
+ * no path of the configuration but a system property or an environment variable, and a block
+ * handed as a whole to who reads it. These are exactly three: the block {@code pipeline} as the
+ * options of the pipeline process of the node, {@code node.processes.pipeline.options}; the
+ * resources of the pipeline as the option {@code resources} of a command,
+ * {@code commandline.commands.<name>.options.resources}; and the block {@code node} as the option
+ * {@code node} of a command, {@code commandline.commands.<name>.options.node}.
  * <p>
  * The test reads {@code reference.conf} from the class path because its subject is the shipped
  * configuration itself. It reads the file without resolving it, since resolving replaces the
@@ -55,11 +60,12 @@ class ConfigurationReferenceRulesTest {
 
     private static final String SHARED = "shared";
 
-    /** The paths whose children are entries: one named service, resource or process each. */
+    /** The paths whose children are entries: one named service, resource, process or command each. */
     private static final Set<List<String>> ENTRY_PARENTS = Set.of(
             List.of("pipeline", "services"),
             List.of("pipeline", "resources"),
-            List.of("node", "processes"));
+            List.of("node", "processes"),
+            List.of("commandline", "commands"));
 
     /** The number of keys in the path of an entry. */
     private static final int ENTRY_DEPTH = 3;
@@ -67,12 +73,17 @@ class ConfigurationReferenceRulesTest {
     /** Targets that are no path of the configuration but a system property or an environment variable. */
     private static final Set<String> SYSTEM_PROPERTIES = Set.of("evochora.home");
 
+    /** In the path of a block handed as a whole, the key that stands for the name of any entry. */
+    private static final String ANY_ENTRY = "<name>";
+
     /**
-     * Top-level blocks handed as a whole to the process that reads them: the path the substitution
-     * stands at, and the block it names.
+     * Blocks handed as a whole to who reads them: the path the substitution stands at, with
+     * {@link #ANY_ENTRY} for the name of an entry, and the block it names.
      */
-    private static final Map<String, String> BLOCKS_HANDED_TO_A_PROCESS = Map.of(
-            "node.processes.pipeline.options", "pipeline");
+    private static final List<BlockHandedAsAWhole> BLOCKS_HANDED_AS_A_WHOLE = List.of(
+            new BlockHandedAsAWhole(List.of("node", "processes", "pipeline", "options"), "pipeline"),
+            new BlockHandedAsAWhole(List.of("commandline", "commands", ANY_ENTRY, "options", "resources"), "pipeline.resources"),
+            new BlockHandedAsAWhole(List.of("commandline", "commands", ANY_ENTRY, "options", "node"), "node"));
 
     /** A quoted string, skipped, or a substitution with its optional marker and its path. */
     private static final Pattern SUBSTITUTION = Pattern.compile("\"(?:\\\\.|[^\"\\\\])*\"|\\$\\{(\\?)?([^}]*)}");
@@ -144,7 +155,7 @@ class ConfigurationReferenceRulesTest {
             if (target == null) {
                 continue;
             }
-            String broken = brokenRule(path, location, target);
+            String broken = brokenRule(path, target);
             if (broken != null) {
                 violations.add(location + " -> ${" + (matcher.group(1) == null ? "" : "?") + target + "}: " + broken);
             }
@@ -155,12 +166,12 @@ class ConfigurationReferenceRulesTest {
      * Tells which part of the rule a substitution breaks.
      *
      * @param path the keys from the root to where the substitution stands
-     * @param location that path, joined
      * @param target the path the substitution names
      * @return the part of the rule it breaks, in a few words, or {@code null} if it is allowed
      */
-    private static String brokenRule(List<String> path, String location, String target) {
-        if (SYSTEM_PROPERTIES.contains(target) || target.equals(BLOCKS_HANDED_TO_A_PROCESS.get(location))) {
+    private static String brokenRule(List<String> path, String target) {
+        if (SYSTEM_PROPERTIES.contains(target)
+                || BLOCKS_HANDED_AS_A_WHOLE.stream().anyMatch(block -> block.allows(path, target))) {
             return null;
         }
         List<String> targetPath = ConfigUtil.splitPath(target);
@@ -199,5 +210,34 @@ class ConfigurationReferenceRulesTest {
             return path.subList(0, ENTRY_DEPTH);
         }
         return null;
+    }
+
+    /**
+     * A block handed as a whole to who reads it.
+     *
+     * @param path the keys of the path the substitution stands at, {@link #ANY_ENTRY} standing for
+     *             the name of any entry
+     * @param target the block the substitution names
+     */
+    private record BlockHandedAsAWhole(List<String> path, String target) {
+
+        /**
+         * Tells whether a substitution is this block handed as a whole.
+         *
+         * @param substitutionPath the keys of the path the substitution stands at
+         * @param substitutionTarget the path the substitution names
+         * @return whether it stands at this path and names this block
+         */
+        boolean allows(List<String> substitutionPath, String substitutionTarget) {
+            if (!target.equals(substitutionTarget) || path.size() != substitutionPath.size()) {
+                return false;
+            }
+            for (int i = 0; i < path.size(); i++) {
+                if (!path.get(i).equals(ANY_ENTRY) && !path.get(i).equals(substitutionPath.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 }

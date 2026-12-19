@@ -1,13 +1,15 @@
 package org.evochora.cli.commands.inspect;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractCommandGroup;
+import org.evochora.cli.spi.ICommandContext;
+
 import picocli.CommandLine.Command;
-import picocli.CommandLine.ParentCommand;
 
 /**
- * The {@code inspect} subcommand: a container that groups the commands for examining stored
- * simulation data. It carries out no work of its own and exists to make the root command — and
- * with it the configuration of the invocation — reachable for its subcommands.
+ * The {@code inspect} command: a group of the subcommands for examining stored simulation data.
+ * It carries out no work of its own; its subcommands read its options, the resources of the
+ * pipeline and the storage they read when {@code --storage} is not given (see
+ * {@link InspectCommandOptions}).
  * <p>
  * Invoked without a subcommand it reports the missing subcommand, prints the usage text listing
  * the ones it has, and exits with code 2. That differs from the root command, which prints its
@@ -21,18 +23,15 @@ import picocli.CommandLine.ParentCommand;
         InspectStorageSubcommand.class
     }
 )
-public class InspectCommand {
-    @ParentCommand
-    private CommandLineInterface parent;
+public class InspectCommand extends AbstractCommandGroup<InspectCommandOptions> {
 
     /**
-     * Returns the root command of the running invocation, through which subcommands reach the
-     * configuration selected on the command line. The reference is injected while the command line
-     * is parsed and is therefore {@code null} before then.
+     * Creates the command and reads its options.
      *
-     * @return the root command this subcommand was invoked from
+     * @param context the context of the command, from which its options are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
      */
-    public CommandLineInterface getParent() {
-        return parent;
+    public InspectCommand(ICommandContext context) {
+        super(context, InspectCommandOptions::fromConfig);
     }
 }

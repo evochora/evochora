@@ -1,6 +1,6 @@
 package org.evochora.cli.commands.video.frame.descent;
 
-import java.io.PrintStream;
+import java.io.PrintWriter;
 import java.util.function.LongSupplier;
 
 import org.evochora.cli.commands.video.VideoRenderEngine;
@@ -22,7 +22,7 @@ final class PrePassProgress implements DescentHistory.Progress {
     private static final long NANOS_PER_MILLI = 1_000_000L;
     private static final int BAR_WIDTH = 40;
 
-    private final PrintStream out;
+    private final PrintWriter out;
     private final LongSupplier nanoClock;
     private final long endTick;
     private final long startNanos;
@@ -37,7 +37,7 @@ final class PrePassProgress implements DescentHistory.Progress {
      * @param nanoClock The clock, in nanoseconds, as {@link System#nanoTime()}
      * @param endTick   The last tick the pass reads, {@link Long#MAX_VALUE} when it is not known
      */
-    PrePassProgress(final PrintStream out, final LongSupplier nanoClock, final long endTick) {
+    PrePassProgress(final PrintWriter out, final LongSupplier nanoClock, final long endTick) {
         this.out = out;
         this.nanoClock = nanoClock;
         this.endTick = endTick;

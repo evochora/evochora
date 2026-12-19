@@ -3,17 +3,15 @@ package org.evochora.cli.commands.video;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.cli.commands.CliResourceFactory;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.runtime.model.EnvironmentProperties;
 
 import picocli.CommandLine.Mixin;
-import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.Spec;
 
 /**
  * Abstract base class for video frame renderers.
@@ -37,7 +35,8 @@ import picocli.CommandLine.Spec;
  * <strong>Thread Safety:</strong> Not thread-safe. Use {@link #createThreadInstance()} to
  * create separate instances for each thread.
  */
-public abstract class AbstractFrameRenderer implements IVideoFrameRenderer, Callable<Integer> {
+public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVideoCommand, RenderVideoCommandOptions>
+        implements IVideoFrameRenderer {
 
     /**
      * Shared video rendering options (config, output file, fps, etc.).
@@ -45,10 +44,6 @@ public abstract class AbstractFrameRenderer implements IVideoFrameRenderer, Call
      */
     @Mixin
     protected VideoRenderOptions videoOptions;
-
-    /** The renderer's command; its root holds the configuration of the invocation. */
-    @Spec
-    private CommandSpec spec;
 
     /**
      * Environment properties, set by {@link #init(EnvironmentProperties)}.
@@ -291,14 +286,23 @@ public abstract class AbstractFrameRenderer implements IVideoFrameRenderer, Call
      * <p>
      * This method is called by PicoCLI when the renderer subcommand is invoked.
      * It delegates to {@link VideoRenderEngine} which orchestrates the full
-     * rendering pipeline (config loading, storage access, ffmpeg, etc.).
+     * rendering pipeline (storage access, ffmpeg, etc.) on the storage its command {@code video}
+     * builds: the one {@code --storage} names, else the one the command's option {@code storage}
+     * names. A name {@code --storage} gives that the command's option {@code resources} does not
+     * define is a wrong call.
      *
      * @return Exit code (0 for success, non-zero for failure).
      * @throws Exception if rendering fails.
      */
     @Override
     public Integer call() throws Exception {
-        return new VideoRenderEngine(videoOptions, this,
-            () -> ((CommandLineInterface) spec.root().userObject()).getConfig()).execute();
+        RenderVideoCommandOptions options = options();
+        String storageSwitch = videoOptions.storageName;
+        if (storageSwitch != null && !CliResourceFactory.isDefined(storageSwitch, options.resources())) {
+            throw wrongCall("--storage: " + CliResourceFactory.unknownResource(storageSwitch, options.resources()));
+        }
+        String storageName = storageSwitch != null ? storageSwitch : options.storage();
+        return new VideoRenderEngine(videoOptions, this, () -> command().storage(storageName), out(), err(),
+            this::wrongCall).execute();
     }
 }

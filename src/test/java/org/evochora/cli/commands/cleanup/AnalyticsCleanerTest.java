@@ -51,28 +51,30 @@ class AnalyticsCleanerTest {
     }
 
     /**
-     * The configuration of the command: a storage directory, a database and topics that it is not
-     * asked to clean, the analytics store, and a resource that holds no analytics data, configured
-     * so that building it would fail.
+     * The resources of the pipeline the command is given: the analytics store, and a resource that
+     * holds no analytics data, configured so that building it would fail.
      */
-    private Config config() {
+    private Config resources() {
         return ConfigFactory.parseMap(Map.of(
-            "shared.data-directory", dir.toString(),
-            "shared.database.jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
-            "shared.database.username", "sa",
-            "shared.database.password", "",
-            "node.processes.topic-broker.options.data-directory", dir.resolve("topic").toString(),
-            "pipeline.resources.analytics-store", Map.of(
+            "analytics-store", Map.of(
                 "className", DuckDbAnalyticsResource.class.getName(),
                 "options", AnalyticsStoreOptions.duckDb(database().toString(), dir.resolve("tmp"))),
-            "pipeline.resources.tick-storage", Map.of(
+            "tick-storage", Map.of(
                 "className", "org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
                 "options", Map.of())));
     }
 
+    /** The database the command is pointed at; it is not asked to clean it. */
+    private Config databaseBlock() {
+        return ConfigFactory.parseMap(Map.of(
+            "jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
+            "username", "sa",
+            "password", ""));
+    }
+
     private CleanupService.CleanupResult cleanup(boolean force, StringWriter output) throws Exception {
-        return new CleanupService(config()).cleanup(OLD_RUN, false, true, false, false, true, force,
-            new PrintWriter(output));
+        return new CleanupService(resources(), dir.toString(), databaseBlock())
+            .cleanup(OLD_RUN, false, true, false, false, true, force, new PrintWriter(output));
     }
 
     @Test
@@ -107,10 +109,10 @@ class AnalyticsCleanerTest {
 
     @Test
     void withoutAnAnalyticsResourceTheAreaSaysThatNoneIsConfigured() throws Exception {
-        Config config = config().withoutPath("pipeline.resources.analytics-store");
+        Config resources = resources().withoutPath("analytics-store");
         StringWriter output = new StringWriter();
 
-        CleanupService.CleanupResult result = new CleanupService(config)
+        CleanupService.CleanupResult result = new CleanupService(resources, dir.toString(), databaseBlock())
             .cleanup(OLD_RUN, false, false, false, false, true, true, new PrintWriter(output));
 
         assertThat(result.analytics()).isEmpty();

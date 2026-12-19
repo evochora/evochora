@@ -1,14 +1,13 @@
 package org.evochora.cli.commands.video;
 
-import org.evochora.cli.CommandLineInterface;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.evochora.cli.commands.CommandRun;
+import org.evochora.cli.commands.TestCommandContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+
 import picocli.CommandLine;
-
-import java.io.PrintWriter;
-import java.io.StringWriter;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Smoke tests for the video rendering command.
@@ -17,26 +16,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 public class RenderVideoCommandTest {
 
+    /** Options of the video command whose storage is defined but never built. */
+    private static final String OPTIONS = """
+        resources { tick-storage { className = "a.Storage" } }
+        storage = "tick-storage"
+        """;
+
+    private static RenderVideoCommand command() {
+        return new RenderVideoCommand(TestCommandContext.withOptions("video", OPTIONS));
+    }
+
     @Test
     void testVideoCommandRegistered() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandLine cmdLine = new CommandLine(command());
 
-        assertThat(cmdLine.getSubcommands()).containsKey("video");
+        assertThat(cmdLine.getCommandName()).isEqualTo("video");
     }
 
     @Test
     void testHelpOutput() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandRun run = CommandRun.of(command(), "--help");
 
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-        cmdLine.execute("video", "--help");
-
-        // Help may go to stdout or stderr depending on PicoCLI version
-        // Video command now shows subcommands, not detailed options
-        String output = out.toString() + err.toString();
+        // Video command shows subcommands, not detailed options
+        String output = run.out() + run.err();
         assertThat(output).contains("video");
         assertThat(output).contains("exact");
         assertThat(output).contains("minimap");
@@ -44,66 +46,48 @@ public class RenderVideoCommandTest {
 
     @Test
     void testExactSubcommandRegistered() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-
-        CommandLine videoCmd = cmdLine.getSubcommands().get("video");
-        assertThat(videoCmd).isNotNull();
+        CommandLine videoCmd = new CommandLine(command());
         assertThat(videoCmd.getSubcommands()).containsKey("exact");
     }
 
     @Test
     void testMinimapSubcommandRegistered() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-
-        CommandLine videoCmd = cmdLine.getSubcommands().get("video");
-        assertThat(videoCmd).isNotNull();
+        CommandLine videoCmd = new CommandLine(command());
         assertThat(videoCmd.getSubcommands()).containsKey("minimap");
     }
 
     @Test
     void testExactSubcommandHelp() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandRun run = CommandRun.of(command(), "exact", "--help");
 
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-        cmdLine.execute("video", "exact", "--help");
-
-        String output = out.toString() + err.toString();
+        String output = run.out() + run.err();
         assertThat(output).contains("exact");
         assertThat(output).contains("--scale");
     }
 
     @Test
     void testMinimapSubcommandHelp() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        CommandRun run = CommandRun.of(command(), "minimap", "--help");
 
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
-        cmdLine.execute("video", "minimap", "--help");
-
-        String output = out.toString() + err.toString();
+        String output = run.out() + run.err();
         assertThat(output).contains("minimap");
         assertThat(output).contains("--scale");
     }
 
     @Test
     void testVideoWithoutSubcommandShowsError() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
+        // Running video without a renderer subcommand is a wrong call, answered with the usage
+        CommandRun run = CommandRun.of(command());
 
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        cmdLine.setOut(new PrintWriter(out));
-        cmdLine.setErr(new PrintWriter(err));
+        assertThat(run.exitCode()).isEqualTo(2);
+        assertThat(run.err()).contains("Missing required subcommand").contains("exact");
+    }
 
-        // Running video without a renderer subcommand - should fail gracefully
-        // (The actual command needs storage, so it will fail, but should mention renderer)
-        int exitCode = cmdLine.execute("video");
+    @Test
+    void aStorageTheResourcesDoNotDefineIsAWrongCall() {
+        CommandRun run = CommandRun.of(command(), "exact", "--storage", "missing");
 
-        // Should not succeed without a renderer specified
-        assertThat(exitCode).isNotEqualTo(0);
+        assertThat(run.exitCode()).isEqualTo(2);
+        assertThat(run.err()).contains("--storage: Resource 'missing' is not configured");
     }
 }

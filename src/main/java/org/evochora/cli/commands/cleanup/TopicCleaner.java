@@ -19,7 +19,6 @@ import org.evochora.datapipeline.utils.RunIds;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.typesafe.config.Config;
 
 /**
  * Cleans up Artemis topics/queues for simulation runs.
@@ -36,18 +35,11 @@ public class TopicCleaner {
     /**
      * Creates a new TopicCleaner.
      *
-     * @param config application configuration
+     * @param dataDirectory the directory whose folder {@code topic} holds the data of the topic
+     *                      broker
      */
-    public TopicCleaner(Config config) {
-        // Get broker data directory from topic-broker process configuration.
-        // TopicCleaner only operates on topic data (journal retention, subscriptions),
-        // so it reads from the topic-broker, not the queue-broker.
-        if (config.hasPath("node.processes.topic-broker.options.data-directory")) {
-            this.dataDirectory = config.getString("node.processes.topic-broker.options.data-directory");
-        } else {
-            String sharedDataDirectory = config.getString("shared.data-directory");
-            this.dataDirectory = sharedDataDirectory + "/topic";
-        }
+    public TopicCleaner(String dataDirectory) {
+        this.dataDirectory = dataDirectory + "/topic";
     }
 
     /**

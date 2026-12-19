@@ -2,9 +2,8 @@ package org.evochora.cli.commands.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import org.evochora.cli.CommandLineInterface;
+import org.evochora.cli.commands.CommandRun;
+import org.evochora.cli.commands.TestCommandContext;
 import org.evochora.cli.config.ConfigLoader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +44,7 @@ class NodeForkCommandTest {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "1000", "--to", "2000");
 
-        Config overrides = command.overrides(PARENT_RUN);
+        Config overrides = command.overrides(PARENT_RUN, "tick-storage");
 
         assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
         assertThat(overrides.getBoolean(ENGINE_OPTIONS + ".resume.enabled")).isTrue();
@@ -59,7 +58,7 @@ class NodeForkCommandTest {
     void aParentRunIdWithHoconSpecialCharactersIsCarriedVerbatim() {
         NodeForkCommand command = CommandLine.populateCommand(new NodeForkCommand(), "--from", "10", "--to", "20");
 
-        Config overrides = command.overrides("odd\"id # with = \\ and ${braces}");
+        Config overrides = command.overrides("odd\"id # with = \\ and ${braces}", "tick-storage");
 
         assertThat(overrides.getString("pipeline.services.simulation-engine.options.resume.runId"))
             .isEqualTo("odd\"id # with = \\ and ${braces}");
@@ -67,10 +66,9 @@ class NodeForkCommandTest {
 
     @Test
     void theStorageTheParentWasLookedUpInIsTheOneTheEngineRestoresFrom() {
-        NodeForkCommand command = CommandLine.populateCommand(new NodeForkCommand(),
-            "--from", "10", "--to", "20", "--storage", "archive");
+        NodeForkCommand command = CommandLine.populateCommand(new NodeForkCommand(), "--from", "10", "--to", "20");
 
-        Config overrides = command.overrides("20260101-12000000-a-run");
+        Config overrides = command.overrides("20260101-12000000-a-run", "archive");
 
         assertThat(overrides.getString("pipeline.services.simulation-engine.resources.resumeStorage"))
             .isEqualTo("storage-read:archive");
@@ -81,7 +79,7 @@ class NodeForkCommandTest {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10");
 
-        Config config = resolve(command.overrides(PARENT_RUN));
+        Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getString(ENGINE_OPTIONS + ".resume.runId")).isEqualTo(PARENT_RUN);
         assertThat(config.hasPath("pipeline.services.environment-indexer-1.options.runId")).isFalse();
@@ -92,7 +90,7 @@ class NodeForkCommandTest {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sampled");
 
-        Config config = resolve(command.overrides(PARENT_RUN));
+        Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
 
         int profileSamplingInterval = config.getInt("shared.profiles.sampled.samplingInterval");
         assertThat(config.getInt("shared.tuning.samplingInterval")).isEqualTo(profileSamplingInterval);
@@ -104,7 +102,7 @@ class NodeForkCommandTest {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sparse", "--sampling-interval", "3");
 
-        Config config = resolve(command.overrides(PARENT_RUN));
+        Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getInt("shared.tuning.samplingInterval")).isEqualTo(3);
         assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(3);
@@ -117,7 +115,7 @@ class NodeForkCommandTest {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--sampling-interval", "4");
 
-        Config config = resolve(command.overrides(PARENT_RUN));
+        Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(4);
     }
@@ -158,7 +156,7 @@ class NodeForkCommandTest {
     void anUnknownProfileIsRefusedWithTheNamesThatExist() {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "dense");
-        Config config = ConfigFactory.parseString("shared.profiles { detailed {}, sampled {}, sparse {} }");
+        Config config = ConfigFactory.parseString("detailed {}, sampled {}, sparse {}");
 
         assertThat(command.profileError(config))
             .contains("dense")
@@ -171,33 +169,38 @@ class NodeForkCommandTest {
     void aKnownProfileIsAccepted() {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sampled");
-        Config config = ConfigFactory.parseString("shared.profiles { detailed {}, sampled {} }");
+        Config config = ConfigFactory.parseString("detailed {}, sampled {}");
 
         assertThat(command.profileError(config)).isNull();
     }
 
     @Test
     void theCommandLineRefusesAnInvertedWindowBeforeItTouchesTheConfiguration() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter err = new StringWriter();
-        cmdLine.setErr(new PrintWriter(err));
+        CommandRun run = CommandRun.of(nodeCommand(), "fork", "--run", PARENT_RUN, "--from", "2000", "--to", "1000");
 
-        int exitCode = cmdLine.execute("node", "fork", "--run", PARENT_RUN, "--from", "2000", "--to", "1000");
-
-        assertThat(exitCode).isEqualTo(1);
-        assertThat(err.toString()).contains("--to").contains("--from");
+        assertThat(run.exitCode()).isEqualTo(2);
+        assertThat(run.err()).contains("--to").contains("--from");
     }
 
     @Test
     void theCommandLineRequiresBothEndsOfTheWindow() {
-        CommandLine cmdLine = CommandLineInterface.createCommandLine();
-        StringWriter err = new StringWriter();
-        cmdLine.setErr(new PrintWriter(err));
+        CommandRun run = CommandRun.of(nodeCommand(), "fork", "--from", "10");
 
-        int exitCode = cmdLine.execute("node", "fork", "--from", "10");
+        assertThat(run.exitCode()).isNotEqualTo(0);
+        assertThat(run.err()).contains("--to");
+    }
 
-        assertThat(exitCode).isNotEqualTo(0);
-        assertThat(err.toString()).contains("--to");
+    @Test
+    void anUnknownProfileIsRefusedBeforeTheRunIsLookedUp() {
+        CommandRun run = CommandRun.of(nodeCommand(), "fork", "--from", "0", "--to", "10", "--profile", "dense");
+
+        assertThat(run.exitCode()).isEqualTo(2);
+        assertThat(run.err()).contains("Unknown tuning profile 'dense'").contains("sparse").contains("sampled");
+    }
+
+    /** The node command of these tests, with the options of {@link NodeCommandTest#OPTIONS}. */
+    private static NodeCommand nodeCommand() {
+        return new NodeCommand(TestCommandContext.withOptions("node", NodeCommandTest.OPTIONS));
     }
 
     /**

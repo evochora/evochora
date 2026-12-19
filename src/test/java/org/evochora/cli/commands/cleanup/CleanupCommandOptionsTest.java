@@ -1,0 +1,55 @@
+package org.evochora.cli.commands.cleanup;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
+
+/**
+ * Tests that {@link CleanupCommandOptions} reads every option of the command {@code cleanup}, takes
+ * none for granted, rejects an option it does not know, and takes {@code resources} and
+ * {@code database} as a whole.
+ */
+@Tag("unit")
+class CleanupCommandOptionsTest {
+
+    private static final String OWNER = "Command 'cleanup'";
+
+    private static final Config COMPLETE = ConfigFactory.parseString("""
+        resources { any-storage { className = "a.Storage" } }
+        data-directory = "/data"
+        database { jdbcUrl = "jdbc:h2:/data/db", username = "sa", password = "", maxPoolSize = 3 }
+        """);
+
+    @Test
+    void readsEveryOption() {
+        CleanupCommandOptions options = CleanupCommandOptions.fromConfig(OWNER, COMPLETE);
+
+        assertThat(options.resources().getString("any-storage.className")).isEqualTo("a.Storage");
+        assertThat(options.dataDirectory()).isEqualTo("/data");
+        assertThat(options.database().getString("jdbcUrl")).isEqualTo("jdbc:h2:/data/db");
+        assertThat(options.database().getInt("maxPoolSize")).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"resources", "data-directory", "database"})
+    void aMissingOptionIsNamed(String option) {
+        assertThatThrownBy(() -> CleanupCommandOptions.fromConfig(OWNER, COMPLETE.withoutPath(option)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage(OWNER + ": setting '" + option + "' is missing");
+    }
+
+    @Test
+    void anUnknownOptionIsNamed() {
+        assertThatThrownBy(() -> CleanupCommandOptions.fromConfig(OWNER,
+                ConfigFactory.parseString("storage = x").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith(OWNER + ": unknown setting 'storage' (");
+    }
+}

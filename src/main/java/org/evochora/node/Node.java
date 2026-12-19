@@ -15,6 +15,7 @@ import java.util.Set;
 import org.evochora.node.spi.IProcess;
 import org.evochora.node.spi.IServiceProvider;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +34,6 @@ import ch.qos.logback.classic.LoggerContext;
  */
 public final class Node {
     private static final Logger LOGGER = LoggerFactory.getLogger(Node.class);
-    private static final String NODE_CONFIG_PATH = "node";
     private static final String PROCESSES_CONFIG_PATH = "processes";
 
     private final Map<String, IProcess> managedProcesses = new LinkedHashMap<>();
@@ -41,12 +41,21 @@ public final class Node {
 
     /**
      * Constructs the Node, initializing all processes with dependency injection.
+     * <p>
+     * The node reads the processes it runs from the setting {@code processes} of its block; a block
+     * without that setting ends the construction, since a node that starts nothing would hide the
+     * missing setting.
      *
-     * @param config The fully resolved application configuration.
+     * @param nodeBlock the resolved block {@code node} of the configuration
+     * @throws IllegalArgumentException if the block has no setting {@code processes}; the message
+     *                                  names the setting
+     * @throws IllegalStateException if the processes cannot be initialized
      */
-    public Node(final Config config) {
+    public Node(final Config nodeBlock) {
+        final ConfigObject processesConfig =
+            new ConfigReader("Node", nodeBlock).freeBlock(PROCESSES_CONFIG_PATH).root();
         try {
-            initializeProcesses(config);
+            initializeProcesses(processesConfig);
         } catch (final Exception e) {
             LOGGER.error("Failed to initialize the node.", e);
             throw new IllegalStateException("Node initialization failed", e);
@@ -135,13 +144,7 @@ public final class Node {
         }
     }
 
-    private void initializeProcesses(final Config config) {
-        if (!config.hasPath(NODE_CONFIG_PATH) || !config.hasPath(NODE_CONFIG_PATH + "." + PROCESSES_CONFIG_PATH)) {
-            LOGGER.warn("Configuration path '{}.{}' not found. No processes will be loaded.", NODE_CONFIG_PATH, PROCESSES_CONFIG_PATH);
-            return;
-        }
-
-        final ConfigObject processesConfig = config.getObject(NODE_CONFIG_PATH + "." + PROCESSES_CONFIG_PATH);
+    private void initializeProcesses(final ConfigObject processesConfig) {
         LOGGER.debug("Initializing processes...");
         LOGGER.debug("Found {} configured process(es): {}", processesConfig.keySet().size(), processesConfig.keySet());
 

@@ -207,6 +207,27 @@ class ConfigReaderTest {
     }
 
     @Test
+    void readsARequiredListOfIntsAndAcceptsAnEmptyOne() {
+        ConfigReader lists = new ConfigReader("Compile", ConfigFactory.parseString("""
+            shape = [64, 32]
+            none = []
+            unset = null
+            words = [a]
+            """));
+
+        assertThat(lists.requiredIntList("shape")).containsExactly(64, 32);
+        assertThat(lists.requiredIntList("none")).isEmpty();
+        assertThatThrownBy(() -> lists.requiredIntList("absent"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Compile: setting 'absent' is missing");
+        assertThatThrownBy(() -> lists.requiredIntList("unset"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Compile: setting 'unset' is missing");
+        assertThatThrownBy(() -> lists.requiredIntList("words"))
+            .isInstanceOf(com.typesafe.config.ConfigException.WrongType.class);
+    }
+
+    @Test
     void aFreeBlockIsReturnedAsItStandsWithoutCheckingItsKeys() {
         Config config = ConfigFactory.parseString("""
             services { any-name { className = x }, other { } }
