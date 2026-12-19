@@ -277,9 +277,11 @@ The block `shared` holds what several of them refer to. No code reads it.
 
 Two rules follow, and each is enforced by a test.
 
-A reference in `reference.conf` points into `shared` or stays inside the block it stands in. One kind of
-reference is the exception: a block handed as a whole to the process that reads it, as `pipeline`
-is handed to the pipeline process of the node.
+A reference in `reference.conf` points into `shared`, or it stays inside the service, resource or
+process it stands in, or an entry is as a whole the copy of the entry beside it, as a second
+indexer is the copy of the first. Nothing else is allowed, so no service, resource or process
+depends on the options of another one. One kind of reference is the exception: a block handed as a
+whole to the process that reads it, as `pipeline` is handed to the pipeline process of the node.
 
 No code reads outside the block it is given. `CommandLineInterface` loads the configuration and
 keeps it to itself. It hands the block `commandline` to the commands and the block `node` to the
