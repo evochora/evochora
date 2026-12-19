@@ -369,6 +369,30 @@ class AbstractBatchIndexerTest {
     }
 
     @Test
+    void constructorRequiresInsertBatchSize() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+            () -> createStreamingIndexer(ConfigFactory.parseString("""
+                runId = "test-run-c03"
+                metadataPollIntervalMs = 100
+                metadataMaxPollDurationMs = 5000
+                flushTimeoutMs = 5000
+                """)));
+        assertEquals("Indexer 'test-streaming-indexer': setting 'insertBatchSize' is missing", ex.getMessage());
+    }
+
+    @Test
+    void constructorRequiresFlushTimeout() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+            () -> createStreamingIndexer(ConfigFactory.parseString("""
+                runId = "test-run-c04"
+                metadataPollIntervalMs = 100
+                metadataMaxPollDurationMs = 5000
+                insertBatchSize = 3
+                """)));
+        assertEquals("Indexer 'test-streaming-indexer': setting 'flushTimeoutMs' is missing", ex.getMessage());
+    }
+
+    @Test
     void constructorRejectsNonPositiveFlushTimeout() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
             () -> createStreamingIndexer("test-run-c02", 3, 0));
@@ -994,7 +1018,11 @@ class AbstractBatchIndexerTest {
 
     @Test
     void aStopDoesNotInterruptTheIndexerWhileItPreparesItsTables() throws Exception {
-        Config config = ConfigFactory.parseString("runId = \"test-run-tables\"");
+        Config config = ConfigFactory.parseString("""
+            runId = "test-run-tables"
+            insertBatchSize = 5
+            flushTimeoutMs = 5000
+            """);
         Map<String, List<IResource>> resources = new HashMap<>();
         resources.put("storage", List.of((IResource) mockStorage));
         resources.put("topic", List.of((IResource) mockTopic));
@@ -1064,7 +1092,10 @@ class AbstractBatchIndexerTest {
             insertBatchSize = %d
             flushTimeoutMs = %d
             """.formatted(runId, insertBatchSize, flushTimeoutMs));
+        return createStreamingIndexer(config);
+    }
 
+    private StreamingTestBatchIndexer createStreamingIndexer(Config config) {
         Map<String, List<IResource>> resources = new java.util.HashMap<>();
         resources.put("storage", List.of((IResource) mockStorage));
         resources.put("topic", List.of((IResource) mockTopic));

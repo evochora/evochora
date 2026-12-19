@@ -60,7 +60,7 @@ import com.typesafe.config.Config;
  * mutation plugin touched, which stand at 1. A kind that stays far below the others is a cliff -
  * the mutation is made and the lines it makes end. None of that is in these rows: it is derived in
  * the browser from the births table, one row per birth, which the card reads as a companion under
- * the metric named by {@code birthsMetricId}. Without a births plugin configured under that name
+ * the metric named by {@code births-metric-id}. Without a births plugin configured under that name
  * the card has nothing to read and cannot be drawn.
  */
 public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
@@ -97,8 +97,11 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
 
     private static final TableSchema SCHEMA = buildSchema();
 
+    /** The option naming the metric that holds the single births. */
+    private static final String BIRTHS_METRIC_ID = "births-metric-id";
+
     /** Metric holding the single births the success of a mutation kind is counted over. */
-    private String birthsMetricId = "births";
+    private String birthsMetricId;
 
     /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
     private PreviousRecordedTick previousRecordedTick;
@@ -140,7 +143,7 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    protected Fixed fixedSamplingInterval() {
+    protected Fixed fixedAnalysisInterval() {
         return new Fixed(1, "a birth is reported as a newborn in exactly one recording, so a "
             + "skipped recording loses its births for good - births are events, not a state that "
             + "can be sampled");
@@ -149,14 +152,20 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code birthsMetricId} is configured empty, which would
-     *         leave the mutation success card looking for a table under no name and showing nothing
+     * @throws IllegalArgumentException if {@code births-metric-id} is missing or empty, which
+     *         would leave the mutation success card looking for a table under no name and showing
+     *         nothing
      */
     @Override
-    public void configure(Config config) {
-        super.configure(config);
-        this.birthsMetricId = companionMetricId(config, "birthsMetricId",
-            "the single births the success of a mutation kind is counted over", birthsMetricId);
+    public void configure(String metricId, Config options) {
+        super.configure(metricId, options);
+        this.birthsMetricId = otherMetricId(BIRTHS_METRIC_ID,
+            "the single births the success of a mutation kind is counted over");
+    }
+
+    @Override
+    protected List<String> additionalOptions() {
+        return List.of(BIRTHS_METRIC_ID);
     }
 
     /**

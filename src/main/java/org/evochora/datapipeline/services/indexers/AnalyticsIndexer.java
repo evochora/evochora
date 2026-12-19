@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.evochora.datapipeline.api.analytics.AnalyticsPluginEntry;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.TableDescription;
@@ -33,7 +34,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigObject;
 
 /**
  * Indexer service that turns the recorded ticks of a run into the tables of its analytics plugins
@@ -127,6 +127,10 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * @param name Service name
      * @param options Configuration options
      * @param resources Resource map (must contain "analyticsOutput", an {@link IAnalyticsDataWriter})
+     * @throws IllegalArgumentException if an entry of {@code plugins} lacks a key it requires, holds
+     *                                  one it does not know or repeats the metric id of an earlier
+     *                                  entry, as {@link AnalyticsPluginEntry#readAll} reads the list
+     * @throws RuntimeException if a plugin cannot be built or refuses its options
      */
     public AnalyticsIndexer(String name, Config options, Map<String, List<IResource>> resources) {
         super(name, options, resources);
@@ -140,14 +144,8 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
             return;
         }
 
-        List<? extends ConfigObject> pluginConfigs = options.getObjectList("plugins");
-        for (ConfigObject co : pluginConfigs) {
-            Config pluginConfig = co.toConfig();
-            String className = pluginConfig.getString("className");
-            Config pluginOptions = pluginConfig.hasPath("options")
-                ? pluginConfig.getConfig("options")
-                : com.typesafe.config.ConfigFactory.empty();
-
+        for (AnalyticsPluginEntry entry : AnalyticsPluginEntry.readAll(options.getConfigList("plugins"))) {
+            String className = entry.className();
             try {
                 Class<?> clazz = Class.forName(className);
                 if (!IAnalyticsPlugin.class.isAssignableFrom(clazz)) {
@@ -155,7 +153,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                 }
 
                 IAnalyticsPlugin plugin = (IAnalyticsPlugin) clazz.getDeclaredConstructor().newInstance();
-                plugin.configure(pluginOptions);
+                plugin.configure(entry.metricId(), entry.options());
 
                 // Validate schema is defined
                 TableSchema schema = plugin.getSchema();
@@ -164,7 +162,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                 }
 
                 plugins.add(plugin);
-                log.debug("Loaded analytics plugin: {} (metricId={}, columns={})",
+                log.debug("Loaded analytics plugin: {} (metric-id={}, columns={})",
                     className, plugin.getMetricId(), schema.getColumnCount());
 
             } catch (Exception e) {

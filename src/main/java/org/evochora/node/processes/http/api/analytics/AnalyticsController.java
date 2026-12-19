@@ -104,7 +104,10 @@ public class AnalyticsController implements IController {
      *                required, is how long a manifest is served from the cache; {@code plugins},
      *                when present, is the plugin list of the analytics indexer, which says where
      *                each card stands
-     * @throws IllegalArgumentException if {@code analyticsManifestCacheTtlSeconds} is missing
+     * @throws IllegalArgumentException if {@code analyticsManifestCacheTtlSeconds} is missing, or if
+     *                                  an entry of {@code plugins} or its block {@code card} lacks a
+     *                                  key it requires or holds one it does not know, or two entries
+     *                                  share a metric id
      */
     public AnalyticsController(ServiceRegistry registry, Config options) {
         this.reader = registry.get(IAnalyticsDataReader.class);
@@ -628,7 +631,7 @@ public class AnalyticsController implements IController {
                 if (!held.contains(companion.tableId())
                         && !placements.knowsMetric(companion.tableId())
                         && reportedMissingCompanions.add(runId + "/" + card.id + "/" + companion.tableId())) {
-                    log.warn("Run {}: the card '{}' reads the table '{}', which this run holds nothing under and no plugin of this node writes; the card cannot be drawn until an analytics indexer runs a plugin with that metricId",
+                    log.warn("Run {}: the card '{}' reads the table '{}', which this run holds nothing under and no plugin of this node writes; the card cannot be drawn until an analytics indexer runs a plugin with that metric-id",
                         runId, card.id, companion.tableId());
                 }
             }

@@ -45,17 +45,21 @@ import com.typesafe.config.Config;
 public interface IAnalyticsPlugin extends IMemoryEstimatable {
     
     /**
-     * Configure the plugin from HOCON.
+     * Configures the plugin from its entry in the plugin list.
      * <p>
-     * Standard options read by AbstractAnalyticsPlugin:
+     * The metric id stands at the entry, because the HTTP server needs it as well; the block
+     * {@code options} holds what the plugin reads. Options read by {@link AbstractAnalyticsPlugin}:
      * <ul>
-     *   <li>{@code metricId} - Unique identifier for the metric (required)</li>
-     *   <li>{@code samplingInterval} - Process every Nth recorded tick (default: 1)</li>
+     *   <li>{@code analysis-interval} - the plugin analyzes one recorded tick in this many; required
+     *       unless the plugin fixes it</li>
+     *   <li>{@code max-data-points} - an upper bound of the points a card draws; optional</li>
      * </ul>
      *
-     * @param config The plugin-specific configuration object
+     * @param metricId the {@code metric-id} of the plugin's entry, unique in the plugin list
+     * @param options the block {@code options} of the plugin's entry
+     * @throws IllegalArgumentException if an option is missing, unknown or out of range
      */
-    void configure(Config config);
+    void configure(String metricId, Config options);
 
     /**
      * Initialize plugin for a specific run.
@@ -186,13 +190,13 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
     String getMetricId();
     
     /**
-     * Returns the configured sampling interval, counted in recorded ticks.
+     * Returns the analysis interval, counted in recorded ticks.
      * <p>
      * A run does not record every simulation tick: the simulation engine writes every
      * {@code recordingInterval}-th tick to storage, and those recorded ticks are all an analytics
      * plugin can ever see. This value selects among them - 1 means every recorded tick, 10 means
      * every tenth recorded tick. The resulting distance in simulation ticks is therefore
-     * {@code recordingInterval * samplingInterval}, which is what {@link #getTickInterval()}
+     * {@code recordingInterval * analysisInterval}, which is what {@link #getTickInterval()}
      * returns.
      * <p>
      * Counting recorded ticks rather than simulation ticks keeps the configured value meaningful
@@ -200,13 +204,13 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * never "a value that silently has no effect because the run records less often than it asks
      * for".
      *
-     * @return Sampling interval in recorded ticks (1 = every recorded tick)
+     * @return Analysis interval in recorded ticks (1 = every recorded tick)
      */
-    int getSamplingInterval();
+    int getAnalysisInterval();
 
     /**
      * Returns the ticks between two rows of this plugin's table: the run's recording interval
-     * times {@link #getSamplingInterval()}.
+     * times {@link #getAnalysisInterval()}.
      * <p>
      * This is the value the indexer matches tick numbers against: a recorded tick is handed to
      * the plugin when {@code tickNumber % getTickInterval() == 0}. Being a function of the tick
@@ -277,7 +281,7 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * stated makes the estimate too low, and its rows are still written.
      * <p>
      * The default is one row for every recorded tick of the span the plugin reads: the span
-     * divided by the simulation's {@code samplingInterval} times {@link #getSamplingInterval()},
+     * divided by the simulation's {@code samplingInterval} times {@link #getAnalysisInterval()},
      * rounded up. A plugin with a row per organism, per genome or per event overrides it and
      * derives the bound from the parameters of the simulation.
      *
@@ -286,7 +290,7 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * @return The most rows the plugin returns for them
      */
     default long maxRowsIn(SimulationParameters params, long ticks) {
-        return Math.ceilDiv(ticks, (long) params.samplingInterval() * getSamplingInterval());
+        return Math.ceilDiv(ticks, (long) params.samplingInterval() * getAnalysisInterval());
     }
 
     /**

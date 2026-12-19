@@ -3,7 +3,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -23,7 +22,7 @@ class AgeDistributionPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new AgeDistributionPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "age")));
+        plugin.configure("age", ConfigFactory.parseString("analysis-interval = 1"));
         plugin.initialize(null);
     }
 

@@ -90,7 +90,7 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
     private int[] candidate;
 
     @Override
-    protected Fixed fixedSamplingInterval() {
+    protected Fixed fixedAnalysisInterval() {
         return new Fixed(1, "an organism's mutation events are written with the first recording "
             + "after its birth and dropped afterwards, so a skipped recording loses them for good "
             + "- they are events, not a state that can be sampled");

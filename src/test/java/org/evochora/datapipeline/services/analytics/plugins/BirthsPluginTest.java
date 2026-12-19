@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
@@ -66,7 +65,7 @@ class BirthsPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new BirthsPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "births")));
+        plugin.configure("births", ConfigFactory.empty());
         plugin.initialize(context());
     }
 
@@ -223,7 +222,7 @@ class BirthsPluginTest {
     @Test
     void withoutAContextTheWindowOfARecordingIsUnknown() {
         BirthsPlugin uninitialized = new BirthsPlugin();
-        uninitialized.configure(ConfigFactory.parseMap(Map.of("metricId", "births")));
+        uninitialized.configure("births", ConfigFactory.empty());
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))

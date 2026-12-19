@@ -83,7 +83,8 @@ class AnalyticsIndexerEndToEndTest {
     private static final String POPULATION_PLUGIN = """
         {
             className = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
-            options { metricId = "population", samplingInterval = 1 }
+            metric-id = "population"
+            options { analysis-interval = 1 }
         }""";
 
     private H2Database testDatabase;
@@ -217,7 +218,8 @@ class AnalyticsIndexerEndToEndTest {
         String wrong = """
             {
                 className = "org.evochora.datapipeline.services.analytics.WrongTickTestPlugin"
-                options { metricId = "wrong", step = %d }
+                metric-id = "wrong"
+                options { analysis-interval = 1, step = %d }
             }""".formatted(STEP);
         AnalyticsIndexer<?> indexer = start(runId, 1, POPULATION_PLUGIN + "," + wrong, store.getWrappedResource(binding()));
 
@@ -361,7 +363,12 @@ class AnalyticsIndexerEndToEndTest {
         String genomes = """
             {
                 className = "org.evochora.datapipeline.services.analytics.plugins.GenomePopulationPlugin"
-                options { metricId = "population", samplingInterval = 1 }
+                metric-id = "population"
+                options {
+                    analysis-interval = 1
+                    lineage-metric-id = "genome_lineage"
+                    mutation-summary-metric-id = "mutation_summary"
+                }
             }""";
 
         long oneRowOneChunk = heldRows(indexer(newRunId(), 1, POPULATION_PLUGIN, store), params);
@@ -377,7 +384,8 @@ class AnalyticsIndexerEndToEndTest {
         String births = """
             {
                 className = "org.evochora.datapipeline.services.analytics.plugins.BirthsPlugin"
-                options { metricId = "births" }
+                metric-id = "births"
+                options { }
             }""";
         AnalyticsIndexer<?> oneChunk = indexer(newRunId(), 1, births, store);
         AnalyticsIndexer<?> threeChunks = indexer(newRunId(), 3, births, store);
@@ -417,16 +425,18 @@ class AnalyticsIndexerEndToEndTest {
         return """
             {
                 className = "org.evochora.datapipeline.services.analytics.SummedCountsTestPlugin"
-                options { metricId = "counted", samplingInterval = 1, %s }
+                metric-id = "counted"
+                options { analysis-interval = 1, %s }
             }""".formatted(options);
     }
 
-    private static String population(int samplingInterval) {
+    private static String population(int analysisInterval) {
         return """
             {
                 className = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
-                options { metricId = "population", samplingInterval = %d }
-            }""".formatted(samplingInterval);
+                metric-id = "population"
+                options { analysis-interval = %d }
+            }""".formatted(analysisInterval);
     }
 
     private static ResourceContext binding() {

@@ -95,8 +95,8 @@ class ConfigLoaderTest {
     void loadDefaults_shouldReturnValidConfig() {
         Config config = ConfigLoader.loadDefaults();
 
-        assertEquals(1, config.getInt("shared.profiles.detailed.samplingInterval"),
-                "The classpath defaults carry the profiles from reference.conf");
+        assertEquals(1, config.getInt("shared.presets.recordings.full.sampling-interval"),
+                "The classpath defaults carry the recording profiles from reference.conf");
     }
 
     @Test
@@ -128,33 +128,31 @@ class ConfigLoaderTest {
     @Test
     @DisplayName("Profile override should propagate through substitution chain to downstream services")
     void loadFromFile_profileOverrideShouldPropagateToServices() {
-        Config userConfig = ConfigFactory.parseString("shared.tuning = ${shared.profiles.sampled}");
+        Config userConfig = ConfigFactory.parseString("shared.run.recording = ${shared.presets.recordings.dense}");
         Config config = ConfigFactory.systemProperties()
                 .withFallback(userConfig)
                 .withFallback(ConfigFactory.defaultReferenceUnresolved())
                 .resolve();
 
         // Read profile values as source of truth (not hardcoded — profile values may change)
-        int profileSamplingInterval = config.getInt("shared.profiles.sampled.samplingInterval");
-        int profileInsertBatchSize = config.getInt("shared.profiles.sampled.insertBatchSize");
-        int profileFlushTimeoutMs = config.getInt("shared.profiles.sampled.flushTimeoutMs");
-        int profileMaxBatchSize = config.getInt("shared.profiles.sampled.maxBatchSize");
-        int profileBatchTimeoutSeconds = config.getInt("shared.profiles.sampled.batchTimeoutSeconds");
+        int profileSamplingInterval = config.getInt("shared.presets.recordings.dense.sampling-interval");
+        int profileInsertBatchSize = config.getInt("shared.presets.recordings.dense.insert-batch-size");
+        int profileAnalysisInterval = config.getInt("shared.presets.recordings.dense.analysis-interval");
 
-        // Tuning level: profile values applied
-        assertEquals(profileSamplingInterval, config.getInt("shared.tuning.samplingInterval"));
-        assertEquals(profileInsertBatchSize, config.getInt("shared.tuning.insertBatchSize"));
-        assertEquals(profileFlushTimeoutMs, config.getInt("shared.tuning.flushTimeoutMs"));
+        // Recording level: profile values applied
+        assertEquals(profileSamplingInterval, config.getInt("shared.run.recording.sampling-interval"));
+        assertEquals(profileInsertBatchSize, config.getInt("shared.run.recording.insert-batch-size"));
 
-        // Downstream: simulation-engine picks up tuning via ${shared.tuning.xxx}
+        // Downstream: simulation-engine picks up the recording via ${shared.run.recording.xxx}
         assertEquals(profileSamplingInterval, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
 
-        // Downstream: persistence-service picks up tuning via ${shared.tuning.xxx}
-        assertEquals(profileMaxBatchSize, config.getInt("pipeline.services.persistence-service-1.options.maxBatchSize"));
-        assertEquals(profileBatchTimeoutSeconds, config.getInt("pipeline.services.persistence-service-1.options.batchTimeoutSeconds"));
-
-        // Downstream: indexer picks up tuning via ${shared.tuning.xxx}
+        // Downstream: indexer picks up the insert batch size the profile names
         assertEquals(profileInsertBatchSize, config.getInt("pipeline.services.environment-indexer-1.options.insertBatchSize"));
+
+        // Downstream: the analytics plugins pick up the analysis interval through shared.analytics
+        assertEquals(profileAnalysisInterval, config.getInt("shared.analytics.analysis-interval"));
+        assertEquals(profileAnalysisInterval, config.getConfigList("shared.analytics.plugins").get(0)
+                .getInt("options.analysis-interval"));
     }
 
     @Test
@@ -184,12 +182,12 @@ class ConfigLoaderTest {
     @Test
     @DisplayName("Profile substitution in the override layer should reach downstream services")
     void loadFromFile_profileSubstitutionInOverrideShouldReachServices() {
-        Config overrides = ConfigFactory.parseString("shared.tuning = ${shared.profiles.sampled}");
+        Config overrides = ConfigFactory.parseString("shared.run.recording = ${shared.presets.recordings.dense}");
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
-        int profileSamplingInterval = config.getInt("shared.profiles.sampled.samplingInterval");
-        assertEquals(profileSamplingInterval, config.getInt("shared.tuning.samplingInterval"));
+        int profileSamplingInterval = config.getInt("shared.presets.recordings.dense.sampling-interval");
+        assertEquals(profileSamplingInterval, config.getInt("shared.run.recording.sampling-interval"));
         assertEquals(profileSamplingInterval,
                 config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
     }
@@ -198,27 +196,27 @@ class ConfigLoaderTest {
     @DisplayName("Sampling interval set on top of a profile should win over the profile's value")
     void loadFromFile_samplingIntervalShouldWinOverProfileInSameOverrideDocument() {
         Config overrides = ConfigFactory.parseString("""
-                shared.tuning = ${shared.profiles.sampled}
-                shared.tuning.samplingInterval = 7
+                shared.run.recording = ${shared.presets.recordings.dense}
+                shared.run.recording.sampling-interval = 7
                 """);
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
-        assertEquals(7, config.getInt("shared.tuning.samplingInterval"));
+        assertEquals(7, config.getInt("shared.run.recording.sampling-interval"));
         assertEquals(7, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
         // The rest of the profile still applies
-        assertEquals(config.getInt("shared.profiles.sampled.snapshotInterval"),
-                config.getInt("shared.tuning.snapshotInterval"));
+        assertEquals(config.getInt("shared.presets.recordings.dense.snapshot-interval"),
+                config.getInt("shared.run.recording.snapshot-interval"));
     }
 
     @Test
-    @DisplayName("Sampling interval alone should win over the configured tuning profile")
+    @DisplayName("Sampling interval alone should win over the configured recording profile")
     void loadFromFile_samplingIntervalWithoutProfileShouldWinOverConfiguredProfile() {
-        Config overrides = ConfigFactory.parseString("shared.tuning.samplingInterval = 13");
+        Config overrides = ConfigFactory.parseString("shared.run.recording.sampling-interval = 13");
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
-        assertEquals(13, config.getInt("shared.tuning.samplingInterval"));
+        assertEquals(13, config.getInt("shared.run.recording.sampling-interval"));
         assertEquals(13, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
     }
 

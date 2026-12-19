@@ -46,7 +46,7 @@ final class AnalyticsTickRelevance implements ITickRelevance {
         return intervals.stream().mapToLong(interval -> {
             if (interval == null || interval < 1) {
                 throw new IllegalArgumentException(
-                    "A plugin reading " + readers + " states a sampling interval of " + interval
+                    "A plugin reading " + readers + " states a tick interval of " + interval
                     + " ticks. An interval is how many ticks lie between two rows and is at least 1.");
             }
             return interval;

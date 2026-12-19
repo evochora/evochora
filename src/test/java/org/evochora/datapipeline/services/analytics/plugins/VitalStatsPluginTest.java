@@ -49,8 +49,8 @@ class VitalStatsPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new VitalStatsPlugin();
-        Config config = ConfigFactory.parseMap(Map.of("metricId", "vital_stats"));
-        plugin.configure(config);
+        Config config = ConfigFactory.empty();
+        plugin.configure("vital_stats", config);
         plugin.initialize(createTestContext());
     }
 
@@ -129,7 +129,7 @@ class VitalStatsPluginTest {
     @Test
     void withoutAContextTheCauseOfADeathCannotBeRead() {
         VitalStatsPlugin uninitialized = new VitalStatsPlugin();
-        uninitialized.configure(ConfigFactory.parseMap(Map.of("metricId", "vital_stats")));
+        uninitialized.configure("vital_stats", ConfigFactory.empty());
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
@@ -141,10 +141,10 @@ class VitalStatsPluginTest {
     void theSamplingIntervalCannotBeConfigured() {
         VitalStatsPlugin configured = new VitalStatsPlugin();
 
-        assertThatThrownBy(() -> configured.configure(ConfigFactory.parseMap(
-                Map.of("metricId", "vital_stats", "samplingInterval", 10))))
+        assertThatThrownBy(() -> configured.configure("vital_stats", ConfigFactory.parseMap(
+                Map.of("analysis-interval", 10))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("samplingInterval");
+            .hasMessageContaining("analysis-interval");
     }
 
     @Test

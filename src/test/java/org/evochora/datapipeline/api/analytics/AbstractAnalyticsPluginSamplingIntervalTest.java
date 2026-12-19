@@ -16,7 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests how the configured sampling interval is turned into the tick interval of a table.
+ * Tests how the configured analysis interval is turned into the tick interval of a table.
  * <p>
  * The configured value counts recorded ticks, so the interval a plugin is matched against is the
  * product of the run's recording interval and the configured value. These tests pin that product
@@ -29,7 +29,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     @Test
     void tickInterval_multipliesRecordingIntervalWithConfiguredValue() {
         // Run records every 100th tick, plugin takes every 10th recording -> every 1000th tick
-        TestPlugin plugin = initializedPlugin(Map.of("metricId", "test", "samplingInterval", 10), 100);
+        TestPlugin plugin = initializedPlugin(Map.of("analysis-interval", 10), 100);
 
         assertThat(plugin.getTickInterval()).isEqualTo(1_000);
     }
@@ -37,14 +37,14 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     @Test
     void tickInterval_everyRecordedTickWhenConfiguredValueIsOne() {
         // Run records every 10000th tick, plugin takes every recording
-        TestPlugin plugin = initializedPlugin(Map.of("metricId", "test", "samplingInterval", 1), 10_000);
+        TestPlugin plugin = initializedPlugin(Map.of("analysis-interval", 1), 10_000);
 
         assertThat(plugin.getTickInterval()).isEqualTo(10_000);
     }
 
     @Test
     void tickInterval_recordingEveryTickLeavesConfiguredValueUnchanged() {
-        TestPlugin plugin = initializedPlugin(Map.of("metricId", "test", "samplingInterval", 100), 1);
+        TestPlugin plugin = initializedPlugin(Map.of("analysis-interval", 100), 1);
 
         assertThat(plugin.getTickInterval()).isEqualTo(100);
     }
@@ -52,7 +52,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     @Test
     void initialize_failsWhenMetadataStatesNoRecordingInterval() {
         TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
+        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"environment\": {} }")))
             .isInstanceOf(IllegalStateException.class)
@@ -62,7 +62,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     @Test
     void initialize_failsOnInvalidRecordingInterval() {
         TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
+        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"samplingInterval\": 0 }")))
             .isInstanceOf(IllegalStateException.class)
@@ -72,7 +72,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     @Test
     void tickInterval_failsWhenPluginWasInitializedWithoutContext() {
         TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
+        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
         plugin.initialize(null);
 
         assertThatThrownBy(() -> plugin.getTickInterval())
@@ -85,7 +85,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
         // A context whose metadata exists but states nothing would otherwise leave the intervals
         // unset, and the failure would surface inside the indexer's per-plugin bulkhead
         TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
+        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("")))
             .isInstanceOf(IllegalStateException.class)
@@ -94,16 +94,16 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
     @Test
     void configure_rejectsAnIntervalBelowOne() {
-        assertThatThrownBy(() -> new TestPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "test", "samplingInterval", 0))))
+        assertThatThrownBy(() -> new TestPlugin().configure("test", ConfigFactory.parseMap(
+                Map.of("analysis-interval", 0))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("samplingInterval must be at least 1");
+            .hasMessageContaining("'analysis-interval' must be at least 1");
     }
 
     @Test
     void initialize_failsWhenIntervalExceedsIntRange() {
         TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test", "samplingInterval", 1_000_000)));
+        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1_000_000)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"samplingInterval\": 10000 }")))
             .isInstanceOf(IllegalStateException.class)
@@ -116,7 +116,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
     private TestPlugin initializedPlugin(Map<String, ?> configMap, int recordingInterval) {
         TestPlugin plugin = new TestPlugin();
-        plugin.configure(ConfigFactory.parseMap(configMap));
+        plugin.configure("test", ConfigFactory.parseMap(configMap));
         plugin.initialize(contextWithConfig("{ \"samplingInterval\": " + recordingInterval + " }"));
         return plugin;
     }
@@ -144,17 +144,17 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     void fixedOption_isTakenWithoutBeingConfigured() {
         FixedIntervalPlugin plugin = new FixedIntervalPlugin();
 
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
+        plugin.configure("test", ConfigFactory.empty());
 
-        assertThat(plugin.getSamplingInterval()).isEqualTo(1);
+        assertThat(plugin.getAnalysisInterval()).isEqualTo(1);
     }
 
     @Test
     void fixedOption_refusesToBeConfigured() {
-        assertThatThrownBy(() -> new FixedIntervalPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "test", "samplingInterval", 5))))
+        assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(
+                Map.of("analysis-interval", 5))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("samplingInterval")
+            .hasMessageContaining("analysis-interval")
             .hasMessageContaining("cannot be configured")
             .hasMessageContaining("every recording carries what happened since the previous one");
     }
@@ -163,16 +163,16 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     void fixedOption_refusesEvenAConfiguredValueThatAgrees() {
         // Two places holding the same number are two places that can drift apart, and the
         // configuration would then quietly win over the plugin that needs the value
-        assertThatThrownBy(() -> new FixedIntervalPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "test", "samplingInterval", 1))))
+        assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(
+                Map.of("analysis-interval", 1))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("cannot be configured");
     }
 
-    /** A plugin for which only one sampling interval is right. */
+    /** A plugin for which only one analysis interval is right. */
     private static class FixedIntervalPlugin extends TestPlugin {
         @Override
-        protected Fixed fixedSamplingInterval() {
+        protected Fixed fixedAnalysisInterval() {
             return new Fixed(1, "every recording carries what happened since the previous one");
         }
     }

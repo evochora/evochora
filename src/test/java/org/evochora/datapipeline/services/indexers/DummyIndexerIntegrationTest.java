@@ -149,6 +149,8 @@ class DummyIndexerIntegrationTest {
             runId = "%s"
             metadataPollIntervalMs = 100
             metadataMaxPollDurationMs = 5000
+            insertBatchSize = 5
+            flushTimeoutMs = 5000
             """.formatted(runId));
         
         indexer = createDummyIndexer("test-indexer", config);
@@ -187,6 +189,8 @@ class DummyIndexerIntegrationTest {
             runId = "%s"
             metadataPollIntervalMs = 100
             metadataMaxPollDurationMs = 5000
+            insertBatchSize = 5
+            flushTimeoutMs = 5000
             """.formatted(runId));
 
         indexer = createDummyIndexer("test-indexer", config);
@@ -223,6 +227,8 @@ class DummyIndexerIntegrationTest {
             runId = "%s"
             metadataPollIntervalMs = 100
             metadataMaxPollDurationMs = 300
+            insertBatchSize = 5
+            flushTimeoutMs = 5000
             """.formatted(runId));
 
         indexer = createDummyIndexer("test-indexer", config);
@@ -247,6 +253,8 @@ class DummyIndexerIntegrationTest {
         Config config = ConfigFactory.parseString("""
             metadataPollIntervalMs = 100
             metadataMaxPollDurationMs = 5000
+            insertBatchSize = 5
+            flushTimeoutMs = 5000
             """);
         
         indexer = createDummyIndexer("test-indexer", config);
@@ -308,6 +316,7 @@ class DummyIndexerIntegrationTest {
             metadataPollIntervalMs = 100
             metadataMaxPollDurationMs = 5000
             insertBatchSize = 3
+            flushTimeoutMs = 5000
             """.formatted(runId));
         
         indexer = createDummyIndexerWithRealTopic("test-indexer", config);

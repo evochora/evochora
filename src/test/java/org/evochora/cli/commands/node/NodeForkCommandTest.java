@@ -88,13 +88,12 @@ class NodeForkCommandTest {
     @Test
     void profileReachesTheRecordingIntervals() {
         NodeForkCommand command = CommandLine.populateCommand(
-            new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sampled");
+            new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "dense");
 
-        Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
+        Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
-        int profileSamplingInterval = config.getInt("shared.profiles.sampled.samplingInterval");
-        assertThat(config.getInt("shared.tuning.samplingInterval")).isEqualTo(profileSamplingInterval);
-        assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(profileSamplingInterval);
+        assertThat(config.getInt("shared.run.recording.sampling-interval")).isEqualTo(250);
+        assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(250);
     }
 
     @Test
@@ -102,12 +101,11 @@ class NodeForkCommandTest {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sparse", "--sampling-interval", "3");
 
-        Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
+        Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
-        assertThat(config.getInt("shared.tuning.samplingInterval")).isEqualTo(3);
+        assertThat(config.getInt("shared.run.recording.sampling-interval")).isEqualTo(3);
         assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(3);
-        assertThat(config.getInt("shared.tuning.snapshotInterval"))
-            .isEqualTo(config.getInt("shared.profiles.sparse.snapshotInterval"));
+        assertThat(config.getInt(ENGINE_OPTIONS + ".snapshotInterval")).isEqualTo(1);
     }
 
     @Test
@@ -115,9 +113,10 @@ class NodeForkCommandTest {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--sampling-interval", "4");
 
-        Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
+        Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(4);
+        assertThat(config.getInt(ENGINE_OPTIONS + ".snapshotInterval")).isEqualTo(2);
     }
 
     @Test
@@ -155,21 +154,21 @@ class NodeForkCommandTest {
     @Test
     void anUnknownProfileIsRefusedWithTheNamesThatExist() {
         NodeForkCommand command = CommandLine.populateCommand(
-            new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "dense");
-        Config config = ConfigFactory.parseString("detailed {}, sampled {}, sparse {}");
+            new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sampled");
+        Config config = ConfigFactory.parseString("sparse {}, dense {}, full {}");
 
         assertThat(command.profileError(config))
+            .contains("Unknown recording profile 'sampled'")
+            .contains("sparse")
             .contains("dense")
-            .contains("detailed")
-            .contains("sampled")
-            .contains("sparse");
+            .contains("full");
     }
 
     @Test
     void aKnownProfileIsAccepted() {
         NodeForkCommand command = CommandLine.populateCommand(
-            new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sampled");
-        Config config = ConfigFactory.parseString("detailed {}, sampled {}");
+            new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "dense");
+        Config config = ConfigFactory.parseString("sparse {}, dense {}");
 
         assertThat(command.profileError(config)).isNull();
     }
@@ -195,12 +194,43 @@ class NodeForkCommandTest {
         CommandRun run = CommandRun.of(nodeCommand(), "fork", "--from", "0", "--to", "10", "--profile", "dense");
 
         assertThat(run.exitCode()).isEqualTo(2);
-        assertThat(run.err()).contains("Unknown tuning profile 'dense'").contains("sparse").contains("sampled");
+        assertThat(run.err()).contains("Unknown recording profile 'dense'").contains("sparse").contains("full");
     }
 
     /** The node command of these tests, with the options of {@link NodeCommandTest#OPTIONS}. */
     private static NodeCommand nodeCommand() {
         return new NodeCommand(TestCommandContext.withOptions("node", NodeCommandTest.OPTIONS));
+    }
+
+    /**
+     * The configuration the recording tests resolve the override layer against: two recording
+     * profiles, one of which takes its sampling interval from the environment of the run, the
+     * configured one, and the options of the simulation engine that refer to it.
+     */
+    private static final String RECORDING_PROFILES = """
+        shared.run.environment.recording.sparse.sampling-interval = 100
+        shared.presets.recordings {
+          sparse { sampling-interval = ${shared.run.environment.recording.sparse.sampling-interval}, snapshot-interval = 1 }
+          dense { sampling-interval = 250, snapshot-interval = 4 }
+        }
+        shared.run.recording = ${shared.presets.recordings.dense} { snapshot-interval = 2 }
+        pipeline.services.simulation-engine.options {
+          samplingInterval = ${shared.run.recording.sampling-interval}
+          snapshotInterval = ${shared.run.recording.snapshot-interval}
+        }
+        """;
+
+    /**
+     * Resolves the given override layer against {@link #RECORDING_PROFILES}, the way
+     * {@code ConfigLoader} places it above the configuration.
+     *
+     * @param overrides the unresolved override layer a command produced
+     * @return the resolved configuration
+     */
+    private Config resolveAgainstRecordingProfiles(final Config overrides) {
+        return overrides
+            .withFallback(ConfigFactory.parseString(RECORDING_PROFILES))
+            .resolve();
     }
 
     /**

@@ -30,10 +30,10 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  * one such window, so every genome is written when it first appears, and the table stays roughly
  * as large as the number of genomes the run produced.
  * <p>
- * That reasoning is why this plugin reads every recorded tick rather than following the tuning
- * profile - a skipped recording would drop a whole birth window, and the genomes born in it would
- * be missing from the tree, not merely late. Dead organisms are read as well: a genome whose
- * carriers all died within one window would otherwise never be recorded.
+ * That reasoning is why this plugin reads every recorded tick rather than following the analysis
+ * interval of the recording profile - a skipped recording would drop a whole birth window, and the
+ * genomes born in it would be missing from the tree, not merely late. Dead organisms are read as
+ * well: a genome whose carriers all died within one window would otherwise never be recorded.
  * <p>
  * A child carrying its parent's genome unchanged produces no row: that is one genome appearing
  * again, not a descent between two, and an edge from a genome to itself would make it its own
@@ -43,7 +43,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  * <strong>A list of events, every recorded tick.</strong> Both follow from the same thing: a
  * lineage is a structure, not a quantity. Leaving rows out does not coarsen it, it removes edges
  * and turns descendants into roots. The table is therefore read with all its rows, and its
- * sampling interval is not configurable; the plugin sets it.
+ * analysis interval is not configurable; the plugin sets it.
  * <p>
  * Organisms without genome molecules are not genomes and get no row. They can still be a parent:
  * their children are written with a parent genome of 0, which the reconstruction has to treat as a
@@ -74,7 +74,7 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
     private final Map<Edge, Long> edgesInTick = new LinkedHashMap<>();
 
     @Override
-    protected Fixed fixedSamplingInterval() {
+    protected Fixed fixedAnalysisInterval() {
         return new Fixed(1, "it reports the organisms born since the previous recording, so a "
             + "skipped recording drops a whole birth window and the genomes born in it are missing "
             + "from the tree rather than late");

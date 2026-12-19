@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ColumnType;
@@ -35,8 +34,8 @@ class GenomeDiversityPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new GenomeDiversityPlugin();
-        Config config = ConfigFactory.parseMap(Map.of("metricId", "genome"));
-        plugin.configure(config);
+        Config config = ConfigFactory.parseString("analysis-interval = 1");
+        plugin.configure("genome", config);
         plugin.initialize(runRecordingEvery(100));
     }
 
@@ -250,7 +249,7 @@ class GenomeDiversityPluginTest {
         TickData tick = createTickWithGenomes(1000L, carriers.toArray(new Long[0]));
 
         GenomeDiversityPlugin fresh = new GenomeDiversityPlugin();
-        fresh.configure(com.typesafe.config.ConfigFactory.parseString("metricId = \"genome\""));
+        fresh.configure("genome", com.typesafe.config.ConfigFactory.parseString("analysis-interval = 1"));
         fresh.initialize(runRecordingEvery(100));
         Object untouched = fresh.extractRows(tick).get(0)[1];
 
@@ -261,7 +260,7 @@ class GenomeDiversityPluginTest {
             many[i] = 1_000_003L * (i + 1);
         }
         GenomeDiversityPlugin used = new GenomeDiversityPlugin();
-        used.configure(com.typesafe.config.ConfigFactory.parseString("metricId = \"genome\""));
+        used.configure("genome", com.typesafe.config.ConfigFactory.parseString("analysis-interval = 1"));
         used.initialize(runRecordingEvery(100));
         used.extractRows(createTickWithGenomes(900L, many));
         Object afterMany = used.extractRows(tick).get(0)[1];

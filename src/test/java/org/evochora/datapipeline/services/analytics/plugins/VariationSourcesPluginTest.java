@@ -65,7 +65,7 @@ class VariationSourcesPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new VariationSourcesPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "variation_sources")));
+        plugin.configure("variation_sources", ConfigFactory.parseString("births-metric-id = births"));
         plugin.initialize(context());
     }
 
@@ -263,7 +263,7 @@ class VariationSourcesPluginTest {
     @Test
     void withoutAContextTheWindowOfARecordingIsUnknown() {
         VariationSourcesPlugin uninitialized = new VariationSourcesPlugin();
-        uninitialized.configure(ConfigFactory.parseMap(Map.of("metricId", "variation_sources")));
+        uninitialized.configure("variation_sources", ConfigFactory.parseString("births-metric-id = births"));
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
@@ -293,10 +293,10 @@ class VariationSourcesPluginTest {
     void samplingIntervalCannotBeConfigured() {
         // The value follows from what the metric is, so a configuration file stating it would be
         // a second place to hold it - and the place that wins when the two disagree
-        assertThatThrownBy(() -> new VariationSourcesPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "m", "samplingInterval", 10))))
+        assertThatThrownBy(() -> new VariationSourcesPlugin().configure("m", ConfigFactory.parseMap(
+                Map.of("births-metric-id", "births", "analysis-interval", 10))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("samplingInterval")
+            .hasMessageContaining("analysis-interval")
             .hasMessageContaining("loses its births for good");
     }
 
@@ -378,7 +378,7 @@ class VariationSourcesPluginTest {
 
     @Test
     void everyRecordedTickIsRead() {
-        assertThat(plugin.getSamplingInterval()).isEqualTo(1);
+        assertThat(plugin.getAnalysisInterval()).isEqualTo(1);
     }
 
     @Test
@@ -439,8 +439,8 @@ class VariationSourcesPluginTest {
     @Test
     void theBirthsTableCanBeConfiguredUnderAnotherName() {
         VariationSourcesPlugin renamed = new VariationSourcesPlugin();
-        renamed.configure(ConfigFactory.parseMap(Map.of(
-            "metricId", "variation_sources", "birthsMetricId", "life_table")));
+        renamed.configure("variation_sources", ConfigFactory.parseMap(Map.of(
+            "births-metric-id", "life_table")));
         renamed.initialize(context());
 
         assertThat(mutationSuccess(renamed).companions).singleElement()
@@ -450,10 +450,10 @@ class VariationSourcesPluginTest {
     @Test
     void aBirthsTableWithoutANameIsRefused() {
         // The card would look for a table under no name and show nothing
-        assertThatThrownBy(() -> new VariationSourcesPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "variation_sources", "birthsMetricId", "  "))))
+        assertThatThrownBy(() -> new VariationSourcesPlugin().configure("variation_sources", ConfigFactory.parseMap(
+                Map.of("births-metric-id", "  "))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("birthsMetricId");
+            .hasMessageContaining("births-metric-id");
     }
 
     @Test

@@ -31,7 +31,7 @@ class EnvironmentCompositionPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new EnvironmentCompositionPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "env")));
+        plugin.configure("env", ConfigFactory.parseString("analysis-interval = 1"));
         plugin.initialize(null);
     }
 

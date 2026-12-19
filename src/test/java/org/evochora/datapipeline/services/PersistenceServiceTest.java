@@ -126,7 +126,7 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithInvalidMaxBatchSize() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxBatchSize", 0));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxBatchSize", 0, "batchTimeoutSeconds", 2));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
             new PersistenceService("test-persistence", invalidConfig, resources);
@@ -137,13 +137,34 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithInvalidBatchTimeout() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("batchTimeoutSeconds", -1));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxBatchSize", 100, "batchTimeoutSeconds", -1));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
             new PersistenceService("test-persistence", invalidConfig, resources);
         });
 
         assertTrue(exception.getMessage().contains("batchTimeoutSeconds must be positive"));
+    }
+
+    @Test
+    void testConstructorWithoutMaxBatchSize() {
+        Config incomplete = ConfigFactory.parseMap(Map.of("batchTimeoutSeconds", 2));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+            () -> new PersistenceService("test-persistence", incomplete, resources));
+
+        assertEquals("Persistence service 'test-persistence': setting 'maxBatchSize' is missing", exception.getMessage());
+    }
+
+    @Test
+    void testConstructorWithoutBatchTimeout() {
+        Config incomplete = ConfigFactory.parseMap(Map.of("maxBatchSize", 100));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+            () -> new PersistenceService("test-persistence", incomplete, resources));
+
+        assertEquals("Persistence service 'test-persistence': setting 'batchTimeoutSeconds' is missing",
+            exception.getMessage());
     }
 
     @Test

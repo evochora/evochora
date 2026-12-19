@@ -24,7 +24,7 @@ class NodeCommandOptionsTest {
     private static final Config COMPLETE = ConfigFactory.parseString("""
         resources { "any.storage" { className = "a.Storage" } }
         storage = "any.storage"
-        profiles { sparse { samplingInterval = 10 }, dense { samplingInterval = 1 } }
+        profiles { sparse { sampling-interval = 10 }, dense { sampling-interval = 250 } }
         node { processes { http { className = "a.Process" } } }
         show-welcome-message = false
         """);

@@ -23,7 +23,7 @@ class NodeCommandTest {
     static final String OPTIONS = """
         resources { tick-storage { className = "a.Storage" } }
         storage = "tick-storage"
-        profiles { sparse { samplingInterval = 10 }, sampled { samplingInterval = 2 } }
+        profiles { sparse { sampling-interval = 10 }, full { sampling-interval = 1 } }
         node { processes { } }
         show-welcome-message = true
         """;

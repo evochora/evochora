@@ -38,18 +38,22 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
         .column("alive", ColumnType.INTEGER, "Organisms alive at the tick.")
         .build();
 
+    private static final String SKIP_MULTIPLES_OF = "skipMultiplesOf";
+    private static final String ROWS_PER_RECORDING = "rowsPerRecording";
+
     private int skipMultiplesOf;
     private int rowsPerRecording = 1;
 
     @Override
-    public void configure(Config config) {
-        super.configure(config);
-        if (config.hasPath("skipMultiplesOf")) {
-            this.skipMultiplesOf = config.getInt("skipMultiplesOf");
-        }
-        if (config.hasPath("rowsPerRecording")) {
-            this.rowsPerRecording = config.getInt("rowsPerRecording");
-        }
+    public void configure(String metricId, Config options) {
+        super.configure(metricId, options);
+        options().optionalInt(SKIP_MULTIPLES_OF).ifPresent(value -> this.skipMultiplesOf = value);
+        options().optionalInt(ROWS_PER_RECORDING).ifPresent(value -> this.rowsPerRecording = value);
+    }
+
+    @Override
+    protected List<String> additionalOptions() {
+        return List.of(SKIP_MULTIPLES_OF, ROWS_PER_RECORDING);
     }
 
     @Override

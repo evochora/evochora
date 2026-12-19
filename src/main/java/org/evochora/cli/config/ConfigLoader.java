@@ -33,7 +33,7 @@ import java.util.Optional;
  * <p>
  * Uses {@link ConfigFactory#defaultReferenceUnresolved()} to defer substitution resolution
  * until after all layers are composed. This ensures that user overrides of values referenced
- * by substitutions (e.g., {@code shared.tuning.samplingInterval}) propagate correctly to
+ * by substitutions (e.g., {@code shared.run.recording.sampling-interval}) propagate correctly to
  * all downstream references in {@code reference.conf}.
  *
  * @see #resolve(File, ConfigMessageHandler) for the standard 4-level config file discovery cascade
@@ -168,7 +168,7 @@ public final class ConfigLoader {
      * {@code ${...}} reference to it further down (an override of {@code shared.runId} reaches
      * {@code pipeline.services.simulation-engine.options.resume.runId}), and the overrides may
      * themselves carry substitutions that point into the lower layers (setting
-     * {@code shared.tuning = ${shared.profiles.sampled}} selects a profile defined in
+     * {@code shared.run.recording = ${shared.presets.recordings.dense}} selects a recording profile defined in
      * {@code reference.conf}).
      * <p>
      * The overrides must therefore be <em>unresolved</em>, as

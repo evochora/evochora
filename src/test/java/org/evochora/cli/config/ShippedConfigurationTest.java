@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.File;
 import java.util.List;
+import java.util.Set;
+
+import org.evochora.datapipeline.api.analytics.AnalyticsPluginEntry;
 
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.isa.Instruction;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigUtil;
 
 /**
  * Contract test for the configuration the project ships: a node started from it must be able to
@@ -115,6 +119,47 @@ class ShippedConfigurationTest {
         return List.of(
                 console.getBoolean("database.reachableFromNetwork"), console.getBoolean("allowOthers"),
                 tcpServer.getBoolean("database.reachableFromNetwork"), tcpServer.getBoolean("tcpAllowOthers"));
+    }
+
+    /**
+     * Every environment the configuration offers can be recorded with every recording profile: the
+     * profile resolves against the environment, and the simulation engine receives four recording
+     * values that are at least 1.
+     */
+    @Test
+    void everyEnvironmentResolvesWithEveryRecordingProfile() {
+        Config presets = shippedConfig().getConfig("shared.presets");
+        Set<String> environments = presets.getConfig("environments").root().keySet();
+        Set<String> recordings = presets.getConfig("recordings").root().keySet();
+        assertThat(environments).isNotEmpty();
+        assertThat(recordings).isNotEmpty();
+
+        for (String environment : environments) {
+            for (String recording : recordings) {
+                Config engine = ConfigLoader.resolve(new File("config/evochora.conf"), ConfigFactory.parseString("""
+                        shared.run.environment = ${shared.presets.environments.%s} { topology = "TORUS" }
+                        shared.run.recording = ${shared.presets.recordings.%s}
+                        """.formatted(ConfigUtil.quoteString(environment), ConfigUtil.quoteString(recording))),
+                        (level, message) -> { }).config().getConfig("pipeline.services.simulation-engine.options");
+                for (String value : List.of("samplingInterval", "accumulatedDeltaInterval", "snapshotInterval", "chunkInterval")) {
+                    assertThat(engine.getInt(value))
+                            .as("%s of the environment %s with the recording %s", value, environment, recording)
+                            .isPositive();
+                }
+            }
+        }
+    }
+
+    /**
+     * The shipped plugin list reads as the analytics indexer and the HTTP server read it: every
+     * entry has the keys it requires and no other, and no metric id stands twice.
+     */
+    @Test
+    void theShippedAnalyticsPluginListReadsAsTheIndexerAndTheHttpServerReadIt() {
+        List<AnalyticsPluginEntry> entries = AnalyticsPluginEntry.readAll(
+                shippedConfig().getConfigList("shared.analytics.plugins"));
+
+        assertThat(entries).isNotEmpty();
     }
 
     /** The shipped configuration, resolved through the loader a node uses. */

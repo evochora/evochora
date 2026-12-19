@@ -3,7 +3,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -32,7 +31,7 @@ class InstructionFailuresPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new InstructionFailuresPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "instruction_failures")));
+        plugin.configure("instruction_failures", ConfigFactory.parseString("analysis-interval = 1"));
         plugin.initialize(null);
         addr = opcode("ADDR");
         jmpi = opcode("JMPI");

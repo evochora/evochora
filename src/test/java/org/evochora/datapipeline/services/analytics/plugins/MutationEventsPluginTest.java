@@ -44,7 +44,7 @@ class MutationEventsPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new MutationEventsPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "mutation_events")));
+        plugin.configure("mutation_events", ConfigFactory.empty());
         plugin.initialize(context(true));
     }
 
@@ -176,7 +176,7 @@ class MutationEventsPluginTest {
     @Test
     void aWorldThatDoesNotWrapReportsThePlainDifference() {
         plugin = new MutationEventsPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "mutation_events")));
+        plugin.configure("mutation_events", ConfigFactory.empty());
         plugin.initialize(context(false));
 
         TickData tick = TickData.newBuilder()
@@ -266,16 +266,16 @@ class MutationEventsPluginTest {
     void samplingIntervalCannotBeConfigured() {
         // The value follows from what the metric is, so a configuration file stating it would be
         // a second place to hold it - and the place that wins when the two disagree
-        assertThatThrownBy(() -> new MutationEventsPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "m", "samplingInterval", 10))))
+        assertThatThrownBy(() -> new MutationEventsPlugin().configure("m", ConfigFactory.parseMap(
+                Map.of("analysis-interval", 10))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("samplingInterval")
+            .hasMessageContaining("analysis-interval")
             .hasMessageContaining("loses them for good");
     }
 
     @Test
     void everyRecordedTickIsRead() {
-        assertThat(plugin.getSamplingInterval()).isEqualTo(1);
+        assertThat(plugin.getAnalysisInterval()).isEqualTo(1);
     }
 
     /**

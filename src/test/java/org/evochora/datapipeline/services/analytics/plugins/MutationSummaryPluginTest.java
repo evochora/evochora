@@ -44,7 +44,7 @@ class MutationSummaryPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new MutationSummaryPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "mutation_summary")));
+        plugin.configure("mutation_summary", ConfigFactory.empty());
         plugin.initialize(context(true));
     }
 
@@ -282,16 +282,16 @@ class MutationSummaryPluginTest {
     void samplingIntervalCannotBeConfigured() {
         // The value follows from what the metric is, so a configuration file stating it would be
         // a second place to hold it - and the place that wins when the two disagree
-        assertThatThrownBy(() -> new MutationSummaryPlugin().configure(ConfigFactory.parseMap(
-                Map.of("metricId", "m", "samplingInterval", 10))))
+        assertThatThrownBy(() -> new MutationSummaryPlugin().configure("m", ConfigFactory.parseMap(
+                Map.of("analysis-interval", 10))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("samplingInterval")
+            .hasMessageContaining("analysis-interval")
             .hasMessageContaining("loses them for good");
     }
 
     @Test
     void everyRecordedTickIsRead() {
-        assertThat(plugin.getSamplingInterval()).isEqualTo(1);
+        assertThat(plugin.getAnalysisInterval()).isEqualTo(1);
     }
 
     @Test

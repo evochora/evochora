@@ -59,24 +59,32 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
     /** Reads the cause of a death; {@code null} until a run has been supplied. */
     private DeathCause deathCause;
 
+    /** The option naming the metric that holds the births. */
+    private static final String BIRTHS_METRIC_ID = "births-metric-id";
+
     /** Metric holding the births the card reads every lifetime's beginning from. */
-    private String birthsMetricId = "births";
+    private String birthsMetricId;
 
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code birthsMetricId} is configured empty, which would
+     * @throws IllegalArgumentException if {@code births-metric-id} is missing or empty, which would
      *         leave the card looking for a table under no name and showing nothing
      */
     @Override
-    public void configure(Config config) {
-        super.configure(config);
-        this.birthsMetricId = companionMetricId(config, "birthsMetricId",
-            "the births the card reads every lifetime's beginning from", birthsMetricId);
+    public void configure(String metricId, Config options) {
+        super.configure(metricId, options);
+        this.birthsMetricId = otherMetricId(BIRTHS_METRIC_ID,
+            "the births the card reads every lifetime's beginning from");
     }
 
     @Override
-    protected Fixed fixedSamplingInterval() {
+    protected List<String> additionalOptions() {
+        return List.of(BIRTHS_METRIC_ID);
+    }
+
+    @Override
+    protected Fixed fixedAnalysisInterval() {
         return new Fixed(1, "a dead organism is reported in exactly one recording and removed "
             + "afterwards, so a skipped recording loses its deaths for good - deaths are events, "
             + "not a state that can be sampled");

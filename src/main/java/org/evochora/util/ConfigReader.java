@@ -1,19 +1,27 @@
 package org.evochora.util;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
 import com.typesafe.config.Config;
 
 /**
- * Reads the settings a component requires from its configuration, for the class that holds a
+ * Reads the settings of a component from its configuration, for the class that holds a
  * component's settings as fields and is built once at startup.
  * <p>
  * A setting has its default in {@code reference.conf} and none in the code, so a setting that is
- * missing is an error of the configuration. Every method here fails for a missing setting with a
- * message that names the component and the setting, where the configuration library alone would
- * name only the setting.
+ * missing is an error of the configuration. Every {@code required} method here fails for a missing
+ * setting with a message that names the component and the setting, where the configuration library
+ * alone would name only the setting.
+ * <p>
+ * A setting is optional only where its absence has a meaning of its own, as a card without an
+ * upper bound of its points has. A value that would otherwise stand in the code is no reason: it
+ * stands in {@code reference.conf}, and the setting is required. An optional setting is read
+ * through an {@code optional} method, which returns an empty value for a missing setting and checks
+ * a present one like the required method of its type.
  * <p>
  * A reader built with the keys its block knows rejects every other key of the block at once, with
  * a message that names the key, where it was set and the keys the block knows. The check holds for
@@ -230,6 +238,43 @@ public final class ConfigReader {
     public Config freeBlock(String key) {
         require(key);
         return config.getConfig(key);
+    }
+
+    /**
+     * Reads an optional int setting, for a setting whose absence has a meaning of its own.
+     *
+     * @param key the key of the setting
+     * @return the value of the setting, or an empty value if the setting is missing
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not an int
+     */
+    public OptionalInt optionalInt(String key) {
+        return config.hasPath(key) ? OptionalInt.of(config.getInt(key)) : OptionalInt.empty();
+    }
+
+    /**
+     * Reads an optional list of strings, for a setting whose absence has a meaning of its own. An
+     * empty list is a value like any other.
+     *
+     * @param key the key of the setting
+     * @return the value of the setting, or an empty value if the setting is missing
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a list of strings
+     */
+    public Optional<List<String>> optionalStringList(String key) {
+        return config.hasPath(key) ? Optional.of(config.getStringList(key)) : Optional.empty();
+    }
+
+    /**
+     * Returns an optional block under a key as it stands, for a block whose absence has a meaning
+     * of its own. Like {@link #freeBlock(String)}, the reader does not look into the block: its
+     * keys are not checked here, and what it holds is read by whoever receives it.
+     *
+     * @param key the key of the block
+     * @return the block, which may be empty, or an empty value if the block is missing
+     * @throws com.typesafe.config.ConfigException.WrongType if the value under the key is not a
+     *                                                       block
+     */
+    public Optional<Config> optionalFreeBlock(String key) {
+        return config.hasPath(key) ? Optional.of(config.getConfig(key)) : Optional.empty();
     }
 
     private void checkKeys(Keys knownKeys) {

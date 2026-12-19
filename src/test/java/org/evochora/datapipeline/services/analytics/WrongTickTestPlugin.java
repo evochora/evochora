@@ -21,12 +21,19 @@ public class WrongTickTestPlugin extends AbstractAnalyticsPlugin {
         .column("organisms", ColumnType.INTEGER, "Organisms of the recorded tick.")
         .build();
 
+    private static final String STEP = "step";
+
     private long step;
 
     @Override
-    public void configure(com.typesafe.config.Config config) {
-        super.configure(config);
-        this.step = config.getLong("step");
+    public void configure(String metricId, com.typesafe.config.Config options) {
+        super.configure(metricId, options);
+        this.step = options().requiredLong(STEP);
+    }
+
+    @Override
+    protected List<String> additionalOptions() {
+        return List.of(STEP);
     }
 
     @Override

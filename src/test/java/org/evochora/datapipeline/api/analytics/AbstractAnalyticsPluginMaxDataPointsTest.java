@@ -16,7 +16,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that maxDataPoints is read from config and applied to manifest entries.
+ * Tests that max-data-points is read from config and applied to manifest entries.
  */
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)
@@ -24,19 +24,19 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
 
     @Test
     void configure_maxDataPointsFromConfig() {
-        TestPlugin plugin = createPlugin(Map.of("metricId", "test", "maxDataPoints", 200));
-        assertThat(plugin.maxDataPoints).isEqualTo(200);
+        TestPlugin plugin = createPlugin(Map.of("analysis-interval", 1, "max-data-points", 200));
+        assertThat(plugin.maxDataPoints).hasValue(200);
     }
 
     @Test
     void configure_maxDataPointsDefaultNull() {
-        TestPlugin plugin = createPlugin(Map.of("metricId", "test"));
-        assertThat(plugin.maxDataPoints).isNull();
+        TestPlugin plugin = createPlugin(Map.of("analysis-interval", 1));
+        assertThat(plugin.maxDataPoints).isEmpty();
     }
 
     @Test
     void getManifestEntries_appliesMaxDataPoints() {
-        TestPlugin plugin = createPlugin(Map.of("metricId", "test", "maxDataPoints", 100));
+        TestPlugin plugin = createPlugin(Map.of("analysis-interval", 1, "max-data-points", 100));
 
         List<ManifestEntry> entries = plugin.getManifestEntries();
 
@@ -46,7 +46,7 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
 
     @Test
     void getManifestEntries_leavesNullWhenNotConfigured() {
-        TestPlugin plugin = createPlugin(Map.of("metricId", "test"));
+        TestPlugin plugin = createPlugin(Map.of("analysis-interval", 1));
 
         List<ManifestEntry> entries = plugin.getManifestEntries();
 
@@ -57,7 +57,7 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
     @Test
     void getManifestEntries_returnsEmptyForNullEntry() {
         NullEntryPlugin plugin = new NullEntryPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "test")));
+        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         List<ManifestEntry> entries = plugin.getManifestEntries();
 
@@ -75,7 +75,7 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
     private TestPlugin createPlugin(Map<String, ?> configMap) {
         TestPlugin plugin = new TestPlugin();
         Config config = ConfigFactory.parseMap(configMap);
-        plugin.configure(config);
+        plugin.configure("test", config);
         plugin.initialize(runRecordingEvery(100));
         return plugin;
     }

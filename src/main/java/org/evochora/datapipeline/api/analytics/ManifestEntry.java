@@ -22,7 +22,7 @@ public class ManifestEntry {
 
     /**
      * The id of the table this card draws: the table of the plugin that writes the card, under
-     * the plugin's {@code metricId}. Every card names it; several cards of one plugin, such as a
+     * the plugin's {@code metric-id}. Every card names it; several cards of one plugin, such as a
      * diversity chart and a population chart of the genome plugin, name the same table.
      */
     public String tableId;

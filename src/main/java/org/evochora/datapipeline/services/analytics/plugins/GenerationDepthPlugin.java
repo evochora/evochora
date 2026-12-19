@@ -44,25 +44,36 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
             "The mean number of replications behind the living organisms.")
         .build();
 
+    /** The option naming the metric that holds the living genomes. */
+    private static final String POPULATION_METRIC_ID = "population-metric-id";
+
+    /** The option naming the metric that holds the genome lineage. */
+    private static final String LINEAGE_METRIC_ID = "lineage-metric-id";
+
     /** Metric holding the living genomes and their carriers per recording. */
-    private String populationMetricId = "genome_population";
+    private String populationMetricId;
 
     /** Metric holding the edges from each genome to the genome of its parent. */
-    private String lineageMetricId = "genome_lineage";
+    private String lineageMetricId;
 
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code populationMetricId} or {@code lineageMetricId} is
-     *         configured empty
+     * @throws IllegalArgumentException if {@code population-metric-id} or {@code lineage-metric-id}
+     *         is missing or empty
      */
     @Override
-    public void configure(Config config) {
-        super.configure(config);
-        this.populationMetricId = companionMetricId(config, "populationMetricId",
-            "the living genomes the genome depth is averaged over", populationMetricId);
-        this.lineageMetricId = companionMetricId(config, "lineageMetricId",
-            "the genome lineage the genome depth is counted in", lineageMetricId);
+    public void configure(String metricId, Config options) {
+        super.configure(metricId, options);
+        this.populationMetricId = otherMetricId(POPULATION_METRIC_ID,
+            "the living genomes the genome depth is averaged over");
+        this.lineageMetricId = otherMetricId(LINEAGE_METRIC_ID,
+            "the genome lineage the genome depth is counted in");
+    }
+
+    @Override
+    protected List<String> additionalOptions() {
+        return List.of(POPULATION_METRIC_ID, LINEAGE_METRIC_ID);
     }
 
     @Override

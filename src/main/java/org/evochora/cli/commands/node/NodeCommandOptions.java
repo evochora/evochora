@@ -11,7 +11,7 @@ import com.typesafe.config.ConfigUtil;
  * {@code reference.conf}.
  * <p>
  * The keys of {@code resources} are the names of the resources of the pipeline, and those of
- * {@code profiles} the names of the tuning profiles. The block {@code node} is the block the node is
+ * {@code profiles} the names of the recording profiles. The block {@code node} is the block the node is
  * built from. All three blocks are taken as a whole; what can be checked of them when the command
  * line starts is checked: the option {@code storage} names an entry of {@code resources}, and
  * {@code node} holds the {@code processes} the node starts.
@@ -20,7 +20,7 @@ import com.typesafe.config.ConfigUtil;
  *                  empty
  * @param storage the name of the storage in which {@code node resume} and {@code node fork} look
  *                for a run when {@code --storage} is not given; an entry of {@code resources}
- * @param profiles the tuning profiles {@code node fork} may name with {@code --profile}, keyed by
+ * @param profiles the recording profiles {@code node fork} may name with {@code --profile}, keyed by
  *                 their names; may be empty
  * @param node the block {@code node} the node is built from
  * @param showWelcomeMessage whether the command prints the welcome message before it starts a node,

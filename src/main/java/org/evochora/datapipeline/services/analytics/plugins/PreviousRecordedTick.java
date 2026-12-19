@@ -15,7 +15,7 @@ import org.evochora.datapipeline.utils.MetadataConfigHelper;
  * born at its first tick, count as born since.
  * <p>
  * The interval is the simulation's and is read from the metadata of the run. It is not the
- * {@code samplingInterval} a plugin is configured with, which counts recorded ticks between two
+ * {@code analysis-interval} a plugin is configured with, which counts recorded ticks between two
  * of its rows.
  * <p>
  * The rule holds while all recorded ticks of a run lie one interval apart.

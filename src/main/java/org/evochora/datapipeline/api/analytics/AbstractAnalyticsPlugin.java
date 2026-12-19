@@ -1,6 +1,10 @@
 package org.evochora.datapipeline.api.analytics;
 
+import java.util.List;
+import java.util.OptionalInt;
+
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -16,6 +20,13 @@ import com.typesafe.config.Config;
  * </ul>
  * <p>
  * The indexer handles all I/O: it hands the rows to the analytics store.
+ * <p>
+ * <strong>Options:</strong> {@link #configure(String, Config)} reads the block {@code options} of
+ * the plugin's entry strictly: it holds {@code analysis-interval} (required, unless the plugin fixes
+ * the analysis interval through {@link #fixedAnalysisInterval()}), {@code max-data-points}
+ * (optional) and the additional options the plugin names in {@link #additionalOptions()}, and no
+ * other key. A plugin reads the values of its additional options through {@link #options()}, and
+ * the name of another metric it builds on through {@link #otherMetricId(String, String)}.
  * <p>
  * <strong>Example:</strong>
  * <pre>{@code
@@ -46,70 +57,107 @@ import com.typesafe.config.Config;
  * }</pre>
  */
 public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
-    
-    /** Plugin configuration from HOCON. */
-    protected Config config;
-    
+
     /** Context providing access to metadata and run information. */
     protected IAnalyticsContext context;
-    
-    /** Unique metric identifier (from config). */
+
+    /** Unique metric identifier, the {@code metric-id} of the plugin's entry. */
     protected String metricId;
-    
-    /** Sampling interval: process every Nth recorded tick. Default is 1 (every recorded tick). */
-    protected int samplingInterval = 1;
-    
-    /** Maximum data points the frontend should load at once. Null means frontend default. */
-    protected Integer maxDataPoints = null;
+
+    /**
+     * The analysis interval: the plugin analyzes one recorded tick in this many. The configured
+     * {@code analysis-interval}, or the value the plugin fixes.
+     */
+    protected int analysisInterval;
+
+    /**
+     * The upper bound of the points a card of this plugin draws, from {@code max-data-points}; empty
+     * where the option is absent, and the cards have no upper bound.
+     */
+    protected OptionalInt maxDataPoints;
+
+    /** The reader of the plugin's options, for its additional options; set by {@link #configure}. */
+    private ConfigReader options;
 
     /**
      * The ticks between two rows of the table, computed in {@link #initialize(IAnalyticsContext)}
-     * from the run's recording interval and {@link #samplingInterval}. Zero until a context
+     * from the run's recording interval and {@link #analysisInterval}. Zero until a context
      * carrying simulation metadata has been supplied.
      */
     private int tickInterval;
-    
+
     /**
      * {@inheritDoc}
      * <p>
-     * Reads standard configuration:
-     * <ul>
-     *   <li>{@code metricId} - Required unique identifier</li>
-     *   <li>{@code samplingInterval} - Optional, default 1 (every recorded tick)</li>
-     * </ul>
-     * A plugin for which only one sampling interval is right states it through
-     * {@link #fixedSamplingInterval()}; configuring the option is then refused rather than obeyed
+     * Reads the options through {@link AnalyticsPluginOptions}: {@code analysis-interval},
+     * {@code max-data-points} and the keys {@link #additionalOptions()} names, and rejects any other
+     * key. A plugin for which only one analysis interval is right states it through
+     * {@link #fixedAnalysisInterval()}; configuring the option is then refused rather than obeyed
      * or ignored.
-     * <ul>
-     *   <li>{@code maxDataPoints} - Optional, default null (frontend decides)</li>
-     * </ul>
-     * Subclasses can override to read additional config, but must call {@code super.configure(config)}.
+     * <p>
+     * Subclasses that read additional options override this method, call
+     * {@code super.configure(metricId, options)} first and then read them through
+     * {@link #options()} or {@link #otherMetricId(String, String)}.
+     *
+     * @throws IllegalArgumentException if an option is missing, unknown or out of range; the
+     *                                  message names the metric and the option
+     * @throws IllegalStateException if {@link #additionalOptions()} names a key twice or a common
+     *                               option
      */
     @Override
-    public void configure(Config config) {
-        this.config = config;
-        this.metricId = config.getString("metricId");
-        this.samplingInterval = settle(config, "samplingInterval", fixedSamplingInterval(), samplingInterval);
-        if (config.hasPath("maxDataPoints")) {
-            this.maxDataPoints = config.getInt("maxDataPoints");
-        }
+    public void configure(String metricId, Config options) {
+        this.metricId = metricId;
+        AnalyticsPluginOptions read = AnalyticsPluginOptions.fromConfig(
+            metricId, options, fixedAnalysisInterval(), additionalOptions());
+        this.analysisInterval = read.analysisInterval();
+        this.maxDataPoints = read.maxDataPoints();
+        this.options = read.reader();
     }
 
     /**
-     * Reads the name of a table a chart is read next to, for a plugin whose manifest names companions.
+     * The keys of the options this plugin reads besides {@code analysis-interval} and
+     * {@code max-data-points}. The base class accepts them in the block {@code options} and rejects
+     * every other key; the plugin reads their values through {@link #options()} or
+     * {@link #otherMetricId(String, String)}.
+     * <p>
+     * Called by {@link #configure(String, Config)}, never from a constructor. A plugin defines each
+     * key once as a constant and returns those constants here.
      *
-     * @param config the plugin's configuration
-     * @param option the option naming the metric
-     * @param holds what the named table holds, for the message
-     * @param fallback the name to keep when the option is absent
-     * @return the metric id to load that table under
-     * @throws IllegalArgumentException if the option is configured empty
+     * @return the keys of the plugin's additional options; empty by default
      */
-    protected String companionMetricId(Config config, String option, String holds, String fallback) {
-        if (!config.hasPath(option)) {
-            return fallback;
+    protected List<String> additionalOptions() {
+        return List.of();
+    }
+
+    /**
+     * The reader of this plugin's options, for the plugin's additional options. Its messages name
+     * the metric.
+     *
+     * @return the reader of the block {@code options}
+     * @throws IllegalStateException if the plugin has not been configured
+     */
+    protected final ConfigReader options() {
+        if (options == null) {
+            throw new IllegalStateException("The analytics plugin " + getClass().getName()
+                + " has not been configured, so it has no options to read");
         }
-        String configured = config.getString(option).trim();
+        return options;
+    }
+
+    /**
+     * Reads an option that names another metric this plugin builds on, such as the table a chart
+     * is read next to. Such an option is required and must not be empty.
+     *
+     * @param option the key of the option, one of {@link #additionalOptions()}
+     * @param holds what the named metric holds, for the message
+     * @return the metric id the option names
+     * @throws IllegalArgumentException if the option is missing or empty; the message names the
+     *                                  metric and the option
+     * @throws IllegalStateException if the plugin has not been configured
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a string
+     */
+    protected final String otherMetricId(String option, String holds) {
+        String configured = options().requiredString(option).trim();
         if (configured.isEmpty()) {
             throw new IllegalArgumentException("Metric '" + metricId + "': " + option
                 + " names the metric holding " + holds + ", and cannot be empty.");
@@ -127,7 +175,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     public record Fixed(int value, String reason) { }
 
     /**
-     * The sampling interval this metric requires, or {@code null} if it may be configured.
+     * The analysis interval this metric requires, or {@code null} if it is configured.
      * <p>
      * A metric reporting what happened since the previous recording cannot skip one: what fell
      * into the gap is not reported late, it is not reported at all. Such a metric states its
@@ -135,55 +183,8 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      *
      * @return the interval this metric requires, or {@code null}
      */
-    protected Fixed fixedSamplingInterval() {
+    protected Fixed fixedAnalysisInterval() {
         return null;
-    }
-
-    /**
-     * Determines an option's value from what the plugin fixes and what the configuration says.
-     * <p>
-     * A configured value is refused wherever the plugin fixes one - including a value that agrees.
-     * Two places stating the same number are two places that can come to differ, and the one in
-     * the configuration file would then win silently over the one the code needs.
-     *
-     * @param config   the plugin's configuration
-     * @param option   the option's name
-     * @param fixed    what the plugin fixes, or {@code null}
-     * @param fallback the value to keep when neither fixes nor configures it
-     * @return the value to use
-     * @throws IllegalArgumentException if the option is configured although the plugin fixes it,
-     *         or if a configured value is below one
-     */
-    private int settle(Config config, String option, Fixed fixed, int fallback) {
-        if (fixed == null) {
-            return config.hasPath(option) ? requireAtLeastOne(config.getInt(option), option) : fallback;
-        }
-        if (config.hasPath(option)) {
-            throw new IllegalArgumentException("Metric '" + metricId + "': " + option
-                + " is " + fixed.value() + " for this metric and cannot be configured, because "
-                + fixed.reason() + ". Remove it from the configuration.");
-        }
-        return fixed.value();
-    }
-
-    /**
-     * Rejects a configured interval below one.
-     * <p>
-     * The interval is used as a divisor, where a zero turns into an arithmetic failure per
-     * batch. Rejecting the
-     * value where it is read names the metric and the option; failing later names neither.
-     *
-     * @param value  The configured value
-     * @param option The option name, for the error message
-     * @return The value, if it is at least one
-     * @throws IllegalArgumentException if the value is below one
-     */
-    private int requireAtLeastOne(int value, String option) {
-        if (value < 1) {
-            throw new IllegalArgumentException(
-                "Metric '" + metricId + "': " + option + " must be at least 1, but is " + value + ".");
-        }
-        return value;
     }
 
     /**
@@ -224,7 +225,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     }
 
     /**
-     * Computes the ticks between two rows of the table: {@code recordingInterval * samplingInterval}.
+     * Computes the ticks between two rows of the table: {@code recordingInterval * analysisInterval}.
      * <p>
      * The recording interval turns the configured value into a count of recorded ticks rather
      * than of simulation ticks, so the same configuration yields the same number of rows per
@@ -235,11 +236,11 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * @throws IllegalStateException if the interval exceeds the range of {@code int}
      */
     private int computeTickInterval(int recordingInterval) {
-        long interval = (long) recordingInterval * samplingInterval;
+        long interval = (long) recordingInterval * analysisInterval;
         if (interval > Integer.MAX_VALUE) {
             throw new IllegalStateException(
-                "Metric '" + metricId + "': the tick interval exceeds the supported range (recordingInterval="
-                + recordingInterval + ", samplingInterval=" + samplingInterval + ").");
+                "Metric '" + metricId + "': the tick interval exceeds the supported range (recording interval "
+                + recordingInterval + ", analysis-interval " + analysisInterval + ").");
         }
         return (int) interval;
     }
@@ -266,14 +267,14 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * {@inheritDoc}
      */
     @Override
-    public int getSamplingInterval() {
-        return samplingInterval;
+    public int getAnalysisInterval() {
+        return analysisInterval;
     }
     
     /**
      * {@inheritDoc}
      * <p>
-     * For a run recording every 100th tick and a samplingInterval of 10, it is every 1000th tick.
+     * For a run recording every 100th tick and an analysis interval of 10, it is every 1000th tick.
      */
     @Override
     public int getTickInterval() {
@@ -288,7 +289,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     /**
      * {@inheritDoc}
      * <p>
-     * Applies common configuration (e.g., {@code maxDataPoints}) to all entries
+     * Applies common configuration (e.g., {@code max-data-points}) to all entries
      * returned by {@link #getManifestEntry()} or overridden {@code getManifestEntries()}.
      */
     @Override
@@ -309,8 +310,8 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      */
     protected void applyCommonConfig(ManifestEntry entry) {
         entry.tableId = metricId;
-        if (maxDataPoints != null) {
-            entry.maxDataPoints = maxDataPoints;
+        if (maxDataPoints.isPresent()) {
+            entry.maxDataPoints = maxDataPoints.getAsInt();
         }
 
         // Counts may not be dropped to fit a card, only added up; the browser has to know which

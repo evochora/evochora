@@ -53,7 +53,7 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
     @Option(
         names = {"-p", "--profile"},
         paramLabel = "<name>",
-        description = "Tuning profile the fork is recorded with (default: the configured one)"
+        description = "Recording profile the fork is recorded with (default: the configured one)"
     )
     private String profile;
 
@@ -123,11 +123,11 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
     }
 
     /**
-     * Checks the tuning profile the command line asks for against the profiles of the command's
+     * Checks the recording profile the command line asks for against the profiles of the command's
      * option {@code profiles}, so that a mistyped name is reported before a node is built rather
      * than as a failed substitution.
      *
-     * @param profiles the tuning profiles, keyed by their names
+     * @param profiles the recording profiles, keyed by their names
      * @return what is wrong with the profile, or {@code null} when none was asked for or it exists
      */
     String profileError(final Config profiles) {
@@ -135,7 +135,7 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
         if (profile == null || names.contains(profile)) {
             return null;
         }
-        return "Unknown tuning profile '" + profile + "'. Configured profiles: "
+        return "Unknown recording profile '" + profile + "'. Configured profiles: "
             + String.join(", ", names) + ".";
     }
 
@@ -147,8 +147,9 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
      * parent would never see it. {@code resume.fork} carries the window, and
      * {@code pipeline.startup.auto-start} makes the node's service manager start the services.
      * <p>
-     * A profile is set as the substitution {@code ${shared.profiles.<name>}}, which resolves against the
-     * profiles of the configuration below this layer, and a sampling interval is merged over the
+     * A profile is set as the substitution {@code ${shared.presets.recordings.<name>}} of
+     * {@code shared.run.recording}, which resolves against the recording profiles of the
+     * configuration below this layer, and a sampling interval is merged over the
      * object that substitution stands for — both in one document, so that the more specific value
      * wins however the profile is composed.
      *
@@ -170,10 +171,11 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
             .append("  }\n")
             .append("}\n");
         if (profile != null) {
-            document.append("shared.tuning = ${shared.profiles.").append(ConfigUtil.quoteString(profile)).append("}\n");
+            document.append("shared.run.recording = ${shared.presets.recordings.")
+                .append(ConfigUtil.quoteString(profile)).append("}\n");
         }
         if (samplingInterval != null) {
-            document.append("shared.tuning.samplingInterval = ").append(samplingInterval).append("\n");
+            document.append("shared.run.recording.sampling-interval = ").append(samplingInterval).append("\n");
         }
         return ConfigFactory.parseString(document.toString());
     }

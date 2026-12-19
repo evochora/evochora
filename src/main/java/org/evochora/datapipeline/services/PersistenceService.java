@@ -21,6 +21,7 @@ import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -90,9 +91,11 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * </ul>
      *
      * @param name      the service name
-     * @param options   HOCON config with {@code maxBatchSize} and {@code batchTimeoutSeconds}
+     * @param options   HOCON config with {@code maxBatchSize} and {@code batchTimeoutSeconds}, both
+     *                  required
      * @param resources the resource map
-     * @throws IllegalArgumentException if configuration values are invalid
+     * @throws IllegalArgumentException if {@code maxBatchSize} or {@code batchTimeoutSeconds} is
+     *                                  missing or not positive
      * @throws IllegalStateException    if required resources are missing
      */
     public PersistenceService(String name, Config options, Map<String, List<IResource>> resources) {
@@ -114,9 +117,9 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         IIdempotencyTracker<Long> tracker = (IIdempotencyTracker<Long>) getOptionalResource("idempotencyTracker", IIdempotencyTracker.class).orElse(null);
         this.idempotencyTracker = tracker;
 
-        // Configuration with defaults
-        this.maxBatchSize = options.hasPath("maxBatchSize") ? options.getInt("maxBatchSize") : 10;
-        this.batchTimeoutSeconds = options.hasPath("batchTimeoutSeconds") ? options.getInt("batchTimeoutSeconds") : 30;
+        ConfigReader reader = new ConfigReader("Persistence service '" + name + "'", options);
+        this.maxBatchSize = reader.requiredInt("maxBatchSize");
+        this.batchTimeoutSeconds = reader.requiredInt("batchTimeoutSeconds");
 
         // Validation
         if (maxBatchSize <= 0) {

@@ -103,7 +103,7 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
     private PreviousRecordedTick previousRecordedTick;
 
     @Override
-    protected Fixed fixedSamplingInterval() {
+    protected Fixed fixedAnalysisInterval() {
         return new Fixed(1, "a dead organism is reported in exactly one recording and removed "
             + "afterwards, so a skipped recording loses the cause of its deaths for good");
     }

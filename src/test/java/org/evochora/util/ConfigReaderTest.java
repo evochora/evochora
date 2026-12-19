@@ -3,6 +3,8 @@ package org.evochora.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -14,7 +16,8 @@ import com.typesafe.config.ConfigFactory;
  * The reader of a component's required settings: it returns a setting that is given, and fails for
  * one that is missing with a message that names the component and the setting. Built with the keys
  * its block knows, it rejects every other key of the block, and of a nested block it reads; a key
- * is entered into such a list once.
+ * is entered into such a list once. An optional setting is returned when it is given, checked like
+ * a required one, and is empty when it is missing.
  */
 @Tag("unit")
 class ConfigReaderTest {
@@ -269,6 +272,31 @@ class ConfigReaderTest {
         assertThatThrownBy(() -> keys.add("flag"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("Key 'flag' is entered twice");
+    }
+
+    @Test
+    void anOptionalIntIsReturnedWhenPresentAndEmptyWhenMissingOrNull() {
+        assertThat(reader.optionalInt("count")).hasValue(3);
+        assertThat(reader.optionalInt("absent")).isEmpty();
+        assertThat(reader.optionalInt("unset")).isEmpty();
+        assertThatThrownBy(() -> reader.optionalInt("name")).isInstanceOf(ConfigException.WrongType.class);
+    }
+
+    @Test
+    void anOptionalListOfStringsIsReturnedWhenPresentAndEmptyWhenMissing() {
+        ConfigReader lists = new ConfigReader("Card", ConfigFactory.parseString("ids = [\"a\", \"b\"], none = []"));
+
+        assertThat(lists.optionalStringList("ids")).hasValue(List.of("a", "b"));
+        assertThat(lists.optionalStringList("none")).hasValue(List.of());
+        assertThat(lists.optionalStringList("absent")).isEmpty();
+        assertThatThrownBy(() -> reader.optionalStringList("block")).isInstanceOf(ConfigException.WrongType.class);
+    }
+
+    @Test
+    void anOptionalFreeBlockIsReturnedAsItStandsWhenPresentAndEmptyWhenMissing() {
+        assertThat(reader.optionalFreeBlock("block")).hasValueSatisfying(block -> assertThat(block.getInt("nested")).isEqualTo(7));
+        assertThat(reader.optionalFreeBlock("absent")).isEmpty();
+        assertThatThrownBy(() -> reader.optionalFreeBlock("count")).isInstanceOf(ConfigException.WrongType.class);
     }
 
     /** The keys a block knows, entered in the order given. */

@@ -53,26 +53,37 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     /** Reused across ticks; holds the carriers per genome of the current recording. */
     private Long2IntOpenHashMap genomeCounts;
 
+    /** The option naming the metric that holds the genome lineage. */
+    private static final String LINEAGE_METRIC_ID = "lineage-metric-id";
+
+    /** The option naming the metric that holds the mutation summary. */
+    private static final String MUTATION_SUMMARY_METRIC_ID = "mutation-summary-metric-id";
+
     /** Metric holding the lineage the clade view reads alongside these counts. */
-    private String lineageMetricId = "genome_lineage";
+    private String lineageMetricId;
 
     /** Metric holding the mutation events a band's founding mutation is named from. */
-    private String mutationSummaryMetricId = "mutation_summary";
+    private String mutationSummaryMetricId;
 
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code lineageMetricId} or {@code mutationSummaryMetricId}
-     *         is configured empty, which would leave the chart looking for a table under no name
-     *         and showing nothing
+     * @throws IllegalArgumentException if {@code lineage-metric-id} or
+     *         {@code mutation-summary-metric-id} is missing or empty, which would leave the chart
+     *         looking for a table under no name and showing nothing
      */
     @Override
-    public void configure(Config config) {
-        super.configure(config);
-        this.lineageMetricId = companionMetricId(config, "lineageMetricId",
-            "the lineage this chart groups the population by", lineageMetricId);
-        this.mutationSummaryMetricId = companionMetricId(config, "mutationSummaryMetricId",
-            "the mutation events a band's founding mutation is named from", mutationSummaryMetricId);
+    public void configure(String metricId, Config options) {
+        super.configure(metricId, options);
+        this.lineageMetricId = otherMetricId(LINEAGE_METRIC_ID,
+            "the lineage this chart groups the population by");
+        this.mutationSummaryMetricId = otherMetricId(MUTATION_SUMMARY_METRIC_ID,
+            "the mutation events a band's founding mutation is named from");
+    }
+
+    @Override
+    protected List<String> additionalOptions() {
+        return List.of(LINEAGE_METRIC_ID, MUTATION_SUMMARY_METRIC_ID);
     }
 
     @Override
@@ -207,7 +218,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     @Override
     public long maxRowsIn(SimulationParameters params, long ticks) {
         return Math.multiplyExact(
-            Math.ceilDiv(ticks, (long) params.samplingInterval() * getSamplingInterval()),
+            Math.ceilDiv(ticks, (long) params.samplingInterval() * getAnalysisInterval()),
             (long) params.worstCaseOrganismsPerTick());
     }
 }

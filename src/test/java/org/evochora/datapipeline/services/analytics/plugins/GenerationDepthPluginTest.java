@@ -32,8 +32,9 @@ class GenerationDepthPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new GenerationDepthPlugin();
-        Config config = ConfigFactory.parseMap(Map.of("metricId", "depth"));
-        plugin.configure(config);
+        Config config = ConfigFactory.parseString(
+            "analysis-interval = 1, population-metric-id = genome_population, lineage-metric-id = genome_lineage");
+        plugin.configure("depth", config);
         plugin.initialize(null);
     }
 
@@ -145,8 +146,8 @@ class GenerationDepthPluginTest {
     @Test
     void theCompanionMetricsCanBeRenamed() {
         GenerationDepthPlugin renamed = new GenerationDepthPlugin();
-        renamed.configure(ConfigFactory.parseMap(Map.of("metricId", "depth",
-            "populationMetricId", "pop", "lineageMetricId", "lin")));
+        renamed.configure("depth", ConfigFactory.parseMap(Map.of("analysis-interval", 1,
+            "population-metric-id", "pop", "lineage-metric-id", "lin")));
 
         ManifestEntry entry = renamed.getManifestEntry();
 
@@ -161,10 +162,10 @@ class GenerationDepthPluginTest {
     void anEmptyCompanionMetricIsRefused() {
         GenerationDepthPlugin empty = new GenerationDepthPlugin();
 
-        assertThatThrownBy(() -> empty.configure(ConfigFactory.parseMap(
-                Map.of("metricId", "depth", "lineageMetricId", " "))))
+        assertThatThrownBy(() -> empty.configure("depth", ConfigFactory.parseMap(
+                Map.of("analysis-interval", 1, "population-metric-id", "genome_population", "lineage-metric-id", " "))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("lineageMetricId");
+            .hasMessageContaining("lineage-metric-id");
     }
 
     /** Extracts the rows of a recording and holds them against the plugin's schema. */

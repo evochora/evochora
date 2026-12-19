@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.services.analytics.plugins;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import java.util.List;
@@ -57,8 +58,8 @@ class PopulationMetricsPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new PopulationMetricsPlugin();
-        Config config = ConfigFactory.parseMap(Map.of("metricId", "population"));
-        plugin.configure(config);
+        Config config = ConfigFactory.parseString("analysis-interval = 1");
+        plugin.configure("population", config);
         plugin.initialize(createTestContext());
     }
 
@@ -289,17 +290,19 @@ class PopulationMetricsPluginTest {
     void testConfigure_ReadsSamplingInterval() {
         PopulationMetricsPlugin pluginWithSampling = new PopulationMetricsPlugin();
         Config config = ConfigFactory.parseMap(Map.of(
-            "metricId", "pop",
-            "samplingInterval", 10
+            "analysis-interval", 10
         ));
-        pluginWithSampling.configure(config);
+        pluginWithSampling.configure("pop", config);
 
-        assertThat(pluginWithSampling.getSamplingInterval()).isEqualTo(10);
+        assertThat(pluginWithSampling.getAnalysisInterval()).isEqualTo(10);
     }
 
     @Test
     void testConfigure_DefaultSamplingInterval() {
-        assertThat(plugin.getSamplingInterval()).isEqualTo(1);
+        // There is no interval in the code to fall back on: without the option the plugin is refused
+        assertThatThrownBy(() -> new PopulationMetricsPlugin().configure("pop", ConfigFactory.empty()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Metric 'pop': setting 'analysis-interval' is missing");
     }
 
     /** Asserts the five energy percentile columns against the raw energies they are taken from. */

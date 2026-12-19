@@ -228,20 +228,38 @@ An **environment** is where a run takes place: its `shape` and its `topology`. T
 give a shape each, and the heap each needs is stated beside them. An environment entry also holds
 the values of a recording that depend on the size of the environment.
 
+| Environment | Shape | Heap |
+|---|---|---|
+| S | 2048 × 1152 | 4 GB |
+| M | 4096 × 2304 | 8 GB |
+| L | 7680 × 4320 | 16 GB |
+| XL | 15360 × 8640 | 32 GB |
+| XXL | 20480 × 11520 | 64 GB |
+
+All five have the same proportions, and every dimension is a multiple of 32, as the engine
+requires. The engine and `compile` refer to the `shape` and the `topology` of the chosen
+environment and to nothing else of its entry.
+
 A **recording profile** is a named set of the values a run is recorded with: `sparse` for long
 runs, `dense` to follow a population over a stretch, `full` for every tick. Where a value depends
 on that size, the profile refers to the chosen environment. The three are made to fit
 each other: the length of a chunk of the coarser profile is the stretch one records again with the
 finer one. A new run records with `sparse` unless another profile is chosen.
 
-| Profile | sampling-interval | accumulated-delta-interval | snapshot-interval | chunk-interval | Ticks per chunk |
-|---|---|---|---|---|---|
-| `sparse`, S and M | 25,000 | 4 | 1 | 1 | 100,000 |
-| `sparse`, L, XL and XXL | 100,000 | 1 | 1 | 1 | 100,000 |
-| `dense` | 250 | 5 | 2 | 1 | 2,500 |
-| `full`, S | 1 | 5 | 10 | 1 | 50 |
-| `full`, M and L | 1 | 5 | 5 | 1 | 25 |
-| `full`, XL and XXL | 1 | 5 | 2 | 1 | 10 |
+| Profile | sampling-interval | accumulated-delta-interval | snapshot-interval | chunk-interval | Ticks per chunk | analysis-interval |
+|---|---|---|---|---|---|---|
+| `sparse`, S and M | 25,000 | 4 | 1 | 1 | 100,000 | 1 |
+| `sparse`, L, XL and XXL | 100,000 | 1 | 1 | 1 | 100,000 | 1 |
+| `dense` | 250 | 5 | 2 | 1 | 2,500 | 4 |
+| `full`, S | 1 | 5 | 10 | 1 | 50 | 100 |
+| `full`, M and L | 1 | 5 | 5 | 1 | 25 | 100 |
+| `full`, XL and XXL | 1 | 5 | 2 | 1 | 10 | 100 |
+
+`analysis-interval` says how many recorded ticks lie between two that the analytics plugins
+analyze. It belongs to the recording profile because it counts recorded ticks: a sparse run
+analyzes every recorded tick, and the denser profiles, which record short stretches slowly,
+analyze as often as the profiles they replace did, every 1,000 and every 100 ticks. A run that
+needs no analytics chooses the pipeline `no-analytics`.
 
 These are the values the structure is filled with first. Whether every environment fits its heap
 with every profile, how fast it records and how much it stores is examined once the structure is
@@ -250,8 +268,15 @@ built, and the values are adjusted then.
 The settings of other services that stood in a tuning profile become plain defaults of those
 services: `flushTimeoutMs` of the indexers, `maxBatchSize` and `batchTimeoutSeconds` of the
 persistence service. `insertBatchSize` of the indexers has a default and refers to the chosen
-recording where that names a value. How often the analytics plugins evaluate a recorded tick
-becomes one setting, `analysis-interval`, to which every plugin refers.
+recording where that names a value, as `dense` and `full` do. How often the analytics plugins analyze a
+recorded tick is one setting, `shared.analytics.analysis-interval`, which takes the value of the
+chosen recording and to which every plugin refers.
+
+An entry of the plugin list has a part for each of its two readers: `options` is what the plugin
+reads, `card` is where its card stands in the analyzer, which the HTTP server reads, and
+`metric-id` stands at the entry because both need it. Each reader checks its part and knows no key
+of the other. A plugin that does not fix its analysis interval must be given one, and the name of
+another metric a plugin builds on must be given as well; no such value stands in the code.
 
 For a run made from another run, the values that depend on the size must fit the environment of the
 source run, whatever environment the configuration names by then. The start of the node sees to
@@ -364,6 +389,10 @@ the class rejects a key it does not know. The check stands once in `ConfigReader
 the keys of its block, and every other key is reported by name. It holds for one level. A block
 with freely chosen names, such as the flags of an organism or the content of a command, is read as
 it stands and is not checked against a list.
+
+A setting is optional only where its absence has a meaning of its own, as a card without an upper
+bound of its points has. A value that would otherwise stand in the code is no reason: it stands in
+`reference.conf`, and the setting is required.
 
 A key that begins with `x-` is the writer's: no code reads it, and the check lets it pass in every
 block. It is the place for a value that several entries of one block refer to, such as the weights
@@ -598,7 +627,9 @@ configurations of the repository it touches.
 8. Tools and documentation: the trace recorder, the benchmark scripts, the configurations of the
    demo, `docs/CLI_USAGE.md`, `docs/USER_GUIDE.md`, `README.md`, the rule files.
 9. The examination of every environment with every recording profile, and the adjustment of the
-   values.
+   values. It also answers whether `analysis-interval` matters for `dense` and `full` at all: how
+   much slower a recording gets with every recorded tick analyzed, and which share of the data
+   written the analytics then are.
 
 Stages 1 to 3 change no behaviour. Stage 7 is the first that changes what a user experiences.
 

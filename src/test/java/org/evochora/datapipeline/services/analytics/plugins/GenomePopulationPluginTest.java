@@ -36,7 +36,8 @@ class GenomePopulationPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new GenomePopulationPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "genome_population")));
+        plugin.configure("genome_population", ConfigFactory.parseString(
+            "analysis-interval = 1, lineage-metric-id = genome_lineage, mutation-summary-metric-id = mutation_summary"));
         plugin.initialize(null);
     }
 
@@ -204,10 +205,10 @@ class GenomePopulationPluginTest {
     @Test
     void theCompanionMetricsCanBeNamedInConfiguration() {
         GenomePopulationPlugin configured = new GenomePopulationPlugin();
-        configured.configure(ConfigFactory.parseMap(Map.of(
-            "metricId", "genome_population",
-            "lineageMetricId", "other_lineage",
-            "mutationSummaryMetricId", "other_summary")));
+        configured.configure("genome_population", ConfigFactory.parseMap(Map.of(
+            "analysis-interval", 1,
+            "lineage-metric-id", "other_lineage",
+            "mutation-summary-metric-id", "other_summary")));
 
         ManifestEntry entry = configured.getManifestEntry();
 
@@ -221,11 +222,12 @@ class GenomePopulationPluginTest {
     void aCompanionMetricCannotBeNamedEmpty() {
         GenomePopulationPlugin configured = new GenomePopulationPlugin();
 
-        assertThatThrownBy(() -> configured.configure(ConfigFactory.parseMap(Map.of(
-                "metricId", "genome_population",
-                "mutationSummaryMetricId", "  "))))
+        assertThatThrownBy(() -> configured.configure("genome_population", ConfigFactory.parseMap(Map.of(
+                "analysis-interval", 1,
+                "lineage-metric-id", "genome_lineage",
+                "mutation-summary-metric-id", "  "))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("mutationSummaryMetricId");
+            .hasMessageContaining("mutation-summary-metric-id");
     }
 
     @Test

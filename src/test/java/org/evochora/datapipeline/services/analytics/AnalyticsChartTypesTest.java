@@ -66,7 +66,8 @@ class AnalyticsChartTypesTest {
 
         for (Config pluginConfig : plugins) {
             String className = pluginConfig.getString("className");
-            ManifestEntry entry = manifestOf(className, pluginConfig.getConfig("options"));
+            ManifestEntry entry = manifestOf(className, pluginConfig.getString("metric-id"),
+                    pluginConfig.getConfig("options"));
             if (entry == null || entry.visualization == null) {
                 continue;
             }
@@ -76,10 +77,10 @@ class AnalyticsChartTypesTest {
         }
     }
 
-    private static ManifestEntry manifestOf(String className, Config options) throws Exception {
+    private static ManifestEntry manifestOf(String className, String metricId, Config options) throws Exception {
         IAnalyticsPlugin plugin = (IAnalyticsPlugin) Class.forName(className)
                 .getDeclaredConstructor().newInstance();
-        plugin.configure(options);
+        plugin.configure(metricId, options);
         plugin.initialize(null);
         return plugin.getManifestEntry();
     }

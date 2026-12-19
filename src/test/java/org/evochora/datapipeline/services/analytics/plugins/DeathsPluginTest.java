@@ -46,7 +46,7 @@ class DeathsPluginTest {
     @BeforeEach
     void setUp() {
         plugin = new DeathsPlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "deaths")));
+        plugin.configure("deaths", ConfigFactory.parseString("births-metric-id = births"));
         plugin.initialize(contextOfARun());
     }
 
@@ -124,7 +124,7 @@ class DeathsPluginTest {
     @Test
     void withoutAContextTheCauseOfADeathCannotBeRead() {
         DeathsPlugin uninitialized = new DeathsPlugin();
-        uninitialized.configure(ConfigFactory.parseMap(Map.of("metricId", "deaths")));
+        uninitialized.configure("deaths", ConfigFactory.parseString("births-metric-id = births"));
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
@@ -136,10 +136,10 @@ class DeathsPluginTest {
     void theSamplingIntervalCannotBeConfigured() {
         DeathsPlugin configured = new DeathsPlugin();
 
-        assertThatThrownBy(() -> configured.configure(ConfigFactory.parseMap(
-                Map.of("metricId", "deaths", "samplingInterval", 10))))
+        assertThatThrownBy(() -> configured.configure("deaths", ConfigFactory.parseMap(
+                Map.of("births-metric-id", "births", "analysis-interval", 10))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("samplingInterval");
+            .hasMessageContaining("analysis-interval");
     }
 
     @Test
@@ -173,7 +173,7 @@ class DeathsPluginTest {
     @Test
     void theBirthsTableCanBeConfiguredUnderAnotherName() {
         DeathsPlugin renamed = new DeathsPlugin();
-        renamed.configure(ConfigFactory.parseMap(Map.of("metricId", "deaths", "birthsMetricId", "life_table")));
+        renamed.configure("deaths", ConfigFactory.parseMap(Map.of("births-metric-id", "life_table")));
         renamed.initialize(contextOfARun());
 
         ManifestEntry entry = renamed.getManifestEntry();
@@ -187,10 +187,10 @@ class DeathsPluginTest {
         // The card would look for a table under no name and show nothing
         DeathsPlugin unnamed = new DeathsPlugin();
 
-        assertThatThrownBy(() -> unnamed.configure(ConfigFactory.parseMap(
-                Map.of("metricId", "deaths", "birthsMetricId", ""))))
+        assertThatThrownBy(() -> unnamed.configure("deaths", ConfigFactory.parseMap(
+                Map.of("births-metric-id", ""))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("birthsMetricId");
+            .hasMessageContaining("births-metric-id");
     }
 
     private static OrganismState alive(int id) {

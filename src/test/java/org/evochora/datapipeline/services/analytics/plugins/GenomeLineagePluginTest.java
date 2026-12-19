@@ -3,7 +3,6 @@ package org.evochora.datapipeline.services.analytics.plugins;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
@@ -37,7 +36,7 @@ class GenomeLineagePluginTest {
     @BeforeEach
     void setUp() {
         plugin = new GenomeLineagePlugin();
-        plugin.configure(ConfigFactory.parseMap(Map.of("metricId", "genome_lineage")));
+        plugin.configure("genome_lineage", ConfigFactory.empty());
         plugin.initialize(context());
     }
 

@@ -2,31 +2,33 @@ package org.evochora.node.processes.http.api.analytics;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigRenderOptions;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
-import org.evochora.junit.extensions.logging.ExpectLog;
-import org.evochora.junit.extensions.logging.LogLevel;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Where a card stands comes from the node's plugin list, not from the run: the group and the
- * width of the plugin's entry, and the order of the list.
+ * width of the block {@code card} of the plugin's entry, and the order of the list. The block is
+ * read strictly.
  */
 @Tag("unit")
 class CardPlacementsTest {
 
     private static final Config PLUGINS = ConfigFactory.parseString("""
         plugins = [
-          { className = "A", options { metricId = "vital_stats", group = "Population" } },
-          { className = "B", options { metricId = "genome", group = "Evolution", fullWidth = true } },
-          { className = "C", options { metricId = "population", group = "Population" } },
-          { className = "D", options { metricId = "genome_lineage" } },
-          { className = "E", options { } }
+          { className = "A", metric-id = "vital_stats", options { }, card { group = "Population", full-width = false } },
+          { className = "B", metric-id = "genome", options { }, card { group = "Evolution", full-width = true } },
+          { className = "C", metric-id = "population", options { }, card { group = "Population", full-width = false } },
+          { className = "D", metric-id = "genome_lineage", options { } }
         ]
         """);
 
@@ -74,7 +76,8 @@ class CardPlacementsTest {
     void theCardsOfOnePluginStandInTheOrderItsOptionNamesThem() {
         CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
             plugins = [
-              { className = "V", options { metricId = "variation_sources", cards = ["variation_sources", "mutation_success"] } }
+              { className = "V", metric-id = "variation_sources", options { }
+                card { group = "Evolution", full-width = false, cards = ["variation_sources", "mutation_success"] } }
             ]
             """).getConfigList("plugins"));
 
@@ -91,7 +94,8 @@ class CardPlacementsTest {
     void aCardTheOptionDoesNotNameFollowsTheNamedOnesAndANamedOneTheRunLacksIsPassedOver() {
         CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
             plugins = [
-              { className = "G", options { metricId = "genome", cards = ["genome_absent", "genome_clades"] } }
+              { className = "G", metric-id = "genome", options { }
+                card { group = "Evolution", full-width = false, cards = ["genome_absent", "genome_clades"] } }
             ]
             """).getConfigList("plugins"));
 
@@ -124,19 +128,63 @@ class CardPlacementsTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.WARN,
-        messagePattern = "Analytics plugins 0 \\(A\\) and 1 \\(B\\) share the metric id 'vital_stats'; the later one places its cards")
-    void ofTwoPluginsSharingAMetricIdTheLaterPlacesTheCards() {
+    void twoPluginsSharingAMetricIdAreRefused() {
         Config twice = ConfigFactory.parseString("""
             plugins = [
-              { className = "A", options { metricId = "vital_stats", group = "Population" } },
-              { className = "B", options { metricId = "vital_stats", group = "Ecology" } }
+              { className = "A", metric-id = "vital_stats", options { }, card { group = "Population", full-width = false } },
+              { className = "B", metric-id = "vital_stats", options { }, card { group = "Ecology", full-width = false } }
             ]
             """);
-        ManifestEntry placed = new CardPlacements(twice.getConfigList("plugins"))
-            .apply(List.of(entry("vital_stats", "vital_stats"))).get(0);
 
-        assertThat(placed.group).isEqualTo("Ecology");
+        assertThatThrownBy(() -> new CardPlacements(twice.getConfigList("plugins")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Analytics plugins 0 (A) and 1 (B) share the metric id 'vital_stats'; every metric id is unique"
+                + " in the list");
+    }
+
+    @Test
+    void withoutANamedOrderTheCardsOfAPluginKeepTheOrderTheyArrivedIn() {
+        CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
+            plugins = [
+              { className = "G", metric-id = "genome", options { }, card { group = "Evolution", full-width = true } }
+            ]
+            """).getConfigList("plugins"));
+
+        List<ManifestEntry> placed = placements.apply(List.of(
+            entry("genome_b", "genome"), entry("genome_a", "genome")));
+
+        assertThat(placed).extracting(entry -> entry.id).containsExactly("genome_b", "genome_a");
+        assertThat(placed).allSatisfy(entry -> {
+            assertThat(entry.group).isEqualTo("Evolution");
+            assertThat(entry.fullWidth).isTrue();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"group", "full-width"})
+    void aCardWithoutARequiredSettingIsRefused(String setting) {
+        Config card = ConfigFactory.parseString("group = \"Population\", full-width = false").withoutPath(setting);
+        Config plugins = ConfigFactory.parseString("""
+            plugins = [{ className = "A", metric-id = "vital_stats", options { }, card = %s }]
+            """.formatted(card.root().render(ConfigRenderOptions.concise())));
+
+        assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Card of metric 'vital_stats': setting '" + setting + "' is missing");
+    }
+
+    @Test
+    void aCardWithASettingItDoesNotKnowIsRefused() {
+        Config plugins = ConfigFactory.parseString("""
+            plugins = [
+              { className = "A", metric-id = "vital_stats", options { }
+                card { group = "Population", full-width = false, fullWidth = true } }
+            ]
+            """);
+
+        assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Card of metric 'vital_stats': unknown setting 'fullWidth'");
     }
 
     @Test

@@ -94,7 +94,7 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
     private PreviousRecordedTick previousRecordedTick;
 
     @Override
-    protected Fixed fixedSamplingInterval() {
+    protected Fixed fixedAnalysisInterval() {
         return new Fixed(1, "a birth is reported as a newborn in exactly one recording, so a "
             + "skipped recording loses its births for good - births are events, not a state that "
             + "can be sampled");

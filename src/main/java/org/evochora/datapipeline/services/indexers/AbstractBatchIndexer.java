@@ -26,6 +26,7 @@ import org.evochora.datapipeline.services.indexers.components.MetadataReadingCom
 import org.evochora.datapipeline.services.indexers.components.RetryCountComponent;
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -103,8 +104,11 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * based on {@link #getRequiredComponents()}.
      *
      * @param name Service name (must not be null/blank)
-     * @param options Configuration for this indexer (must not be null)
+     * @param options Configuration for this indexer (must not be null); {@code insertBatchSize} and
+     *                {@code flushTimeoutMs} are required
      * @param resources Resources for this indexer (must not be null)
+     * @throws IllegalArgumentException if {@code insertBatchSize} or {@code flushTimeoutMs} is
+     *                                  missing or not positive
      */
     protected AbstractBatchIndexer(String name,
                                    Config options,
@@ -115,10 +119,9 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         this.components = createComponents();
 
         // Initialize streaming processing
-        this.streamingInsertBatchSize = options.hasPath("insertBatchSize")
-            ? options.getInt("insertBatchSize") : 5;
-        this.streamingFlushTimeoutMs = options.hasPath("flushTimeoutMs")
-            ? options.getLong("flushTimeoutMs") : 5000L;
+        ConfigReader reader = new ConfigReader("Indexer '" + name + "'", options);
+        this.streamingInsertBatchSize = reader.requiredInt("insertBatchSize");
+        this.streamingFlushTimeoutMs = reader.requiredLong("flushTimeoutMs");
         if (streamingInsertBatchSize <= 0) {
             throw new IllegalArgumentException(String.format(
                 "'insertBatchSize' must be positive for indexer '%s', but was %d", name, streamingInsertBatchSize));

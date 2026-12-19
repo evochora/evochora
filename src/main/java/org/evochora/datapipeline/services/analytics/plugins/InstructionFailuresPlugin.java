@@ -114,7 +114,7 @@ public class InstructionFailuresPlugin extends AbstractAnalyticsPlugin {
     @Override
     public long maxRowsIn(SimulationParameters params, long ticks) {
         return Math.multiplyExact(
-            Math.ceilDiv(ticks, (long) params.samplingInterval() * getSamplingInterval()),
+            Math.ceilDiv(ticks, (long) params.samplingInterval() * getAnalysisInterval()),
             (long) params.worstCaseOrganismsPerTick());
     }
 }
