@@ -1,0 +1,556 @@
+# Named Runs, Their Configuration and the Node Commands
+
+**Status: DRAFT. The design is decided; it is built in the stages at the end.**
+
+A run gets a name, and the configuration says which run a node works on, where that run comes from
+and how far it goes. Starting a node with the same configuration twice continues the run the first
+start began. The commands that start a node, their switches, the recording a run is written with
+and the size of its environment become configuration. The configuration is ordered so that every part of
+Evochora reads only its own block.
+
+This proposal covers the piece "Run identity" of [Simulation Campaigns](../idea/SIMULATION_CAMPAIGNS.md)
+and prepares its piece "Run end": it defines the tick at which a run is complete, and leaves the
+ending of the node to that piece.
+
+## Why
+
+Three things do not fit together today.
+
+A batch service starts an interrupted worker again with the command it started it with. Today that
+command either creates a run (`node run`) or continues one (`node resume`), so the same command
+cannot do both. A fork started again forks a second time.
+
+A fork records far more than was asked for. Its end is rounded to a chunk of the run it was taken
+from: with chunks of 100,000 ticks, `node fork --from 150000 --to 200000` records up to tick
+299,999, at the density of the fork, where 50,000 ticks were meant. A pause set with `pauseTicks` stops in
+the middle of a chunk, and since only whole chunks are written, the recording does not reach the
+tick that was named.
+
+What a command does is spread over code and configuration. `node fork` knows the tuning profiles,
+`cleanup`, `compile`, `inspect` and the video rendering read the settings of other parts directly,
+and the tuning profiles mix the recording of the engine with settings of other services.
+
+## What a user sees
+
+```
+evochora node run                                   # a new run with a generated name
+evochora node run --name trial-a --until 1000000    # creates trial-a and records ticks 0 to 999,999
+evochora node run --name trial-a --until 1000000    # again: continues trial-a, or nothing is left to do
+evochora node run --name trial-a --until 2000000    # goes on to tick 1,999,999
+evochora node run --latest                          # continues the newest run
+evochora node run --name dense-a --from-run trial-a --from-tick 1042500 --until 1045000 \
+                  --recording full --pipeline no-analytics
+evochora node show                                  # shows the recorded runs, simulates nothing
+```
+
+`node resume` and `node fork` no longer exist. Whether a run is created, continued or made from
+another run follows from the switches.
+
+## The run
+
+### Coming into being and running
+
+A run has two parts. It comes into being once, and that fixes what it is made of: its organisms,
+programs, plugins, physics, seed, environment and recording. After that it runs, from wherever it stands
+up to its target, and running can be repeated any number of times.
+
+Continuing a run never changes its result. The run keeps what it was created with, whatever the
+configuration says by then and on whichever machine it continues. The current configuration counts
+for the target and for what does not change the trajectory, such as the number of threads.
+Anything that would give another result is a new run.
+
+Every way of making a run from another one is a kind of coming into being: recording a stretch
+again, continuing under other settings, intervening in the state, starting from an evolved
+organism ([#208](https://github.com/evochora/evochora/issues/208)). This proposal builds the first
+of them and leaves room for the others.
+
+### The four settings
+
+| Setting | Empty means | Set means |
+|---|---|---|
+| `name` | a new run; the start of the node generates a name for it | this run: it is created if it does not exist and continued if it does |
+| `until` | the run goes on until it is stopped | the run covers the ticks before this tick |
+| `from-run` | the run starts from the organisms of the configuration | the run starts from the state of this run |
+| `from-tick` | from the last state of `from-run` | from this tick of `from-run` |
+
+`from-run` and `from-tick` are read only when a run is created. For a run that exists they are not
+regarded, like everything else that was fixed when it was created. The line the engine logs at its
+start names the run and the sampling interval it records with.
+
+### The name
+
+The id of a run keeps its form: the time of its start followed by a hyphen and a name. The time is
+UTC, so that an id means the same moment on every machine and no hour occurs twice when the clocks
+go back. The name is what the user gives, or a UUID that the start of the node generates and
+enters as the name when none is given. The engine and the indexers therefore always have a name. It consists of lower-case letters, digits and hyphens,
+so that the name of the run's database schema and of its topics can be turned back into the id.
+A name that uses another character, or is longer than 40 characters, is rejected at the start
+with the rule in the message. With that length a run id stays short enough to serve as an
+identifier wherever a resource may want to use it, a database that cuts identifiers after 63
+characters included; a generated UUID fits. A name is never changed to make it fit: two names that
+differ would otherwise become one, and the second start would continue the run of the first.
+
+A name occurs once in a storage. The storage assigns it: "enter this run id for this name unless
+one is entered, and return the id that is entered" is one indivisible step of the storage
+resource. Whoever takes that step first fixes the id, and every later caller receives it. Two
+nodes that start with the same new name at the same moment therefore get the same run.
+
+The storage is the place for this because it is the one resource that every setup shares and that
+the engine reaches anyway, to read the state it continues from. A setup in which every worker has
+a storage of its own stays possible: names are then unique per storage, and a run is continued
+where its storage is.
+
+What a start with a name does depends on what the storage holds for that name:
+
+| The storage holds | The engine |
+|---|---|
+| nothing | has the name assigned and creates the run from the configuration |
+| an id, no metadata | creates the run from the configuration under that id |
+| an id and metadata, no chunk | starts the run from its beginning, from its metadata |
+| an id, metadata and chunks | continues the run from the start of its last chunk |
+
+The third row exists because the metadata of a run reach the storage seconds after its start and
+its first chunk only when that chunk is complete. In between, other services already work with the
+run: the schema is created and the indexers have read the metadata. A second attempt therefore
+gives the same run, with the same seed and the same organisms, and that is possible only from the
+metadata.
+
+A generated name is entered in the storage like any other, so that the run can be continued by
+it. An engine that is bound to no storage builds the id from the name and the time and asks
+nobody; it cannot continue a run.
+
+### Metadata that describe a run completely
+
+The metadata of a run hold its configuration and its compiled programs. One thing is missing for a
+run to be built from them alone: which compiled program belongs to which entry of the list of
+organisms. That link is made when the programs are compiled and is not written down. It is added
+to the metadata, and the engine learns to build the initial state of a run from metadata.
+
+With that, the metadata of a run are enough to compute the run again, tick for tick.
+
+The settings `name`, `until`, `from-run` and `from-tick` are not part of the configuration the
+metadata carry. The name is in the id, the origin has a field in the metadata, and the target is no
+property of the run, since it may differ with every start.
+
+### The lease
+
+Two engines could work on the same run at once, for example when a batch service starts a second
+attempt while the first is still alive. Both would compute the same thing. The data would be
+right, since the simulation is deterministic and the pipeline takes the same chunk twice, and the
+computing time would be wasted.
+
+A lease prevents this. The engine takes the lease for its run at the start and gives it back when
+it ends. An engine that finds the lease taken does not start and names the run. Before it sends a
+chunk, the engine asks whether it still holds the lease, and ends if it does not.
+
+The lease is a separate resource, bound by the engine through a port. Its interface for a
+service has three operations: try to take the lease for a key, ask whether it is still held, give
+it back. Taking answers at once. The interface promises:
+
+- At most one holder has a lease. After a disturbance two may believe for a short time that they
+  hold it, so a service relies on a lease only where such an overlap does no harm.
+- The holder keeps the lease as long as it lives and does not give it back. Keeping it is the
+  business of the resource.
+- When the holder dies, the lease becomes free by itself. When, is a setting of the implementation.
+- A holder can lose the lease, for example after a long outage. The second operation then answers
+  no.
+
+The interface names no duration, no renewal and no other holder. An implementation takes, renews
+and gives back; the wrapper of a binding is general, renews at the interval the implementation
+states and carries what the implementation needs for a held lease without looking into it, as the
+wrapper of a database binding carries its connection.
+
+The first implementation uses the Artemis broker: a small queue per key that admits one consumer.
+Holding the lease is being that consumer, and the open connection keeps it. It runs in the process
+of the node and over the network alike, and it uses the classes that already wait through an
+outage of the broker. Which broker holds the leases is a setting of the resource. Implementations
+on a file system, an object store or a database would keep an expiry time that renewing rewrites.
+
+A use in which correctness depends on the lease needs a fencing token, a number that grows with
+every grant and that the protected resource checks. It can be added to the interface later and is
+not built here.
+
+### The target
+
+`until` is a boundary: the run covers the ticks before it, and the tick named is the first one
+that no longer belongs to it. With `from-tick` it forms the interval `[from-tick, until[`.
+
+The engine stops only at the end of a complete chunk that it has sent. It stops at the end of the
+chunk that holds the tick before `until`. With chunks of 100,000 ticks, `until = 1000000` stops
+after the tenth chunk and `until = 1050000` after the eleventh. The last recording of a run lies
+one sampling interval before the end of its last chunk, as at every chunk boundary.
+
+When a run has reached its target, the engine pauses. A start that finds the target reached
+already pauses at once. Whoever wants to go on gives another target or none.
+
+That the node ends when its run is complete, and everything behind the engine is processed, is the
+piece "Run end" of Simulation Campaigns and not part of this proposal.
+
+### A run made from another run
+
+The engine restores the state at the first tick of the chunk of `from-run` that holds `from-tick`,
+simulates from there without recording up to the first tick of its own chunk that holds
+`from-tick`, and records from there on. Because the simulation is deterministic, it arrives in
+exactly the state the source run had. A stretch in the middle of a chunk can therefore be recorded
+again without recording the chunk from its start. Without `from-tick` the run starts at the last
+state of the source run.
+
+Its end is the target, as for every run. The rule that the chunks of a fork must divide those of
+its source run goes: the run ends on its own chunk. `ForkOrigin.last_tick` goes with it.
+
+What defines the trajectory comes from the source run: organisms, programs, plugins, physics, seed
+and environment. The recording is chosen for the new run from the current configuration, since it does
+not change the trajectory.
+
+Later, a block `changes` beside the origin will state what is to differ from the source run, as a
+part of the engine's configuration that is laid over the source run's. It may come from a file.
+Interventions in the state, such as a knockout, get a place of their own. Neither is built here.
+
+### The indexers
+
+An indexer finds its run through the name: it asks the storage for the id of that name and waits
+until there is one. The search for the first run that starts after the indexer goes. With it goes
+the case that an indexer in a shared storage takes the run of another worker, and the run that
+starts in the repeated hour of a clock change and is never found
+([#220](https://github.com/evochora/evochora/issues/220)).
+
+The start page of the node and the run switchers of the visualizer and the analyzer show the label
+that the web server's API gives a run; they do not compute it themselves. For a run with a given name the label is the name; a name longer than the
+label of today is shortened in the middle, so that its beginning and its end stay readable. For a
+run with a generated name the label stays what it is today: the date and the time as the id
+states them, which is UTC now, and the last characters of the UUID.
+
+## Recording and environment
+
+The tuning profiles go. What they held is split in three.
+
+An **environment** is where a run takes place: its `shape` and its `topology`. The entries S, M, L, XL and XXL
+give a shape each, and the heap each needs is stated beside them. An environment entry also holds
+the values of a recording that depend on the size of the environment.
+
+A **recording profile** is a named set of the values a run is recorded with: `sparse` for long
+runs, `dense` to follow a population over a stretch, `full` for every tick. Where a value depends
+on that size, the profile refers to the chosen environment. The three are made to fit
+each other: the length of a chunk of the coarser profile is the stretch one records again with the
+finer one. A new run records with `sparse` unless another profile is chosen.
+
+| Profile | sampling-interval | accumulated-delta-interval | snapshot-interval | chunk-interval | Ticks per chunk |
+|---|---|---|---|---|---|
+| `sparse`, S and M | 25,000 | 4 | 1 | 1 | 100,000 |
+| `sparse`, L, XL and XXL | 100,000 | 1 | 1 | 1 | 100,000 |
+| `dense` | 250 | 5 | 2 | 1 | 2,500 |
+| `full`, S | 1 | 5 | 10 | 1 | 50 |
+| `full`, M and L | 1 | 5 | 5 | 1 | 25 |
+| `full`, XL and XXL | 1 | 5 | 2 | 1 | 10 |
+
+These are the values the structure is filled with first. Whether every environment fits its heap
+with every profile, how fast it records and how much it stores is examined once the structure is
+built, and the values are adjusted then.
+
+The settings of other services that stood in a tuning profile become plain defaults of those
+services: `flushTimeoutMs` of the indexers, `maxBatchSize` and `batchTimeoutSeconds` of the
+persistence service. `insertBatchSize` of the indexers has a default and refers to the chosen
+recording where that names a value. How often the analytics plugins evaluate a recorded tick
+becomes one setting, `analysis-interval`, to which every plugin refers.
+
+For a run made from another run, the values that depend on the size must fit the environment of the
+source run, whatever environment the configuration names by then. The start of the node sees to
+it: it reads the shape of the source run from its metadata, takes the smallest environment entry
+of the current configuration that shape fits into, and sets it as the environment before the
+configuration is resolved. The largest entry holds for every larger shape. The memory estimate,
+which computes with the shape the run really has, warns where the heap does not suffice.
+
+## The configuration
+
+### Who reads what
+
+Every part of Evochora reads only its own block. The blocks that are read:
+
+| Block | Read by |
+|---|---|
+| `commandline` | the command line: the commands that start a node, `cleanup`, `compile`, `inspect`, the video rendering |
+| `logging` | the set-up of the logging |
+| `node` | the node, which hands each of its processes its options |
+| `pipeline` | the service manager, which hands each service and resource its options |
+
+The block `shared` holds what several of them refer to. No code reads it.
+
+Two rules follow, and each is enforced by a test.
+
+A reference in `reference.conf` points into `shared` or stays inside the block it stands in. One kind of
+reference is the exception: a block handed as a whole to the process that reads it, as `pipeline`
+is handed to the pipeline process of the node.
+
+No code reads outside the block it is given. `CommandLineInterface` loads the configuration and
+keeps it to itself. It hands the block `commandline` to the commands and the block `node` to the
+node. Whoever holds a block cannot read beside or above it. The test checks that nothing else
+loads the configuration.
+
+### The structure
+
+```
+shared {
+  project-directory
+  data-directory
+
+  run {
+    name, latest, until, from-run, from-tick
+    environment = ${shared.presets.environments.S} { topology = "TORUS" }
+    recording   = ${shared.presets.recordings.sparse}
+    pipeline    = ${shared.presets.pipelines.standard}
+  }
+
+  presets {
+    environments { S, M, L, XL, XXL }
+    recordings   { sparse, dense, full }
+    pipelines    { standard, no-analytics, redundant, none }
+  }
+
+  storage, database, broker { queue, topic }
+  analytics { analysis-interval, plugins }
+}
+
+commandline {
+  node {
+    switches { name, latest, until, from-run, from-tick, recording, pipeline }
+    commands { run, show }
+    lookup   { storage, environments, latest, name, from-run, and the two lines its results are written with }
+  }
+  cleanup, compile, inspect, video
+}
+
+logging  { format, default-level, levels }
+
+pipeline {
+  startup   { auto-start, sequence = ${shared.run.pipeline} }
+  resources { ... }
+  services  { ... }
+}
+
+node { processes { ... } }
+```
+
+The definitions of the storage, the database and the brokers stand in `shared` because both the
+pipeline and the command line need them. `pipeline` stays at the top level: it is the largest
+block, and every experiment configuration uses its paths.
+
+`config/evochora.conf` sets the project directory, the data directory and the environment under
+`shared`, and below them the options of the simulation engine as today, without the `compiler`
+block, whose values are defaults of `reference.conf`. The comments that exist in both files are
+kept; a comment changes only where it becomes wrong.
+
+### Options classes
+
+A service, a resource or another part that gets an options class has its keys in kebab-case, and
+the class rejects a key it does not know. The check stands once in `ConfigReader`: a class names
+the keys of its block, and every other key is reported by name. It holds for one level. A block
+with freely chosen names, such as the flags of an organism or the content of a command, is read as
+it stands and is not checked against a list.
+
+A block that an options class reads refers to single values in `shared` and does not inherit a
+whole block from there: the block of a broker, for example, holds values for the broker process
+and for the resources that connect to it, and each of the two would otherwise receive the keys of
+the other.
+
+Options classes are new for the simulation engine, the service manager, the base class of the
+analytics plugins, the lease resource and the block `commandline`. The six that exist adopt the
+check and kebab-case: `EmbeddedBrokerOptions`, `ArtemisQueueOptions`, `ArtemisTopicOptions`,
+`InMemoryBlockingQueueOptions`, `NullQueueOptions`, `JvmMemoryMonitorOptions`. The engine reads
+all its options before it compiles anything and has no default left in its code. `className`
+stays as it is everywhere.
+
+For the blocks it covers, this is a part of
+[#228](https://github.com/evochora/evochora/issues/228).
+
+## Architecture
+
+### Storage
+
+The storage learns the assignment of names and nothing about leases.
+
+- `IBatchStorageRead` gets one question: which run id is entered for a name. The indexers and the
+  command line hold this binding already.
+- A third interface, `IBatchStorageRun`, extends `IBatchStorageRead` by one operation: enter a run
+  id for a name unless one is entered, and return the id that is entered. Its usage type is
+  `storage-run`.
+- `AbstractBatchStorageResource` implements it and creates the wrapper for that usage type. The
+  wrapper is general and holds no state of a service, like the two wrappers that exist.
+- The base class gets one abstract method for the technology: create a file unless it exists, in
+  one indivisible step. `FileSystemStorageResource` implements it.
+- Every name has an entry that holds the run id: a file named after the name in the folder
+  `run-names`, beside the folders of the runs. The folder of a run cannot serve for this: it is named after the run id, which begins
+  with the start time, so two starts with the same name at different times would create two
+  folders and both would succeed. The indivisible step has to aim at something that depends on the
+  name alone.
+- `RunIds` holds the rule for a name, builds an id from a start time and a name, and reads the name
+  of an id. Its two patterns that expect a UUID follow.
+
+The engine binds its one storage port with `storage-run` in place of `storage-read`. The port,
+today `resumeStorage`, becomes `runStorage` and stays optional: without it the engine starts a new
+run with a generated id, as the trace recorder and the benchmark need.
+
+### Lease
+
+- `datapipeline.api.resources.lease` holds the interface for services, `ILeaseResource`. Its three
+  operations take the key: try to take the lease, ask whether it is still held, give it back. A
+  service keeps nothing but its key, which for the engine is the run id.
+- `AbstractLeaseResource` extends `AbstractResource`, is contextual and closeable, and has one
+  usage type, `lease`. Its wrapper is `LeaseWrapper`. It creates the wrapper of a binding in a final method and closes the
+  wrappers it created when it is closed. It demands four things of an implementation: take a lease
+  and return a handle for it, renew the lease of a handle and say whether it is still held, give
+  the lease of a handle back, and state the interval at which a lease is renewed.
+- The wrapper is general. It holds the leases its service took, with the handle of each as an
+  untyped object, renews them from a thread of its own, and gives them back when it is closed. It
+  extends `AbstractResource`, so that a lost lease is recorded as an error of the binding.
+- `ArtemisLeaseResource` with `ArtemisLeaseOptions` is the first implementation, in
+  `datapipeline.resources.lease`. It uses the classes of `datapipeline.backends.artemis`. Its
+  options are `broker-url`, `username`, `password`, `renew-interval-ms` and `holder-timeout-ms`,
+  the time after which the lease of a holder that died is free. The shipped configuration defines
+  it as the resource `run-lease`.
+
+The engine binds the lease through a port `runLease`, optional like the storage port. A lease is
+given back at three moments: by the engine when its run ends, which is the ordinary way; by the
+service manager, which closes the wrapper when it replaces the instance of the engine on a
+restart; and by the resource, which closes its wrappers when the node shuts down, as the
+database, the topics and the queues do. Nobody closes a wrapper from outside when the engine is
+stopped.
+
+### Reading the configuration
+
+- `ConfigReader` takes the keys a block may hold and reports every other key by name. Every
+  options class reads through it.
+- `CommandLineInterface` hands out the block `commandline` and the block `node`. `Node` takes its
+  block. No class is added for this.
+- The service manager takes the block `pipeline`; the pipeline process no longer wraps it into a
+  configuration of its own making.
+- An architecture test checks that only `CommandLineInterface` uses `ConfigLoader`. A test of the
+  shipped configuration checks the rule for references.
+
+### Engine, indexers and metadata
+
+- `SimulationEngineOptions` stands beside the engine and is visible in its package only. The four
+  settings of the run form a block `run` in the engine's options, each referring to `shared.run`.
+- `AbstractIndexer.discoverRunId` asks the storage with the name.
+- `SimulationMetadata` gets the field `organism_program_ids`: the id of the program of every
+  entry of the list of organisms, in the order of the list. `ForkOrigin.last_tick` is removed. A run is read with the build that wrote it.
+
+## The command line
+
+### Commands and switches
+
+A command names a role of the node: what it hosts. `run` hosts everything, `show` the web server
+alone. The switches describe the run. A command is a piece of configuration that is laid over the
+rest, a switch is one line of configuration with a gap for its value, and both stand under
+`commandline.node`. Each command lists the switches it takes; a switch a command does not list is
+rejected with a reference to the help and exit code 2. The help is built from the same entries:
+`evochora node --help` lists the commands with their descriptions, `evochora node <command>
+--help` the switches of that command.
+
+| Switch | Sets |
+|---|---|
+| `--name <name>` | the run |
+| `--latest` | that the newest run is continued; it cannot be given together with a name |
+| `--until <tick>` | the target |
+| `--from-run <run>`, `--from-tick <tick>` | the origin |
+| `--recording <profile>` | the recording profile |
+| `--pipeline <name>` | which services run, such as `no-analytics` |
+
+`--set key=value` belongs to `evochora`, before the command, and sets any value of the configuration for one
+call. It ranks above everything else.
+
+The ordinary command sets nothing: what holds for a normal run are defaults of `reference.conf`,
+which a configuration file can change. A command that sets something ranks above the file. Whoever
+wants such a command to do something else changes its definition.
+
+There is no default command. Commands for a hub and for a worker of a campaign are added when
+those setups exist; a short explanation at the block says how a command is added.
+
+### What the start looks up
+
+Before the configuration is resolved, the start enters three things as configuration: a generated
+name where none is given, the name of the newest run for `--latest`, and the environment for a run
+made from another run. The last two it looks up in the storage. It reads only the block `lookup`, which refers to what it needs: `storage`,
+`environments`, `latest`, `name` and `from-run`. Two further entries, `sets-name` and
+`sets-environment`, are the lines of configuration it writes its results with, each with a gap
+for the value, like a switch.
+
+### Logging
+
+The start loads the configuration twice, once as it stands and once with the command, the
+switches and `--set` laid over it. The logging is set up once, after the second load, so that a
+level given with `--set` holds. The flag in `LoggingConfigurator` that guards the levels for the
+whole process goes, together with `reset()`, which only a test uses; the flag of the instance of
+`CommandLineInterface` stays.
+
+## What goes
+
+- `node resume`, `node fork` and their switches
+- the engine's options `resume` and `pauseTicks`, and `pipeline.runId`
+- the indexers' search for a run by its start time, and local time in the run id
+- the tuning profiles and `pipeline.tuning`
+- the defaults of the recording in the code, and the fallback to a sampling interval of 1 where the
+  metadata state none
+- the rule that the chunks of a fork divide those of its source run, and `ForkOrigin.last_tick`
+- the place in the service manager that reads the shape of the environment from the engine's options
+
+## Not part of this proposal
+
+- That a node ends when its run is complete.
+- Waiting through an outage of the storage, the database or the analytics store
+  ([#241](https://github.com/evochora/evochora/issues/241)). The lease resource waits through an
+  outage of its broker from the start; the assignment of a name behaves like the rest of the
+  storage.
+- The history of a run made from another run
+  ([#245](https://github.com/evochora/evochora/issues/245)).
+- Recording into the run a stretch was taken from
+  ([#175](https://github.com/evochora/evochora/issues/175)). Where that is built, the chunks of
+  the denser recording have to divide those of the run.
+- Starting from a recording inside a chunk, which needs the state of the random numbers and of the
+  plugins there and the set of all genomes
+  ([#123](https://github.com/evochora/evochora/issues/123)).
+- The logging of the tests, and what the demo shows. The configurations of the demo express what
+  they express today in the new settings.
+- Kebab-case and options classes for the parts this proposal does not touch.
+
+## Stages
+
+After each stage the system compiles, every test is green and a node starts. Each stage adapts the
+configurations of the repository it touches.
+
+1. The check for unknown keys in `ConfigReader`; the six existing options classes adopt it and
+   kebab-case.
+2. The structure of the configuration: `shared`, `pipeline` as the part of the service manager
+   with its options class, the named pipelines, the two tests, own sections for `cleanup`,
+   `compile`, `inspect` and the video rendering.
+3. Recording profiles and environments in place of the tuning profiles; the defaults of the other
+   services; the options class of the analytics plugins.
+4. The command line from the configuration: commands, switches, `--set`, the help, the logging
+   after the second load. `resume` and `fork` live on for this stage as entries of the
+   configuration.
+5. The assignment of names in the storage, the name in the run id, the lease resource.
+6. Complete metadata: the link between organisms and programs, and the initial state built from
+   metadata.
+7. The run: the options class of the engine, the four settings, the states of a name, the lease,
+   the stop at a complete chunk, the indexers finding their run by its name. The entries `resume`
+   and `fork` go.
+8. Tools and documentation: the trace recorder, the benchmark scripts, the configurations of the
+   demo, `docs/CLI_USAGE.md`, `docs/USER_GUIDE.md`, `README.md`, the rule files.
+9. The examination of every environment with every recording profile, and the adjustment of the
+   values.
+
+Stages 1 to 3 change no behaviour. Stage 7 is the first that changes what a user experiences.
+
+## Verification
+
+- Stage 6: a run built from the configuration and one built from the metadata of that run give
+  the same first tick.
+- Stage 7: a run interrupted at any point and started again with the same configuration records
+  the same chunks as one that was not interrupted; the same for a run made from another run.
+- The logging is compared before and after in every mode, with the same configuration: a start
+  from the command line in each format, with the default level and with single levels; the node in
+  its container; the tests; the start test of the CI; the commands that start no node; the lines
+  written before the configuration is loaded. Only the time stamps may differ, and a level given
+  with `--set` has to hold.
+- Tests whose subject is the shipped configuration read `reference.conf`: every pipeline, every
+  recording profile in every environment and every command gives a configuration that starts, and
+  every reference obeys the rule above.
