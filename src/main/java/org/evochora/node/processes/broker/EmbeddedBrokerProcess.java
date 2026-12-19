@@ -29,13 +29,14 @@ import com.typesafe.config.Config;
  * (and all its services/resources) stops first, then the brokers shut down cleanly.
  * <p>
  * <strong>Dual-mode deployment:</strong> When connecting to an external broker
- * ({@code brokerUrl = "tcp://..."}), set {@code enabled = false} to skip embedded
+ * ({@code broker-url = "tcp://..."}), set {@code enabled = false} to skip embedded
  * broker startup.
  * <p>
  * <strong>Configuration:</strong> the process itself reads only {@code enabled}. Every other
- * option of its {@code options} block belongs to the broker and is read by
- * {@link EmbeddedBrokerRegistry#ensureStarted(Config)}; {@code reference.conf} holds the blocks of
- * the two brokers a node starts.
+ * option of its {@code options} block belongs to the broker: the process hands the block on
+ * without {@code enabled} to {@link EmbeddedBrokerRegistry#ensureStarted(Config)}, which rejects a
+ * key the broker does not know; {@code reference.conf} holds the blocks of the two brokers a node
+ * starts.
  */
 public class EmbeddedBrokerProcess extends AbstractProcess implements IServiceProvider {
 
@@ -86,7 +87,7 @@ public class EmbeddedBrokerProcess extends AbstractProcess implements IServicePr
             return;
         }
 
-        serverId = EmbeddedBrokerRegistry.ensureStarted(options);
+        serverId = EmbeddedBrokerRegistry.ensureStarted(options.withoutPath(ENABLED));
     }
 
     @Override
@@ -99,8 +100,8 @@ public class EmbeddedBrokerProcess extends AbstractProcess implements IServicePr
         try {
             EmbeddedBrokerRegistry.stopBroker(startedServerId);
         } catch (Exception e) {
-            log.error("Failed to stop embedded broker (serverId={})", startedServerId);
-            throw new RuntimeException("Failed to stop embedded broker (serverId=" + startedServerId + ")", e);
+            log.error("Failed to stop embedded broker (server-id={})", startedServerId);
+            throw new RuntimeException("Failed to stop embedded broker (server-id=" + startedServerId + ")", e);
         }
     }
 }

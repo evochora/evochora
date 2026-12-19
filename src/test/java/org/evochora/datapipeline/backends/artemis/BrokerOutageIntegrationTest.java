@@ -105,8 +105,7 @@ class BrokerOutageIntegrationTest {
         }
         String directory = dataDirectory.toString().replace("\\", "/");
         brokerConfig = ConfigFactory.parseString("""
-            enabled = true
-            serverId = %d
+            server-id = %d
             username = "tester"
             password = "secret"
             network {
@@ -114,22 +113,22 @@ class BrokerOutageIntegrationTest {
                 host = "127.0.0.1"
                 port = %d
             }
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            forceWritesToDisk = true
-            journalRetention {
+            data-directory = "%s"
+            persistence-enabled = true
+            force-writes-to-disk = true
+            journal-retention {
                 enabled = true
                 directory = "%s/history"
-                periodDays = 0
-                maxBytes = 0
+                period-days = 0
+                max-bytes = 0
             }
-            maxDiskUsage = -1
-            addressSettings {
-                redeliveryDelayMs = 0
-                redeliveryMultiplier = 1.0
-                maxRedeliveryDelayMs = 0
-                maxSizeBytes = 20971520
-                pageSizeBytes = 1048576
+            max-disk-usage = -1
+            address-settings {
+                redelivery-delay-ms = 0
+                redelivery-multiplier = 1.0
+                max-redelivery-delay-ms = 0
+                max-size-bytes = 20971520
+                page-size-bytes = 1048576
             }
             """.formatted(SERVER_ID, port, directory, directory));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
@@ -730,15 +729,15 @@ class BrokerOutageIntegrationTest {
         ArtemisQueueResource<BatchInfo> queue = new ArtemisQueueResource<>(name, ConfigFactory.parseString("""
             username = "tester"
             password = "secret"
-            maxSizeBytes = 10000000
-            coalescingDelayMs = 0
-            producerWindowSize = 0
-            metricsWindowSeconds = 30
-            estimatedBytesPerItem = 0
+            max-size-bytes = 10000000
+            coalescing-delay-ms = 0
+            producer-window-size = 0
+            metrics-window-seconds = 30
+            estimated-bytes-per-item = 0
             compression { enabled = false }
-            emptyOnStart = true
-            """).withFallback(ConfigFactory.parseMap(Map.of("brokerUrl", brokerUrl, "queueName", name,
-                "metricsRefreshIntervalMs", metricsRefreshIntervalMs))));
+            empty-on-start = true
+            """).withFallback(ConfigFactory.parseMap(Map.of("broker-url", brokerUrl, "queue-name", name,
+                "metrics-refresh-interval-ms", metricsRefreshIntervalMs))));
         resources.add(queue);
         return queue;
     }
@@ -747,9 +746,10 @@ class BrokerOutageIntegrationTest {
         ArtemisTopicResource<BatchInfo> topic = new ArtemisTopicResource<>(name, ConfigFactory.parseString("""
             username = "tester"
             password = "secret"
-            claimTimeout = 300
-            consumerWindowSize = 0
-            """).withFallback(ConfigFactory.parseMap(Map.of("brokerUrl", brokerUrl, "topicName", name))));
+            claim-timeout = 300
+            consumer-window-size = 0
+            metrics-window-seconds = 30
+            """).withFallback(ConfigFactory.parseMap(Map.of("broker-url", brokerUrl, "topic-name", name))));
         resources.add(topic);
         return topic;
     }

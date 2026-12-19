@@ -19,9 +19,10 @@ import com.typesafe.config.Config;
  */
 record JvmMemoryMonitorOptions(int windowSeconds, int sampleIntervalSeconds, double gcTimeWarnThreshold) {
 
-    private static final String WINDOW_SECONDS = "window-seconds";
-    private static final String SAMPLE_INTERVAL_SECONDS = "sample-interval-seconds";
-    private static final String GC_TIME_WARN_THRESHOLD = "gc-time-warn-threshold";
+    private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+    private static final String WINDOW_SECONDS = KEYS.add("window-seconds");
+    private static final String SAMPLE_INTERVAL_SECONDS = KEYS.add("sample-interval-seconds");
+    private static final String GC_TIME_WARN_THRESHOLD = KEYS.add("gc-time-warn-threshold");
 
     /**
      * Reads and checks the options of a monitor resource.
@@ -29,12 +30,12 @@ record JvmMemoryMonitorOptions(int windowSeconds, int sampleIntervalSeconds, dou
      * @param resourceName the resource's name, for the messages
      * @param config the resource's options
      * @return the options as read
-     * @throws IllegalArgumentException if an option is missing or out of its range; the message
+     * @throws IllegalArgumentException if an option is missing, unknown or out of its range; the message
      *                                  names the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static JvmMemoryMonitorOptions fromConfig(String resourceName, Config config) {
-        ConfigReader reader = new ConfigReader("JVM memory monitor '" + resourceName + "'", config);
+        ConfigReader reader = new ConfigReader("JVM memory monitor '" + resourceName + "'", config, KEYS);
         JvmMemoryMonitorOptions options = new JvmMemoryMonitorOptions(
             reader.requiredInt(WINDOW_SECONDS), reader.requiredInt(SAMPLE_INTERVAL_SECONDS),
             reader.requiredDouble(GC_TIME_WARN_THRESHOLD));

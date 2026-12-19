@@ -28,7 +28,7 @@ public class ServiceManagerIntegrationTest {
               resources {
                 "message-queue" {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0 }
+                  options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
                 }
                 "consumer-dlq" {
                   className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"

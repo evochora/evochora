@@ -31,7 +31,7 @@ class AbstractTopicResourceTest {
         private WriterWithFailingSetup writer;
 
         TopicWithFailingSetup(int failures) {
-            super("topic-under-test", ConfigFactory.empty());
+            super("topic-under-test", ConfigFactory.empty(), 30);
             this.failuresLeft = failures;
         }
 

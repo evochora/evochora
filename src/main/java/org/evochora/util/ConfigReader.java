@@ -1,5 +1,8 @@
 package org.evochora.util;
 
+import java.util.SortedSet;
+import java.util.TreeSet;
+
 import com.typesafe.config.Config;
 
 /**
@@ -11,32 +14,84 @@ import com.typesafe.config.Config;
  * message that names the component and the setting, where the configuration library alone would
  * name only the setting.
  * <p>
- * A key may be a path into a nested block, such as {@code journalRetention.enabled}. A setting
- * whose value is {@code null} counts as missing.
+ * A reader built with the keys its block knows rejects every other key of the block at once, with
+ * a message that names the key, where it was set and the keys the block knows. The check holds for
+ * the keys directly in the block. An options class builds its reader this way and reads a nested
+ * block through {@link #block(String, Keys)}, which checks the keys of that block in the same way;
+ * its keys are then single keys. A reader built without known keys checks no key, and a key given
+ * to it may also be a path into a nested block, such as {@code memory-estimate.cell-occupancy}.
+ * <p>
+ * A setting whose value is {@code null} counts as missing.
  * <p>
  * <strong>Thread Safety:</strong> immutable.
  */
 public final class ConfigReader {
 
     private final String owner;
+    private final String pathPrefix;
     private final Config config;
 
     /**
-     * Creates a reader for the settings of one component.
+     * Creates a reader for the settings of one component that checks no keys: the block may hold
+     * keys the component does not read. Meant for a component that is no options class.
      *
      * @param owner the component the settings belong to, as the messages name it, for example
-     *              {@code Embedded broker (serverId=1)}; must not be null
+     *              {@code Embedded broker (server-id=1)}; must not be null
      * @param config the configuration the settings are read from; must not be null
      */
     public ConfigReader(String owner, Config config) {
+        this(owner, "", config);
+    }
+
+    /**
+     * Creates a reader for the settings of one component that accepts only the keys the
+     * component knows.
+     *
+     * @param owner the component the settings belong to, as the messages name it, for example
+     *              {@code Embedded broker (server-id=1)}; must not be null
+     * @param config the configuration the settings are read from; must not be null
+     * @param knownKeys the keys the block may hold directly; must not be null
+     * @throws IllegalArgumentException if the block holds a key that is not one of
+     *                                  {@code knownKeys}, a key whose value is {@code null}
+     *                                  included; the message names the component, the first such
+     *                                  key in sorted order, where it was set and the known keys
+     */
+    public ConfigReader(String owner, Config config, Keys knownKeys) {
+        this(owner, "", config);
+        checkKeys(knownKeys);
+    }
+
+    private ConfigReader(String owner, String pathPrefix, Config config) {
         this.owner = owner;
+        this.pathPrefix = pathPrefix;
         this.config = config;
+    }
+
+    /**
+     * Returns a reader for the nested block under a key, which accepts only the keys that block
+     * knows. Its messages name the component of this reader and a setting by its full path from
+     * this reader's block, such as {@code journal-retention.enabled}.
+     *
+     * @param key the key of the nested block
+     * @param knownKeys the keys the nested block may hold directly; must not be null
+     * @return the reader of the nested block
+     * @throws IllegalArgumentException if the block is missing or {@code null}, or if it holds a
+     *                                  key that is not one of {@code knownKeys}; the message names
+     *                                  the component and the setting
+     * @throws com.typesafe.config.ConfigException.WrongType if the value under the key is not a
+     *                                                       block
+     */
+    public ConfigReader block(String key, Keys knownKeys) {
+        require(key);
+        ConfigReader nested = new ConfigReader(owner, pathOf(key) + ".", config.getConfig(key));
+        nested.checkKeys(knownKeys);
+        return nested;
     }
 
     /**
      * Reads a required boolean setting.
      *
-     * @param key the key of the setting, or a path into a nested block
+     * @param key the key of the setting
      * @return the value of the setting
      * @throws IllegalArgumentException if the setting is missing; the message names the component
      *                                  and the setting
@@ -50,7 +105,7 @@ public final class ConfigReader {
     /**
      * Reads a required int setting.
      *
-     * @param key the key of the setting, or a path into a nested block
+     * @param key the key of the setting
      * @return the value of the setting
      * @throws IllegalArgumentException if the setting is missing; the message names the component
      *                                  and the setting
@@ -64,7 +119,7 @@ public final class ConfigReader {
     /**
      * Reads a required int setting that has a lower bound.
      *
-     * @param key the key of the setting, or a path into a nested block
+     * @param key the key of the setting
      * @param min the smallest value the setting may have
      * @return the value of the setting
      * @throws IllegalArgumentException if the setting is missing or smaller than {@code min}; the
@@ -76,7 +131,7 @@ public final class ConfigReader {
         int value = requiredInt(key);
         if (value < min) {
             throw new IllegalArgumentException(
-                owner + ": setting '" + key + "' must be at least " + min + ", but was " + value);
+                owner + ": setting '" + pathOf(key) + "' must be at least " + min + ", but was " + value);
         }
         return value;
     }
@@ -84,7 +139,7 @@ public final class ConfigReader {
     /**
      * Reads a required long setting.
      *
-     * @param key the key of the setting, or a path into a nested block
+     * @param key the key of the setting
      * @return the value of the setting
      * @throws IllegalArgumentException if the setting is missing; the message names the component
      *                                  and the setting
@@ -98,7 +153,7 @@ public final class ConfigReader {
     /**
      * Reads a required double setting.
      *
-     * @param key the key of the setting, or a path into a nested block
+     * @param key the key of the setting
      * @return the value of the setting
      * @throws IllegalArgumentException if the setting is missing; the message names the component
      *                                  and the setting
@@ -112,7 +167,7 @@ public final class ConfigReader {
     /**
      * Reads a required string setting.
      *
-     * @param key the key of the setting, or a path into a nested block
+     * @param key the key of the setting
      * @return the value of the setting
      * @throws IllegalArgumentException if the setting is missing; the message names the component
      *                                  and the setting
@@ -123,9 +178,58 @@ public final class ConfigReader {
         return config.getString(key);
     }
 
+    private void checkKeys(Keys knownKeys) {
+        for (String key : new TreeSet<>(config.root().keySet())) {
+            if (!knownKeys.keys.contains(key)) {
+                throw new IllegalArgumentException(owner + ": unknown setting '" + pathOf(key) + "' ("
+                    + config.root().get(key).origin().description() + "). Known settings: "
+                    + String.join(", ", knownKeys.keys));
+            }
+        }
+    }
+
     private void require(String key) {
         if (!config.hasPath(key)) {
-            throw new IllegalArgumentException(owner + ": setting '" + key + "' is missing");
+            throw new IllegalArgumentException(owner + ": setting '" + pathOf(key) + "' is missing");
+        }
+    }
+
+    private String pathOf(String key) {
+        return pathPrefix + key;
+    }
+
+    /**
+     * The keys a block knows, which a reader built with them accepts and lists in the message for a
+     * key it does not know.
+     * <p>
+     * An options class declares one such list for its block, and one for each nested block it reads,
+     * before the constants of the keys; each constant enters its key as it is defined:
+     * <pre>{@code
+     * private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+     * private static final String BROKER_URL = KEYS.add("broker-url");
+     * }</pre>
+     * so that every key is written once.
+     * <p>
+     * <strong>Thread Safety:</strong> not thread-safe while keys are entered. A list that is filled
+     * during the static initialisation of the class that declares it, and only read afterwards, may
+     * be read by any thread.
+     */
+    public static final class Keys {
+
+        private final SortedSet<String> keys = new TreeSet<>();
+
+        /**
+         * Enters a key the block knows.
+         *
+         * @param key the key; must not be null
+         * @return the key, so that the constant that names it can be defined by this call
+         * @throws IllegalStateException if the key was entered before; the message names the key
+         */
+        public String add(String key) {
+            if (!keys.add(key)) {
+                throw new IllegalStateException("Key '" + key + "' is entered twice");
+            }
+            return key;
         }
     }
 }

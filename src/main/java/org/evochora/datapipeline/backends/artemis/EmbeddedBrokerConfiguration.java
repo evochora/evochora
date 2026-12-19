@@ -123,7 +123,7 @@ final class EmbeddedBrokerConfiguration {
             String host = network.host().contains(":") && !network.host().startsWith("[")
                 ? "[" + network.host() + "]" : network.host();
             artemisConfig.addAcceptorConfiguration("network", "tcp://" + host + ":" + network.port());
-            log.debug("Broker (serverId={}): accepts network connections on {}:{}",
+            log.debug("Broker (server-id={}): accepts network connections on {}:{}",
                 options.serverId(), network.host(), network.port());
         }
         artemisConfig.setJMXManagementEnabled(false);
@@ -146,9 +146,9 @@ final class EmbeddedBrokerConfiguration {
         artemisConfig.setMaxDiskUsage(maxDiskUsage);
 
         if (maxDiskUsage == -1) {
-            log.debug("Artemis global maxDiskUsage is disabled. The broker will use all available disk space.");
+            log.debug("Artemis global max-disk-usage is disabled. The broker will use all available disk space.");
         } else {
-            log.debug("Artemis global maxDiskUsage is set to {}%", maxDiskUsage);
+            log.debug("Artemis global max-disk-usage is set to {}%", maxDiskUsage);
         }
     }
 
@@ -161,7 +161,7 @@ final class EmbeddedBrokerConfiguration {
     private static void configureJournalRetention(EmbeddedBrokerOptions options, Configuration artemisConfig) {
         EmbeddedBrokerOptions.JournalRetention retention = options.journalRetention();
         if (retention == null) {
-            log.debug("Broker (serverId={}): Journal retention DISABLED (standard JMS behavior)", options.serverId());
+            log.debug("Broker (server-id={}): Journal retention DISABLED (standard JMS behavior)", options.serverId());
             return;
         }
 
@@ -182,7 +182,7 @@ final class EmbeddedBrokerConfiguration {
             artemisConfig.setJournalRetentionMaxBytes(retention.maxBytes());
         }
 
-        log.debug("Broker (serverId={}): Journal retention enabled: directory={}, periodDays={}, maxBytes={}",
+        log.debug("Broker (server-id={}): Journal retention enabled: directory={}, period-days={}, max-bytes={}",
             options.serverId(), retention.directory(),
             retention.periodDays() == 0 ? "unlimited" : retention.periodDays(),
             retention.maxBytes() == 0 ? "unlimited" : retention.maxBytes());

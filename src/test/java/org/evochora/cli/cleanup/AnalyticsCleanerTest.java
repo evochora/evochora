@@ -61,7 +61,7 @@ class AnalyticsCleanerTest {
             "pipeline.database.jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
             "pipeline.database.username", "sa",
             "pipeline.database.password", "",
-            "node.processes.topic-broker.options.dataDirectory", dir.resolve("topic").toString(),
+            "node.processes.topic-broker.options.data-directory", dir.resolve("topic").toString(),
             "pipeline.resources.analytics-store", Map.of(
                 "className", DuckDbAnalyticsResource.class.getName(),
                 "options", AnalyticsStoreOptions.duckDb(database().toString(), dir.resolve("tmp"))),

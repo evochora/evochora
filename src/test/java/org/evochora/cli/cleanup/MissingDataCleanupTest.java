@@ -81,7 +81,7 @@ class MissingDataCleanupTest {
     void topicCleaner_startsNoBroker() {
         Path topicDir = tempDir.resolve("topic");
         Config config = ConfigFactory.parseMap(Map.of(
-            "node.processes.topic-broker.options.dataDirectory", topicDir.toAbsolutePath().toString()));
+            "node.processes.topic-broker.options.data-directory", topicDir.toAbsolutePath().toString()));
         TopicCleaner cleaner = new TopicCleaner(config);
 
         assertThat(cleaner.listRunIds()).isEmpty();

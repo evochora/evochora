@@ -88,7 +88,7 @@ class ArtemisTopicIntegrationTest {
     /** Creates a topic resource whose topic in the broker carries the resource's name. */
     private static ArtemisTopicResource<BatchInfo> newTopic(String name, Config options) {
         return new ArtemisTopicResource<>(name,
-            ConfigFactory.parseMap(Map.of("topicName", name)).withFallback(options));
+            ConfigFactory.parseMap(Map.of("topic-name", name)).withFallback(options));
     }
 
     @BeforeAll
@@ -103,10 +103,9 @@ class ArtemisTopicIntegrationTest {
             networkPort = free.getLocalPort();
         }
 
-        // Start topic broker (serverId=0) — matches production config
+        // Start topic broker (server-id=0) — matches production config
         Config brokerConfig = ConfigFactory.parseString("""
-            enabled = true
-            serverId = 0
+            server-id = 0
             username = "tester"
             password = "secret"
             network {
@@ -114,41 +113,42 @@ class ArtemisTopicIntegrationTest {
                 host = "127.0.0.1"
                 port = %d
             }
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            forceWritesToDisk = true
-            journalRetention {
+            data-directory = "%s"
+            persistence-enabled = true
+            force-writes-to-disk = true
+            journal-retention {
                 enabled = true
                 directory = "%s/history"
-                periodDays = 0
-                maxBytes = 0
+                period-days = 0
+                max-bytes = 0
             }
-            maxDiskUsage = -1
-            addressSettings {
-                redeliveryDelayMs = 100
-                redeliveryMultiplier = 1.0
-                maxRedeliveryDelayMs = 100
-                maxSizeBytes = 20971520
-                pageSizeBytes = 104857600
+            max-disk-usage = -1
+            address-settings {
+                redelivery-delay-ms = 100
+                redelivery-multiplier = 1.0
+                max-redelivery-delay-ms = 100
+                max-size-bytes = 20971520
+                page-size-bytes = 104857600
             }
             """.formatted(networkPort, configPath, configPath));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
-        overNetwork = ConfigFactory.parseString("brokerUrl = \"tcp://127.0.0.1:" + networkPort + "\"");
+        overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only topic-specific settings, no broker config
         sharedConfig = ConfigFactory.parseString("""
-            brokerUrl = "vm://0"
+            broker-url = "vm://0"
             username = "tester"
             password = "secret"
-            claimTimeout = 300
-            consumerWindowSize = 1048576
+            claim-timeout = 300
+            consumer-window-size = 1048576
+            metrics-window-seconds = 30
             """);
     }
 
     @Test
     @DisplayName("A topic the broker refuses to log in is not created")
     void aTopicTheBrokerRefusesToLogInIsNotCreated() {
-        Config wrongPassword = ConfigFactory.parseString("password = \"wrong\", topicName = \"refused-topic\"")
+        Config wrongPassword = ConfigFactory.parseString("password = \"wrong\", topic-name = \"refused-topic\"")
             .withFallback(sharedConfig);
 
         assertThatThrownBy(() -> new ArtemisTopicResource<BatchInfo>("refused-topic", wrongPassword))
@@ -496,7 +496,7 @@ class ArtemisTopicIntegrationTest {
     @DisplayName("Competing consumers without a consumer window share a backlog")
     void competingConsumersWithoutAConsumerWindowShareABacklog() throws Exception {
         this.topic = newTopic("backlog-test-topic",
-            ConfigFactory.parseString("consumerWindowSize = 0").withFallback(sharedConfig));
+            ConfigFactory.parseString("consumer-window-size = 0").withFallback(sharedConfig));
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -614,8 +614,8 @@ class ArtemisTopicIntegrationTest {
             AtomicInteger failuresLeft = new AtomicInteger(2);
             // A short interval between two attempts: the reader waits that long after a failed one
             this.topic = new ArtemisTopicResource<>("failed-subscription-test",
-                    ConfigFactory.parseMap(Map.of("topicName", "failed-subscription-test",
-                        "brokerUrl", "vm://0?retryInterval=20")).withFallback(sharedConfig)) {
+                    ConfigFactory.parseMap(Map.of("topic-name", "failed-subscription-test",
+                        "broker-url", "vm://0?retryInterval=20")).withFallback(sharedConfig)) {
                 @Override
                 boolean queueExistsInBroker(String queueName) {
                     if (failuresLeft.getAndDecrement() > 0) {
@@ -732,26 +732,25 @@ class ArtemisTopicIntegrationTest {
     void aBrokerWithoutRetentionMakesTheTopicSayThatANewGroupGetsNoEarlierMessages() throws Exception {
         String dataDirectory = new File(testDir, "no-retention").getAbsolutePath().replace("\\", "/");
         EmbeddedBrokerRegistry.ensureStarted(ConfigFactory.parseString("""
-            enabled = true
-            serverId = 5
+            server-id = 5
             username = "tester"
             password = "secret"
             network { enabled = false }
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            forceWritesToDisk = false
-            journalRetention { enabled = false }
-            maxDiskUsage = -1
-            addressSettings {
-                redeliveryDelayMs = 100
-                redeliveryMultiplier = 1.0
-                maxRedeliveryDelayMs = 100
-                maxSizeBytes = 20971520
-                pageSizeBytes = 104857600
+            data-directory = "%s"
+            persistence-enabled = true
+            force-writes-to-disk = false
+            journal-retention { enabled = false }
+            max-disk-usage = -1
+            address-settings {
+                redelivery-delay-ms = 100
+                redelivery-multiplier = 1.0
+                max-redelivery-delay-ms = 100
+                max-size-bytes = 20971520
+                page-size-bytes = 104857600
             }
             """.formatted(dataDirectory)));
         this.topic = newTopic("no-retention-test",
-            ConfigFactory.parseString("brokerUrl = \"vm://5\"").withFallback(sharedConfig));
+            ConfigFactory.parseString("broker-url = \"vm://5\"").withFallback(sharedConfig));
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
             new ResourceContext("writer", "w", "topic-write", "no-retention-test", Map.of()));

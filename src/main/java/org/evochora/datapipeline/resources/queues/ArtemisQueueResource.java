@@ -47,7 +47,7 @@ import com.typesafe.config.Config;
  * or received at that moment: the serialized form of a message while it is sent, and the
  * messages of the batch a consumer is working on.
  * <p>
- * <strong>Backpressure:</strong> Uses Artemis BLOCK address policy with {@code maxSizeBytes}
+ * <strong>Backpressure:</strong> Uses Artemis BLOCK address policy with {@code max-size-bytes}
  * for native byte-based backpressure. When the address size exceeds the configured byte limit,
  * the broker withholds producer credits and {@code send()} blocks until consumers free space.
  * <p>
@@ -82,7 +82,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Broker figures:</strong> how many bytes and messages the queue holds only the broker
  * knows. A thread of the resource asks for both at the interval of
- * {@code metricsRefreshIntervalMs} and keeps the last answer; the metrics and the usage
+ * {@code metrics-refresh-interval-ms} and keeps the last answer; the metrics and the usage
  * states read that answer and never ask the broker themselves. They are therefore up to one
  * interval old. While no answer is kept, before the first one and while the broker cannot be
  * asked, the two metrics are left out and the usage state is {@code FAILED}.
@@ -182,7 +182,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             figuresRefresh.scheduleWithFixedDelay(this::refreshFigures,
                 0, queueOptions.metricsRefreshIntervalMs(), TimeUnit.MILLISECONDS);
 
-            log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, maxSizeBytes={}, coalescing={}ms)",
+            log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, max-size-bytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
 
         } catch (JMSException | RuntimeException e) {
@@ -212,7 +212,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     private void requireEmbeddedBrokerIfInVm(String name) {
         if (serverId >= 0 && !EmbeddedBrokerRegistry.isBrokerStarted(serverId)) {
             throw new IllegalStateException("Resource '" + name + "' is configured for the embedded broker at '"
-                + brokerUrl + "', but no broker with serverId=" + serverId + " is running. "
+                + brokerUrl + "', but no broker with server-id=" + serverId + " is running. "
                 + "The broker process must start before the pipeline.");
         }
     }
@@ -222,7 +222,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      * <p>
      * Unlike topics (which use PAGE policy to never block producers), queues use BLOCK
      * policy to provide backpressure. The queue depth is limited by byte size
-     * ({@code maxSizeBytes}), enforced natively via Artemis producer credits.
+     * ({@code max-size-bytes}), enforced natively via Artemis producer credits.
      * <p>
      * The queue is exclusive, so that only one consumer takes messages at a time.
      */
@@ -237,7 +237,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             + ",\"defaultExclusiveQueue\":true" // the broker gives messages to one consumer at a time
             + ",\"pageSizeBytes\":" + pageSizeBytes + "}");
 
-        log.debug("Address settings configured: data queue '{}' (BLOCK, maxSizeBytes={})",
+        log.debug("Address settings configured: data queue '{}' (BLOCK, max-size-bytes={})",
             queueName, maxSizeBytes);
     }
 

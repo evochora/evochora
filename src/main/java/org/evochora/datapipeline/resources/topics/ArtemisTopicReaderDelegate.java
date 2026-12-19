@@ -98,7 +98,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         // Register with parent for watchdog monitoring
         parent.registerReader(this);
 
-        log.debug("Created Artemis reader delegate for consumer group='{}', claimTimeout={}s",
+        log.debug("Created Artemis reader delegate for consumer group='{}', claim-timeout={}s",
             consumerGroup, parent.getClaimTimeoutSeconds());
     }
 

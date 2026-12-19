@@ -66,8 +66,7 @@ class BrokerConnectionsTest {
             port = free.getLocalPort();
         }
         brokerConfig = ConfigFactory.parseString("""
-            enabled = true
-            serverId = %d
+            server-id = %d
             username = "tester"
             password = "secret"
             network {
@@ -75,19 +74,19 @@ class BrokerConnectionsTest {
                 host = "127.0.0.1"
                 port = %d
             }
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            forceWritesToDisk = true
-            journalRetention {
+            data-directory = "%s"
+            persistence-enabled = true
+            force-writes-to-disk = true
+            journal-retention {
                 enabled = false
             }
-            maxDiskUsage = -1
-            addressSettings {
-                redeliveryDelayMs = 0
-                redeliveryMultiplier = 1.0
-                maxRedeliveryDelayMs = 0
-                maxSizeBytes = 20971520
-                pageSizeBytes = 1048576
+            max-disk-usage = -1
+            address-settings {
+                redelivery-delay-ms = 0
+                redelivery-multiplier = 1.0
+                max-redelivery-delay-ms = 0
+                max-size-bytes = 20971520
+                page-size-bytes = 1048576
             }
             """.formatted(SERVER_ID, port, dataDirectory.toString().replace("\\", "/")));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
@@ -101,18 +100,18 @@ class BrokerConnectionsTest {
 
     @Test
     @DisplayName("A broker whose network port is taken does not count as started")
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start Embedded Artemis Broker \\(serverId=8\\)")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start Embedded Artemis Broker \\(server-id=8\\)")
     void aBrokerWhoseNetworkPortIsTakenDoesNotCountAsStarted(@TempDir Path dataDirectory) throws Exception {
         // Taken on the very address the broker listens on: where a port is held on all addresses,
         // some systems still let another program open it on a single one
         try (ServerSocket taken = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
-            Config onATakenPort = ConfigFactory.parseString("serverId = 8, network.port = " + taken.getLocalPort()
-                + ", dataDirectory = \"" + dataDirectory.toString().replace("\\", "/") + "\"")
+            Config onATakenPort = ConfigFactory.parseString("server-id = 8, network.port = " + taken.getLocalPort()
+                + ", data-directory = \"" + dataDirectory.toString().replace("\\", "/") + "\"")
                 .withFallback(brokerConfig);
 
             assertThatThrownBy(() -> EmbeddedBrokerRegistry.ensureStarted(onATakenPort))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessage("Failed to start Embedded Artemis Broker (serverId=8)");
+                .hasMessage("Failed to start Embedded Artemis Broker (server-id=8)");
             assertThat(EmbeddedBrokerRegistry.isBrokerStarted(8)).isFalse();
         }
     }

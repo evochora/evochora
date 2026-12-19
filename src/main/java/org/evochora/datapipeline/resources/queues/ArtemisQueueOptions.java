@@ -37,20 +37,24 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
                            long estimatedBytesPerItem,
                            ICompressionCodec compression, boolean emptyOnStart) {
 
-    private static final String BROKER_URL = "brokerUrl";
-    private static final String USERNAME = "username";
-    private static final String PASSWORD = "password";
-    private static final String QUEUE_NAME = "queueName";
-    private static final String MAX_SIZE_BYTES = "maxSizeBytes";
-    private static final String PRODUCER_WINDOW_SIZE = "producerWindowSize";
-    private static final String COALESCING_DELAY_MS = "coalescingDelayMs";
-    private static final String METRICS_WINDOW_SECONDS = "metricsWindowSeconds";
-    private static final String METRICS_REFRESH_INTERVAL_MS = "metricsRefreshIntervalMs";
-    private static final String ESTIMATED_BYTES_PER_ITEM = "estimatedBytesPerItem";
-    private static final String EMPTY_ON_START = "emptyOnStart";
-    private static final String COMPRESSION_ENABLED = "compression.enabled";
-    private static final String COMPRESSION_CODEC = "compression.codec";
-    private static final String COMPRESSION_LEVEL = "compression.level";
+    private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+    private static final String BROKER_URL = KEYS.add("broker-url");
+    private static final String USERNAME = KEYS.add("username");
+    private static final String PASSWORD = KEYS.add("password");
+    private static final String QUEUE_NAME = KEYS.add("queue-name");
+    private static final String MAX_SIZE_BYTES = KEYS.add("max-size-bytes");
+    private static final String PRODUCER_WINDOW_SIZE = KEYS.add("producer-window-size");
+    private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
+    private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+    private static final String METRICS_REFRESH_INTERVAL_MS = KEYS.add("metrics-refresh-interval-ms");
+    private static final String ESTIMATED_BYTES_PER_ITEM = KEYS.add("estimated-bytes-per-item");
+    private static final String EMPTY_ON_START = KEYS.add("empty-on-start");
+    private static final String COMPRESSION = KEYS.add("compression");
+
+    private static final ConfigReader.Keys COMPRESSION_KEYS = new ConfigReader.Keys();
+    private static final String COMPRESSION_ENABLED = COMPRESSION_KEYS.add("enabled");
+    private static final String COMPRESSION_CODEC = COMPRESSION_KEYS.add("codec");
+    private static final String COMPRESSION_LEVEL = COMPRESSION_KEYS.add("level");
 
     /**
      * Reads and checks the options of a queue resource.
@@ -58,12 +62,12 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
      * @param resourceName the resource's name, for the messages
      * @param config the resource's options
      * @return the options as read
-     * @throws IllegalArgumentException if an option is missing or out of its range; the message
+     * @throws IllegalArgumentException if an option is missing, unknown or out of its range; the message
      *                                  names the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static ArtemisQueueOptions fromConfig(String resourceName, Config config) {
-        ConfigReader reader = new ConfigReader("Queue resource '" + resourceName + "'", config);
+        ConfigReader reader = new ConfigReader("Queue resource '" + resourceName + "'", config, KEYS);
         ArtemisQueueOptions options = new ArtemisQueueOptions(
             reader.requiredString(BROKER_URL), reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
             reader.requiredString(QUEUE_NAME), reader.requiredLong(MAX_SIZE_BYTES),
@@ -85,11 +89,12 @@ record ArtemisQueueOptions(String brokerUrl, String username, String password, S
     }
 
     private static ICompressionCodec readCompression(ConfigReader reader) {
-        if (!reader.requiredBoolean(COMPRESSION_ENABLED)) {
+        ConfigReader compression = reader.block(COMPRESSION, COMPRESSION_KEYS);
+        if (!compression.requiredBoolean(COMPRESSION_ENABLED)) {
             return new NoneCodec();
         }
         return CompressionCodecFactory.create(
-            reader.requiredString(COMPRESSION_CODEC), reader.requiredInt(COMPRESSION_LEVEL));
+            compression.requiredString(COMPRESSION_CODEC), compression.requiredInt(COMPRESSION_LEVEL));
     }
 
     private static void requireNotNegative(long value, String option, String resourceName) {

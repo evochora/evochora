@@ -32,7 +32,7 @@ class MonitoredQueueConsumerTest {
 
         FailingQueue(RuntimeException failure) {
             super("failing-queue", ConfigFactory.parseString(
-                "capacity = 10, metricsWindowSeconds = 30, coalescingDelayMs = 0, disableTimestamps = false, estimatedBytesPerItem = 0"));
+                "capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0"));
             this.failure = failure;
         }
 

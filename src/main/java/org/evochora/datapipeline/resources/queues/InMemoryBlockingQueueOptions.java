@@ -21,11 +21,12 @@ import com.typesafe.config.Config;
 record InMemoryBlockingQueueOptions(int capacity, int metricsWindowSeconds, int coalescingDelayMs,
                                     boolean disableTimestamps, long estimatedBytesPerItem) {
 
-    private static final String CAPACITY = "capacity";
-    private static final String METRICS_WINDOW_SECONDS = "metricsWindowSeconds";
-    private static final String COALESCING_DELAY_MS = "coalescingDelayMs";
-    private static final String DISABLE_TIMESTAMPS = "disableTimestamps";
-    private static final String ESTIMATED_BYTES_PER_ITEM = "estimatedBytesPerItem";
+    private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+    private static final String CAPACITY = KEYS.add("capacity");
+    private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+    private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
+    private static final String DISABLE_TIMESTAMPS = KEYS.add("disable-timestamps");
+    private static final String ESTIMATED_BYTES_PER_ITEM = KEYS.add("estimated-bytes-per-item");
 
     /**
      * Reads and checks the options of a queue resource.
@@ -33,12 +34,12 @@ record InMemoryBlockingQueueOptions(int capacity, int metricsWindowSeconds, int 
      * @param resourceName the resource's name, for the messages
      * @param config the resource's options
      * @return the options as read
-     * @throws IllegalArgumentException if an option is missing or out of its range; the message
+     * @throws IllegalArgumentException if an option is missing, unknown or out of its range; the message
      *                                  names the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static InMemoryBlockingQueueOptions fromConfig(String resourceName, Config config) {
-        ConfigReader reader = new ConfigReader("Queue resource '" + resourceName + "'", config);
+        ConfigReader reader = new ConfigReader("Queue resource '" + resourceName + "'", config, KEYS);
         InMemoryBlockingQueueOptions options = new InMemoryBlockingQueueOptions(
             reader.requiredInt(CAPACITY), reader.requiredInt(METRICS_WINDOW_SECONDS),
             reader.requiredInt(COALESCING_DELAY_MS), reader.requiredBoolean(DISABLE_TIMESTAMPS),

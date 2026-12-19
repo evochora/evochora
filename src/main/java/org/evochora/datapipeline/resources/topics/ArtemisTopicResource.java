@@ -51,7 +51,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Stuck Message Handling:</strong>
  * A watchdog thread monitors all reader delegates. If a message is held without
- * acknowledgment longer than {@code claimTimeout}, the session is recovered,
+ * acknowledgment longer than {@code claim-timeout}, the session is recovered,
  * causing the broker to redeliver the message to another consumer.
  *
  * @param <T> The message type (must be a Protobuf {@link Message}).
@@ -90,7 +90,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private final Set<ArtemisTopicReaderDelegate<T>> readerDelegates = ConcurrentHashMap.newKeySet();
 
 
-    // Watchdog for stuck message detection (null if claimTimeout disabled)
+    // Watchdog for stuck message detection (null if claim-timeout disabled)
     private final ScheduledExecutorService watchdog;
 
     /**
@@ -98,12 +98,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      *
      * @param name    the resource's name
      * @param options the resource's options, as {@link ArtemisTopicOptions} reads them
-     * @throws IllegalArgumentException if an option is missing
+     * @throws IllegalArgumentException if an option is missing, unknown or out of its range
      */
     public ArtemisTopicResource(String name, Config options) {
-        super(name, options);
-        
-        ArtemisTopicOptions topicOptions = ArtemisTopicOptions.fromConfig(name, options);
+        this(name, options, ArtemisTopicOptions.fromConfig(name, options));
+    }
+
+    private ArtemisTopicResource(String name, Config options, ArtemisTopicOptions topicOptions) {
+        super(name, options, topicOptions.metricsWindowSeconds());
+
         this.disturbance = new Disturbance(log,
             "Topic resource '" + name + "' (broker " + topicOptions.brokerUrl() + ")", this::recordError);
         this.brokerUrl = topicOptions.brokerUrl();
@@ -117,7 +120,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         // pipeline. The check names that cause, where the failed connection alone would not.
         if (serverId >= 0 && !EmbeddedBrokerRegistry.isBrokerStarted(serverId)) {
             throw new IllegalStateException("Resource '" + name + "' is configured for the embedded broker at '"
-                + brokerUrl + "', but no broker with serverId=" + serverId + " is running. "
+                + brokerUrl + "', but no broker with server-id=" + serverId + " is running. "
                 + "The broker process must start before the pipeline.");
         }
 
@@ -128,7 +131,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             // What the resource asks its broker beyond sending and receiving
             this.broker = new BrokerManagement(connections, disturbance);
 
-            log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claimTimeout={}s)",
+            log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claim-timeout={}s)",
                 name, brokerUrl, effectiveTopicName, claimTimeoutSeconds);
 
         } catch (JMSException | RuntimeException e) {
@@ -140,7 +143,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()), e);
         }
         
-        // Start watchdog if claimTimeout is enabled
+        // Start watchdog if claim-timeout is enabled
         if (claimTimeoutSeconds > 0) {
             this.watchdog = Executors.newSingleThreadScheduledExecutor(
                 r -> {
@@ -149,7 +152,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                     return t;
                 });
             
-            // Check interval: claimTimeout/10 but at least 10 seconds, at most 60 seconds
+            // Check interval: claim-timeout/10 but at least 10 seconds, at most 60 seconds
             long checkIntervalSeconds = Math.max(10, Math.min(60, claimTimeoutSeconds / 10));
             watchdog.scheduleAtFixedRate(
                 this::checkStuckMessages,
@@ -160,7 +163,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             log.debug("Artemis watchdog started for '{}' (check interval: {}s)", name, checkIntervalSeconds);
         } else {
             this.watchdog = null;
-            log.debug("Artemis watchdog disabled for '{}' (claimTimeout=0)", name);
+            log.debug("Artemis watchdog disabled for '{}' (claim-timeout=0)", name);
         }
     }
 

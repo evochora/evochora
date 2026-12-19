@@ -331,7 +331,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
      * <p>
      * <strong>Calculation:</strong> capacity × bytesPerItem (100% occupancy)
      * <p>
-     * If {@code estimatedBytesPerItem} is configured, uses that value for item size estimation.
+     * If {@code estimated-bytes-per-item} is configured, uses that value for item size estimation.
      * Otherwise, assumes each item is a TickDataChunk and uses {@link SimulationParameters#estimateBytesPerChunk()}.
      * <p>
      * This is a worst-case estimate assuming:

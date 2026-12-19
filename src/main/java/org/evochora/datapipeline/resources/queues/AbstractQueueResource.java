@@ -66,7 +66,7 @@ public abstract class AbstractQueueResource<T> extends AbstractResource implemen
         super(name, options);
         if (metricsWindowSeconds <= 0) {
             throw new IllegalArgumentException(
-                "metricsWindowSeconds must be positive for resource '" + name + "'.");
+                "metrics-window-seconds must be positive for resource '" + name + "'.");
         }
         this.metricsWindowSeconds = metricsWindowSeconds;
         this.throughput = new SlidingWindowCounter(metricsWindowSeconds);

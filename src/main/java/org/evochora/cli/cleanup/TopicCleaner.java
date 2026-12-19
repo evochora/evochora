@@ -42,8 +42,8 @@ public class TopicCleaner {
         // Get broker data directory from topic-broker process configuration.
         // TopicCleaner only operates on topic data (journal retention, subscriptions),
         // so it reads from the topic-broker, not the queue-broker.
-        if (config.hasPath("node.processes.topic-broker.options.dataDirectory")) {
-            this.dataDirectory = config.getString("node.processes.topic-broker.options.dataDirectory");
+        if (config.hasPath("node.processes.topic-broker.options.data-directory")) {
+            this.dataDirectory = config.getString("node.processes.topic-broker.options.data-directory");
         } else {
             String dataBaseDir = config.getString("pipeline.dataBaseDir");
             this.dataDirectory = dataBaseDir + "/topic";

@@ -33,7 +33,7 @@ import ch.qos.logback.classic.Level;
  * concern.
  * <p>
  * <strong>Brokers of another node:</strong> when a resource connects to a broker outside this
- * JVM ({@code brokerUrl = "tcp://..."}), no instance is registered here.
+ * JVM ({@code broker-url = "tcp://..."}), no instance is registered here.
  * {@link #parseInVmServerId(String)} yields {@code -1} for such URLs.
  * <p>
  * <strong>Thread Safety:</strong>
@@ -94,7 +94,7 @@ public final class EmbeddedBrokerRegistry {
     public static AddressMemoryLimits addressMemoryLimits(int serverId, String address) {
         EmbeddedActiveMQ broker = brokerRegistry.get(serverId);
         if (broker == null) {
-            throw new IllegalStateException("No embedded broker with serverId=" + serverId + " runs in this JVM");
+            throw new IllegalStateException("No embedded broker with server-id=" + serverId + " runs in this JVM");
         }
         AddressSettings settings = broker.getActiveMQServer().getAddressSettingsRepository().getMatch(address);
         return new AddressMemoryLimits(settings.getMaxSizeBytes(), settings.getMaxReadPageBytes());
@@ -155,7 +155,7 @@ public final class EmbeddedBrokerRegistry {
      *
      * @param config the broker's options
      * @return the InVM server-ID of the broker
-     * @throws IllegalArgumentException if an option is missing or the options do not fit together
+     * @throws IllegalArgumentException if an option is missing or unknown, or the options do not fit together
      * @throws RuntimeException if the broker cannot be started
      */
     public static int ensureStarted(Config config) {
@@ -170,7 +170,7 @@ public final class EmbeddedBrokerRegistry {
             try {
                 configureLogging();
 
-                log.debug("Starting Embedded ActiveMQ Artemis Broker (serverId={})...", id);
+                log.debug("Starting Embedded ActiveMQ Artemis Broker (server-id={})...", id);
 
                 EmbeddedActiveMQ broker = new EmbeddedActiveMQ();
                 broker.setConfiguration(EmbeddedBrokerConfiguration.of(options));
@@ -187,12 +187,12 @@ public final class EmbeddedBrokerRegistry {
                 }
 
                 brokerRegistry.put(id, broker);
-                log.debug("Embedded ActiveMQ Artemis Broker (serverId={}) started successfully.", id);
+                log.debug("Embedded ActiveMQ Artemis Broker (server-id={}) started successfully.", id);
                 return id;
 
             } catch (Exception e) {
-                log.error("Failed to start Embedded Artemis Broker (serverId={})", id);
-                throw new RuntimeException("Failed to start Embedded Artemis Broker (serverId=" + id + ")", e);
+                log.error("Failed to start Embedded Artemis Broker (server-id={})", id);
+                throw new RuntimeException("Failed to start Embedded Artemis Broker (server-id=" + id + ")", e);
             }
         }
     }
@@ -220,10 +220,10 @@ public final class EmbeddedBrokerRegistry {
             // then collide with a broker that still holds it.
             EmbeddedActiveMQ broker = brokerRegistry.get(serverId);
             if (broker != null) {
-                log.debug("Stopping Embedded ActiveMQ Artemis Broker (serverId={})...", serverId);
+                log.debug("Stopping Embedded ActiveMQ Artemis Broker (server-id={})...", serverId);
                 broker.stop();
                 brokerRegistry.remove(serverId);
-                log.debug("Embedded ActiveMQ Artemis Broker (serverId={}) stopped.", serverId);
+                log.debug("Embedded ActiveMQ Artemis Broker (server-id={}) stopped.", serverId);
             }
         }
     }

@@ -188,11 +188,11 @@ class SimulationToPersistenceIntegrationTest {
                     ),
                     "raw-tick-data", Map.of(
                         "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
-                        "options", Map.of("capacity", 1000, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)
+                        "options", Map.of("capacity", 1000, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
                     ),
                     "metadata-queue", Map.of(
                         "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
-                        "options", Map.of("capacity", 100, "metricsWindowSeconds", 30, "coalescingDelayMs", 0, "disableTimestamps", false, "estimatedBytesPerItem", 0)
+                        "options", Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
                     ),
                     "persistence-idempotency", Map.of(
                         "className", "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker",

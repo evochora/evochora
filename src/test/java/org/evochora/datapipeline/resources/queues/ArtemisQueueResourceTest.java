@@ -98,7 +98,7 @@ class ArtemisQueueResourceTest {
     /** Creates a queue resource whose queue in the broker carries the resource's name. */
     private static ArtemisQueueResource<BatchInfo> newQueue(String name, Config options) {
         return new ArtemisQueueResource<>(name,
-            ConfigFactory.parseMap(Map.of("queueName", name)).withFallback(options));
+            ConfigFactory.parseMap(Map.of("queue-name", name)).withFallback(options));
     }
     /** The producers the tests send through, one for each queue, made on first use. */
     private final Map<ArtemisQueueResource<BatchInfo>, IOutputQueueResource<BatchInfo>> producers =
@@ -129,10 +129,9 @@ class ArtemisQueueResourceTest {
             networkPort = free.getLocalPort();
         }
 
-        // Start queue broker (serverId=1) — matches production config
+        // Start queue broker (server-id=1) — matches production config
         Config brokerConfig = ConfigFactory.parseString("""
-            enabled = true
-            serverId = 1
+            server-id = 1
             username = "tester"
             password = "secret"
             network {
@@ -140,37 +139,37 @@ class ArtemisQueueResourceTest {
                 host = "127.0.0.1"
                 port = %d
             }
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            forceWritesToDisk = true
-            journalRetention {
+            data-directory = "%s"
+            persistence-enabled = true
+            force-writes-to-disk = true
+            journal-retention {
                 enabled = false
             }
-            maxDiskUsage = -1
-            addressSettings {
-                redeliveryDelayMs = 100
-                redeliveryMultiplier = 1.0
-                maxRedeliveryDelayMs = 100
-                maxSizeBytes = 20971520
-                pageSizeBytes = 104857600
+            max-disk-usage = -1
+            address-settings {
+                redelivery-delay-ms = 100
+                redelivery-multiplier = 1.0
+                max-redelivery-delay-ms = 100
+                max-size-bytes = 20971520
+                page-size-bytes = 104857600
             }
             """.formatted(networkPort, configPath));
         EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
-        overNetwork = ConfigFactory.parseString("brokerUrl = \"tcp://127.0.0.1:" + networkPort + "\"");
+        overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only queue-specific settings, no broker config
         baseConfig = ConfigFactory.parseString("""
-            brokerUrl = "vm://1"
+            broker-url = "vm://1"
             username = "tester"
             password = "secret"
-            maxSizeBytes = 100000
-            coalescingDelayMs = 0
-            producerWindowSize = 0
-            metricsWindowSeconds = 30
-            metricsRefreshIntervalMs = 10
-            estimatedBytesPerItem = 0
+            max-size-bytes = 100000
+            coalescing-delay-ms = 0
+            producer-window-size = 0
+            metrics-window-seconds = 30
+            metrics-refresh-interval-ms = 10
+            estimated-bytes-per-item = 0
             compression { enabled = false }
-            emptyOnStart = true
+            empty-on-start = true
             """);
     }
 
@@ -593,8 +592,8 @@ class ArtemisQueueResourceTest {
     @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis.*")
     void shouldBlockPutWhenFull() throws Exception {
         Config smallConfig = ConfigFactory.parseString("""
-            maxSizeBytes = 1500
-            producerWindowSize = 1
+            max-size-bytes = 1500
+            producer-window-size = 1
             """).withFallback(baseConfig);
         queue = newQueue("test-backpressure", smallConfig);
 
@@ -752,8 +751,8 @@ class ArtemisQueueResourceTest {
     /** A queue filled up to its byte limit, so that the next send waits for producer credits. */
     private ArtemisQueueResource<BatchInfo> fullQueue(String name) throws InterruptedException {
         Config smallConfig = ConfigFactory.parseString("""
-            maxSizeBytes = 1500
-            producerWindowSize = 1
+            max-size-bytes = 1500
+            producer-window-size = 1
             """).withFallback(baseConfig);
         ArtemisQueueResource<BatchInfo> full = newQueue(name, smallConfig);
         fill(full);
@@ -931,7 +930,7 @@ class ArtemisQueueResourceTest {
     @DisplayName("After the first chunk a consumer waits for more to join the batch")
     void afterTheFirstChunkAConsumerWaitsForMoreToJoinTheBatch() throws Exception {
         queue = newQueue("test-coalescing",
-            ConfigFactory.parseString("coalescingDelayMs = 500").withFallback(baseConfig));
+            ConfigFactory.parseString("coalescing-delay-ms = 500").withFallback(baseConfig));
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
 
@@ -949,7 +948,7 @@ class ArtemisQueueResourceTest {
     @DisplayName("A batch that is full after its first chunk does not wait for more")
     void aBatchThatIsFullDoesNotWaitForMore() throws Exception {
         queue = newQueue("test-coalescing-full",
-            ConfigFactory.parseString("coalescingDelayMs = 60000").withFallback(baseConfig));
+            ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig));
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 1, outcome);
 
@@ -968,7 +967,7 @@ class ArtemisQueueResourceTest {
     @DisplayName("A stop during the coalescing delay hands back the chunk already taken")
     void aStopDuringTheCoalescingDelayHandsBackWhatWasTaken() throws Exception {
         queue = newQueue("test-stop-coalescing",
-            ConfigFactory.parseString("coalescingDelayMs = 60000").withFallback(baseConfig));
+            ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig));
         IInputQueueResource<BatchInfo> other = consumerOf(queue, "persistence-2");
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
@@ -1070,7 +1069,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("Consumers in the broker's process and over the network take one at a time")
     void consumersInProcessAndOverTheNetworkTakeOneAtATime() throws Exception {
-        Config waitingForMore = ConfigFactory.parseString("coalescingDelayMs = 60000").withFallback(baseConfig);
+        Config waitingForMore = ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig);
         queue = newQueue("test-network-turn", waitingForMore);
         ArtemisQueueResource<BatchInfo> remote =
             newQueue("test-network-turn", overNetwork.withFallback(waitingForMore));
@@ -1100,7 +1099,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("A resource that joins while a consumer is taking does not let a second consumer take beside it")
     void aResourceJoiningWhileAConsumerTakesDoesNotLetASecondOneTake() throws Exception {
-        Config waitingForMore = ConfigFactory.parseString("coalescingDelayMs = 60000").withFallback(baseConfig);
+        Config waitingForMore = ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig);
         queue = newQueue("test-join-while-taking", waitingForMore);
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread taking = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
@@ -1290,7 +1289,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("Should return WAITING for output when byte limit is reached")
     void shouldReturnWaitingWhenFull() throws Exception {
-        Config smallConfig = ConfigFactory.parseString("maxSizeBytes = 1500")
+        Config smallConfig = ConfigFactory.parseString("max-size-bytes = 1500")
             .withFallback(baseConfig);
         queue = newQueue("test-usage-full", smallConfig);
 
@@ -1360,7 +1359,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("Should put and receive a large message (>100KB) via streaming batch")
     void shouldPutAndReceiveLargeMessage() throws Exception {
-        Config largeConfig = ConfigFactory.parseString("maxSizeBytes = 200000000")
+        Config largeConfig = ConfigFactory.parseString("max-size-bytes = 200000000")
             .withFallback(baseConfig);
         queue = newQueue("test-large-msg", largeConfig);
 
@@ -1418,7 +1417,7 @@ class ArtemisQueueResourceTest {
 
     /**
      * A node that only persists what the engine of another node sends joins the queue with
-     * emptyOnStart = false. Its start leaves the chunks that wait there.
+     * empty-on-start = false. Its start leaves the chunks that wait there.
      */
     @Test
     @DisplayName("A resource that does not empty the queue on start leaves the waiting chunks alone")
@@ -1428,7 +1427,7 @@ class ArtemisQueueResourceTest {
         producerOf(queue).put(chunk(2));
 
         ArtemisQueueResource<BatchInfo> joining = newQueue("test-join-to-persist",
-            ConfigFactory.parseString("emptyOnStart = false").withFallback(baseConfig));
+            ConfigFactory.parseString("empty-on-start = false").withFallback(baseConfig));
         try {
             try (StreamingBatch<BatchInfo> batch =
                      consumerOf(joining, "persistence-2").receiveBatch(10, 5, TimeUnit.SECONDS)) {

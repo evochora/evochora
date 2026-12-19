@@ -51,24 +51,23 @@ class BrokerManagementTest {
     @BeforeAll
     static void startBroker(@TempDir Path dataDirectory) {
         EmbeddedBrokerRegistry.ensureStarted(ConfigFactory.parseString("""
-            enabled = true
-            serverId = 7
+            server-id = 7
             username = "tester"
             password = "secret"
             network { enabled = false }
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            forceWritesToDisk = false
-            journalRetention {
+            data-directory = "%s"
+            persistence-enabled = true
+            force-writes-to-disk = false
+            journal-retention {
                 enabled = false
             }
-            maxDiskUsage = -1
-            addressSettings {
-                redeliveryDelayMs = 0
-                redeliveryMultiplier = 1.0
-                maxRedeliveryDelayMs = 0
-                maxSizeBytes = 20971520
-                pageSizeBytes = 1048576
+            max-disk-usage = -1
+            address-settings {
+                redelivery-delay-ms = 0
+                redelivery-multiplier = 1.0
+                max-redelivery-delay-ms = 0
+                max-size-bytes = 20971520
+                page-size-bytes = 1048576
             }
             """.formatted(dataDirectory.toString().replace("\\", "/"))));
         connectionFactory = new ActiveMQConnectionFactory(BROKER_URL);

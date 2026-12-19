@@ -73,6 +73,6 @@ class EmbeddedBrokerRegistryTest {
     void aBrokerThatDoesNotRunHasNoLimitsToRead() {
         assertThatThrownBy(() -> EmbeddedBrokerRegistry.addressMemoryLimits(4711, "any-topic"))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("No embedded broker with serverId=4711 runs in this JVM");
+            .hasMessage("No embedded broker with server-id=4711 runs in this JVM");
     }
 }

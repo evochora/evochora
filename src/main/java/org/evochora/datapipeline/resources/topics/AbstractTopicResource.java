@@ -88,26 +88,38 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     protected final AtomicLong messagesAcknowledged = new AtomicLong(0);
     /** Deliveries of a message no reader delegate could unpack, reported as the {@code unreadable_messages} metric. */
     protected final AtomicLong unreadableMessages = new AtomicLong(0);
-    /** Sliding-window counter of publications; the {@code write_throughput_per_sec} metric reports its rate. The window is {@code metricsWindowSeconds} seconds, default 30. */
+    /** Sliding-window counter of publications; the {@code write_throughput_per_sec} metric reports its rate over the topic's metrics window. */
     protected final SlidingWindowCounter writeThroughput;
-    /** Sliding-window counter of claims; the {@code read_throughput_per_sec} metric reports its rate. The window is {@code metricsWindowSeconds} seconds, default 30. */
+    /** Sliding-window counter of claims; the {@code read_throughput_per_sec} metric reports its rate over the topic's metrics window. */
     protected final SlidingWindowCounter readThroughput;
+
+    /** The seconds over which the throughput metrics are averaged, where a binding names no window of its own. */
+    private final int metricsWindowSeconds;
     
     /**
-     * Creates a new AbstractTopicResource.
+     * Creates a new AbstractTopicResource. The base class reads no option; the implementation
+     * reads its options and passes the metrics window.
      *
      * @param name The resource name.
      * @param options The configuration options.
+     * @param metricsWindowSeconds the seconds over which the throughput metrics are averaged, as
+     *                             the implementation has read it from its options
      */
-    protected AbstractTopicResource(String name, Config options) {
+    protected AbstractTopicResource(String name, Config options, int metricsWindowSeconds) {
         super(name, options);
-        
-        // Initialize throughput metrics with configurable window
-        int metricsWindow = options.hasPath("metricsWindowSeconds")
-            ? options.getInt("metricsWindowSeconds")
-            : 30;  // Default: 30 seconds
-        this.writeThroughput = new SlidingWindowCounter(metricsWindow);
-        this.readThroughput = new SlidingWindowCounter(metricsWindow);
+        this.metricsWindowSeconds = metricsWindowSeconds;
+        this.writeThroughput = new SlidingWindowCounter(metricsWindowSeconds);
+        this.readThroughput = new SlidingWindowCounter(metricsWindowSeconds);
+    }
+
+    /**
+     * The window over which the throughput of this topic is averaged; a delegate takes it where its
+     * binding names no window of its own.
+     *
+     * @return the window in seconds
+     */
+    int metricsWindowSeconds() {
+        return metricsWindowSeconds;
     }
     
     /**

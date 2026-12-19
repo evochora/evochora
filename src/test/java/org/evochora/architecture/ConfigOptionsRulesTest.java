@@ -8,6 +8,7 @@ import org.evochora.util.ConfigReader;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -22,15 +23,19 @@ import com.typesafe.config.Config;
  * Keeps the classes that hold a component's options in one form.
  * <p>
  * A component reads its options through a class of its own, named after it and ending in
- * {@code Options}, which is built once at startup and fails there for an option that is missing.
+ * {@code Options}, which is built once at startup and fails there for an option that is missing
+ * and for one it does not know.
  * Such a class is recognised here by its name and by taking a {@link Config}. Each of them
  * <ul>
  *   <li>is not public: it belongs to the one component beside it,</li>
  *   <li>is built by a static method {@code fromConfig},</li>
  *   <li>reads the configuration only through {@link ConfigReader}, so that a missing option fails
- *       in the same way and with the same message everywhere. This holds for the types nested in
- *       it as well.</li>
+ *       in the same way and with the same message everywhere,</li>
+ *   <li>builds a {@link ConfigReader} only with a {@link ConfigReader.Keys} object that names the
+ *       keys its block knows, or obtains one for a nested block from {@link ConfigReader#block},
+ *       so that a key it does not know is rejected.</li>
  * </ul>
+ * The last two hold for the types nested in it as well.
  * A class that reads its configuration without such a class is not checked here.
  * <p>
  * The import options are those of {@link PackageDependencyRulesTest}, so that the classes are
@@ -56,6 +61,14 @@ class ConfigOptionsRulesTest {
         classes().that(areOptionsClassesOrNestedInOne())
                 .should(notCallTheConfigurationDirectly())
                 .because("ConfigReader fails for a missing option in the same way everywhere")
+                .check(classes);
+    }
+
+    @ArchTest
+    static void anOptionsClassRejectsTheKeysItDoesNotKnow(JavaClasses classes) {
+        classes().that(areOptionsClassesOrNestedInOne())
+                .should(buildTheConfigReaderOnlyWithTheKnownKeys())
+                .because("an options class rejects a key it does not know, through ConfigReader")
                 .check(classes);
     }
 
@@ -107,6 +120,21 @@ class ConfigOptionsRulesTest {
             public void check(JavaClass javaClass, ConditionEvents events) {
                 for (JavaMethodCall call : javaClass.getMethodCallsFromSelf()) {
                     if (call.getTargetOwner().isEquivalentTo(Config.class)) {
+                        events.add(violated(javaClass, call.getDescription()));
+                    }
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> buildTheConfigReaderOnlyWithTheKnownKeys() {
+        return new ArchCondition<>("build a ConfigReader only with the keys its block knows") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                for (JavaConstructorCall call : javaClass.getConstructorCallsFromSelf()) {
+                    if (call.getTargetOwner().isEquivalentTo(ConfigReader.class)
+                            && call.getTarget().getRawParameterTypes().stream()
+                                .noneMatch(type -> type.isEquivalentTo(ConfigReader.Keys.class))) {
                         events.add(violated(javaClass, call.getDescription()));
                     }
                 }

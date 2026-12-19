@@ -13,17 +13,17 @@ import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests that {@link InMemoryBlockingQueueOptions} reads every option of a queue resource, takes
- * none for granted and rejects a value outside its range.
+ * none for granted, rejects a value outside its range and rejects an option it does not know.
  */
 @Tag("unit")
 class InMemoryBlockingQueueOptionsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         capacity = 10
-        metricsWindowSeconds = 30
-        coalescingDelayMs = 500
-        disableTimestamps = true
-        estimatedBytesPerItem = 1024
+        metrics-window-seconds = 30
+        coalescing-delay-ms = 500
+        disable-timestamps = true
+        estimated-bytes-per-item = 1024
         """);
 
     @Test
@@ -38,8 +38,8 @@ class InMemoryBlockingQueueOptionsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"capacity", "metricsWindowSeconds", "coalescingDelayMs", "disableTimestamps",
-        "estimatedBytesPerItem"})
+    @ValueSource(strings = {"capacity", "metrics-window-seconds", "coalescing-delay-ms", "disable-timestamps",
+        "estimated-bytes-per-item"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> InMemoryBlockingQueueOptions.fromConfig("metadata-queue", COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)
@@ -56,11 +56,19 @@ class InMemoryBlockingQueueOptionsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"coalescingDelayMs", "estimatedBytesPerItem"})
+    @ValueSource(strings = {"coalescing-delay-ms", "estimated-bytes-per-item"})
     void aNegativeValueIsRejected(String option) {
         assertThatThrownBy(() -> InMemoryBlockingQueueOptions.fromConfig("metadata-queue",
                 ConfigFactory.parseString(option + " = -1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage(option + " cannot be negative for resource 'metadata-queue'.");
+    }
+
+    @Test
+    void anUnknownOptionIsNamed() {
+        assertThatThrownBy(() -> InMemoryBlockingQueueOptions.fromConfig("metadata-queue",
+                ConfigFactory.parseString("coalescingDelayMs = 1").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Queue resource 'metadata-queue': unknown setting 'coalescingDelayMs' (");
     }
 }

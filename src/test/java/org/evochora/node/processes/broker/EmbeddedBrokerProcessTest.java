@@ -158,7 +158,7 @@ class EmbeddedBrokerProcessTest {
         messagePattern = ".*PostOffice\\.getBinding.*\"this\\.postOffice\" is null.*")
     void shouldNeverGiveAMessageUp() throws Exception {
         Config withoutRedeliveryDelay = ConfigFactory.parseString("""
-            addressSettings { redeliveryDelayMs = 0, maxRedeliveryDelayMs = 0 }
+            address-settings { redelivery-delay-ms = 0, max-redelivery-delay-ms = 0 }
             """).withFallback(brokerOptions(0, "broker", false));
         EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), withoutRedeliveryDelay);
         process.start();
@@ -198,26 +198,26 @@ class EmbeddedBrokerProcessTest {
         String dataDirectory = testDir.getAbsolutePath().replace("\\", "/") + "/" + directory;
         return ConfigFactory.parseString("""
             enabled = true
-            serverId = %d
+            server-id = %d
             username = "tester"
             password = "secret"
             network { enabled = false }
-            dataDirectory = "%s"
-            persistenceEnabled = true
-            forceWritesToDisk = %b
-            maxDiskUsage = -1
-            journalRetention {
+            data-directory = "%s"
+            persistence-enabled = true
+            force-writes-to-disk = %b
+            max-disk-usage = -1
+            journal-retention {
                 enabled = %b
                 directory = "%s/history"
-                periodDays = 0
-                maxBytes = 0
+                period-days = 0
+                max-bytes = 0
             }
-            addressSettings {
-                redeliveryDelayMs = 5000
-                redeliveryMultiplier = 2.0
-                maxRedeliveryDelayMs = 300000
-                maxSizeBytes = 20971520
-                pageSizeBytes = 104857600
+            address-settings {
+                redelivery-delay-ms = 5000
+                redelivery-multiplier = 2.0
+                max-redelivery-delay-ms = 300000
+                max-size-bytes = 20971520
+                page-size-bytes = 104857600
             }
             """.formatted(serverId, dataDirectory, journalRetention, journalRetention, dataDirectory));
     }

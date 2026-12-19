@@ -20,25 +20,25 @@ import com.typesafe.config.ConfigFactory;
 class EmbeddedBrokerConfigurationTest {
 
     private static final Config OPTIONS = ConfigFactory.parseString("""
-        serverId = 4
+        server-id = 4
         username = "tester"
         password = "secret"
         network {
             enabled = false
         }
-        dataDirectory = "/tmp/evochora-broker-configuration-test"
-        persistenceEnabled = true
-        forceWritesToDisk = true
-        journalRetention {
+        data-directory = "/tmp/evochora-broker-configuration-test"
+        persistence-enabled = true
+        force-writes-to-disk = true
+        journal-retention {
             enabled = false
         }
-        maxDiskUsage = -1
-        addressSettings {
-            redeliveryDelayMs = 100
-            redeliveryMultiplier = 2.0
-            maxRedeliveryDelayMs = 5000
-            maxSizeBytes = 20971520
-            pageSizeBytes = 1048576
+        max-disk-usage = -1
+        address-settings {
+            redelivery-delay-ms = 100
+            redelivery-multiplier = 2.0
+            max-redelivery-delay-ms = 5000
+            max-size-bytes = 20971520
+            page-size-bytes = 1048576
         }
         """);
 
@@ -50,7 +50,7 @@ class EmbeddedBrokerConfigurationTest {
     @Test
     @DisplayName("A broker that forces its writes to disk waits for the disk in every one of Artemis' four places")
     void aBrokerThatForcesItsWritesWaitsForTheDiskEverywhere() throws Exception {
-        Configuration forcing = configurationWith("forceWritesToDisk = true");
+        Configuration forcing = configurationWith("force-writes-to-disk = true");
 
         assertThat(forcing.isJournalSyncNonTransactional()).isTrue();
         assertThat(forcing.isJournalSyncTransactional()).isTrue();
@@ -61,7 +61,7 @@ class EmbeddedBrokerConfigurationTest {
     @Test
     @DisplayName("A broker that does not force its writes to disk waits for the disk in none of them")
     void aBrokerThatDoesNotForceItsWritesWaitsNowhere() throws Exception {
-        Configuration notForcing = configurationWith("forceWritesToDisk = false");
+        Configuration notForcing = configurationWith("force-writes-to-disk = false");
 
         assertThat(notForcing.isJournalSyncNonTransactional()).isFalse();
         assertThat(notForcing.isJournalSyncTransactional()).isFalse();
@@ -73,11 +73,11 @@ class EmbeddedBrokerConfigurationTest {
     @DisplayName("Only a broker with journal retention gets a retention directory")
     void onlyABrokerWithJournalRetentionGetsARetentionDirectory() throws Exception {
         Configuration retaining = configurationWith("""
-            journalRetention {
+            journal-retention {
                 enabled = true
                 directory = "/tmp/evochora-broker-configuration-test/history"
-                periodDays = 0
-                maxBytes = 0
+                period-days = 0
+                max-bytes = 0
             }
             """);
 

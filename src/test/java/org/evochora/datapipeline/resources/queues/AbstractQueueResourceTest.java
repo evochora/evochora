@@ -28,7 +28,7 @@ import com.typesafe.config.ConfigFactory;
 @Tag("unit")
 class AbstractQueueResourceTest {
 
-    private static final Config OPTIONS = ConfigFactory.parseString("metricsWindowSeconds = 30");
+    private static final Config OPTIONS = ConfigFactory.parseString("metrics-window-seconds = 30");
 
     private final NullQueue<String> queue = new NullQueue<>("test-queue", OPTIONS);
 
@@ -66,7 +66,7 @@ class AbstractQueueResourceTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "soon"})
     void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) {
-        NullQueue<String> queue = new NullQueue<>("test-queue", ConfigFactory.parseString("metricsWindowSeconds = 30"));
+        NullQueue<String> queue = new NullQueue<>("test-queue", ConfigFactory.parseString("metrics-window-seconds = 30"));
         ResourceContext binding = new ResourceContext("test-service", "port", "queue-out", "test-queue",
             Map.of("metricsWindowSeconds", window));
 
@@ -79,11 +79,11 @@ class AbstractQueueResourceTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void theMetricsWindowHasToBePositive(int seconds) {
-        Config options = ConfigFactory.parseString("metricsWindowSeconds = " + seconds);
+        Config options = ConfigFactory.parseString("metrics-window-seconds = " + seconds);
 
         assertThatThrownBy(() -> new NullQueue<String>("test-queue", options))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("metricsWindowSeconds must be positive for resource 'test-queue'.");
+            .hasMessage("metrics-window-seconds must be positive for resource 'test-queue'.");
     }
 
     @Test

@@ -13,7 +13,7 @@ import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests that {@link JvmMemoryMonitorOptions} reads every option of a monitor resource, takes none
- * for granted and rejects a value outside its range.
+ * for granted, rejects a value outside its range and rejects an option it does not know.
  */
 @Tag("unit")
 class JvmMemoryMonitorOptionsTest {
@@ -57,5 +57,13 @@ class JvmMemoryMonitorOptionsTest {
                 ConfigFactory.parseString("gc-time-warn-threshold = " + threshold).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("gc-time-warn-threshold must lie between 0 and 1, both excluded, for resource 'jvm-memory'.");
+    }
+
+    @Test
+    void anUnknownOptionIsNamed() {
+        assertThatThrownBy(() -> JvmMemoryMonitorOptions.fromConfig("jvm-memory",
+                ConfigFactory.parseString("windowSeconds = 1").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("JVM memory monitor 'jvm-memory': unknown setting 'windowSeconds' (");
     }
 }

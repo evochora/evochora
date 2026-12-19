@@ -98,6 +98,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      *   <li>{@code claimTimeout} - Seconds before stuck message reassignment (default: 300, 0=disabled)</li>
      *   <li>{@code pollIntervalMs} - Milliseconds a reader pauses between two read attempts while
      *       waiting for a message (default: 500, must be positive)</li>
+     *   <li>{@code metricsWindowSeconds} - Seconds over which the throughput metrics are averaged,
+     *       where a binding names no window of its own (default: 30)</li>
      * </ul>
      *
      * @param name The resource name.
@@ -105,7 +107,9 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * @throws RuntimeException if database initialization fails.
      */
     public H2TopicResource(String name, Config options) {
-        super(name, options);
+        super(name, options, options.hasPath("metricsWindowSeconds")
+            ? options.getInt("metricsWindowSeconds")
+            : 30);
         
         // Get JDBC URL with variable expansion (same as H2Database)
         if (!options.hasPath("jdbcUrl")) {

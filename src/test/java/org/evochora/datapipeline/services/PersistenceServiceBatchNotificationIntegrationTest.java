@@ -194,10 +194,10 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                   options {
                     capacity = 1000
-                    metricsWindowSeconds = 30
-                    coalescingDelayMs = 0
-                    disableTimestamps = false
-                    estimatedBytesPerItem = 0
+                    metrics-window-seconds = 30
+                    coalescing-delay-ms = 0
+                    disable-timestamps = false
+                    estimated-bytes-per-item = 0
                   }
                 }
                 
@@ -205,10 +205,10 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                   options {
                     capacity = 10
-                    metricsWindowSeconds = 30
-                    coalescingDelayMs = 0
-                    disableTimestamps = false
-                    estimatedBytesPerItem = 0
+                    metrics-window-seconds = 30
+                    coalescing-delay-ms = 0
+                    disable-timestamps = false
+                    estimated-bytes-per-item = 0
                   }
                 }
                 
