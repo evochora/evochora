@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
-import org.evochora.cli.commands.CleanupCommand;
-import org.evochora.cli.commands.CompileCommand;
-import org.evochora.cli.commands.InspectCommand;
-import org.evochora.cli.commands.RenderVideoCommand;
+import org.evochora.cli.commands.cleanup.CleanupCommand;
+import org.evochora.cli.commands.compile.CompileCommand;
+import org.evochora.cli.commands.inspect.InspectCommand;
+import org.evochora.cli.commands.video.RenderVideoCommand;
 import org.evochora.cli.commands.node.NodeCommand;
 import org.evochora.cli.config.LoggingConfigurator;
 import org.slf4j.Logger;
