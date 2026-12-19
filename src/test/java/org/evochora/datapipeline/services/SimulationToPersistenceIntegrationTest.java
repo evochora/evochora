@@ -163,7 +163,7 @@ class SimulationToPersistenceIntegrationTest {
 
     private Config createIntegrationConfig() {
         return ConfigFactory.parseString("""
-            pipeline.services.simulation-engine.options {
+            services.simulation-engine.options {
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -177,10 +177,12 @@ class SimulationToPersistenceIntegrationTest {
                 }
             }
             """).withFallback(ConfigFactory.parseMap(Map.of(
-            "pipeline", Map.of(
                 // The tests start the services themselves; an automatic start would make
                 // their own start a second one.
-                "autoStart", false,
+                "startup", Map.of(
+                    "auto-start", false,
+                    "sequence", java.util.List.of("simulation-engine", "persistence-1")
+                ),
                 "resources", Map.of(
                     "storage-main", Map.of(
                         "className", "org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
@@ -262,11 +264,9 @@ class SimulationToPersistenceIntegrationTest {
                             "retryBackoffMs", 100
                         )
                     )
-                ),
-                "startupSequence", java.util.List.of("simulation-engine", "persistence-1")
-            )
+                )
         )).withFallback(ConfigFactory.parseString("""
-            pipeline.resources.batch-topic {
+            resources.batch-topic {
               className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
               options {
                 jdbcUrl = "jdbc:h2:mem:test-batch-topic-%s"
@@ -280,7 +280,7 @@ class SimulationToPersistenceIntegrationTest {
 
     private Config createMultiInstanceConfig() {
         Config baseConfig = createIntegrationConfig();
-        return baseConfig.withValue("pipeline.services.persistence-2",
+        return baseConfig.withValue("services.persistence-2",
             ConfigFactory.parseMap(Map.of(
                 "className", "org.evochora.datapipeline.services.PersistenceService",
                 "resources", Map.of(
@@ -296,8 +296,8 @@ class SimulationToPersistenceIntegrationTest {
                     "retryBackoffMs", 100
                 )
             )).root()
-        ).withValue("pipeline.startupSequence",
-            ConfigFactory.parseString("pipeline.startupSequence=[\"simulation-engine\", \"persistence-1\", \"persistence-2\"]").getValue("pipeline.startupSequence")
+        ).withValue("startup.sequence",
+            ConfigFactory.parseString("startup.sequence=[\"simulation-engine\", \"persistence-1\", \"persistence-2\"]").getValue("startup.sequence")
         );
     }
 }

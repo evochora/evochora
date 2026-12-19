@@ -69,9 +69,9 @@ public class NodeResumeCommand implements Callable<Integer> {
     /**
      * Builds the configuration layer that turns a node start into the continuation of a run.
      * <p>
-     * {@code pipeline.runId} names the run for the whole node — the engine's
+     * {@code shared.runId} names the run for the whole node — the engine's
      * {@code resume.runId} is a substitution of it, and every indexer inherits it as the run to
-     * index. {@code pipeline.autoStart} makes the node's service manager start the services rather
+     * index. {@code pipeline.startup.auto-start} makes the node's service manager start the services rather
      * than wait for the pipeline API, and {@code resume.enabled} tells the engine to restore a
      * checkpoint instead of seeding a new world.
      *
@@ -80,8 +80,8 @@ public class NodeResumeCommand implements Callable<Integer> {
      */
     Config overrides(final String targetRunId) {
         return ConfigFactory.parseString("""
-            pipeline.runId = %s
-            pipeline.autoStart = true
+            shared.runId = %s
+            pipeline.startup.auto-start = true
             pipeline.services."simulation-engine".options.resume.enabled = true
             pipeline.services."simulation-engine".resources.resumeStorage = %s
             """.formatted(ConfigUtil.quoteString(targetRunId), ConfigUtil.quoteString("storage-read:" + storageName)));

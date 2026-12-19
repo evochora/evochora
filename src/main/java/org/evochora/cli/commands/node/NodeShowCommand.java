@@ -47,14 +47,14 @@ public class NodeShowCommand implements Callable<Integer> {
     /**
      * Builds the configuration layer that keeps the pipeline services stopped.
      * <p>
-     * {@code pipeline.autoStart = false} is the only value: the node's processes are not governed
+     * {@code pipeline.startup.auto-start = false} is the only value: the node's processes are not governed
      * by it and start as they always do, so the HTTP server comes up and serves the database
      * while the service manager waits for the pipeline API that it never gets told to obey.
      *
      * @return an unresolved configuration to be placed above every other source
      */
     Config overrides() {
-        return ConfigFactory.parseString("pipeline.autoStart = false\n");
+        return ConfigFactory.parseString("pipeline.startup.auto-start = false\n");
     }
 
     /**

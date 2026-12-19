@@ -18,7 +18,7 @@ import com.typesafe.config.Config;
 /**
  * Cleans up storage directories for simulation runs.
  * <p>
- * Storage structure: {dataBaseDir}/storage/{runId}/
+ * Storage structure: {shared.data-directory}/storage/{runId}/
  */
 public class StorageCleaner {
 
@@ -32,8 +32,8 @@ public class StorageCleaner {
      * @param config application configuration
      */
     public StorageCleaner(Config config) {
-        String dataBaseDir = config.getString("pipeline.dataBaseDir");
-        this.storageDir = Path.of(dataBaseDir, "storage");
+        String dataDirectory = config.getString("shared.data-directory");
+        this.storageDir = Path.of(dataDirectory, "storage");
     }
 
     /**

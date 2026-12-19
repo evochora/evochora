@@ -152,21 +152,21 @@ public class NodeForkCommand implements Callable<Integer> {
      * configuration lists them.
      *
      * @param config the resolved configuration of the invocation
-     * @return the keys of the {@code profiles} block, empty when the block is absent
+     * @return the keys of the {@code shared.profiles} block, empty when the block is absent
      */
     private Set<String> profileNames(final Config config) {
-        return config.hasPath("profiles") ? config.getObject("profiles").keySet() : Set.of();
+        return config.hasPath("shared.profiles") ? config.getObject("shared.profiles").keySet() : Set.of();
     }
 
     /**
      * Builds the configuration layer that turns a node start into a fork of a run.
      * <p>
      * The parent run is named to the simulation engine alone, as {@code resume.runId}, and not as
-     * {@code pipeline.runId}: the fork is written under a new ID, and an indexer pinned to the
+     * {@code shared.runId}: the fork is written under a new ID, and an indexer pinned to the
      * parent would never see it. {@code resume.fork} carries the window, and
-     * {@code pipeline.autoStart} makes the node's service manager start the services.
+     * {@code pipeline.startup.auto-start} makes the node's service manager start the services.
      * <p>
-     * A profile is set as the substitution {@code ${profiles.<name>}}, which resolves against the
+     * A profile is set as the substitution {@code ${shared.profiles.<name>}}, which resolves against the
      * profiles of the configuration below this layer, and a sampling interval is merged over the
      * object that substitution stands for — both in one document, so that the more specific value
      * wins however the profile is composed.
@@ -176,7 +176,7 @@ public class NodeForkCommand implements Callable<Integer> {
      */
     Config overrides(final String parentRunId) {
         final StringBuilder document = new StringBuilder()
-            .append("pipeline.autoStart = true\n")
+            .append("pipeline.startup.auto-start = true\n")
             .append("pipeline.services.\"simulation-engine\".resources.resumeStorage = ")
             .append(ConfigUtil.quoteString("storage-read:" + storageName)).append("\n")
             .append("pipeline.services.\"simulation-engine\".options.resume {\n")
@@ -188,10 +188,10 @@ public class NodeForkCommand implements Callable<Integer> {
             .append("  }\n")
             .append("}\n");
         if (profile != null) {
-            document.append("pipeline.tuning = ${profiles.").append(ConfigUtil.quoteString(profile)).append("}\n");
+            document.append("shared.tuning = ${shared.profiles.").append(ConfigUtil.quoteString(profile)).append("}\n");
         }
         if (samplingInterval != null) {
-            document.append("pipeline.tuning.samplingInterval = ").append(samplingInterval).append("\n");
+            document.append("shared.tuning.samplingInterval = ").append(samplingInterval).append("\n");
         }
         return ConfigFactory.parseString(document.toString());
     }

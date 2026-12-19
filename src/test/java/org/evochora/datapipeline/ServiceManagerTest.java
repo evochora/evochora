@@ -36,40 +36,38 @@ public class ServiceManagerTest {
     private Config createTestConfig(boolean longRunning) {
         String maxMessages = longRunning ? "-1" : "10";
         return ConfigFactory.parseString(String.format("""
-            pipeline {
-              autoStart = false
-              startupSequence = ["consumer", "producer"]
-              resources {
-                "test-queue" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
-                }
-                "consumer-dlq" {
-                  className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
-                }
-                "consumer-idempotency-tracker" {
-                  className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
-                  options {
-                    maxKeys = 1000
-                    initialCapacity = 1000
-                  }
+            startup.auto-start = false
+            startup.sequence = ["consumer", "producer"]
+            resources {
+              "test-queue" {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+              }
+              "consumer-dlq" {
+                className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+              }
+              "consumer-idempotency-tracker" {
+                className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
+                options {
+                  maxKeys = 1000
+                  initialCapacity = 1000
                 }
               }
-              services {
-                producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources { output = "queue-out:test-queue?window=5" }
-                  options { intervalMs = 10, maxMessages = %s }
+            }
+            services {
+              producer {
+                className = "org.evochora.datapipeline.services.DummyProducerService"
+                resources { output = "queue-out:test-queue?window=5" }
+                options { intervalMs = 10, maxMessages = %s }
+              }
+              consumer {
+                className = "org.evochora.datapipeline.services.DummyConsumerService"
+                resources {
+                  input = "queue-in:test-queue"
+                  idempotencyTracker = "tracker:consumer-idempotency-tracker"
+                  dlq = "queue-out:consumer-dlq"
                 }
-                consumer {
-                  className = "org.evochora.datapipeline.services.DummyConsumerService"
-                  resources {
-                    input = "queue-in:test-queue"
-                    idempotencyTracker = "tracker:consumer-idempotency-tracker"
-                    dlq = "queue-out:consumer-dlq"
-                  }
-                  options { maxMessages = %s }
-                }
+                options { maxMessages = %s }
               }
             }
         """, maxMessages, maxMessages));
@@ -107,11 +105,9 @@ public class ServiceManagerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to create and start a new instance for service 'broken'\\.")
     void aServiceFailingToStartIsLoggedLeftWithoutAnInstanceAndTheOthersStartAllTheSame() {
         Config config = ConfigFactory.parseString("""
-            pipeline {
-              autoStart = true
-              startupSequence = ["consumer", "broken", "producer"]
-              services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService"
-            }
+            startup.auto-start = true
+            startup.sequence = ["consumer", "broken", "producer"]
+            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService"
         """).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -135,10 +131,8 @@ public class ServiceManagerTest {
     @Test
     void aSingleStartPassesADefectOnWithoutLoggingIt() {
         Config config = ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService"
-            }
+            startup.auto-start = false
+            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService"
         """).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -156,11 +150,9 @@ public class ServiceManagerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to create and start a new instance for service 'broken'\\.")
     void anErrorDuringAStartIsHandledLikeAnExceptionAndTheOthersStartAllTheSame() {
         Config config = ConfigFactory.parseString("""
-            pipeline {
-              autoStart = true
-              startupSequence = ["broken", "producer"]
-              services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService"
-            }
+            startup.auto-start = true
+            startup.sequence = ["broken", "producer"]
+            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService"
         """).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -215,10 +207,8 @@ public class ServiceManagerTest {
 
     private void assertOutOfMemoryAtStartLeavesTheServiceStopped(String serviceClass) {
         Config config = ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$%s"
-            }
+            startup.auto-start = false
+            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$%s"
         """.formatted(serviceClass)).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -307,17 +297,15 @@ public class ServiceManagerTest {
         BindingRecordingResource.BINDINGS.clear();
         BindingRecordingResource.resourceClosed = false;
         return ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              startupSequence = []
-              resources {
-                recorded { className = "org.evochora.datapipeline.ServiceManagerTest$BindingRecordingResource" }
-              }
-              services {
-                bound {
-                  className = "org.evochora.datapipeline.ServiceManagerTest$%s"
-                  resources { port = "any:recorded" }
-                }
+            startup.auto-start = false
+            startup.sequence = []
+            resources {
+              recorded { className = "org.evochora.datapipeline.ServiceManagerTest$BindingRecordingResource" }
+            }
+            services {
+              bound {
+                className = "org.evochora.datapipeline.ServiceManagerTest$%s"
+                resources { port = "any:recorded" }
               }
             }
             """.formatted(serviceClass));
@@ -369,11 +357,63 @@ public class ServiceManagerTest {
         }
     }
 
+    /**
+     * An environment whose count of cells no {@code int} can hold, even one whose product of
+     * dimensions overflows a {@code long}, is rejected by the simulation engine before anything is
+     * compiled or allocated, and the manager reports it as an error of the configuration.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Configuration error for service 'simulation-engine': "
+            + "Environment too large: more than 2147483647 cells\\. Reduce environment dimensions\\. "
+            + "Shape: \\[524256, 524256, 524256, 524256, 524256\\]")
+    void anEnvironmentTooLargeForTheEngineIsReportedAsAConfigurationError() {
+        ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
+            startup { auto-start = false, sequence = [] }
+            resources {
+              ticks {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+              }
+              metadata {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+              }
+            }
+            services {
+              "simulation-engine" {
+                className = "org.evochora.datapipeline.services.SimulationEngine"
+                resources { tickData = "queue-out:ticks", metadataOutput = "queue-out:metadata" }
+                options {
+                  environment { shape = [524256, 524256, 524256, 524256, 524256], topology = "TORUS" }
+                  organisms = [{ program = "never-compiled.evo" }]
+                  memory-estimate {
+                    organism-density-factor = 0.0001
+                    cell-occupancy = 0.5
+                    cell-changes-per-organism-tick = 0.1
+                    avg-call-stack-depth = 2
+                    avg-persistent-state-procedures = 8
+                    avg-data-stack-depth = 2
+                    avg-location-stack-depth = 1
+                    generation-ticks = 10000
+                    max-cells-per-organism = 20000
+                  }
+                }
+              }
+            }
+            """));
+        try {
+            sm.startService("simulation-engine");
+            assertEquals(IService.State.STOPPED, sm.getServiceStatus("simulation-engine").state());
+        } finally {
+            sm.shutdown();
+        }
+    }
+
     @Test
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to instantiate resource 'broken': cannot build broken\\. Skipping this resource\\.")
     void aResourceThatCannotBeBuiltIsSkippedWithItsMessageAndTheOthersAreBuilt() {
         Config config = ConfigFactory.parseString("""
-            pipeline.resources.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingResource"
+            resources.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingResource"
         """).withFallback(createTestConfig(false));
 
         ServiceManager sm = new ServiceManager(config);
@@ -393,7 +433,7 @@ public class ServiceManagerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to instantiate resource 'index-database': jdbcUrl names CACHE_SIZE, .*\\. Skipping this resource\\.")
     void aPipelineResourceThatCannotBeBuiltIsReportedInOneLineWithItsMessage() {
         Config config = ConfigFactory.parseString("""
-            pipeline.resources.index-database {
+            resources.index-database {
               className = "org.evochora.datapipeline.resources.database.H2Database"
               options.jdbcUrl = "jdbc:h2:mem:refused-%s;CACHE_SIZE=1024"
             }
@@ -512,42 +552,40 @@ public class ServiceManagerTest {
      */
     private Config createConfigWithServiceOutsideStartupSequence() {
         return ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              startupSequence = ["consumer", "producer"]
-              resources {
-                "test-queue" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
-                }
-                "consumer-dlq" {
-                  className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
-                }
-                "consumer-idempotency-tracker" {
-                  className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
-                  options { maxKeys = 1000, initialCapacity = 1000 }
-                }
+            startup.auto-start = false
+            startup.sequence = ["consumer", "producer"]
+            resources {
+              "test-queue" {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
-              services {
-                producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources { output = "queue-out:test-queue?window=5" }
-                  options { intervalMs = 10, maxMessages = -1 }
+              "consumer-dlq" {
+                className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+              }
+              "consumer-idempotency-tracker" {
+                className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
+                options { maxKeys = 1000, initialCapacity = 1000 }
+              }
+            }
+            services {
+              producer {
+                className = "org.evochora.datapipeline.services.DummyProducerService"
+                resources { output = "queue-out:test-queue?window=5" }
+                options { intervalMs = 10, maxMessages = -1 }
+              }
+              consumer {
+                className = "org.evochora.datapipeline.services.DummyConsumerService"
+                resources {
+                  input = "queue-in:test-queue"
+                  idempotencyTracker = "tracker:consumer-idempotency-tracker"
+                  dlq = "queue-out:consumer-dlq"
                 }
-                consumer {
-                  className = "org.evochora.datapipeline.services.DummyConsumerService"
-                  resources {
-                    input = "queue-in:test-queue"
-                    idempotencyTracker = "tracker:consumer-idempotency-tracker"
-                    dlq = "queue-out:consumer-dlq"
-                  }
-                  options { maxMessages = -1 }
-                }
-                "extra-producer" {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources { output = "queue-out:test-queue?window=5" }
-                  options { intervalMs = 10, maxMessages = -1 }
-                }
+                options { maxMessages = -1 }
+              }
+              "extra-producer" {
+                className = "org.evochora.datapipeline.services.DummyProducerService"
+                resources { output = "queue-out:test-queue?window=5" }
+                options { intervalMs = 10, maxMessages = -1 }
               }
             }
         """);
@@ -586,14 +624,12 @@ public class ServiceManagerTest {
     @Test
     void stopAllDoesNotWarnAboutAServiceThatStoppedByItselfInTheMeantime() {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              startupSequence = ["one-shot"]
-              resources {}
-              services {
-                one-shot {
-                  className = "org.evochora.datapipeline.SelfStoppingTestService"
-                }
+            startup.auto-start = false
+            startup.sequence = ["one-shot"]
+            resources {}
+            services {
+              one-shot {
+                className = "org.evochora.datapipeline.SelfStoppingTestService"
               }
             }
             """));
@@ -627,7 +663,9 @@ public class ServiceManagerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to build factory for service 'test': com\\.example\\.NonExistent\\. Skipping this service\\.")
     void testErrorHandling() {
         Config badResourceConfig = ConfigFactory.parseString("""
-             pipeline.services.test {
+             startup { auto-start = false, sequence = [] }
+             resources {}
+             services.test {
                className = "org.evochora.datapipeline.services.DummyConsumerService"
                resources.input = "queue-in:non-existent-queue"
              }
@@ -637,7 +675,9 @@ public class ServiceManagerTest {
         assertThrows(IllegalArgumentException.class, () -> sm1.getServiceStatus("test"));
 
         Config badClassConfig = ConfigFactory.parseString("""
-            pipeline.services.test {
+            startup { auto-start = false, sequence = [] }
+            resources {}
+            services.test {
               className = "com.example.NonExistent"
             }
         """);
@@ -775,22 +815,20 @@ public class ServiceManagerTest {
     @Test
     void aResourceSetToNullIsNotThere() {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              startupSequence = ["producer"]
-              resources {
-                "test-queue" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
-                }
-                gone = null
+            startup.auto-start = false
+            startup.sequence = ["producer"]
+            resources {
+              "test-queue" {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
-              services {
-                producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources { output = "queue-out:test-queue?window=5" }
-                  options { intervalMs = 10, maxMessages = 1 }
-                }
+              gone = null
+            }
+            services {
+              producer {
+                className = "org.evochora.datapipeline.services.DummyProducerService"
+                resources { output = "queue-out:test-queue?window=5" }
+                options { intervalMs = 10, maxMessages = 1 }
               }
             }
             """));
@@ -803,23 +841,21 @@ public class ServiceManagerTest {
     @Test
     void aServiceSetToNullIsNotThere() {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              startupSequence = ["producer"]
-              resources {
-                "test-queue" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
-                }
+            startup.auto-start = false
+            startup.sequence = ["producer"]
+            resources {
+              "test-queue" {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
-              services {
-                producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources { output = "queue-out:test-queue?window=5" }
-                  options { intervalMs = 10, maxMessages = 1 }
-                }
-                gone = null
+            }
+            services {
+              producer {
+                className = "org.evochora.datapipeline.services.DummyProducerService"
+                resources { output = "queue-out:test-queue?window=5" }
+                options { intervalMs = 10, maxMessages = 1 }
               }
+              gone = null
             }
             """));
 
@@ -835,24 +871,22 @@ public class ServiceManagerTest {
     @Test
     void aBindingSetToNullIsNotBound() {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
-            pipeline {
-              autoStart = false
-              startupSequence = ["producer"]
-              resources {
-                "test-queue" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
-                }
+            startup.auto-start = false
+            startup.sequence = ["producer"]
+            resources {
+              "test-queue" {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
-              services {
-                producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources {
-                    output = "queue-out:test-queue?window=5"
-                    gone = null
-                  }
-                  options { intervalMs = 10, maxMessages = -1 }
+            }
+            services {
+              producer {
+                className = "org.evochora.datapipeline.services.DummyProducerService"
+                resources {
+                  output = "queue-out:test-queue?window=5"
+                  gone = null
                 }
+                options { intervalMs = 10, maxMessages = -1 }
               }
             }
             """));

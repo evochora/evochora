@@ -105,7 +105,7 @@ class ShippedConfigurationTest {
         assertThat(h2ServerSettings(shippedConfig())).containsOnly(false);
 
         Config opened = ConfigLoader.resolve(new File("config/evochora.conf"),
-                ConfigFactory.parseString("pipeline.database.reachableFromNetwork = true"), (level, message) -> { });
+                ConfigFactory.parseString("shared.database.reachableFromNetwork = true"), (level, message) -> { });
         assertThat(h2ServerSettings(opened)).containsOnly(true);
     }
 

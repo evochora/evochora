@@ -126,7 +126,7 @@ RUNCONF="$OUT/run.conf"
 
 if $FORK; then
     # The run's storage resource, resolved in the configuration it was recorded with: its
-    # paths no longer depend on pipeline.dataBaseDir, which points into the output directory.
+    # paths no longer depend on shared.data-directory, which points into the output directory.
     SOURCE="$OUT/fork-source.json"
     ( cd "$ROOT" && java -cp "$CLASSES:$TREE/lib/*" org.evochora.tools.trace.ForkSource \
         "$FORK_CONFIG" "$FORK_STORAGE" "$SOURCE" ) || exit 1
@@ -139,7 +139,7 @@ fi
 
 {
     echo "include required(file(\"$CONF\"))"
-    echo "pipeline.dataBaseDir = \"$DATA\""
+    echo "shared.data-directory = \"$DATA\""
     echo "pipeline.services.trace-consumer.options.outputDir = \"$OUT\""
     echo "pipeline.services.simulation-engine.options.pauseTicks = [$PAUSE]"
     if $FORK; then

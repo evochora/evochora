@@ -35,7 +35,7 @@ import com.typesafe.config.Config;
  *       port = 8082
  *     }
  *     allowOthers = false
- *     database = ${pipeline.database}   # Required: its jdbcUrl
+ *     database = ${shared.database}   # Required: its jdbcUrl
  *     useSSL = false
  *     trace = false
  *   }

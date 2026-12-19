@@ -17,9 +17,9 @@ import com.typesafe.config.ConfigUtil;
  * <p>
  * The configuration is loaded the way the node loads it, with {@code reference.conf} below it,
  * and the named resource under {@code pipeline.resources} is written as a resolved JSON object:
- * substitutions such as {@code ${pipeline.dataBaseDir}} are replaced by their values, so the
+ * substitutions such as {@code ${shared.data-directory}} are replaced by their values, so the
  * definition keeps pointing at the run's storage when it is placed into a configuration whose
- * {@code pipeline.dataBaseDir} points elsewhere. The class name and every option are taken over
+ * {@code shared.data-directory} points elsewhere. The class name and every option are taken over
  * unchanged, whatever kind of storage the resource is.
  * <p>
  * Usage: {@code ForkSource <config file> <resource name> <output file>}. Exits with 1 and a message

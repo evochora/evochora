@@ -347,6 +347,10 @@ the keys of its block, and every other key is reported by name. It holds for one
 with freely chosen names, such as the flags of an organism or the content of a command, is read as
 it stands and is not checked against a list.
 
+A key that begins with `x-` is the writer's: no code reads it, and the check lets it pass in every
+block. It is the place for a value that several entries of one block refer to, such as the weights
+the mutation plugins of the engine share. Docker Compose does the same with its extension fields.
+
 A block that an options class reads refers to single values in `shared` and does not inherit a
 whole block from there: the block of a broker, for example, holds values for the broker process
 and for the resources that connect to it, and each of the two would otherwise receive the keys of

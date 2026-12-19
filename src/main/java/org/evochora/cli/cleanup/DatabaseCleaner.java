@@ -48,7 +48,7 @@ public class DatabaseCleaner {
      * @param config application configuration
      */
     public DatabaseCleaner(Config config) {
-        Config dbConfig = config.getConfig("pipeline.database");
+        Config dbConfig = config.getConfig("shared.database");
         this.jdbcUrl = dbConfig.getString("jdbcUrl");
         this.username = dbConfig.getString("username");
         this.password = dbConfig.getString("password");

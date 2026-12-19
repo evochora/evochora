@@ -24,10 +24,10 @@ import com.typesafe.config.Config;
  *     batch-topic {
  *       init {
  *         className = "org.evochora.datapipeline.resources.database.H2Initializer"
- *         options = ${pipeline.database}
+ *         options = ${shared.database}
  *       }
  *       className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
- *       options = ${pipeline.database} { ... }
+ *       options = ${shared.database} { ... }
  *     }
  *   }
  * }

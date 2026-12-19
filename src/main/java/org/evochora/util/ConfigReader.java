@@ -1,5 +1,6 @@
 package org.evochora.util;
 
+import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
@@ -18,7 +19,10 @@ import com.typesafe.config.Config;
  * a message that names the key, where it was set and the keys the block knows. The check holds for
  * the keys directly in the block. An options class builds its reader this way and reads a nested
  * block through {@link #block(String, Keys)}, which checks the keys of that block in the same way;
- * its keys are then single keys. A reader built without known keys checks no key, and a key given
+ * its keys are then single keys. A nested block whose keys are names the user chooses is taken as
+ * it stands through {@link #freeBlock(String)}. A key that begins with {@code x-} passes every check:
+ * it belongs to whoever writes the configuration and holds a value of theirs that several entries of
+ * the block refer to, and no code reads it. A reader built without known keys checks no key, and a key given
  * to it may also be a path into a nested block, such as {@code memory-estimate.cell-occupancy}.
  * <p>
  * A setting whose value is {@code null} counts as missing.
@@ -26,6 +30,9 @@ import com.typesafe.config.Config;
  * <strong>Thread Safety:</strong> immutable.
  */
 public final class ConfigReader {
+
+    /** The beginning of a key that belongs to whoever writes the configuration and passes every check. */
+    private static final String WRITER_KEY_PREFIX = "x-";
 
     private final String owner;
     private final String pathPrefix;
@@ -52,8 +59,8 @@ public final class ConfigReader {
      * @param config the configuration the settings are read from; must not be null
      * @param knownKeys the keys the block may hold directly; must not be null
      * @throws IllegalArgumentException if the block holds a key that is not one of
-     *                                  {@code knownKeys}, a key whose value is {@code null}
-     *                                  included; the message names the component, the first such
+     *                                  {@code knownKeys} and does not begin with {@code x-}, a key
+     *                                  whose value is {@code null} included; the message names the component, the first such
      *                                  key in sorted order, where it was set and the known keys
      */
     public ConfigReader(String owner, Config config, Keys knownKeys) {
@@ -76,7 +83,8 @@ public final class ConfigReader {
      * @param knownKeys the keys the nested block may hold directly; must not be null
      * @return the reader of the nested block
      * @throws IllegalArgumentException if the block is missing or {@code null}, or if it holds a
-     *                                  key that is not one of {@code knownKeys}; the message names
+     *                                  key that is not one of {@code knownKeys} and does not begin
+     *                                  with {@code x-}; the message names
      *                                  the component and the setting
      * @throws com.typesafe.config.ConfigException.WrongType if the value under the key is not a
      *                                                       block
@@ -178,9 +186,40 @@ public final class ConfigReader {
         return config.getString(key);
     }
 
+    /**
+     * Reads a required list of strings. An empty list is a value like any other.
+     *
+     * @param key the key of the setting
+     * @return the value of the setting
+     * @throws IllegalArgumentException if the setting is missing; the message names the component
+     *                                  and the setting
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a list of strings
+     */
+    public List<String> requiredStringList(String key) {
+        require(key);
+        return config.getStringList(key);
+    }
+
+    /**
+     * Returns the block under a key as it stands, for a block whose keys are names the user
+     * chooses, such as the names of the services of a pipeline. The reader does not look into
+     * the block: its keys are not checked, and what it holds is read by whoever receives it.
+     *
+     * @param key the key of the block
+     * @return the block; it may be empty
+     * @throws IllegalArgumentException if the block is missing or {@code null}; the message names
+     *                                  the component and the setting
+     * @throws com.typesafe.config.ConfigException.WrongType if the value under the key is not a
+     *                                                       block
+     */
+    public Config freeBlock(String key) {
+        require(key);
+        return config.getConfig(key);
+    }
+
     private void checkKeys(Keys knownKeys) {
         for (String key : new TreeSet<>(config.root().keySet())) {
-            if (!knownKeys.keys.contains(key)) {
+            if (!knownKeys.keys.contains(key) && !key.startsWith(WRITER_KEY_PREFIX)) {
                 throw new IllegalArgumentException(owner + ": unknown setting '" + pathOf(key) + "' ("
                     + config.root().get(key).origin().description() + "). Known settings: "
                     + String.join(", ", knownKeys.keys));

@@ -45,39 +45,37 @@ class DummyWriterReaderIntegrationTest {
         String rootDirectory = tempDir.toAbsolutePath().toString().replace("\\", "\\\\");
 
         String configString = String.format("""
-            pipeline {
-              autoStart = false // We will start manually
-              resources {
-                "storage-main" {
-                  className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                  options { rootDirectory = "%s" }
-                }
+            startup.auto-start = false // We will start manually
+            resources {
+              "storage-main" {
+                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                options { rootDirectory = "%s" }
               }
-              services {
-                "dummy-writer" {
-                  className = "org.evochora.datapipeline.services.DummyWriterService"
-                  resources { storage = "storage-write:storage-main" }
-                  options {
-                    intervalMs = 1
-                    chunksPerWrite = %d
-                    ticksPerChunk = 10
-                    maxWrites = %d
-                    keyPrefix = "integration_test"
-                  }
-                }
-                "dummy-reader" {
-                  className = "org.evochora.datapipeline.services.DummyReaderService"
-                  resources { storage = "storage-read:storage-main" }
-                  options {
-                    keyPrefix = "integration_test"
-                    intervalMs = 10 // Polls frequently
-                    validateData = true
-                  }
-                }
-              }
-              // Define explicit startup sequence for clarity
-              startupSequence = ["dummy-writer", "dummy-reader"]
             }
+            services {
+              "dummy-writer" {
+                className = "org.evochora.datapipeline.services.DummyWriterService"
+                resources { storage = "storage-write:storage-main" }
+                options {
+                  intervalMs = 1
+                  chunksPerWrite = %d
+                  ticksPerChunk = 10
+                  maxWrites = %d
+                  keyPrefix = "integration_test"
+                }
+              }
+              "dummy-reader" {
+                className = "org.evochora.datapipeline.services.DummyReaderService"
+                resources { storage = "storage-read:storage-main" }
+                options {
+                  keyPrefix = "integration_test"
+                  intervalMs = 10 // Polls frequently
+                  validateData = true
+                }
+              }
+            }
+            // Define explicit startup sequence for clarity
+            startup.sequence = ["dummy-writer", "dummy-reader"]
             """, rootDirectory, chunksPerWrite, maxWrites);
 
         Config config = ConfigFactory.parseString(configString);

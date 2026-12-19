@@ -57,10 +57,10 @@ class AnalyticsCleanerTest {
      */
     private Config config() {
         return ConfigFactory.parseMap(Map.of(
-            "pipeline.dataBaseDir", dir.toString(),
-            "pipeline.database.jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
-            "pipeline.database.username", "sa",
-            "pipeline.database.password", "",
+            "shared.data-directory", dir.toString(),
+            "shared.database.jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
+            "shared.database.username", "sa",
+            "shared.database.password", "",
             "node.processes.topic-broker.options.data-directory", dir.resolve("topic").toString(),
             "pipeline.resources.analytics-store", Map.of(
                 "className", DuckDbAnalyticsResource.class.getName(),

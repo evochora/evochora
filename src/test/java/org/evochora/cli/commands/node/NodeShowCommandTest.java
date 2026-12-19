@@ -39,7 +39,7 @@ class NodeShowCommandTest {
 
         Config overrides = command.overrides();
 
-        assertThat(overrides.getBoolean("pipeline.autoStart")).isFalse();
+        assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isFalse();
         assertThat(overrides.entrySet()).hasSize(1);
     }
 
@@ -52,7 +52,7 @@ class NodeShowCommandTest {
             .withFallback(ConfigFactory.defaultReferenceUnresolved())
             .resolve();
 
-        assertThat(config.getBoolean("pipeline.autoStart")).isFalse();
+        assertThat(config.getBoolean("pipeline.startup.auto-start")).isFalse();
         assertThat(config.getString("node.processes.http.options.network.host")).isNotBlank();
         assertThat(config.getInt("node.processes.http.options.network.port")).isPositive();
     }

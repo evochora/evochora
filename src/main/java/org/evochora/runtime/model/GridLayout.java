@@ -108,18 +108,26 @@ final class GridLayout {
         }
 
         this.tileStrides = new int[dimensions];
+        // Compared with the bound after each factor: a product of an int and a count of tiles that
+        // fits an int fits a long, so the product never overflows before it is compared
         long tiles = 1L;
         for (int i = dimensions - 1; i >= 0; i--) {
             tileStrides[i] = (int) tiles;
             tiles *= tileCounts[i];
+            if (tiles > Integer.MAX_VALUE) {
+                throw tooLarge(shape);
+            }
         }
         long cells = tiles << cellsPerTileShift;
-        if (tiles > Integer.MAX_VALUE || cells > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException("World too large: " + cells
-                    + " cells exceeds Integer.MAX_VALUE (2.1 billion). Reduce environment dimensions. Shape: "
-                    + Arrays.toString(shape));
+        if (cells > Integer.MAX_VALUE) {
+            throw tooLarge(shape);
         }
         this.totalCells = (int) cells;
+    }
+
+    private static IllegalArgumentException tooLarge(int[] shape) {
+        return new IllegalArgumentException("Environment too large: more than " + Integer.MAX_VALUE
+                + " cells. Reduce environment dimensions. Shape: " + Arrays.toString(shape));
     }
 
     /**

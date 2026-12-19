@@ -41,9 +41,9 @@ class MissingDataCleanupTest {
     void databaseCleaner_createsNoDatabase() {
         Path databaseDir = tempDir.resolve("database");
         Config config = ConfigFactory.parseMap(Map.of(
-            "pipeline.database.jdbcUrl", "jdbc:h2:" + databaseDir.resolve("indexdb").toAbsolutePath(),
-            "pipeline.database.username", "sa",
-            "pipeline.database.password", ""));
+            "shared.database.jdbcUrl", "jdbc:h2:" + databaseDir.resolve("indexdb").toAbsolutePath(),
+            "shared.database.username", "sa",
+            "shared.database.password", ""));
         DatabaseCleaner cleaner = new DatabaseCleaner(config);
         StringWriter output = new StringWriter();
 
@@ -67,9 +67,9 @@ class MissingDataCleanupTest {
             statement.execute("CREATE SCHEMA \"SIM_20260117_22042059_D59177FC_1EBA_4CE8_85A6_36BD2032E3CB\"");
         }
         Config config = ConfigFactory.parseMap(Map.of(
-            "pipeline.database.jdbcUrl", jdbcUrl,
-            "pipeline.database.username", "sa",
-            "pipeline.database.password", ""));
+            "shared.database.jdbcUrl", jdbcUrl,
+            "shared.database.username", "sa",
+            "shared.database.password", ""));
 
         assertThat(new DatabaseCleaner(config).listRunIds())
             .containsExactly("20260117-22042059-d59177fc-1eba-4ce8-85a6-36bd2032e3cb");

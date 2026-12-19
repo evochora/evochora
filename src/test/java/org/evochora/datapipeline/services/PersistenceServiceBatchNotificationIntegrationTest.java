@@ -178,117 +178,115 @@ class PersistenceServiceBatchNotificationIntegrationTest {
         String topicJdbcUrl = "jdbc:h2:mem:test-batch-notification-" + UUID.randomUUID();
         
         String hoconConfig = String.format("""
-            pipeline {
-              autoStart = false
-              startupSequence = ["simulation-engine", "persistence-1"]
-              
-              resources {
-                tick-storage {
-                  className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                  options {
-                    rootDirectory = "%s"
-                  }
-                }
-                
-                raw-tick-data {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options {
-                    capacity = 1000
-                    metrics-window-seconds = 30
-                    coalescing-delay-ms = 0
-                    disable-timestamps = false
-                    estimated-bytes-per-item = 0
-                  }
-                }
-                
-                context-data {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options {
-                    capacity = 10
-                    metrics-window-seconds = 30
-                    coalescing-delay-ms = 0
-                    disable-timestamps = false
-                    estimated-bytes-per-item = 0
-                  }
-                }
-                
-                batch-topic {
-                  className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
-                  options {
-                    jdbcUrl = "%s"
-                    username = "sa"
-                    password = ""
-                    claimTimeout = 300
-                  }
+            startup.auto-start = false
+            startup.sequence = ["simulation-engine", "persistence-1"]
+            
+            resources {
+              tick-storage {
+                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                options {
+                  rootDirectory = "%s"
                 }
               }
               
-              services {
-                simulation-engine {
-                  className = "org.evochora.datapipeline.services.SimulationEngine"
-                  resources {
-                    tickData = "queue-out:raw-tick-data"
-                    metadataOutput = "queue-out:context-data"
-                  }
-                  options {
-                    runtime {
-                      organism {
-                        max-energy = 32767
-                        max-entropy = 8191
-                        error-penalty-cost = 500
-                      }
-                      thermodynamics {
-                        default: {
-                          className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-                          options: { base-energy = 1, base-entropy = 1 }
-                        }
-                        overrides: {
-                          instructions: {}
-                          families: {}
-                        }
-                      }
-                    }
-                    samplingInterval = 10
-                    seed = 42
-                    memory-estimate {
-                        organism-density-factor = 0.0001
-                        cell-occupancy = 0.5
-                        cell-changes-per-organism-tick = 0.1
-                        avg-call-stack-depth = 2
-                        avg-persistent-state-procedures = 8
-                        avg-data-stack-depth = 2
-                        avg-location-stack-depth = 1
-                        generation-ticks = 10000
-                        max-cells-per-organism = 20000
-                    }
-                    environment {
-                      shape = [64, 32]
-                      topology = "TORUS"
-                    }
-                    organisms = [
-                      {
-                        program = "%s"
-                        initialEnergy = 10000
-                        placement {
-                          positions = [5, 5]
-                        }
-                      }
-                    ]
-                    plugins = []
-                  }
+              raw-tick-data {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options {
+                  capacity = 1000
+                  metrics-window-seconds = 30
+                  coalescing-delay-ms = 0
+                  disable-timestamps = false
+                  estimated-bytes-per-item = 0
                 }
-                
-                persistence-1 {
-                  className = "org.evochora.datapipeline.services.PersistenceService"
-                  resources {
-                    input = "queue-in:raw-tick-data"
-                    storage = "storage-write:tick-storage"
-                    topic = "topic-write:batch-topic"
+              }
+              
+              context-data {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options {
+                  capacity = 10
+                  metrics-window-seconds = 30
+                  coalescing-delay-ms = 0
+                  disable-timestamps = false
+                  estimated-bytes-per-item = 0
+                }
+              }
+              
+              batch-topic {
+                className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+                options {
+                  jdbcUrl = "%s"
+                  username = "sa"
+                  password = ""
+                  claimTimeout = 300
+                }
+              }
+            }
+            
+            services {
+              simulation-engine {
+                className = "org.evochora.datapipeline.services.SimulationEngine"
+                resources {
+                  tickData = "queue-out:raw-tick-data"
+                  metadataOutput = "queue-out:context-data"
+                }
+                options {
+                  runtime {
+                    organism {
+                      max-energy = 32767
+                      max-entropy = 8191
+                      error-penalty-cost = 500
+                    }
+                    thermodynamics {
+                      default: {
+                        className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+                        options: { base-energy = 1, base-entropy = 1 }
+                      }
+                      overrides: {
+                        instructions: {}
+                        families: {}
+                      }
+                    }
                   }
-                  options {
-                    maxBatchSize = 100
-                    batchTimeoutSeconds = 2
+                  samplingInterval = 10
+                  seed = 42
+                  memory-estimate {
+                      organism-density-factor = 0.0001
+                      cell-occupancy = 0.5
+                      cell-changes-per-organism-tick = 0.1
+                      avg-call-stack-depth = 2
+                      avg-persistent-state-procedures = 8
+                      avg-data-stack-depth = 2
+                      avg-location-stack-depth = 1
+                      generation-ticks = 10000
+                      max-cells-per-organism = 20000
                   }
+                  environment {
+                    shape = [64, 32]
+                    topology = "TORUS"
+                  }
+                  organisms = [
+                    {
+                      program = "%s"
+                      initialEnergy = 10000
+                      placement {
+                        positions = [5, 5]
+                      }
+                    }
+                  ]
+                  plugins = []
+                }
+              }
+              
+              persistence-1 {
+                className = "org.evochora.datapipeline.services.PersistenceService"
+                resources {
+                  input = "queue-in:raw-tick-data"
+                  storage = "storage-write:tick-storage"
+                  topic = "topic-write:batch-topic"
+                }
+                options {
+                  maxBatchSize = 100
+                  batchTimeoutSeconds = 2
                 }
               }
             }
@@ -305,7 +303,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
         Config baseConfig = createConfigWithTopic();
         
         // Add persistence-2 service
-        return baseConfig.withValue("pipeline.services.persistence-2",
+        return baseConfig.withValue("services.persistence-2",
             ConfigFactory.parseMap(Map.of(
                 "className", "org.evochora.datapipeline.services.PersistenceService",
                 "resources", Map.of(
@@ -318,8 +316,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                     "batchTimeoutSeconds", 2
                 )
             )).root()
-        ).withValue("pipeline.startupSequence",
-            ConfigFactory.parseString("pipeline.startupSequence=[\"simulation-engine\", \"persistence-1\", \"persistence-2\"]").getValue("pipeline.startupSequence")
+        ).withValue("startup.sequence",
+            ConfigFactory.parseString("startup.sequence=[\"simulation-engine\", \"persistence-1\", \"persistence-2\"]").getValue("startup.sequence")
         );
     }
 }

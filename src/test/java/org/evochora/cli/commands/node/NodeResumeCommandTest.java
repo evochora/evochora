@@ -39,8 +39,8 @@ class NodeResumeCommandTest {
 
         Config overrides = command.overrides("20260101-12000000-a-run");
 
-        assertThat(overrides.getString("pipeline.runId")).isEqualTo("20260101-12000000-a-run");
-        assertThat(overrides.getBoolean("pipeline.autoStart")).isTrue();
+        assertThat(overrides.getString("shared.runId")).isEqualTo("20260101-12000000-a-run");
+        assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
         assertThat(overrides.getBoolean("pipeline.services.simulation-engine.options.resume.enabled")).isTrue();
     }
 
@@ -50,8 +50,8 @@ class NodeResumeCommandTest {
 
         Config overrides = command.overrides("odd\"id # with = \\ and ${braces}");
 
-        assertThat(overrides.getString("pipeline.runId")).isEqualTo("odd\"id # with = \\ and ${braces}");
-        assertThat(overrides.getBoolean("pipeline.autoStart")).isTrue();
+        assertThat(overrides.getString("shared.runId")).isEqualTo("odd\"id # with = \\ and ${braces}");
+        assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
     }
 
     @Test
@@ -64,7 +64,7 @@ class NodeResumeCommandTest {
             .isEqualTo("20260101-12000000-a-run");
         assertThat(config.getString("pipeline.services.environment-indexer-1.options.runId"))
             .isEqualTo("20260101-12000000-a-run");
-        assertThat(config.getBoolean("pipeline.autoStart")).isTrue();
+        assertThat(config.getBoolean("pipeline.startup.auto-start")).isTrue();
         assertThat(config.getString("pipeline.services.simulation-engine.resources.resumeStorage"))
             .isEqualTo("storage-read:tick-storage");
     }

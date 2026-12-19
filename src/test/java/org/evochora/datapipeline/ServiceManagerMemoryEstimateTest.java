@@ -117,40 +117,38 @@ class ServiceManagerMemoryEstimateTest {
     /** A pipeline with one service that runs until it is stopped and the given services started. */
     private static Config pipeline(String estimatingResources, String startupSequence) {
         return ConfigFactory.parseString("""
-            pipeline {
-              autoStart = true
-              startupSequence = %s
-              resources {
-                "test-queue" {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
-                }
-                %s
+            startup.auto-start = true
+            startup.sequence = %s
+            resources {
+              "test-queue" {
+                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                options { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
-              services {
-                producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
-                  resources { output = "queue-out:test-queue" }
-                  options { intervalMs = 60000, maxMessages = -1 }
-                }
-                simulation {
-                  className = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
-                }
-                "simulation-engine" {
-                  className = "org.evochora.datapipeline.services.SimulationEngine"
-                  options {
-                    environment { shape = [32, 32] }
-                    memory-estimate {
-                        organism-density-factor = 0.0001
-                        cell-occupancy = 0.5
-                        cell-changes-per-organism-tick = 0.1
-                        avg-call-stack-depth = 2
-                        avg-persistent-state-procedures = 8
-                        avg-data-stack-depth = 2
-                        avg-location-stack-depth = 1
-                        generation-ticks = 10000
-                        max-cells-per-organism = 20000
-                    }
+              %s
+            }
+            services {
+              producer {
+                className = "org.evochora.datapipeline.services.DummyProducerService"
+                resources { output = "queue-out:test-queue" }
+                options { intervalMs = 60000, maxMessages = -1 }
+              }
+              simulation {
+                className = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
+              }
+              "simulation-engine" {
+                className = "org.evochora.datapipeline.services.SimulationEngine"
+                options {
+                  environment { shape = [32, 32] }
+                  memory-estimate {
+                      organism-density-factor = 0.0001
+                      cell-occupancy = 0.5
+                      cell-changes-per-organism-tick = 0.1
+                      avg-call-stack-depth = 2
+                      avg-persistent-state-procedures = 8
+                      avg-data-stack-depth = 2
+                      avg-location-stack-depth = 1
+                      generation-ticks = 10000
+                      max-cells-per-organism = 20000
                   }
                 }
               }

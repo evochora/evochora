@@ -47,12 +47,12 @@ class NodeForkCommandTest {
 
         Config overrides = command.overrides(PARENT_RUN);
 
-        assertThat(overrides.getBoolean("pipeline.autoStart")).isTrue();
+        assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
         assertThat(overrides.getBoolean(ENGINE_OPTIONS + ".resume.enabled")).isTrue();
         assertThat(overrides.getString(ENGINE_OPTIONS + ".resume.runId")).isEqualTo(PARENT_RUN);
         assertThat(overrides.getLong(ENGINE_OPTIONS + ".resume.fork.fromTick")).isEqualTo(1000L);
         assertThat(overrides.getLong(ENGINE_OPTIONS + ".resume.fork.toTick")).isEqualTo(2000L);
-        assertThat(overrides.hasPath("pipeline.runId")).isFalse();
+        assertThat(overrides.hasPath("shared.runId")).isFalse();
     }
 
     @Test
@@ -94,8 +94,8 @@ class NodeForkCommandTest {
 
         Config config = resolve(command.overrides(PARENT_RUN));
 
-        int profileSamplingInterval = config.getInt("profiles.sampled.samplingInterval");
-        assertThat(config.getInt("pipeline.tuning.samplingInterval")).isEqualTo(profileSamplingInterval);
+        int profileSamplingInterval = config.getInt("shared.profiles.sampled.samplingInterval");
+        assertThat(config.getInt("shared.tuning.samplingInterval")).isEqualTo(profileSamplingInterval);
         assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(profileSamplingInterval);
     }
 
@@ -106,10 +106,10 @@ class NodeForkCommandTest {
 
         Config config = resolve(command.overrides(PARENT_RUN));
 
-        assertThat(config.getInt("pipeline.tuning.samplingInterval")).isEqualTo(3);
+        assertThat(config.getInt("shared.tuning.samplingInterval")).isEqualTo(3);
         assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(3);
-        assertThat(config.getInt("pipeline.tuning.snapshotInterval"))
-            .isEqualTo(config.getInt("profiles.sparse.snapshotInterval"));
+        assertThat(config.getInt("shared.tuning.snapshotInterval"))
+            .isEqualTo(config.getInt("shared.profiles.sparse.snapshotInterval"));
     }
 
     @Test
@@ -158,7 +158,7 @@ class NodeForkCommandTest {
     void anUnknownProfileIsRefusedWithTheNamesThatExist() {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "dense");
-        Config config = ConfigFactory.parseString("profiles { detailed {}, sampled {}, sparse {} }");
+        Config config = ConfigFactory.parseString("shared.profiles { detailed {}, sampled {}, sparse {} }");
 
         assertThat(command.profileError(config))
             .contains("dense")
@@ -171,7 +171,7 @@ class NodeForkCommandTest {
     void aKnownProfileIsAccepted() {
         NodeForkCommand command = CommandLine.populateCommand(
             new NodeForkCommand(), "--from", "0", "--to", "10", "--profile", "sampled");
-        Config config = ConfigFactory.parseString("profiles { detailed {}, sampled {} }");
+        Config config = ConfigFactory.parseString("shared.profiles { detailed {}, sampled {} }");
 
         assertThat(command.profileError(config)).isNull();
     }

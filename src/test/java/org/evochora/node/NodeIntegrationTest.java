@@ -49,8 +49,10 @@ class NodeIntegrationTest {
     // @formatter:off
     private static final String TEST_CONFIG = """
             pipeline {
-              autoStart = false
-              startupSequence = ["test-producer", "test-consumer"]
+              startup {
+                auto-start = false
+                sequence = ["test-producer", "test-consumer"]
+              }
 
               resources {
                 test-queue {

@@ -46,7 +46,8 @@ import com.typesafe.config.ConfigValueType;
 /**
  * Owns the life cycle of the pipeline's services and binds them to the resources they work with.
  * <p>
- * The manager is built from the {@code pipeline} section of a configuration. It instantiates every
+ * The manager is built from the block {@code pipeline} of the configuration and reads nothing
+ * outside it; {@link ServiceManagerOptions} reads the block. It instantiates every
  * declared resource once, builds one factory per declared service, and — unless auto-start is
  * switched off — starts the services named in the startup sequence. A service exists as an object
  * only from a successful {@link #startService(String)} until the next start of the same name;
@@ -61,8 +62,8 @@ import com.typesafe.config.ConfigValueType;
  * <p>
  * <strong>Failure to start.</strong> A start that fails leaves the service without an instance,
  * reported as {@link IService.State#STOPPED}. A recognised reason — insufficient memory, a program
- * that does not compile, a checkpoint that cannot be resumed from, a rejected configuration, a
- * world too large for a Java array — is logged with an explanation. Any other failure, exception
+ * that does not compile, a checkpoint that cannot be resumed from, a rejected configuration — is
+ * logged with an explanation. Any other failure, exception
  * or {@link Error}, is a defect and passed on as a {@link ServiceStartException}; the start of all
  * services logs it with its stack trace and starts the ones after it all the same.
  * <p>
@@ -83,7 +84,6 @@ public class ServiceManager implements IMonitorable {
 
     private static final Logger log = LoggerFactory.getLogger(ServiceManager.class);
 
-    private final Config pipelineConfig;
     private final Map<String, IServiceFactory> serviceFactories = new ConcurrentHashMap<>();
     // Contains all service instances (RUNNING, PAUSED, STOPPED, ERROR)
     // Services are removed only on explicit restart or during shutdown
@@ -98,7 +98,8 @@ public class ServiceManager implements IMonitorable {
     private volatile ISimulationSource simulationSource;
 
     /**
-     * Builds the manager from a configuration and, unless told otherwise, brings the pipeline up.
+     * Builds the manager from the block {@code pipeline} and, unless told otherwise, brings the
+     * pipeline up.
      * <p>
      * In this order: the resource initializers declared in {@code init} blocks are run — before any
      * resource class is loaded, because some drivers read system properties at load time and each
@@ -109,41 +110,37 @@ public class ServiceManager implements IMonitorable {
      * for instance — is unknown to the manager from then on: it cannot be started and does not
      * appear among the reported statuses.
      * <p>
-     * If {@code autoStart} is absent or true and a non-empty {@code startupSequence} is configured,
-     * the services it names are started in that order before the constructor returns, and a memory
+     * If {@code startup.auto-start} is true and {@code startup.sequence} is not empty, the services
+     * it names are started in that order before the constructor returns, and a memory
      * estimate for the running pipeline is logged afterwards when a simulation runs among them. A
      * service that fails to start is logged, and the services after it are started all the same.
      * Otherwise nothing is started and the services wait for {@link #startAll()} or
      * {@link #startService(String)}.
      *
-     * @param rootConfig configuration holding a {@code pipeline} section; nothing outside that
-     *                   section is read
-     * @throws IllegalArgumentException if the configuration has no {@code pipeline} section
+     * @param pipelineConfig the block {@code pipeline}, holding {@code startup}, {@code resources}
+     *                       and {@code services}
+     * @throws IllegalArgumentException if a setting of the block is missing or unknown; the message
+     *                                  names it
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting of {@code startup} has the
+     *                                                       wrong type, or {@code resources} or
+     *                                                       {@code services} is not a block
      */
-    public ServiceManager(Config rootConfig) {
-        this.pipelineConfig = loadPipelineConfig(rootConfig);
+    public ServiceManager(Config pipelineConfig) {
+        ServiceManagerOptions options = ServiceManagerOptions.fromConfig(pipelineConfig);
         log.debug("Initializing ServiceManager...");
 
         // Run resource initializers BEFORE loading any resource classes
         // This allows initializers to set system properties that drivers read at load time
-        runResourceInitializers(this.pipelineConfig);
+        runResourceInitializers(options.resources());
 
-        instantiateResources(this.pipelineConfig);
-        buildServiceFactories(this.pipelineConfig);
+        instantiateResources(options.resources());
+        buildServiceFactories(options.services());
 
-        if (pipelineConfig.hasPath("startupSequence")) {
-            this.startupSequence = pipelineConfig.getStringList("startupSequence");
-        } else {
-            this.startupSequence = Collections.emptyList();
-        }
+        this.startupSequence = options.startupSequence();
 
         log.debug("ServiceManager initialized with {} resources and {} service factories.", resources.size(), serviceFactories.size());
 
-        // Auto-start services if configured
-        boolean autoStart = pipelineConfig.hasPath("autoStart")
-                ? pipelineConfig.getBoolean("autoStart")
-                : true; // default to true for production readiness
-
+        boolean autoStart = options.autoStart();
         if (autoStart && !this.startupSequence.isEmpty()) {
             log.debug("\u001B[34m========== Service Startup ==========\u001B[0m");
             startAllInternal();
@@ -156,13 +153,6 @@ public class ServiceManager implements IMonitorable {
         } else {
             log.debug("No startup sequence defined. Services must be started manually via API.");
         }
-    }
-
-    private Config loadPipelineConfig(Config rootConfig) {
-        if (!rootConfig.hasPath("pipeline")) {
-            throw new IllegalArgumentException("Configuration must contain 'pipeline' section");
-        }
-        return rootConfig.getConfig("pipeline");
     }
 
     /**
@@ -179,15 +169,9 @@ public class ServiceManager implements IMonitorable {
      *   <li>Instantiates and runs each initializer</li>
      * </ol>
      *
-     * @param config The pipeline configuration
+     * @param resourcesConfig the definitions of the resources, keyed by their names
      */
-    private void runResourceInitializers(Config config) {
-        if (!config.hasPath("resources")) {
-            return;
-        }
-
-        Config resourcesConfig = config.getConfig("resources");
-        
+    private void runResourceInitializers(Config resourcesConfig) {
         // Collect and deduplicate initializers by className
         Map<String, Config> initializersByClass = new LinkedHashMap<>();
         
@@ -253,13 +237,8 @@ public class ServiceManager implements IMonitorable {
         }
     }
 
-    private void instantiateResources(Config config) {
-        if (!config.hasPath("resources")) {
-            log.debug("No resources configured.");
-            return;
-        }
+    private void instantiateResources(Config resourcesConfig) {
         log.debug("\u001B[34m========== Resource Initialization ==========\u001B[0m");
-        Config resourcesConfig = config.getConfig("resources");
         for (String resourceName : resourcesConfig.root().keySet()) {
             if (isSetToNull(resourcesConfig, resourceName)) {
                 log.debug("Resource '{}' is set to null and is not instantiated.", resourceName);
@@ -289,13 +268,8 @@ public class ServiceManager implements IMonitorable {
         }
     }
 
-    private void buildServiceFactories(Config config) {
-        if (!config.hasPath("services")) {
-            log.debug("No services configured.");
-            return;
-        }
+    private void buildServiceFactories(Config servicesConfig) {
         log.debug("\u001B[34m========== Service Initialization ==========\u001B[0m");
-        Config servicesConfig = config.getConfig("services");
         for (String serviceName : servicesConfig.root().keySet()) {
             if (isSetToNull(servicesConfig, serviceName)) {
                 log.debug("Service '{}' is set to null and gets no factory.", serviceName);
@@ -666,7 +640,7 @@ public class ServiceManager implements IMonitorable {
      * manager reports through {@link #getActiveRunId()}.
      * <p>
      * Insufficient memory, a program that does not compile, a checkpoint that cannot be resumed
-     * from, a rejected configuration and a world too large for a Java array are logged with an
+     * from and a rejected configuration are logged with an
      * explanation and not passed on. Any other failure, exception or {@link Error}, is a defect and
      * passed on, unlogged, to whoever handles it. In each case the service is left without an
      * instance and is reported as {@link IService.State#STOPPED} afterwards.
@@ -798,28 +772,12 @@ public class ServiceManager implements IMonitorable {
                 return;
             }
 
-            // Check if this is a configuration error (IllegalArgumentException, ConfigException, or
-            // NegativeArraySizeException)
+            // Check if this is a configuration error (IllegalArgumentException or ConfigException)
             if (cause instanceof IllegalArgumentException || cause instanceof com.typesafe.config.ConfigException) {
                 String errorMsg = "Configuration error for service '" + name + "': " + cause.getMessage();
                 log.error(errorMsg);
                 // Don't throw - just log and return. Service remains in stopped state.
                 return;
-            }
-
-            if (cause instanceof NegativeArraySizeException && name.equals("simulation-engine") && pipelineConfig.hasPath("services.simulation-engine.options.environment.shape")) {
-                try {
-                    List<Integer> shape = pipelineConfig.getIntList("services.simulation-engine.options.environment.shape");
-                    long totalCells = shape.stream().mapToLong(Integer::longValue).reduce(1L, (a, b) -> a * b);
-                    String errorMsg = "Configuration error for service '" + name + "': World size " + shape +
-                        " is too large (" + String.format("%,d", totalCells) + " cells). Java arrays are limited to " +
-                        String.format("%,d", Integer.MAX_VALUE) + " elements. Reduce world dimensions.";
-                    log.error(errorMsg);
-                    return;
-                } catch (Exception ex) {
-                    log.error("Configuration error for service '{}': World dimensions cause integer overflow. Reduce world size.", name);
-                    return;
-                }
             }
 
             // Any other cause is unknown to the manager: a defect, passed on for whoever handles it

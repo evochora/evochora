@@ -94,7 +94,7 @@ class ConfigLoaderTest {
     void loadDefaults_shouldReturnValidConfig() {
         Config config = ConfigLoader.loadDefaults();
 
-        assertEquals(1, config.getInt("profiles.detailed.samplingInterval"),
+        assertEquals(1, config.getInt("shared.profiles.detailed.samplingInterval"),
                 "The classpath defaults carry the profiles from reference.conf");
     }
 
@@ -127,32 +127,32 @@ class ConfigLoaderTest {
     @Test
     @DisplayName("Profile override should propagate through substitution chain to downstream services")
     void loadFromFile_profileOverrideShouldPropagateToServices() {
-        Config userConfig = ConfigFactory.parseString("pipeline.tuning = ${profiles.sampled}");
+        Config userConfig = ConfigFactory.parseString("shared.tuning = ${shared.profiles.sampled}");
         Config config = ConfigFactory.systemProperties()
                 .withFallback(userConfig)
                 .withFallback(ConfigFactory.defaultReferenceUnresolved())
                 .resolve();
 
         // Read profile values as source of truth (not hardcoded — profile values may change)
-        int profileSamplingInterval = config.getInt("profiles.sampled.samplingInterval");
-        int profileInsertBatchSize = config.getInt("profiles.sampled.insertBatchSize");
-        int profileFlushTimeoutMs = config.getInt("profiles.sampled.flushTimeoutMs");
-        int profileMaxBatchSize = config.getInt("profiles.sampled.maxBatchSize");
-        int profileBatchTimeoutSeconds = config.getInt("profiles.sampled.batchTimeoutSeconds");
+        int profileSamplingInterval = config.getInt("shared.profiles.sampled.samplingInterval");
+        int profileInsertBatchSize = config.getInt("shared.profiles.sampled.insertBatchSize");
+        int profileFlushTimeoutMs = config.getInt("shared.profiles.sampled.flushTimeoutMs");
+        int profileMaxBatchSize = config.getInt("shared.profiles.sampled.maxBatchSize");
+        int profileBatchTimeoutSeconds = config.getInt("shared.profiles.sampled.batchTimeoutSeconds");
 
         // Tuning level: profile values applied
-        assertEquals(profileSamplingInterval, config.getInt("pipeline.tuning.samplingInterval"));
-        assertEquals(profileInsertBatchSize, config.getInt("pipeline.tuning.insertBatchSize"));
-        assertEquals(profileFlushTimeoutMs, config.getInt("pipeline.tuning.flushTimeoutMs"));
+        assertEquals(profileSamplingInterval, config.getInt("shared.tuning.samplingInterval"));
+        assertEquals(profileInsertBatchSize, config.getInt("shared.tuning.insertBatchSize"));
+        assertEquals(profileFlushTimeoutMs, config.getInt("shared.tuning.flushTimeoutMs"));
 
-        // Downstream: simulation-engine picks up tuning via ${pipeline.tuning.xxx}
+        // Downstream: simulation-engine picks up tuning via ${shared.tuning.xxx}
         assertEquals(profileSamplingInterval, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
 
-        // Downstream: persistence-service picks up tuning via ${pipeline.tuning.xxx}
+        // Downstream: persistence-service picks up tuning via ${shared.tuning.xxx}
         assertEquals(profileMaxBatchSize, config.getInt("pipeline.services.persistence-service-1.options.maxBatchSize"));
         assertEquals(profileBatchTimeoutSeconds, config.getInt("pipeline.services.persistence-service-1.options.batchTimeoutSeconds"));
 
-        // Downstream: indexer picks up tuning via ${pipeline.tuning.xxx}
+        // Downstream: indexer picks up tuning via ${shared.tuning.xxx}
         assertEquals(profileInsertBatchSize, config.getInt("pipeline.services.environment-indexer-1.options.insertBatchSize"));
     }
 
@@ -170,9 +170,9 @@ class ConfigLoaderTest {
     }
 
     @Test
-    @DisplayName("Override of pipeline.runId should reach the simulation engine's resume.runId")
+    @DisplayName("Override of shared.runId should reach the simulation engine's resume.runId")
     void loadFromFile_runIdOverrideShouldReachResumeRunId() {
-        Config overrides = ConfigFactory.parseString("pipeline.runId = \"20260101-12000000-abc\"");
+        Config overrides = ConfigFactory.parseString("shared.runId = \"20260101-12000000-abc\"");
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
@@ -183,12 +183,12 @@ class ConfigLoaderTest {
     @Test
     @DisplayName("Profile substitution in the override layer should reach downstream services")
     void loadFromFile_profileSubstitutionInOverrideShouldReachServices() {
-        Config overrides = ConfigFactory.parseString("pipeline.tuning = ${profiles.sampled}");
+        Config overrides = ConfigFactory.parseString("shared.tuning = ${shared.profiles.sampled}");
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
-        int profileSamplingInterval = config.getInt("profiles.sampled.samplingInterval");
-        assertEquals(profileSamplingInterval, config.getInt("pipeline.tuning.samplingInterval"));
+        int profileSamplingInterval = config.getInt("shared.profiles.sampled.samplingInterval");
+        assertEquals(profileSamplingInterval, config.getInt("shared.tuning.samplingInterval"));
         assertEquals(profileSamplingInterval,
                 config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
     }
@@ -197,27 +197,27 @@ class ConfigLoaderTest {
     @DisplayName("Sampling interval set on top of a profile should win over the profile's value")
     void loadFromFile_samplingIntervalShouldWinOverProfileInSameOverrideDocument() {
         Config overrides = ConfigFactory.parseString("""
-                pipeline.tuning = ${profiles.sampled}
-                pipeline.tuning.samplingInterval = 7
+                shared.tuning = ${shared.profiles.sampled}
+                shared.tuning.samplingInterval = 7
                 """);
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
-        assertEquals(7, config.getInt("pipeline.tuning.samplingInterval"));
+        assertEquals(7, config.getInt("shared.tuning.samplingInterval"));
         assertEquals(7, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
         // The rest of the profile still applies
-        assertEquals(config.getInt("profiles.sampled.snapshotInterval"),
-                config.getInt("pipeline.tuning.snapshotInterval"));
+        assertEquals(config.getInt("shared.profiles.sampled.snapshotInterval"),
+                config.getInt("shared.tuning.snapshotInterval"));
     }
 
     @Test
     @DisplayName("Sampling interval alone should win over the configured tuning profile")
     void loadFromFile_samplingIntervalWithoutProfileShouldWinOverConfiguredProfile() {
-        Config overrides = ConfigFactory.parseString("pipeline.tuning.samplingInterval = 13");
+        Config overrides = ConfigFactory.parseString("shared.tuning.samplingInterval = 13");
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
-        assertEquals(13, config.getInt("pipeline.tuning.samplingInterval"));
+        assertEquals(13, config.getInt("shared.tuning.samplingInterval"));
         assertEquals(13, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
     }
 
@@ -306,8 +306,8 @@ class ConfigLoaderTest {
         Config config = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
 
         assertEquals(absolute, config.getString(ConfigLoader.HOME_KEY));
-        assertTrue(new File(config.getString("pipeline.dataBaseDir")).isAbsolute(),
-            "pipeline.dataBaseDir is relative: " + config.getString("pipeline.dataBaseDir"));
+        assertTrue(new File(config.getString("shared.data-directory")).isAbsolute(),
+            "shared.data-directory is relative: " + config.getString("shared.data-directory"));
         assertTrue(messages.contains("Project: " + absolute), "Messages: " + messages);
         assertTrue(messages.contains("Project directory taken from -Devochora.home"), "Messages: " + messages);
     }
@@ -325,18 +325,18 @@ class ConfigLoaderTest {
     }
 
     @Test
-    @DisplayName("project-directory set in a file moves the data and the base directory of the source roots with it")
+    @DisplayName("shared.project-directory set in a file moves the data and the base directory of the source roots with it")
     void resolve_projectDirectoryMovesWhatDerivesFromIt(@TempDir Path dir) throws IOException {
         Path elsewhere = dir.resolve("elsewhere");
         Path file = dir.resolve("experiment.conf");
-        Files.writeString(file, "project-directory = \"" + elsewhere.toString().replace("\\", "/") + "\"\n");
+        Files.writeString(file, "shared.project-directory = \"" + elsewhere.toString().replace("\\", "/") + "\"\n");
         System.setProperty(ConfigLoader.HOME_KEY, dir.toString());
         ConfigFactory.invalidateCaches();
 
         Config config = ConfigLoader.resolve(file.toFile(), (level, message) -> { });
 
         String moved = elsewhere.toString().replace("\\", "/");
-        assertEquals(moved + "/data", config.getString("pipeline.dataBaseDir"));
+        assertEquals(moved + "/data", config.getString("shared.data-directory"));
         assertEquals(moved, config.getString("pipeline.services.simulation-engine.options.compiler.base-directory"));
     }
 

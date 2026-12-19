@@ -1,7 +1,6 @@
 package org.evochora.node.processes.pipeline;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IServiceProvider;
@@ -17,16 +16,12 @@ import java.util.Map;
  * <p>This wrapper ensures that ServiceManager is properly started and stopped as part of
  * the Node's process lifecycle, fixing the issue where services were not shut down gracefully.</p>
  *
- * <p>Configuration structure (placed under node.processes.pipeline):</p>
+ * <p>Configuration structure (placed under node.processes.pipeline): its options are the block
+ * {@code pipeline}, handed to the {@link ServiceManager} as they are.</p>
  * <pre>
  * pipeline {
  *   className = "org.evochora.node.processes.pipeline.ServiceManagerProcess"
- *   options {
- *     autoStart = true
- *     startupSequence = [...]
- *     resources { ... }
- *     services { ... }
- *   }
+ *   options = ${pipeline}
  * }
  * </pre>
  */
@@ -41,24 +36,19 @@ public class ServiceManagerProcess extends AbstractProcess implements IServicePr
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param options The pipeline configuration (resources, services, etc.).
+     * @param options The block {@code pipeline}: {@code startup}, {@code resources} and {@code services}.
      */
     public ServiceManagerProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
         super(processName, dependencies, options);
 
-        // Create a root config that wraps the options under "pipeline" key
-        // This maintains compatibility with ServiceManager's existing constructor
-        final Config rootConfig = ConfigFactory.empty()
-            .withValue("pipeline", options.root());
-
-        this.serviceManager = new ServiceManager(rootConfig);
+        this.serviceManager = new ServiceManager(options);
         LOGGER.debug("ServiceManagerProcess '{}' initialized.", processName);
     }
 
     @Override
     public void start() {
         LOGGER.debug("ServiceManagerProcess '{}' start() called. ServiceManager handles auto-start internally.", processName);
-        // ServiceManager auto-starts services in its constructor if autoStart=true
+        // ServiceManager auto-starts services in its constructor if startup.auto-start is true
         // No explicit action needed here
     }
 

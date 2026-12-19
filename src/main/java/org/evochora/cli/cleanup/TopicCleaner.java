@@ -45,8 +45,8 @@ public class TopicCleaner {
         if (config.hasPath("node.processes.topic-broker.options.data-directory")) {
             this.dataDirectory = config.getString("node.processes.topic-broker.options.data-directory");
         } else {
-            String dataBaseDir = config.getString("pipeline.dataBaseDir");
-            this.dataDirectory = dataBaseDir + "/topic";
+            String sharedDataDirectory = config.getString("shared.data-directory");
+            this.dataDirectory = sharedDataDirectory + "/topic";
         }
     }
 

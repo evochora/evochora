@@ -232,7 +232,28 @@ class GridLayoutTest {
     void rejectsAWorldThatAnIntCannotIndex() {
         assertThatThrownBy(() -> layout(new int[]{65536, 65536}, true, 32))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("World too large");
+                .hasMessageContaining("Environment too large: more than " + Integer.MAX_VALUE + " cells");
+    }
+
+    /** Shapes whose product of tile counts does not fit a {@code long}. */
+    static Stream<Arguments> shapesWhoseTileProductOverflowsALong() {
+        return Stream.of(
+                Arguments.of((Object) new int[]{524256, 524256, 524256, 524256, 524256}),
+                Arguments.of((Object) new int[]{46400, 46400, 46400, 46400, 46400, 46400})
+        );
+    }
+
+    /**
+     * The product of the tile counts is compared with the bound before it can overflow, so a shape
+     * whose product would wrap round to a small or negative number is rejected like any other shape
+     * an {@code int} cannot index.
+     */
+    @ParameterizedTest
+    @MethodSource("shapesWhoseTileProductOverflowsALong")
+    void rejectsAnEnvironmentWhoseTileProductOverflowsALong(int[] shape) {
+        assertThatThrownBy(() -> layout(shape, true, 32))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Environment too large: more than " + Integer.MAX_VALUE + " cells");
     }
 
     // -----------------------------------------------------------------------------------------

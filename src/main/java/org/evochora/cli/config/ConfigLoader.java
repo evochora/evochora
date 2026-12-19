@@ -32,7 +32,7 @@ import java.security.ProtectionDomain;
  * <p>
  * Uses {@link ConfigFactory#defaultReferenceUnresolved()} to defer substitution resolution
  * until after all layers are composed. This ensures that user overrides of values referenced
- * by substitutions (e.g., {@code pipeline.tuning.samplingInterval}) propagate correctly to
+ * by substitutions (e.g., {@code shared.tuning.samplingInterval}) propagate correctly to
  * all downstream references in {@code reference.conf}.
  *
  * @see #resolve(File, ConfigMessageHandler) for the standard 4-level config file discovery cascade
@@ -164,10 +164,10 @@ public final class ConfigLoader {
      * so a value given there wins over the system properties, the environment, the user
      * configuration file and {@code reference.conf} alike. The overrides are merged before
      * substitutions are resolved, which has two consequences: a value they set is seen by every
-     * {@code ${...}} reference to it further down (an override of {@code pipeline.runId} reaches
+     * {@code ${...}} reference to it further down (an override of {@code shared.runId} reaches
      * {@code pipeline.services.simulation-engine.options.resume.runId}), and the overrides may
      * themselves carry substitutions that point into the lower layers (setting
-     * {@code pipeline.tuning = ${profiles.sampled}} selects a profile defined in
+     * {@code shared.tuning = ${shared.profiles.sampled}} selects a profile defined in
      * {@code reference.conf}).
      * <p>
      * The overrides must therefore be <em>unresolved</em>, as

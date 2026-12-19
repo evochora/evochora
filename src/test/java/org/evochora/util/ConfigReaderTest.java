@@ -153,6 +153,87 @@ class ConfigReaderTest {
     }
 
     @Test
+    void aKeyBeginningWithXHyphenIsAcceptedWithAnyValueInTheBlockAndInANestedBlock() {
+        Config config = ConfigFactory.parseString("""
+            flag = true
+            x-shared-size = 4
+            x-shared-block { size = 4 }
+            block {
+              nested = 7
+              x-own-size = 5
+              x-own-block { size = 5 }
+            }
+            """);
+
+        ConfigReader strict = new ConfigReader("Broker 'queue'", config, keys("flag", "block"));
+
+        assertThat(strict.requiredBoolean("flag")).isTrue();
+        assertThat(strict.block("block", keys("nested")).requiredInt("nested")).isEqualTo(7);
+    }
+
+    @Test
+    void aKeyThatContainsXHyphenElsewhereOrBeginsWithXAloneIsRejected() {
+        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'",
+                ConfigFactory.parseString("size-x-1 = 1"), keys("flag")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'size-x-1' (");
+        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'",
+                ConfigFactory.parseString("xsize = 1"), keys("flag")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'xsize' (");
+        ConfigReader outer = new ConfigReader("Broker 'queue'",
+                ConfigFactory.parseString("block { nested = 7, xnested = 1 }"), keys("block"));
+        assertThatThrownBy(() -> outer.block("block", keys("nested")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'block.xnested' (");
+    }
+
+    @Test
+    void readsARequiredListOfStringsAndAcceptsAnEmptyOne() {
+        ConfigReader lists = new ConfigReader("Pipeline", ConfigFactory.parseString("""
+            names = [a, b]
+            none = []
+            unset = null
+            """));
+
+        assertThat(lists.requiredStringList("names")).containsExactly("a", "b");
+        assertThat(lists.requiredStringList("none")).isEmpty();
+        assertThatThrownBy(() -> lists.requiredStringList("absent"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'absent' is missing");
+        assertThatThrownBy(() -> lists.requiredStringList("unset"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'unset' is missing");
+    }
+
+    @Test
+    void aFreeBlockIsReturnedAsItStandsWithoutCheckingItsKeys() {
+        Config config = ConfigFactory.parseString("""
+            services { any-name { className = x }, other { } }
+            empty { }
+            """);
+        ConfigReader strict = new ConfigReader("Pipeline", config, keys("services", "empty"));
+
+        assertThat(strict.freeBlock("services").root().keySet()).containsExactlyInAnyOrder("any-name", "other");
+        assertThat(strict.freeBlock("services").getString("any-name.className")).isEqualTo("x");
+        assertThat(strict.freeBlock("empty").isEmpty()).isTrue();
+    }
+
+    @Test
+    void aMissingFreeBlockFailsLikeAMissingSetting() {
+        ConfigReader nested = new ConfigReader("Pipeline", ConfigFactory.parseString("""
+            outer { unset = null }
+            """), keys("outer")).block("outer", keys("unset", "absent"));
+
+        assertThatThrownBy(() -> nested.freeBlock("absent"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'outer.absent' is missing");
+        assertThatThrownBy(() -> nested.freeBlock("unset"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'outer.unset' is missing");
+    }
+
+    @Test
     void aReaderWithoutKnownKeysAcceptsAnyKey() {
         ConfigReader lenient = new ConfigReader("Broker 'queue'", ConfigFactory.parseString("anything = 1"));
 
