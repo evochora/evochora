@@ -1,6 +1,7 @@
 package org.evochora.cli.commands.cleanup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -14,6 +15,7 @@ import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.resources.analytics.AnalyticsStoreOptions;
 import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigValueFactory;
 
 /**
  * The cleanup removes the analytics data of a run from the analytics store, beside the storage it
@@ -72,8 +75,17 @@ class AnalyticsCleanerTest {
             "password", ""));
     }
 
+    /** The cleanup on the given resources, with its options read as the command reads them. */
+    private CleanupService service(Config resources) {
+        CleanupCommandOptions options = CleanupCommandOptions.fromConfig("Command 'cleanup'", ConfigFactory.empty()
+            .withValue("resources", resources.root())
+            .withValue("data-directory", ConfigValueFactory.fromAnyRef(dir.toString()))
+            .withValue("database", databaseBlock().root()));
+        return new CleanupService(options.resources(), options.definitions(), options.dataDirectory(), options.database());
+    }
+
     private CleanupService.CleanupResult cleanup(boolean force, StringWriter output) throws Exception {
-        return new CleanupService(resources(), dir.toString(), databaseBlock())
+        return service(resources())
             .cleanup(OLD_RUN, false, true, false, false, true, force, new PrintWriter(output));
     }
 
@@ -108,11 +120,22 @@ class AnalyticsCleanerTest {
     }
 
     @Test
+    void aResourceWhoseClassIsNotFoundIsReportedWithTheMessageOfAResourceThatCannotBeBuilt() {
+        Config resources = ConfigFactory.parseString("missing { className = org.example.NoResource, options {} }")
+            .withFallback(resources());
+
+        assertThatThrownBy(() -> service(resources)
+                .cleanup(OLD_RUN, false, false, false, false, true, false, new PrintWriter(new StringWriter())))
+            .isInstanceOf(ResourceBuildException.class)
+            .hasMessage("resource 'missing' cannot be built: class org.example.NoResource is not found");
+    }
+
+    @Test
     void withoutAnAnalyticsResourceTheAreaSaysThatNoneIsConfigured() throws Exception {
         Config resources = resources().withoutPath("analytics-store");
         StringWriter output = new StringWriter();
 
-        CleanupService.CleanupResult result = new CleanupService(resources, dir.toString(), databaseBlock())
+        CleanupService.CleanupResult result = service(resources)
             .cleanup(OLD_RUN, false, false, false, false, true, true, new PrintWriter(output));
 
         assertThat(result.analytics()).isEmpty();

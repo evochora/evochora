@@ -3,7 +3,7 @@ package org.evochora.cli.commands.node;
 import java.util.Set;
 
 import org.evochora.cli.commands.AbstractSubcommand;
-import org.evochora.cli.commands.CliResourceFactory;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -83,23 +83,21 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
             throw wrongCall(profileError);
         }
 
-        if (storageName != null && !CliResourceFactory.isDefined(storageName, options.resources())) {
-            throw wrongCall("--storage: " + CliResourceFactory.unknownResource(storageName, options.resources()));
-        }
-        final String storage = storageName != null ? storageName : options.storage();
+        final ResourceDefinition storage = storageName == null ? options.storage()
+            : options.resources().definition(storageName)
+                .orElseThrow(() -> wrongCall("--storage: " + options.resources().unknown(storageName)));
 
         final String parentRunId;
         try {
             parentRunId = runId != null
-                ? RunLookup.existing(options.resources(), storage, runId)
-                : RunLookup.newest(options.resources(), storage);
+                ? RunLookup.existing(storage, runId)
+                : RunLookup.newest(storage);
         } catch (Exception e) {
             err().println(e.getMessage());
             return 1;
         }
 
-        NodeLauncher.start(command(), optionsWith(overrides(parentRunId, storage)).node());
-        return NodeLauncher.awaitShutdown();
+        return NodeLauncher.run(command(), optionsWith(overrides(parentRunId, storage.name())).node());
     }
 
     /**

@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import org.evochora.cli.commands.CommandResources;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
@@ -25,9 +27,11 @@ import com.typesafe.config.ConfigValue;
  * <p>
  * The keys of {@code resources} are the names of the resources of the pipeline, and those of
  * {@code profiles} the names of the recording profiles. The block {@code node} is the block the node is
- * built from. All three blocks are taken as a whole; what can be checked of them when the command
- * line starts is checked: the option {@code storage} names an entry of {@code resources}, and
- * {@code node} holds the {@code processes} the node starts.
+ * built from. Of {@code resources}, only the entry the option {@code storage} names is read, when
+ * the command line starts, and the one {@code --storage} names when a command is carried out; no
+ * other entry is read. {@code profiles} and {@code node} are taken as a whole; what can be checked of
+ * {@code node} when the command line starts is checked: it holds the {@code processes} the node
+ * starts.
  * <p>
  * The keys of {@code switches} and {@code commands} are the names the switches and the commands
  * are called by, and each entry under them is read as a {@link SwitchEntry} or a
@@ -38,8 +42,9 @@ import com.typesafe.config.ConfigValue;
  *
  * @param resources the definitions of the resources of the pipeline, keyed by their names; may be
  *                  empty
- * @param storage the name of the storage in which {@code node resume} and {@code node fork} look
- *                for a run when {@code --storage} is not given; an entry of {@code resources}
+ * @param storage the definition of the storage in which {@code node resume} and {@code node fork}
+ *                look for a run when {@code --storage} is not given, the entry of {@code resources}
+ *                the option {@code storage} names
  * @param profiles the recording profiles {@code node fork} may name with {@code --profile}, keyed by
  *                 their names; may be empty
  * @param node the block {@code node} the node is built from
@@ -50,7 +55,7 @@ import com.typesafe.config.ConfigValue;
  *                 {@code help-order} names, in its order, then the others in alphabetical order;
  *                 may be empty
  */
-record NodeCommandOptions(Config resources, String storage, Config profiles, Config node, boolean showWelcomeMessage,
+record NodeCommandOptions(CommandResources resources, ResourceDefinition storage, Config profiles, Config node, boolean showWelcomeMessage,
                           Map<String, SwitchEntry> switches, List<CommandEntry> commands) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
@@ -82,7 +87,8 @@ record NodeCommandOptions(Config resources, String storage, Config profiles, Con
      * @param options the options of the command's entry
      * @return the options as read
      * @throws IllegalArgumentException if an option is missing or unknown, the option
-     *                                  {@code storage} names no entry of {@code resources},
+     *                                  {@code storage} names no entry of {@code resources} or one
+     *                                  that cannot be read,
      *                                  {@code node} holds no {@code processes}, an entry under
      *                                  {@code switches} or {@code commands} is no block or breaks a
      *                                  rule of its own, or {@code help-order} names a command that
@@ -92,9 +98,8 @@ record NodeCommandOptions(Config resources, String storage, Config profiles, Con
      */
     static NodeCommandOptions fromConfig(String owner, Config options) {
         ConfigReader reader = new ConfigReader(owner, options, KEYS);
-        Config resources = reader.freeBlock(RESOURCES);
-        String storage = reader.requiredString(STORAGE);
-        requireResource(owner, reader, storage);
+        CommandResources resources = CommandResources.read(reader, owner, RESOURCES);
+        ResourceDefinition storage = resources.required(STORAGE, reader.requiredString(STORAGE));
         Config profiles = reader.freeBlock(PROFILES);
         Config node = reader.freeBlock(NODE);
         reader.freeBlock(NODE_PROCESSES);
@@ -115,16 +120,6 @@ record NodeCommandOptions(Config resources, String storage, Config profiles, Con
         }
         return new NodeCommandOptions(resources, storage, profiles, node, showWelcomeMessage,
             Collections.unmodifiableMap(switches), List.copyOf(ordered));
-    }
-
-    /** Checks that the option {@code storage} names an entry of the option {@code resources}. */
-    private static void requireResource(String owner, ConfigReader reader, String storage) {
-        try {
-            reader.freeBlock(RESOURCES + "." + ConfigUtil.quoteString(storage));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(owner + ": setting '" + STORAGE + "' names '" + storage
-                + "', which is no entry of '" + RESOURCES + "'", e);
-        }
     }
 
     /**

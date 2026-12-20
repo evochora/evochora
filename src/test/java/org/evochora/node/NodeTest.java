@@ -9,6 +9,7 @@ import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.node.spi.IProcess;
+import org.evochora.node.spi.ProcessStartException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,8 +17,17 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.helpers.MessageFormatter;
+
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.turbo.TurboFilter;
+import ch.qos.logback.core.spi.FilterReply;
 
 /**
  * Unit tests for Node to verify configuration parsing, dependency injection,
@@ -105,9 +115,9 @@ class NodeTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to parse process 'no-class': .*className.*\\. Skipping this process\\.")
-    @DisplayName("Should skip a process whose definition cannot be read")
-    void constructor_shouldSkipAProcessWhoseDefinitionCannotBeRead() {
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @DisplayName("Should end the construction at a process whose definition cannot be read")
+    void constructor_shouldEndAtAProcessWhoseDefinitionCannotBeRead() {
         Config config = ConfigFactory.parseString("""
             processes {
               no-class {
@@ -116,16 +126,15 @@ class NodeTest {
             }
             """);
 
-        testNode = new Node(config);
-
-        assertThat(testNode).isNotNull();
+        assertThatThrownBy(() -> new Node(config))
+            .isInstanceOf(IllegalStateException.class)
+            .cause().hasMessage("Failed to parse process 'no-class'");
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize process 'invalid-process': .*. Skipping this process.")
-    @DisplayName("Should handle invalid process class name")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @DisplayName("Should end the construction at an invalid process class name")
     void constructor_shouldHandleInvalidProcessClassName() {
-        // Arrange - Config with invalid class name
         Config invalidConfig = ConfigFactory.parseString("""
             processes {
               invalid-process {
@@ -134,18 +143,16 @@ class NodeTest {
             }
             """);
 
-        // Act - Should not throw exception, but skip the invalid process
-        testNode = new Node(invalidConfig);
-
-        // Assert - Node should be created successfully, but the invalid process should be skipped
-        assertThat(testNode).isNotNull();
+        assertThatThrownBy(() -> new Node(invalidConfig))
+            .isInstanceOf(IllegalStateException.class)
+            .cause().hasMessage("Failed to initialize process 'invalid-process'")
+            .cause().isInstanceOf(ClassNotFoundException.class);
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize process 'invalid-process': .*. Skipping this process.")
-    @DisplayName("Should handle process that doesn't implement IProcess")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @DisplayName("Should end the construction at a process that doesn't implement IProcess")
     void constructor_shouldHandleProcessThatDoesNotImplementIProcess() {
-        // Arrange - Config with class that doesn't implement IProcess
         Config invalidConfig = ConfigFactory.parseString("""
             processes {
               invalid-process {
@@ -154,18 +161,16 @@ class NodeTest {
             }
             """);
 
-        // Act - Should not throw exception, but skip the invalid process
-        testNode = new Node(invalidConfig);
-
-        // Assert - Node should be created successfully, but the invalid process should be skipped
-        assertThat(testNode).isNotNull();
+        assertThatThrownBy(() -> new Node(invalidConfig))
+            .isInstanceOf(IllegalStateException.class)
+            .cause().hasMessage("Failed to initialize process 'invalid-process'")
+            .cause().hasMessageContaining("does not implement IProcess");
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize process 'failing-process': .*. Skipping this process.")
-    @DisplayName("Should handle process that throws exception in constructor gracefully")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @DisplayName("Should end the construction at a process that throws an exception in its constructor")
     void constructor_shouldHandleProcessConstructorException() {
-        // Arrange - Config with process that throws exception in constructor
         Config failingConfig = ConfigFactory.parseString("""
             processes {
               failing-process {
@@ -174,18 +179,16 @@ class NodeTest {
             }
             """);
 
-        // Act - Should not throw exception, but skip the failing process
-        testNode = new Node(failingConfig);
-        
-        // Assert - Node should be created successfully, but the failing process should be skipped
-        assertThat(testNode).isNotNull();
+        assertThatThrownBy(() -> new Node(failingConfig))
+            .isInstanceOf(IllegalStateException.class)
+            .cause().hasMessage("Failed to initialize process 'failing-process'")
+            .rootCause().hasMessage("Constructor failed");
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize process 'failing-start-process': .*. Skipping this process.")
-    @DisplayName("Should handle process that throws exception in start method")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @DisplayName("Should end the construction at a process that throws an exception in its start method")
     void constructor_shouldHandleProcessStartException() {
-        // Arrange - Config with process that throws exception in start
         Config failingStartConfig = ConfigFactory.parseString("""
             processes {
               failing-start-process {
@@ -194,11 +197,10 @@ class NodeTest {
             }
             """);
 
-        // Act - Start is now called during construction. Should not throw, but skip the failing process.
-        testNode = new Node(failingStartConfig);
-
-        // Assert - Node should handle the failing process gracefully
-        assertThat(testNode).isNotNull();
+        assertThatThrownBy(() -> new Node(failingStartConfig))
+            .isInstanceOf(IllegalStateException.class)
+            .cause().hasMessage("Failed to initialize process 'failing-start-process'")
+            .rootCause().hasMessage("Start failed");
     }
 
     @Test
@@ -225,27 +227,201 @@ class NodeTest {
         assertThat(testNode).isNull(); // <-- ANPASSEN: testNode ist jetzt null
     }
 
+    /**
+     * A process that cannot be built for a cause the node does not know ends the construction as
+     * well, logged with its stack trace, and the processes started before it are stopped in reverse
+     * order.
+     */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize process 'invalid-process': .*. Skipping this process.")
-    @DisplayName("Should handle mixed valid and invalid processes")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @DisplayName("Should stop the valid processes started before an invalid one")
     void constructor_shouldHandleMixedValidAndInvalidProcesses() {
-        // Arrange - Config with both valid and invalid processes
+        OrderRecordingProcess.EVENTS.clear();
         Config mixedConfig = ConfigFactory.parseString("""
             processes {
-              valid-process {
-                className = "org.evochora.node.NodeTest$TestProcess1"
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess" }
+              second {
+                className = "org.evochora.node.NodeTest$OrderRecordingProcess"
+                require { before = "first" }
               }
               invalid-process {
                 className = "org.nonexistent.InvalidProcess"
+                require { before = "second" }
               }
             }
             """);
 
-        // Act - Should not throw exception, but skip the invalid process
-        testNode = new Node(mixedConfig);
-        
-        // Assert - Node should be created successfully, but the invalid process should be skipped
-        assertThat(testNode).isNotNull();
+        ErrorCalls log = watchNodeLog();
+        try {
+            assertThatThrownBy(() -> new Node(mixedConfig))
+                .isInstanceOf(IllegalStateException.class)
+                .cause().hasMessage("Failed to initialize process 'invalid-process'");
+        } finally {
+            unwatchNodeLog(log);
+        }
+
+        assertThat(OrderRecordingProcess.EVENTS).containsExactly("started first", "started second",
+            "stopped second", "stopped first");
+        assertThat(log.withException).as("one line, with the stack trace").containsExactly(true);
+    }
+
+    /**
+     * A process that ends the start for a known cause: the processes started before it are stopped
+     * in reverse order, the node logs the one line with the process's message and no stack trace,
+     * and says by its exception that it did not start.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: test-induced known cause")
+    @DisplayName("Should end the construction at a process that ends the start for a known cause")
+    void constructor_endsTheStartForAKnownCauseWithOneLineAndStopsTheProcessesStartedBefore() {
+        OrderRecordingProcess.EVENTS.clear();
+        Config config = ConfigFactory.parseString("""
+            processes {
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess" }
+              second {
+                className = "org.evochora.node.NodeTest$OrderRecordingProcess"
+                require { before = "first" }
+              }
+              ending {
+                className = "org.evochora.node.NodeTest$KnownCauseProcess"
+                require { before = "second" }
+              }
+            }
+            """);
+
+        ErrorCalls log = watchNodeLog();
+        try {
+            assertThatThrownBy(() -> new Node(config))
+                .isInstanceOf(NodeStartException.class)
+                .cause().isInstanceOf(ProcessStartException.class).hasMessage("test-induced known cause");
+        } finally {
+            unwatchNodeLog(log);
+        }
+
+        assertThat(OrderRecordingProcess.EVENTS).containsExactly("started first", "started second",
+            "stopped second", "stopped first");
+        assertThat(log.withException).as("one line, without a stack trace").containsExactly(false);
+    }
+
+    /** A known cause thrown by the start of a process ends the start the same way. */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: test-induced known cause at start")
+    void constructor_endsTheStartForAKnownCauseThrownByTheStartOfAProcess() {
+        OrderRecordingProcess.EVENTS.clear();
+        Config config = ConfigFactory.parseString("""
+            processes {
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess" }
+              ending {
+                className = "org.evochora.node.NodeTest$KnownCauseAtStartProcess"
+                require { before = "first" }
+              }
+            }
+            """);
+
+        assertThatThrownBy(() -> new Node(config)).isInstanceOf(NodeStartException.class);
+
+        assertThat(OrderRecordingProcess.EVENTS).containsExactly("started first", "stopped first");
+    }
+
+    /**
+     * Starts to record the calls at ERROR on the logger of the node, with whether each carries an
+     * exception, which is what logs a stack trace. The recording sees a call before the log watch
+     * takes an expected line out, so it is put first among the turbo filters.
+     */
+    private static ErrorCalls watchNodeLog() {
+        ErrorCalls calls = new ErrorCalls();
+        calls.start();
+        ((LoggerContext) LoggerFactory.getILoggerFactory()).getTurboFilterList().add(0, calls);
+        return calls;
+    }
+
+    /** Ends the recording of the calls at ERROR on the logger of the node. */
+    private static void unwatchNodeLog(ErrorCalls calls) {
+        ((LoggerContext) LoggerFactory.getILoggerFactory()).getTurboFilterList().remove(calls);
+        calls.stop();
+    }
+
+    /**
+     * Records the calls at ERROR on the logger of the node, each as whether it carries an exception,
+     * and lets every call pass on.
+     */
+    private static final class ErrorCalls extends TurboFilter {
+        final java.util.List<Boolean> withException = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public FilterReply decide(Marker marker, ch.qos.logback.classic.Logger logger, Level level, String format,
+                                  Object[] params, Throwable t) {
+            if (format != null && level == Level.ERROR && logger.getName().equals(Node.class.getName())) {
+                withException.add(t != null || MessageFormatter.arrayFormat(format, params).getThrowable() != null);
+            }
+            return FilterReply.NEUTRAL;
+        }
+    }
+
+    /**
+     * A process that records its start and its stop under its name, in the order they happen, and
+     * exposes itself as a service so that another process can require it, which fixes the order in
+     * which the node starts them.
+     */
+    @SuppressWarnings("unused") // Used via reflection in tests
+    private static class OrderRecordingProcess implements IProcess, org.evochora.node.spi.IServiceProvider {
+        static final java.util.List<String> EVENTS = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final String name;
+
+        public OrderRecordingProcess(String processName, Map<String, Object> dependencies, Config config) {
+            this.name = processName;
+        }
+
+        @Override
+        public Object getExposedService() {
+            return this;
+        }
+
+        @Override
+        public void start() {
+            EVENTS.add("started " + name);
+        }
+
+        @Override
+        public void stop() {
+            EVENTS.add("stopped " + name);
+        }
+    }
+
+    /** A process whose construction ends the start of the node for a known cause. */
+    @SuppressWarnings("unused") // Used via reflection in tests
+    private static class KnownCauseProcess implements IProcess {
+        public KnownCauseProcess(String processName, Map<String, Object> dependencies, Config config) {
+            throw new ProcessStartException("test-induced known cause", new IllegalArgumentException("the cause"));
+        }
+
+        @Override
+        public void start() {
+            // Never reached
+        }
+
+        @Override
+        public void stop() {
+            // Never reached
+        }
+    }
+
+    /** A process whose start ends the start of the node for a known cause. */
+    @SuppressWarnings("unused") // Used via reflection in tests
+    private static class KnownCauseAtStartProcess implements IProcess {
+        public KnownCauseAtStartProcess(String processName, Map<String, Object> dependencies, Config config) {
+            // Valid constructor
+        }
+
+        @Override
+        public void start() {
+            throw new ProcessStartException("test-induced known cause at start", new IllegalArgumentException("the cause"));
+        }
+
+        @Override
+        public void stop() {
+            // Never started
+        }
     }
 
     // Fake IProcess implementations for testing

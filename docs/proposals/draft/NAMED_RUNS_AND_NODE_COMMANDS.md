@@ -506,9 +506,17 @@ stopped.
 - The service manager takes the block `pipeline`; the pipeline process no longer wraps it into a
   configuration of its own making.
 - A start gives a complete node or none. When an entry of the resources or the services is faulty,
-  or a resource cannot be built, the start ends and names it; no entry is skipped. A pipeline that
-  is to run in part is chosen as such, with a named pipeline. During operation nothing changes: a
-  resource waits through a disturbance, and a service that ends leaves the others running.
+  a resource cannot be built, or a service of the startup sequence cannot start, the start ends at
+  that first fault: the node stops what it has started, writes one line that names the fault, and
+  the call ends with exit code 1. No entry is skipped. The warning of the memory estimate ends
+  nothing. A pipeline that is to run in part is chosen as such, with a named pipeline. During
+  operation nothing changes: a resource waits through a disturbance, a service that ends leaves
+  the others running, and a service started through the API that cannot start is reported while
+  the node goes on.
+- An entry of a resource holds `className`, `options` and, where the resource has something to set
+  before its class is loaded, `init`; an entry of a service holds `className`, `options` and
+  `resources`. One class reads the entry of a resource and builds the resource, for the service
+  manager and for the commands alike. A command reads and builds only the resource it names.
 - An architecture test checks that only `CommandLineInterface` uses `ConfigLoader`. A test of the
   shipped configuration checks the rule for references.
 

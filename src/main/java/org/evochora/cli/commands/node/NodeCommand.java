@@ -70,15 +70,14 @@ public class NodeCommand extends AbstractCommandGroup<NodeCommandOptions> {
      *
      * @param entry the entry of the command
      * @param given the switches the call gives, in the order it gives them
-     * @return the exit code, 0 once the node has stopped
+     * @return the exit code, 0 once the node has stopped, 1 if it did not start for a known cause
      * @throws org.evochora.cli.spi.CommandConfigurationException if the configuration with the
      *                                                            layer cannot be loaded or the
      *                                                            options cannot be read from it
      */
     int carryOut(NodeCommandOptions.CommandEntry entry, List<CallLayer.GivenSwitch> given) {
         Config layer = CallLayer.build(optionsPath(), entry, given);
-        NodeLauncher.start(this, optionsWith(layer).node());
-        return NodeLauncher.awaitShutdown();
+        return NodeLauncher.run(this, optionsWith(layer).node());
     }
 
     /**

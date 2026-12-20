@@ -134,9 +134,12 @@ class ServiceManagerMemoryEstimateTest {
               }
               simulation {
                 className = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
+                options {}
+                resources {}
               }
               "simulation-engine" {
                 className = "org.evochora.datapipeline.services.SimulationEngine"
+                resources {}
                 options {
                   environment { shape = [32, 32] }
                   memory-estimate {

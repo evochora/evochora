@@ -1,26 +1,43 @@
 package org.evochora.datapipeline;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigUtil;
 
 /**
  * The options of the {@link ServiceManager}, read from the block {@code pipeline}. Every option is
  * required; the shipped values stand in {@code reference.conf}.
  * <p>
  * The keys of the blocks {@code resources} and {@code services} are the names the user gives the
- * resources and the services. Both blocks are taken as they stand; the service manager reads the
- * definition under each name.
+ * resources and the services, and every entry under them is read here, so that a fault in one is
+ * found before anything of the pipeline is built. An entry set to {@code null} is not there. An
+ * entry of {@code resources} is read as a {@link ResourceDefinition}; an entry of {@code services}
+ * holds {@code className}, {@code options}, taken as it stands, and {@code resources}, the bindings
+ * of the service's ports, and no other key.
  *
  * @param autoStart whether the service manager starts the services of the startup sequence when
  *                  it is built
- * @param startupSequence the services to start, in this order; may be empty
- * @param resources the definitions of the resources, keyed by their names; may be empty
- * @param services the definitions of the services, keyed by their names; may be empty
+ * @param startupSequence the services to start, in this order, each named once; may be empty
+ * @param resources the definitions of the resources, in the alphabetical order of their names; may
+ *                  be empty
+ * @param services the definitions of the services, in the alphabetical order of their names; may be
+ *                 empty
  */
-record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, Config resources, Config services) {
+record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, List<ResourceDefinition> resources,
+                             List<ServiceEntry> services) {
+
+    /** The owner the messages name. */
+    static final String OWNER = "Pipeline";
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String STARTUP = KEYS.add("startup");
@@ -36,15 +53,74 @@ record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, Co
      *
      * @param pipeline the block {@code pipeline}
      * @return the options as read
-     * @throws IllegalArgumentException if an option is missing or unknown; the message names the
-     *                                  option
+     * @throws IllegalArgumentException if an option is missing or unknown, {@code startup.sequence}
+     *                                  names a service twice, or an entry of
+     *                                  {@code resources} or {@code services} is no block, lacks a
+     *                                  setting or holds an unknown one; the message names the
+     *                                  option, and the entry where there is one
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static ServiceManagerOptions fromConfig(Config pipeline) {
-        ConfigReader reader = new ConfigReader("Pipeline", pipeline, KEYS);
+        ConfigReader reader = new ConfigReader(OWNER, pipeline, KEYS);
         ConfigReader startup = reader.block(STARTUP, STARTUP_KEYS);
-        return new ServiceManagerOptions(
-            startup.requiredBoolean(AUTO_START), startup.requiredStringList(SEQUENCE),
-            reader.freeBlock(RESOURCES), reader.freeBlock(SERVICES));
+        boolean autoStart = startup.requiredBoolean(AUTO_START);
+        List<String> sequence = startup.requiredStringList(SEQUENCE);
+        Set<String> named = new HashSet<>();
+        for (String name : sequence) {
+            if (!named.add(name)) {
+                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP + "." + SEQUENCE + "' names '" + name
+                    + "' twice");
+            }
+        }
+        List<ResourceDefinition> resources = ResourceDefinition.readEntries(reader, OWNER, RESOURCES);
+        List<ServiceEntry> services = new ArrayList<>();
+        for (ConfigReader.Entry entry : reader.entries(SERVICES, ServiceEntry::ownerOf, ServiceEntry.KEYS)) {
+            services.add(ServiceEntry.read(entry.name(), entry.reader()));
+        }
+        return new ServiceManagerOptions(autoStart, sequence, List.copyOf(resources), List.copyOf(services));
+    }
+
+    /**
+     * One entry of {@code services}: a service of the pipeline, built and started by the service
+     * manager.
+     *
+     * @param name the name of the service, its key in {@code services}
+     * @param className the class of the service
+     * @param options the options handed to the constructor of the service, as they stand
+     * @param bindings the bindings of the service's ports, keyed by the name of the port, in the
+     *                 alphabetical order of the ports; a binding names a resource, with the usage
+     *                 before it and parameters after it where it has them, such as
+     *                 {@code queue-in:tick-queue}; a binding set to {@code null} is not bound and is
+     *                 left out
+     */
+    record ServiceEntry(String name, String className, Config options, Map<String, String> bindings) {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String CLASS_NAME = KEYS.add("className");
+        private static final String OPTIONS = KEYS.add("options");
+        private static final String BINDINGS = KEYS.add("resources");
+
+        /** The owner the messages of a service name. */
+        private static String ownerOf(String name) {
+            return OWNER + ", service '" + name + "'";
+        }
+
+        /**
+         * Reads one entry of {@code services}.
+         *
+         * @throws IllegalArgumentException if a setting is missing; the message names the service and
+         *                                  the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a binding is no string
+         */
+        private static ServiceEntry read(String name, ConfigReader entry) {
+            String className = entry.requiredString(CLASS_NAME);
+            Config options = entry.freeBlock(OPTIONS);
+            entry.freeBlock(BINDINGS);
+            Map<String, String> bindings = new LinkedHashMap<>();
+            for (String port : entry.optionalEntryNames(BINDINGS).orElseThrow()) {
+                bindings.put(port, entry.requiredString(ConfigUtil.joinPath(BINDINGS, port)));
+            }
+            return new ServiceEntry(name, className, options, Collections.unmodifiableMap(bindings));
+        }
     }
 }

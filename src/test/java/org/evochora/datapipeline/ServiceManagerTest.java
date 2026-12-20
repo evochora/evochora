@@ -8,14 +8,18 @@ import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.ServiceStatus;
+import org.evochora.datapipeline.api.resources.IResourceInitializer;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.CauseChain;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.UUID;
@@ -45,6 +49,7 @@ public class ServiceManagerTest {
               }
               "consumer-dlq" {
                 className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+                options {}
               }
               "consumer-idempotency-tracker" {
                 className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
@@ -71,6 +76,351 @@ public class ServiceManagerTest {
               }
             }
         """, maxMessages, maxMessages));
+    }
+
+    /** What the recording parts of a test's pipeline did, in the order they did it. */
+    static final List<String> EVENTS = new CopyOnWriteArrayList<>();
+
+    /** An initializer that records that it ran, with the option {@code mark} it was given. */
+    public static class RecordingInitializer implements IResourceInitializer {
+        @Override
+        public void initialize(Config options) {
+            EVENTS.add("initialized " + options.getString("mark"));
+        }
+    }
+
+    /** An initializer that fails when it runs. */
+    public static class FailingInitializer implements IResourceInitializer {
+        @Override
+        public void initialize(Config options) {
+            throw new IllegalStateException("test-induced initializer failure");
+        }
+    }
+
+    /** A resource that records that it was built and that it was closed. */
+    public static class EventRecordingResource implements IResource, AutoCloseable {
+        private final String name;
+
+        public EventRecordingResource(String name, Config options) {
+            this.name = name;
+            EVENTS.add("built " + name);
+        }
+
+        @Override
+        public UsageState getUsageState(String usageType) {
+            return UsageState.ACTIVE;
+        }
+
+        @Override
+        public String getResourceName() {
+            return name;
+        }
+
+        @Override
+        public void close() {
+            EVENTS.add("closed " + name);
+        }
+    }
+
+    /** A service that records that it was started and that it was stopped. */
+    public static class EventRecordingService implements IService {
+        private final String name;
+        private volatile State state = State.STOPPED;
+
+        public EventRecordingService(String name, Config options, java.util.Map<String, List<IResource>> resources) {
+            this.name = name;
+        }
+
+        @Override
+        public void start() {
+            state = State.RUNNING;
+            EVENTS.add("started " + name);
+        }
+
+        @Override
+        public void stop() {
+            state = State.STOPPED;
+            EVENTS.add("stopped " + name);
+        }
+
+        @Override
+        public void pause() {
+            state = State.PAUSED;
+        }
+
+        @Override
+        public void resume() {
+            state = State.RUNNING;
+        }
+
+        @Override
+        public State getCurrentState() {
+            return state;
+        }
+
+        @Override
+        public ShutdownPhase getShutdownPhase() {
+            return ShutdownPhase.WAITING;
+        }
+    }
+
+    /**
+     * A service whose construction fails for the cause its option {@code cause} names, one of the
+     * causes the manager recognises: {@code memory}, {@code compilation}, {@code resume} or
+     * {@code configuration}.
+     */
+    public static class KnownCauseService extends EventRecordingService {
+        public KnownCauseService(String name, Config options, java.util.Map<String, List<IResource>> resources)
+                throws org.evochora.compiler.api.CompilationException {
+            super(name, options, resources);
+            switch (options.getString("cause")) {
+                case "memory" -> throw new OutOfMemoryError("test-induced");
+                case "compilation" -> throw new org.evochora.compiler.api.CompilationException(
+                        "[ERROR] main.evo:1: first error\n[ERROR] main.evo:2: second error",
+                        List.of("main.evo:1: first error", "main.evo:2: second error"));
+                case "resume" -> throw new IllegalStateException(
+                        new org.evochora.datapipeline.resume.ResumeException("test-induced unusable checkpoint"));
+                default -> throw new IllegalArgumentException("test-induced rejected setting");
+            }
+        }
+    }
+
+    /** A service class without the constructor a service has. */
+    public static class ServiceWithoutConstructor extends EventRecordingService {
+        public ServiceWithoutConstructor(String name) {
+            super(name, ConfigFactory.empty(), java.util.Map.of());
+        }
+    }
+
+    /**
+     * A pipeline of the recording parts: the resource {@code a-recorder}, whose name sorts before
+     * every other resource of a test, and the services {@code first} and {@code last}, which the
+     * startup sequence of a test names around the one it examines. It clears what was recorded.
+     */
+    private static Config recordingConfig() {
+        EVENTS.clear();
+        return ConfigFactory.parseString("""
+            startup { auto-start = false, sequence = [] }
+            resources {
+              a-recorder { className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource", options {} }
+            }
+            services {
+              first { className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingService", options {}, resources {} }
+              last { className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingService", options {}, resources {} }
+            }
+            """);
+    }
+
+    @Test
+    void aSettingThatCannotBeReadEndsTheStartWithTheMessageOfTheOptions() {
+        Config missing = recordingConfig().withoutPath("services");
+        Config wrongType = ConfigFactory.parseString("startup.auto-start = sometimes").withFallback(recordingConfig());
+
+        assertEquals("Pipeline: setting 'services' is missing",
+                assertThrows(PipelineStartException.class, () -> new ServiceManager(missing)).getMessage());
+        assertTrue(assertThrows(PipelineStartException.class, () -> new ServiceManager(wrongType)).getMessage()
+                .matches("Pipeline: .*auto-start.*"));
+        assertEquals(List.of(), EVENTS, "nothing was built");
+    }
+
+    /**
+     * An initializer runs before any resource is built, and once for every class, however many
+     * resources declare it: with the options of the first resource that declares it.
+     */
+    @Test
+    void anInitializerRunsOnceBeforeTheResourcesAreBuilt() {
+        Config config = ConfigFactory.parseString("""
+            resources {
+              b-recorder {
+                className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
+                options {}
+                init { className = "org.evochora.datapipeline.ServiceManagerTest$RecordingInitializer", options { mark = b } }
+              }
+              c-recorder {
+                className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
+                options {}
+                init { className = "org.evochora.datapipeline.ServiceManagerTest$RecordingInitializer", options { mark = c } }
+              }
+            }
+            """).withFallback(recordingConfig());
+
+        ServiceManager sm = new ServiceManager(config);
+        sm.shutdown();
+
+        assertEquals(List.of("initialized b", "built a-recorder", "built b-recorder", "built c-recorder"), EVENTS.subList(0, 4));
+    }
+
+    @Test
+    void anInitializerThatFailsEndsTheStartBeforeAnyResourceIsBuilt() {
+        Config config = ConfigFactory.parseString("""
+            resources.b-recorder {
+              className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
+              options {}
+              init { className = "org.evochora.datapipeline.ServiceManagerTest$FailingInitializer", options {} }
+            }
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("resource 'b-recorder': its initializer cannot be run: test-induced initializer failure", thrown.getMessage());
+        assertEquals(List.of(), EVENTS, "no resource was built");
+    }
+
+    @Test
+    void anInitializerWhoseClassIsNotFoundEndsTheStart() {
+        Config config = ConfigFactory.parseString("""
+            resources.b-recorder {
+              className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
+              options {}
+              init { className = "org.example.NoInitializer", options {} }
+            }
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("resource 'b-recorder': its initializer cannot be run: class org.example.NoInitializer is not found",
+                thrown.getMessage());
+    }
+
+    @Test
+    void aServiceEntryThatCannotBeUsedEndsTheStartAndTheResourcesBuiltAreClosed() {
+        Config unknownResource = ConfigFactory.parseString("""
+            services.first.resources { port = "any:missing" }
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(unknownResource));
+
+        assertEquals("service 'first' references unknown resource 'missing' for port 'port'", thrown.getMessage());
+        assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS);
+    }
+
+    @Test
+    void aServiceClassWithoutTheConstructorOfAServiceEndsTheStart() {
+        Config config = ConfigFactory.parseString("""
+            services.first.className = "org.evochora.datapipeline.ServiceManagerTest$ServiceWithoutConstructor"
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("service 'first' names class " + ServiceWithoutConstructor.class.getName()
+                + ", which has no constructor (String, Config, Map)", thrown.getMessage());
+    }
+
+    @Test
+    void aNameOfTheSequenceThatIsNotDefinedEndsTheStartAndTheServicesStartedBeforeAreStopped() {
+        Config config = ConfigFactory.parseString("""
+            startup { auto-start = true, sequence = ["first", "missing", "last"] }
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("startup.sequence names service 'missing', which is not defined", thrown.getMessage());
+        assertEquals(List.of("built a-recorder", "started first", "stopped first", "closed a-recorder"), EVENTS);
+    }
+
+    /**
+     * A service of the startup sequence that cannot start for a cause the manager recognises ends
+     * the start with the explanation a start through the API logs; the services started before it
+     * are stopped, the resources are closed, and the services after it are never started.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "memory        | Failed to start service 'broken': out of memory \\(heap [^)]+\\): start again with a larger heap \\(-Xmx\\)",
+        "resume        | Resume failed for service 'broken': test-induced unusable checkpoint",
+        "configuration | Configuration error for service 'broken': test-induced rejected setting"})
+    void aServiceOfTheSequenceThatCannotStartForAKnownCauseEndsTheStartWithItsExplanation(String cause, String explanation) {
+        Config config = ConfigFactory.parseString("""
+            startup { auto-start = true, sequence = ["first", "broken", "last"] }
+            services.broken {
+              className = "org.evochora.datapipeline.ServiceManagerTest$KnownCauseService"
+              options { cause = %s }
+              resources {}
+            }
+            """.formatted(cause)).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertTrue(thrown.getMessage().matches(explanation), thrown.getMessage());
+        assertEquals(List.of("built a-recorder", "started first", "stopped first", "closed a-recorder"), EVENTS);
+    }
+
+    /**
+     * A program that does not compile ends the start with a single-line explanation, after one line
+     * for each of its errors; the services started before are stopped and the resources closed.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'broken': main\\.evo:1: first error")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'broken': main\\.evo:2: second error")
+    void aProgramOfTheSequenceThatDoesNotCompileEndsTheStartAfterOneLinePerError() {
+        Config config = ConfigFactory.parseString("""
+            startup { auto-start = true, sequence = ["first", "broken", "last"] }
+            services.broken {
+              className = "org.evochora.datapipeline.ServiceManagerTest$KnownCauseService"
+              options { cause = compilation }
+              resources {}
+            }
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("Compilation failed for service 'broken': its programs do not compile", thrown.getMessage());
+        assertEquals(List.of("built a-recorder", "started first", "stopped first", "closed a-recorder"), EVENTS);
+    }
+
+    /**
+     * A program that does not compile, started through the API, logs one line for each of its
+     * errors and the single-line explanation, and the manager goes on.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'broken': main\\.evo:1: first error")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'broken': main\\.evo:2: second error")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Compilation failed for service 'broken': its programs do not compile")
+    void aProgramThatDoesNotCompileStartedThroughTheApiIsLoggedOneLinePerErrorAndTheManagerGoesOn() {
+        Config config = ConfigFactory.parseString("""
+            services.broken {
+              className = "org.evochora.datapipeline.ServiceManagerTest$KnownCauseService"
+              options { cause = compilation }
+              resources {}
+            }
+            """).withFallback(recordingConfig());
+
+        ServiceManager sm = new ServiceManager(config);
+        try {
+            sm.startService("broken");
+            assertEquals(IService.State.STOPPED, sm.getServiceStatus("broken").state());
+
+            sm.startService("first");
+            assertEquals(IService.State.RUNNING, sm.getServiceStatus("first").state());
+        } finally {
+            sm.shutdown();
+        }
+    }
+
+    /**
+     * A start through the API in a running manager that fails for a known cause logs the line it
+     * has always logged, and the manager goes on: it starts another service afterwards.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Configuration error for service 'broken': test-induced rejected setting")
+    void aStartThroughTheApiThatFailsForAKnownCauseIsLoggedAndTheManagerGoesOn() {
+        Config config = ConfigFactory.parseString("""
+            services.broken {
+              className = "org.evochora.datapipeline.ServiceManagerTest$KnownCauseService"
+              options { cause = configuration }
+              resources {}
+            }
+            """).withFallback(recordingConfig());
+
+        ServiceManager sm = new ServiceManager(config);
+        try {
+            sm.startService("broken");
+            assertEquals(IService.State.STOPPED, sm.getServiceStatus("broken").state());
+
+            sm.startService("first");
+            assertEquals(IService.State.RUNNING, sm.getServiceStatus("first").state());
+        } finally {
+            sm.shutdown();
+        }
     }
 
     /** A service whose construction fails for a reason the manager does not recognise. */
@@ -101,27 +451,25 @@ public class ServiceManagerTest {
         }
     }
 
+    /**
+     * A service of the startup sequence that fails for a cause the manager does not recognise ends
+     * the start: the defect is passed on, unlogged, for whoever handles it to log with its stack
+     * trace; the service started before it is stopped, the resources are closed, and the service
+     * after it is never started.
+     */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to create and start a new instance for service 'broken'\\.")
-    void aServiceFailingToStartIsLoggedLeftWithoutAnInstanceAndTheOthersStartAllTheSame() {
+    void aServiceOfTheSequenceFailingForAnUnknownCauseEndsTheStartAndTakesDownWhatWasStarted() {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = true
-            startup.sequence = ["consumer", "broken", "producer"]
-            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService"
-        """).withFallback(createTestConfig(true));
+            startup.sequence = ["first", "broken", "last"]
+            services.broken = { className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", options {}, resources {} }
+        """).withFallback(recordingConfig());
 
-        ServiceManager sm = new ServiceManager(config);
-        try {
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
-                assertEquals(IService.State.RUNNING, sm.getServiceStatus("consumer").state());
-                assertEquals(IService.State.RUNNING, sm.getServiceStatus("producer").state(),
-                        "a service after the failed one in the startup sequence is started all the same");
-            });
-            // It never ran, so it has no instance: it is reported as stopped, its reason is in the log
-            assertEquals(IService.State.STOPPED, sm.getServiceStatus("broken").state());
-        } finally {
-            sm.shutdown();
-        }
+        ServiceStartException thrown = assertThrows(ServiceStartException.class, () -> new ServiceManager(config));
+
+        assertTrue(thrown.getMessage().contains("'broken'"), thrown.getMessage());
+        assertInstanceOf(IllegalStateException.class, CauseChain.root(thrown));
+        assertEquals(List.of("built a-recorder", "started first", "stopped first", "closed a-recorder"), EVENTS);
     }
 
     /**
@@ -132,7 +480,7 @@ public class ServiceManagerTest {
     void aSingleStartPassesADefectOnWithoutLoggingIt() {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = false
-            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService"
+            services.broken = { className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", options {}, resources {} }
         """).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -147,22 +495,17 @@ public class ServiceManagerTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to create and start a new instance for service 'broken'\\.")
-    void anErrorDuringAStartIsHandledLikeAnExceptionAndTheOthersStartAllTheSame() {
+    void anErrorDuringAStartOfTheSequenceEndsTheStartLikeAnException() {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = true
-            startup.sequence = ["broken", "producer"]
-            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService"
-        """).withFallback(createTestConfig(true));
+            startup.sequence = ["first", "broken", "last"]
+            services.broken = { className = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService", options {}, resources {} }
+        """).withFallback(recordingConfig());
 
-        ServiceManager sm = new ServiceManager(config);
-        try {
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
-                assertEquals(IService.State.RUNNING, sm.getServiceStatus("producer").state()));
-            assertEquals(IService.State.STOPPED, sm.getServiceStatus("broken").state());
-        } finally {
-            sm.shutdown();
-        }
+        ServiceStartException thrown = assertThrows(ServiceStartException.class, () -> new ServiceManager(config));
+
+        assertInstanceOf(LinkageError.class, thrown.getCause());
+        assertEquals(List.of("built a-recorder", "started first", "stopped first", "closed a-recorder"), EVENTS);
     }
 
     /** A service whose construction runs out of memory; the reflection that builds it wraps the error. */
@@ -208,7 +551,7 @@ public class ServiceManagerTest {
     private void assertOutOfMemoryAtStartLeavesTheServiceStopped(String serviceClass) {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = false
-            services.broken.className = "org.evochora.datapipeline.ServiceManagerTest$%s"
+            services.broken = { className = "org.evochora.datapipeline.ServiceManagerTest$%s", options {}, resources {} }
         """.formatted(serviceClass)).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -300,11 +643,12 @@ public class ServiceManagerTest {
             startup.auto-start = false
             startup.sequence = []
             resources {
-              recorded { className = "org.evochora.datapipeline.ServiceManagerTest$BindingRecordingResource" }
+              recorded { className = "org.evochora.datapipeline.ServiceManagerTest$BindingRecordingResource", options {} }
             }
             services {
               bound {
                 className = "org.evochora.datapipeline.ServiceManagerTest$%s"
+                options {}
                 resources { port = "any:recorded" }
               }
             }
@@ -350,10 +694,20 @@ public class ServiceManagerTest {
     }
 
     /** A resource whose construction fails with a cause wrapped in a failure of its own. */
-    public static class ConstructionFailingResource {
+    public static class ConstructionFailingResource implements IResource {
         public ConstructionFailingResource(String name, Config options) {
             throw new IllegalStateException("cannot build " + name,
                     new java.io.IOException("test-induced root cause"));
+        }
+
+        @Override
+        public UsageState getUsageState(String usageType) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String getResourceName() {
+            throw new UnsupportedOperationException();
         }
     }
 
@@ -409,28 +763,28 @@ public class ServiceManagerTest {
         }
     }
 
+    /**
+     * A resource that cannot be built ends the start with its message, named by its name, and the
+     * resources built before it are closed.
+     */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to instantiate resource 'broken': cannot build broken\\. Skipping this resource\\.")
-    void aResourceThatCannotBeBuiltIsSkippedWithItsMessageAndTheOthersAreBuilt() {
+    void aResourceThatCannotBeBuiltEndsTheStartWithItsMessageAndTheResourcesBuiltBeforeAreClosed() {
         Config config = ConfigFactory.parseString("""
-            resources.broken.className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingResource"
-        """).withFallback(createTestConfig(false));
+            resources.broken = { className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingResource", options {} }
+        """).withFallback(recordingConfig());
 
-        ServiceManager sm = new ServiceManager(config);
-        try {
-            assertEquals(3, sm.getMetrics().get("resources_total"), "the three resources that can be built are there");
-        } finally {
-            sm.shutdown();
-        }
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("resource 'broken' cannot be built: cannot build broken", thrown.getMessage());
+        assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS);
     }
 
     /**
      * A resource of the pipeline that refuses its configuration only throws; the service manager
-     * writes the one line, with the resource's message. A second line, from the resource itself,
-     * would fail the test as an unexpected error.
+     * ends the start with the one message, the resource's own, and logs nothing. A line from the
+     * resource itself would fail the test as an unexpected error.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to instantiate resource 'index-database': jdbcUrl names CACHE_SIZE, .*\\. Skipping this resource\\.")
     void aPipelineResourceThatCannotBeBuiltIsReportedInOneLineWithItsMessage() {
         Config config = ConfigFactory.parseString("""
             resources.index-database {
@@ -439,12 +793,11 @@ public class ServiceManagerTest {
             }
         """.formatted(UUID.randomUUID())).withFallback(createTestConfig(false));
 
-        ServiceManager sm = new ServiceManager(config);
-        try {
-            assertEquals(3, sm.getMetrics().get("resources_total"), "the three resources that can be built are there");
-        } finally {
-            sm.shutdown();
-        }
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertTrue(thrown.getMessage().matches("resource 'index-database' cannot be built: jdbcUrl names CACHE_SIZE, .*"),
+                thrown.getMessage());
+        assertFalse(thrown.getMessage().contains("\n"), "one line");
     }
 
     @Test
@@ -561,6 +914,7 @@ public class ServiceManagerTest {
               }
               "consumer-dlq" {
                 className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+                options {}
               }
               "consumer-idempotency-tracker" {
                 className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
@@ -630,6 +984,8 @@ public class ServiceManagerTest {
             services {
               one-shot {
                 className = "org.evochora.datapipeline.SelfStoppingTestService"
+                options {}
+                resources {}
               }
             }
             """));
@@ -659,31 +1015,33 @@ public class ServiceManagerTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to build factory for service 'test': Service 'test' references unknown resource 'non-existent-queue' for port 'input'\\. Skipping this service\\.")
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to build factory for service 'test': com\\.example\\.NonExistent\\. Skipping this service\\.")
     void testErrorHandling() {
         Config badResourceConfig = ConfigFactory.parseString("""
              startup { auto-start = false, sequence = [] }
              resources {}
              services.test {
                className = "org.evochora.datapipeline.services.DummyConsumerService"
+               options {}
                resources.input = "queue-in:non-existent-queue"
              }
         """);
-        // Graceful error handling: ServiceManager initializes but service 'test' is skipped
-        ServiceManager sm1 = new ServiceManager(badResourceConfig);
-        assertThrows(IllegalArgumentException.class, () -> sm1.getServiceStatus("test"));
+        PipelineStartException unknownResource = assertThrows(PipelineStartException.class,
+                () -> new ServiceManager(badResourceConfig));
+        assertEquals("service 'test' references unknown resource 'non-existent-queue' for port 'input'",
+                unknownResource.getMessage());
 
         Config badClassConfig = ConfigFactory.parseString("""
             startup { auto-start = false, sequence = [] }
             resources {}
             services.test {
               className = "com.example.NonExistent"
+              options {}
+              resources {}
             }
         """);
-        // Graceful error handling: ServiceManager initializes but service 'test' is skipped
-        ServiceManager sm2 = new ServiceManager(badClassConfig);
-        assertThrows(IllegalArgumentException.class, () -> sm2.getServiceStatus("test"));
+        PipelineStartException unknownClass = assertThrows(PipelineStartException.class,
+                () -> new ServiceManager(badClassConfig));
+        assertEquals("service 'test' names class com.example.NonExistent, which is not found", unknownClass.getMessage());
     }
 
     /** A service that needs no resources and runs until it is stopped. */
@@ -802,7 +1160,9 @@ public class ServiceManagerTest {
 
             ServiceStatus consumerStatus = serviceManager.getServiceStatus("consumer");
             assertFalse(consumerStatus.resourceBindings().isEmpty());
-            IResource consumerResource = consumerStatus.resourceBindings().get(0).resource();
+            IResource consumerResource = consumerStatus.resourceBindings().stream()
+                    .filter(binding -> binding.context().portName().equals("input"))
+                    .findFirst().orElseThrow().resource();
             assertEquals("test-queue", consumerResource.getResourceName());
         });
     }

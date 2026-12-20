@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.evochora.cli.commands.AbstractSubcommand;
-import org.evochora.cli.commands.CliResourceFactory;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -76,15 +76,13 @@ public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand,
     @Override
     public Integer call() throws Exception {
         InspectCommandOptions options = options();
-        if (storageName != null && !CliResourceFactory.isDefined(storageName, options.resources())) {
-            throw wrongCall("--storage: " + CliResourceFactory.unknownResource(storageName, options.resources()));
-        }
-        String storageToRead = storageName != null ? storageName : options.storage();
+        ResourceDefinition storageToRead = storageName == null ? options.storage()
+            : options.resources().definition(storageName)
+                .orElseThrow(() -> wrongCall("--storage: " + options.resources().unknown(storageName)));
 
         try {
             // Create storage resource
-            IBatchStorageRead storage = CliResourceFactory.createNamed(storageToRead, IBatchStorageRead.class,
-                options.resources());
+            IBatchStorageRead storage = storageToRead.initializeAndBuild(IBatchStorageRead.class);
             
             // Load metadata to get totalCells for decoder
             Optional<StoragePath> metadataPath = storage.findMetadataPath(runId);

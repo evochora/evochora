@@ -103,7 +103,8 @@ public class CleanupCommand extends AbstractCommand<CleanupCommandOptions> {
 
         try {
             var options = options();
-            var service = new CleanupService(options.resources(), options.dataDirectory(), options.database());
+            var service = new CleanupService(options.resources(), options.definitions(), options.dataDirectory(),
+                options.database());
 
             // Handle --compact only mode (no pattern specified)
             if (patternOptions == null) {

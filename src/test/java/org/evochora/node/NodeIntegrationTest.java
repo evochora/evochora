@@ -61,6 +61,7 @@ class NodeIntegrationTest {
                 }
                 test-consumer-dlq {
                   className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+                  options {}
                 }
                 test-idempotency-tracker {
                   className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
@@ -71,6 +72,7 @@ class NodeIntegrationTest {
               services {
                 test-consumer {
                   className = "org.evochora.datapipeline.services.DummyConsumerService"
+                  options {}
                   resources {
                     input = "queue-in:test-queue"
                     idempotencyTracker = "tracker:test-idempotency-tracker"

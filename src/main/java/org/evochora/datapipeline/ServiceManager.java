@@ -1,7 +1,6 @@
 package org.evochora.datapipeline;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -28,9 +28,10 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IMonitorable;
 import org.evochora.datapipeline.api.resources.IResource;
-import org.evochora.datapipeline.api.resources.IResourceInitializer;
 import org.evochora.datapipeline.api.resources.OperationalError;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.IServiceFactory;
 import org.evochora.datapipeline.api.services.ResourceBinding;
@@ -40,18 +41,23 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
-import com.typesafe.config.ConfigValueType;
+import com.typesafe.config.ConfigException;
 
 /**
  * Owns the life cycle of the pipeline's services and binds them to the resources they work with.
  * <p>
  * The manager is built from the block {@code pipeline} of the configuration and reads nothing
- * outside it; {@link ServiceManagerOptions} reads the block. It instantiates every
- * declared resource once, builds one factory per declared service, and — unless auto-start is
- * switched off — starts the services named in the startup sequence. A service exists as an object
- * only from a successful {@link #startService(String)} until the next start of the same name;
- * before the first start there is a configured name and a factory, but no instance.
+ * outside it; {@link ServiceManagerOptions} reads the block. It builds every
+ * declared resource once from its {@link ResourceDefinition}, builds one factory per declared
+ * service, and — unless auto-start is switched off — starts the services named in the startup
+ * sequence. A service exists as an object only from a successful {@link #startService(String)}
+ * until the next start of the same name; before the first start there is a configured name and a
+ * factory, but no instance.
+ * <p>
+ * <strong>A complete pipeline or none.</strong> Building the manager ends at the first fault of
+ * the block, of a resource, of a service entry or of the start of a service of the startup
+ * sequence; nothing is skipped. It stops what it started and closes what it built, and throws a
+ * {@link PipelineStartException} for a known cause, see {@link #ServiceManager(Config)}.
  * <p>
  * <strong>Resources outlive services.</strong> A start binds a service to the resources its
  * configuration names and, where a resource is contextual, hands the service a wrapper made for
@@ -60,12 +66,15 @@ import com.typesafe.config.ConfigValueType;
  * stop/start cycle possible while the process keeps running, and it is also why a manager cannot be
  * used again after a shutdown: closed resources are not reopened.
  * <p>
- * <strong>Failure to start.</strong> A start that fails leaves the service without an instance,
- * reported as {@link IService.State#STOPPED}. A recognised reason — insufficient memory, a program
- * that does not compile, a checkpoint that cannot be resumed from, a rejected configuration — is
- * logged with an explanation. Any other failure, exception
- * or {@link Error}, is a defect and passed on as a {@link ServiceStartException}; the start of all
- * services logs it with its stack trace and starts the ones after it all the same.
+ * <strong>Failure to start in a running manager.</strong> A start asked for once the manager is
+ * built — of one service, of all of them or a restart — that fails leaves the service without an
+ * instance, reported as {@link IService.State#STOPPED}, and the manager goes on. A recognised
+ * reason — insufficient memory, a program that does not compile, a checkpoint that cannot be
+ * resumed from, a rejected configuration — is logged with an explanation. Any other failure,
+ * exception or {@link Error}, is a defect and passed on as a {@link ServiceStartException}; the
+ * start of all services logs it with its stack trace and starts the ones after it all the same.
+ * One method decides whether a reason is recognised; the start in the constructor and the starts
+ * asked for later only act on its decision differently.
  * <p>
  * <strong>Failure while running.</strong> The manager does not watch its services. One that ends in
  * {@link IService.State#ERROR} stays registered in that state: it is skipped by
@@ -99,59 +108,86 @@ public class ServiceManager implements IMonitorable {
 
     /**
      * Builds the manager from the block {@code pipeline} and, unless told otherwise, brings the
-     * pipeline up.
+     * pipeline up: completely, or not at all.
      * <p>
-     * In this order: the resource initializers declared in {@code init} blocks are run — before any
-     * resource class is loaded, because some drivers read system properties at load time and each
-     * initializer class runs only once; then every entry under {@code resources} is instantiated;
-     * then a factory is built for every entry under {@code services}. A resource or a service whose
-     * definition cannot be used is logged and skipped so that the rest of the pipeline still comes
-     * up. A service whose factory could not be built — one naming a resource that does not exist,
-     * for instance — is unknown to the manager from then on: it cannot be started and does not
-     * appear among the reported statuses.
-     * <p>
-     * If {@code startup.auto-start} is true and {@code startup.sequence} is not empty, the services
-     * it names are started in that order before the constructor returns, and a memory
-     * estimate for the running pipeline is logged afterwards when a simulation runs among them. A
-     * service that fails to start is logged, and the services after it are started all the same.
-     * Otherwise nothing is started and the services wait for {@link #startAll()} or
+     * In this order, ending at the first fault: the options are read, every entry of
+     * {@code resources} and {@code services} among them; the initializers the resource entries
+     * declare in their {@code init} blocks are run, each class once, before any resource class is
+     * loaded, because some drivers read system properties when they are loaded; every resource is
+     * built; every service entry is checked: its class, its constructor, and that every binding
+     * names a resource that was built. Then, if {@code startup.auto-start} is true and
+     * {@code startup.sequence} is not empty, the services it names are started in that order, and
+     * a memory estimate for the running pipeline is logged afterwards when a simulation runs among
+     * them. Otherwise nothing is started and the services wait for {@link #startAll()} or
      * {@link #startService(String)}.
+     * <p>
+     * A fault of any of these steps ends the start: nothing is skipped. Before the constructor
+     * throws, the services it started are stopped and the resources it built are closed, as
+     * {@link #shutdown()} does. A known cause ends it with a {@link PipelineStartException} whose
+     * message says what cannot be read, built or started; among them a service of the sequence
+     * that cannot start for a cause {@link #startService(String)} recognises, with the explanation
+     * that method logs. A cause the manager does not recognise is passed on as it is, a
+     * {@link ServiceStartException} for the start of a service, so that whoever handles it logs it
+     * with its stack trace.
      *
      * @param pipelineConfig the block {@code pipeline}, holding {@code startup}, {@code resources}
      *                       and {@code services}
-     * @throws IllegalArgumentException if a setting of the block is missing or unknown; the message
-     *                                  names it
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting of {@code startup} has the
-     *                                                       wrong type, or {@code resources} or
-     *                                                       {@code services} is not a block
+     * @throws PipelineStartException if a setting of the block is missing, unknown or of the wrong
+     *                                type or {@code startup.sequence} names a service twice, an
+     *                                initializer cannot be run, a resource cannot be built,
+     *                                a service entry cannot be used, a name of the startup sequence
+     *                                is not defined, or a service of the sequence cannot start for a
+     *                                known cause
+     * @throws ServiceStartException if a service of the startup sequence cannot start for a cause
+     *                               the manager does not recognise
      */
     public ServiceManager(Config pipelineConfig) {
-        ServiceManagerOptions options = ServiceManagerOptions.fromConfig(pipelineConfig);
-        log.debug("Initializing ServiceManager...");
-
-        // Run resource initializers BEFORE loading any resource classes
-        // This allows initializers to set system properties that drivers read at load time
-        runResourceInitializers(options.resources());
-
-        instantiateResources(options.resources());
-        buildServiceFactories(options.services());
-
+        ServiceManagerOptions options = readOptions(pipelineConfig);
         this.startupSequence = options.startupSequence();
+        log.debug("Initializing ServiceManager...");
+        try {
+            // Run resource initializers BEFORE loading any resource classes
+            // This allows initializers to set system properties that drivers read at load time
+            runResourceInitializers(options.resources());
+            instantiateResources(options.resources());
+            buildServiceFactories(options.services());
 
-        log.debug("ServiceManager initialized with {} resources and {} service factories.", resources.size(), serviceFactories.size());
+            log.debug("ServiceManager initialized with {} resources and {} service factories.", resources.size(), serviceFactories.size());
 
-        boolean autoStart = options.autoStart();
-        if (autoStart && !this.startupSequence.isEmpty()) {
-            log.debug("\u001B[34m========== Service Startup ==========\u001B[0m");
-            startAllInternal();
-            
-            // Perform memory estimation AFTER services are instantiated
-            // This allows iterating over actual service instances
-            performMemoryEstimation();
-        } else if (!autoStart) {
-            log.debug("Auto-start is disabled. Services must be started manually via API.");
-        } else {
-            log.debug("No startup sequence defined. Services must be started manually via API.");
+            boolean autoStart = options.autoStart();
+            if (autoStart && !this.startupSequence.isEmpty()) {
+                log.debug("\u001B[34m========== Service Startup ==========\u001B[0m");
+                startStartupSequence();
+
+                // Perform memory estimation AFTER services are instantiated
+                // This allows iterating over actual service instances
+                performMemoryEstimation();
+            } else if (!autoStart) {
+                log.debug("Auto-start is disabled. Services must be started manually via API.");
+            } else {
+                log.debug("No startup sequence defined. Services must be started manually via API.");
+            }
+        } catch (RuntimeException | Error e) {
+            // A start gives the whole pipeline or none of it: what was started or built is taken
+            // down again before the failure is passed on
+            shutdown();
+            throw e;
+        }
+    }
+
+    /**
+     * Reads the options of the manager.
+     *
+     * @throws PipelineStartException if a setting is missing, unknown or of the wrong type; the
+     *                                message names it
+     */
+    private static ServiceManagerOptions readOptions(Config pipelineConfig) {
+        try {
+            return ServiceManagerOptions.fromConfig(pipelineConfig);
+        } catch (IllegalArgumentException e) {
+            throw new PipelineStartException(e.getMessage(), e);
+        } catch (ConfigException e) {
+            throw new PipelineStartException(ServiceManagerOptions.OWNER + ": " + e.getMessage(), e);
         }
     }
 
@@ -164,181 +200,115 @@ public class ServiceManager implements IMonitorable {
      * <p>
      * The method:
      * <ol>
-     *   <li>Scans all resource definitions for {@code init} blocks</li>
-     *   <li>Deduplicates by {@code init.className} (each initializer runs once)</li>
-     *   <li>Instantiates and runs each initializer</li>
+     *   <li>Collects the initializers the resource definitions declare</li>
+     *   <li>Deduplicates them by class name (each initializer runs once, with the options of the
+     *       first resource that declares it)</li>
+     *   <li>Runs each initializer through the definition of that first resource</li>
      * </ol>
      *
-     * @param resourcesConfig the definitions of the resources, keyed by their names
+     * @param definitions the definitions of the resources
+     * @throws PipelineStartException if an initializer cannot be run; the message names the first
+     *                                resource that declares it
      */
-    private void runResourceInitializers(Config resourcesConfig) {
-        // Collect and deduplicate initializers by className
-        Map<String, Config> initializersByClass = new LinkedHashMap<>();
-        
-        for (String resourceName : resourcesConfig.root().keySet()) {
-            if (isSetToNull(resourcesConfig, resourceName)) {
-                continue;
-            }
-            try {
-                Config resourceDefinition = resourcesConfig.getConfig(resourceName);
-                if (resourceDefinition.hasPath("init")) {
-                    Config initConfig = resourceDefinition.getConfig("init");
-                    if (initConfig.hasPath("className")) {
-                        String className = initConfig.getString("className");
-                        // First one wins (for consistent behavior)
-                        if (!initializersByClass.containsKey(className)) {
-                            Config options = initConfig.hasPath("options") 
-                                ? initConfig.getConfig("options") 
-                                : ConfigFactory.empty();
-                            initializersByClass.put(className, options);
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                // The failure can come from the resource definition itself or from the init block
-                // inside it, so the message claims neither. What matters is the consequence: an
-                // initializer that is not registered here never runs, and it runs for a reason —
-                // to configure something before the class that reads it is loaded.
-                log.error("Resource '{}' could not be examined for an init block: {}. If it declares an initializer, that initializer will not run.",
-                        resourceName, e.getMessage());
-            }
+    private void runResourceInitializers(List<ResourceDefinition> definitions) {
+        // Deduplicate by className; the first one wins, for consistent behaviour
+        Map<String, ResourceDefinition> declaringResourceByClass = new LinkedHashMap<>();
+        for (ResourceDefinition definition : definitions) {
+            definition.initializer().ifPresent(
+                    initializer -> declaringResourceByClass.putIfAbsent(initializer.className(), definition));
         }
 
-        if (initializersByClass.isEmpty()) {
+        if (declaringResourceByClass.isEmpty()) {
             return;
         }
 
-        // Run each initializer once, collect successfully executed ones for summary log
+        // Run each initializer once, collect executed ones for summary log
         List<String> executedInitializers = new ArrayList<>();
-        for (Map.Entry<String, Config> entry : initializersByClass.entrySet()) {
-            String className = entry.getKey();
-            Config options = entry.getValue();
-            
+        for (ResourceDefinition definition : declaringResourceByClass.values()) {
+            String className = definition.initializer().orElseThrow().className();
+            log.debug("Running resource initializer: {}", className);
             try {
-                log.debug("Running resource initializer: {}", className);
-                IResourceInitializer initializer = (IResourceInitializer) Class.forName(className)
-                    .getDeclaredConstructor()
-                    .newInstance();
-                initializer.initialize(options);
-                // Extract simple class name for readable log
-                String simpleName = className.substring(className.lastIndexOf('.') + 1);
-                executedInitializers.add(simpleName);
-            } catch (ClassNotFoundException e) {
-                log.error("Resource initializer class not found: {}", className);
-            } catch (ClassCastException e) {
-                log.error("Resource initializer '{}' does not implement IResourceInitializer", className);
-            } catch (Exception e) {
-                log.error("Failed to run resource initializer '{}': {}", className, e.getMessage());
+                definition.runInitializer();
+            } catch (ResourceBuildException e) {
+                throw new PipelineStartException(e.getMessage(), e);
             }
+            // Extract simple class name for readable log
+            executedInitializers.add(className.substring(className.lastIndexOf('.') + 1));
         }
-        
-        if (!executedInitializers.isEmpty()) {
-            log.debug("Resource initializers executed: {}", String.join(", ", executedInitializers));
-        }
+
+        log.debug("Resource initializers executed: {}", String.join(", ", executedInitializers));
     }
 
-    private void instantiateResources(Config resourcesConfig) {
+    /**
+     * Builds every resource.
+     *
+     * @param definitions the definitions of the resources
+     * @throws PipelineStartException if a resource cannot be built; the message names it
+     */
+    private void instantiateResources(List<ResourceDefinition> definitions) {
         log.debug("\u001B[34m========== Resource Initialization ==========\u001B[0m");
-        for (String resourceName : resourcesConfig.root().keySet()) {
-            if (isSetToNull(resourcesConfig, resourceName)) {
-                log.debug("Resource '{}' is set to null and is not instantiated.", resourceName);
-                continue;
-            }
+        for (ResourceDefinition definition : definitions) {
             try {
-                Config resourceDefinition = resourcesConfig.getConfig(resourceName);
-                String className = resourceDefinition.getString("className");
-                Config options = resourceDefinition.hasPath("options")
-                        ? resourceDefinition.getConfig("options")
-                        : ConfigFactory.empty();
-
-                IResource resource = (IResource) Class.forName(className)
-                        .getConstructor(String.class, Config.class)
-                        .newInstance(resourceName, options);
-                resources.put(resourceName, resource);
-                log.debug("Instantiated resource '{}' of type {}", resourceName, className);
-            } catch (Exception e) {
-                // A resource that cannot be built only throws, and this is the one line that reports
-                // it, with the message of the resource's own failure under the wrapper of the
-                // reflective call (no stack trace, the cause is known)
-                Throwable failure = e instanceof InvocationTargetException ? e.getCause() : e;
-                String message = failure.getMessage() != null ? failure.getMessage() : failure.getClass().getSimpleName();
-                log.error("Failed to instantiate resource '{}': {}. Skipping this resource.",
-                        resourceName, message.replace('\r', ' ').replace('\n', ' '));
+                resources.put(definition.name(), definition.build());
+            } catch (ResourceBuildException e) {
+                throw new PipelineStartException(e.getMessage(), e);
             }
-        }
-    }
-
-    private void buildServiceFactories(Config servicesConfig) {
-        log.debug("\u001B[34m========== Service Initialization ==========\u001B[0m");
-        for (String serviceName : servicesConfig.root().keySet()) {
-            if (isSetToNull(servicesConfig, serviceName)) {
-                log.debug("Service '{}' is set to null and gets no factory.", serviceName);
-                continue;
-            }
-            try {
-                Config serviceDefinition = servicesConfig.getConfig(serviceName);
-                String className = serviceDefinition.getString("className");
-                Config options = serviceDefinition.hasPath("options") ? serviceDefinition.getConfig("options") : ConfigFactory.empty();
-
-                List<PendingBinding> pendingBindings = new ArrayList<>();
-                if (serviceDefinition.hasPath("resources")) {
-                    Config resourcesConfig = serviceDefinition.getConfig("resources");
-                    for (Map.Entry<String, com.typesafe.config.ConfigValue> entry : resourcesConfig.root().entrySet()) {
-                        String portName = entry.getKey();
-                        // A binding set to null is not bound: a port the defaults declare for a
-                        // mode this configuration does not use.
-                        if (entry.getValue().valueType() == ConfigValueType.NULL) {
-                            continue;
-                        }
-                        String resourceUri = entry.getValue().unwrapped().toString();
-                        ResourceContext context = parseResourceUri(resourceUri, serviceName, portName);
-                        IResource baseResource = resources.get(context.resourceName());
-                        if (baseResource == null) {
-                            throw new IllegalArgumentException(String.format("Service '%s' references unknown resource '%s' for port '%s'", serviceName, context.resourceName(), portName));
-                        }
-                        pendingBindings.add(new PendingBinding(context, baseResource));
-                    }
-                }
-                pendingBindingsMap.put(serviceName, pendingBindings);
-
-                final String factoryServiceName = serviceName;  // Effectively final for lambda
-                Constructor<?> constructor = Class.forName(className)
-                        .getConstructor(String.class, Config.class, Map.class);
-
-                IServiceFactory factory = () -> {
-                    try {
-                        // Use wrapped resources from activeWrappedResources (populated by startService)
-                        Map<String, List<IResource>> injectableResources = activeWrappedResources.get(factoryServiceName);
-                        if (injectableResources == null) {
-                            throw new IllegalStateException("No wrapped resources prepared for service: " + factoryServiceName);
-                        }
-                        return (IService) constructor.newInstance(factoryServiceName, options, injectableResources);
-                    } catch (Exception e) {
-                        throw new RuntimeException("Failed to create an instance of service '" + factoryServiceName + "'", e);
-                    }
-                };
-                serviceFactories.put(serviceName, factory);
-                log.debug("Built factory for service '{}' of type {}", serviceName, className);
-            } catch (Exception e) {
-                // Extract root cause for clear error message (no stack trace)
-                Throwable cause = CauseChain.root(e);
-                String errorMsg = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
-                log.error("Failed to build factory for service '{}': {}. Skipping this service.", serviceName, errorMsg);
-            }
+            log.debug("Instantiated resource '{}' of type {}", definition.name(), definition.className());
         }
     }
 
     /**
-     * Whether an entry of a configuration object is set to {@code null}. Such an entry is not
-     * there: it is how a configuration that includes the defaults takes a resource, a service or
-     * a binding out again, and it is neither instantiated nor reported.
+     * Checks every service entry and builds a factory for it: its class is loaded, it has the
+     * constructor a service has, and every binding names a resource that was built.
      *
-     * @param object the configuration object holding the entry
-     * @param key the entry's key, taken from the object's key set
-     * @return true if the entry's value is {@code null}
+     * @param entries the entries of the services
+     * @throws PipelineStartException if an entry cannot be used; the message names the service
      */
-    private static boolean isSetToNull(Config object, String key) {
-        return object.root().get(key).valueType() == ConfigValueType.NULL;
+    private void buildServiceFactories(List<ServiceManagerOptions.ServiceEntry> entries) {
+        log.debug("\u001B[34m========== Service Initialization ==========\u001B[0m");
+        for (ServiceManagerOptions.ServiceEntry entry : entries) {
+            String serviceName = entry.name();
+            String className = entry.className();
+            Constructor<?> constructor;
+            try {
+                constructor = Class.forName(className).getConstructor(String.class, Config.class, Map.class);
+            } catch (ClassNotFoundException e) {
+                throw new PipelineStartException(
+                        "service '" + serviceName + "' names class " + className + ", which is not found", e);
+            } catch (NoSuchMethodException e) {
+                throw new PipelineStartException("service '" + serviceName + "' names class " + className
+                        + ", which has no constructor (String, Config, Map)", e);
+            }
+
+            List<PendingBinding> pendingBindings = new ArrayList<>();
+            for (Map.Entry<String, String> binding : entry.bindings().entrySet()) {
+                String portName = binding.getKey();
+                ResourceContext context = parseResourceUri(binding.getValue(), serviceName, portName);
+                IResource baseResource = resources.get(context.resourceName());
+                if (baseResource == null) {
+                    throw new PipelineStartException(String.format("service '%s' references unknown resource '%s' for port '%s'",
+                            serviceName, context.resourceName(), portName));
+                }
+                pendingBindings.add(new PendingBinding(context, baseResource));
+            }
+            pendingBindingsMap.put(serviceName, pendingBindings);
+
+            Config options = entry.options();
+            IServiceFactory factory = () -> {
+                try {
+                    // Use wrapped resources from activeWrappedResources (populated by startService)
+                    Map<String, List<IResource>> injectableResources = activeWrappedResources.get(serviceName);
+                    if (injectableResources == null) {
+                        throw new IllegalStateException("No wrapped resources prepared for service: " + serviceName);
+                    }
+                    return (IService) constructor.newInstance(serviceName, options, injectableResources);
+                } catch (Exception e) {
+                    throw new RuntimeException("Failed to create an instance of service '" + serviceName + "'", e);
+                }
+            };
+            serviceFactories.put(serviceName, factory);
+            log.debug("Built factory for service '{}' of type {}", serviceName, className);
+        }
     }
 
     private ResourceContext parseResourceUri(String uri, String serviceName, String portName) {
@@ -396,13 +366,29 @@ public class ServiceManager implements IMonitorable {
      */
     public synchronized void startAll() {
         log.debug("\u001B[34m========== Starting Services ==========\u001B[0m");
-        startAllInternal();
+        applyToAllServices(this::startService, new ArrayList<>(startupSequence));
     }
-    
-    private void startAllInternal() {
-        List<String> toStart = new ArrayList<>(startupSequence);
-        //serviceFactories.keySet().stream().filter(s -> !toStart.contains(s)).forEach(toStart::add);
-        applyToAllServices(this::startService, toStart);
+
+    /**
+     * Starts the services of the startup sequence for the constructor, in that order, and ends at
+     * the first that cannot start.
+     *
+     * @throws PipelineStartException if a name of the sequence is not defined, or a service cannot
+     *                                start for a cause the manager recognises; the message is the
+     *                                explanation {@link #startService(String)} logs for it
+     * @throws ServiceStartException if a service cannot start for a cause the manager does not
+     *                               recognise
+     */
+    private void startStartupSequence() {
+        for (String name : startupSequence) {
+            if (!serviceFactories.containsKey(name)) {
+                throw new PipelineStartException("startup.sequence names service '" + name + "', which is not defined");
+            }
+            Optional<String> knownCause = startInstance(name);
+            if (knownCause.isPresent()) {
+                throw new PipelineStartException(knownCause.get());
+            }
+        }
     }
 
     /**
@@ -641,7 +627,8 @@ public class ServiceManager implements IMonitorable {
      * <p>
      * Insufficient memory, a program that does not compile, a checkpoint that cannot be resumed
      * from and a rejected configuration are logged with an
-     * explanation and not passed on. Any other failure, exception or {@link Error}, is a defect and
+     * explanation and not passed on; for a program that does not compile, each of its errors is
+     * logged on a line of its own before it. Any other failure, exception or {@link Error}, is a defect and
      * passed on, unlogged, to whoever handles it. In each case the service is left without an
      * instance and is reported as {@link IService.State#STOPPED} afterwards.
      *
@@ -651,6 +638,24 @@ public class ServiceManager implements IMonitorable {
      * @throws ServiceStartException if the start failed for a cause the manager does not recognise
      */
     public synchronized void startService(String name) {
+        startInstance(name).ifPresent(explanation -> log.error(explanation));
+    }
+
+    /**
+     * Creates a fresh instance of the named service, binds its resources and starts it, as
+     * {@link #startService(String)} describes, and decides whether a start that failed failed for a
+     * cause the manager recognises. Of the failure it logs only the errors of a program that does
+     * not compile, one line each, since they do not fit the one line of the explanation; the caller
+     * acts on the explanation.
+     *
+     * @param name the configured name of the service
+     * @return the explanation of a cause the manager recognises, as one message, or an empty value
+     *         when the service was started
+     * @throws IllegalArgumentException if no service of that name is defined
+     * @throws IllegalStateException if an instance of that name is still running or paused
+     * @throws ServiceStartException if the start failed for a cause the manager does not recognise
+     */
+    private Optional<String> startInstance(String name) {
         // VALIDATION: Check if the service already exists and its state
         IService existing = services.get(name);
         if (existing != null) {
@@ -727,9 +732,8 @@ public class ServiceManager implements IMonitorable {
             activeWrappedResources.remove(name);
             closeBindings(name, createdBindings);
 
-            logOutOfMemoryAtStart(name);
-            // Don't throw - just log and return. Service remains in stopped state.
-            return;
+            // Service remains in stopped state.
+            return Optional.of(outOfMemoryAtStart(name));
         } catch (RuntimeException | Error e) {
             // An Error other than running out of memory, such as a class failing to load, ends a
             // start like an exception: it is this service that failed, not the start of the others
@@ -750,15 +754,17 @@ public class ServiceManager implements IMonitorable {
 
             // An OutOfMemoryError wrapped by the reflection that builds the service
             if (cause instanceof OutOfMemoryError) {
-                logOutOfMemoryAtStart(name);
-                return;
+                return Optional.of(outOfMemoryAtStart(name));
             }
 
             // Check if this is a compilation error (CompilationException contains formatted error messages)
-            if (cause instanceof CompilationException) {
-                log.error("Compilation failed for service '{}':\n{}", name, cause.getMessage());
-                // Don't throw - just log and return. Service remains in stopped state.
-                return;
+            if (cause instanceof CompilationException compilationFailure) {
+                // Each error on a line of its own, so that every line of the log is one line; the
+                // explanation then says what they amount to. Service remains in stopped state.
+                for (String error : compilationFailure.getErrors()) {
+                    log.error("Service '{}': {}", name, error.replace('\r', ' ').replace('\n', ' '));
+                }
+                return Optional.of("Compilation failed for service '" + name + "': its programs do not compile");
             }
 
             // Before the configuration check below, and not by coincidence: a checkpoint that cannot
@@ -766,35 +772,33 @@ public class ServiceManager implements IMonitorable {
             // IllegalArgumentException. Left in the other order, that cause would be read as a
             // configuration error and send the operator to the configuration file.
             if (resumeFailure != null) {
-                String errorMsg = "Resume failed for service '" + name + "': " + resumeFailure.getMessage();
-                log.error(errorMsg);
-                // Don't throw - just log and return. Service remains in stopped state.
-                return;
+                // Service remains in stopped state.
+                return Optional.of("Resume failed for service '" + name + "': " + resumeFailure.getMessage());
             }
 
             // Check if this is a configuration error (IllegalArgumentException or ConfigException)
-            if (cause instanceof IllegalArgumentException || cause instanceof com.typesafe.config.ConfigException) {
-                String errorMsg = "Configuration error for service '" + name + "': " + cause.getMessage();
-                log.error(errorMsg);
-                // Don't throw - just log and return. Service remains in stopped state.
-                return;
+            if (cause instanceof IllegalArgumentException || cause instanceof ConfigException) {
+                // Service remains in stopped state.
+                return Optional.of("Configuration error for service '" + name + "': " + cause.getMessage());
             }
 
             // Any other cause is unknown to the manager: a defect, passed on for whoever handles it
             // to log with the trace that finds it
             throw new ServiceStartException(name, e);
         }
+        return Optional.empty();
     }
 
     /**
-     * Logs that a service could not be started because the heap ran out, with the heap the node
+     * Explains that a service could not be started because the heap ran out, with the heap the node
      * has. The cause is known, so the line carries no stack trace.
      *
      * @param name the configured name of the service
+     * @return the explanation, as one line
      */
-    private static void logOutOfMemoryAtStart(String name) {
-        log.error("Failed to start service '{}': out of memory (heap {}): start again with a larger heap (-Xmx)",
-            name, SimulationParameters.formatBytes(Runtime.getRuntime().maxMemory()));
+    private static String outOfMemoryAtStart(String name) {
+        return "Failed to start service '" + name + "': out of memory (heap "
+            + SimulationParameters.formatBytes(Runtime.getRuntime().maxMemory()) + "): start again with a larger heap (-Xmx)";
     }
 
     /**
@@ -1050,8 +1054,8 @@ public class ServiceManager implements IMonitorable {
     /**
      * The resources the manager instantiated, keyed by their configured name.
      * <p>
-     * A resource whose instantiation failed is absent, which is the only way this set differs from
-     * the configured one; it is fixed once the manager is built. The map is an unmodifiable view
+     * It holds every configured resource, since a manager whose resources cannot all be built is not
+     * built at all, and it is fixed once the manager is built. The map is an unmodifiable view
      * holding the shared instances the services work with, not copies, so a caller may read their
      * state but must not close them — their life cycle belongs to the manager.
      *
@@ -1144,7 +1148,7 @@ public class ServiceManager implements IMonitorable {
      * largest components of the heap.
      * <p>
      * <strong>IMPORTANT:</strong> This method must be called AFTER services are
-     * instantiated (after startAllInternal) to access service instances.
+     * instantiated (after the startup sequence was started) to access service instances.
      * <p>
      * Nothing is estimated when no simulation runs in this process: the parameters every estimate
      * is built on are the running simulation's.

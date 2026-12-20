@@ -2,7 +2,6 @@ package org.evochora.cli.commands.cleanup;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -11,22 +10,19 @@ import java.util.Map;
 import java.util.Set;
 
 import org.evochora.datapipeline.api.resources.IRunCleanup;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
-import com.typesafe.config.ConfigValueType;
 
 /**
  * Cleans up the analytics data of simulation runs.
  * <p>
  * It works on every resource of the pipeline whose class takes analytics data
  * ({@link IAnalyticsDataWriter}) and removes a run ({@link IRunCleanup}), built from its
- * configuration through the constructor {@code (String name, Config options)} as the service
- * manager builds a resource. It lists and removes runs through {@link IRunCleanup} alone, and knows
- * nothing of how a resource keeps its data.
+ * {@link ResourceDefinition}, with its initializer run first. It lists and removes runs through
+ * {@link IRunCleanup} alone, and knows nothing of how a resource keeps its data.
  * <p>
  * Building a resource can create what it keeps its data in, such as an empty database, where
  * nothing of it exists yet. The resources are built on the first call of {@link #listRunIds()} and
@@ -36,8 +32,8 @@ public class AnalyticsCleaner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(AnalyticsCleaner.class);
 
-    /** The definitions of the resources of the pipeline, keyed by their names. */
-    private final Config resourcesConfig;
+    /** The definitions of the resources of the pipeline. */
+    private final List<ResourceDefinition> definitions;
 
     /** The analytics resources, by their name, once built. */
     private Map<String, IRunCleanup> resources;
@@ -48,17 +44,18 @@ public class AnalyticsCleaner implements AutoCloseable {
     /**
      * Creates a new AnalyticsCleaner.
      *
-     * @param resources the definitions of the resources of the pipeline, keyed by their names
+     * @param definitions the definitions of the resources of the pipeline
      */
-    public AnalyticsCleaner(Config resources) {
-        this.resourcesConfig = resources;
+    public AnalyticsCleaner(List<ResourceDefinition> definitions) {
+        this.definitions = definitions;
     }
 
     /**
      * Lists the runs the analytics resources hold data of, building the resources first.
      *
      * @return the run ids, each once
-     * @throws IOException if a resource cannot be built or cannot list its runs
+     * @throws IOException if a resource cannot list its runs
+     * @throws ResourceBuildException if a resource cannot be built; the message names it
      */
     public List<String> listRunIds() throws IOException {
         Set<String> runIds = new HashSet<>();
@@ -148,33 +145,17 @@ public class AnalyticsCleaner implements AutoCloseable {
     /**
      * Builds the configured analytics resources, once.
      *
-     * @return the resources, by their name, in the order of the configuration
-     * @throws IOException if a resource cannot be built
+     * @return the resources, by their name, in the order of the definitions
+     * @throws ResourceBuildException if a resource cannot be built; the message names it
      */
-    private Map<String, IRunCleanup> resources() throws IOException {
+    private Map<String, IRunCleanup> resources() {
         if (resources != null) {
             return resources;
         }
         resources = new LinkedHashMap<>();
-        for (String name : resourcesConfig.root().keySet()) {
-            if (resourcesConfig.root().get(name).valueType() != ConfigValueType.OBJECT) {
-                continue;
-            }
-            Config definition = resourcesConfig.getConfig(name);
-            String className = definition.getString("className");
-            try {
-                Class<?> type = Class.forName(className);
-                if (!IAnalyticsDataWriter.class.isAssignableFrom(type) || !IRunCleanup.class.isAssignableFrom(type)) {
-                    continue;
-                }
-                Config options = definition.hasPath("options") ? definition.getConfig("options") : ConfigFactory.empty();
-                resources.put(name, (IRunCleanup) type.getConstructor(String.class, Config.class)
-                    .newInstance(name, options));
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                // The message of the resource's own failure, found under the wrapper of the reflective call
-                Throwable failure = e instanceof InvocationTargetException ? e.getCause() : e;
-                throw new IOException("Analytics resource '" + name + "' (" + className + ") cannot be built: "
-                    + (failure.getMessage() != null ? failure.getMessage() : failure.getClass().getSimpleName()), e);
+        for (ResourceDefinition definition : definitions) {
+            if (definition.implementsInterface(IAnalyticsDataWriter.class) && definition.implementsInterface(IRunCleanup.class)) {
+                resources.put(definition.name(), definition.initializeAndBuild(IRunCleanup.class));
             }
         }
         return resources;

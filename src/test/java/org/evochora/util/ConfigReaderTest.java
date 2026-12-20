@@ -384,6 +384,57 @@ class ConfigReaderTest {
             .hasMessage("Command 'node': setting 'absent' is missing");
     }
 
+    @Test
+    void theOneEntryOfAGivenNameIsReadWithoutLookingAtTheOthers() {
+        ConfigReader resources = new ConfigReader("Command 'inspect'", ConfigFactory.parseString("""
+            resources {
+              "a.storage" { className = "a.Storage" }
+              faulty { colour = red }
+              broken = text
+              gone = null
+            }
+            """));
+
+        assertThat(resources.entry("resources", "a.storage", "Command 'inspect', resource 'a.storage'", keys("className")))
+            .hasValueSatisfying(entry -> assertThat(entry.requiredString("className")).isEqualTo("a.Storage"));
+        assertThat(resources.entry("resources", "absent", "owner", keys("className"))).isEmpty();
+        assertThat(resources.entry("resources", "gone", "owner", keys("className"))).isEmpty();
+        assertThat(resources.entry("resources", "a", "owner", keys("className")))
+            .as("a name with a dot is a key, not a path").isEmpty();
+    }
+
+    @Test
+    void theOneEntryOfAGivenNameNamesItsOwnerInItsMessages() {
+        ConfigReader resources = new ConfigReader("Command 'inspect'", ConfigFactory.parseString("""
+            resources { storage { options {} }, faulty { colour = red }, broken = text }
+            """));
+
+        assertThatThrownBy(() -> resources.entry("resources", "storage", "Command 'inspect', resource 'storage'",
+                keys("className", "options")).orElseThrow().requiredString("className"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Command 'inspect', resource 'storage': setting 'className' is missing");
+        assertThatThrownBy(() -> resources.entry("resources", "faulty", "Command 'inspect', resource 'faulty'",
+                keys("className")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Command 'inspect', resource 'faulty': unknown setting 'colour' (");
+        assertThatThrownBy(() -> resources.entry("resources", "broken", "Command 'inspect', resource 'broken'",
+                keys("className")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Command 'inspect', resource 'broken': the entry is no block but string (");
+    }
+
+    @Test
+    void theOneEntryOfAMissingOrNullBlockFailsLikeAMissingSetting() {
+        ConfigReader empty = new ConfigReader("Command 'inspect'", ConfigFactory.parseString("resources = null"));
+
+        assertThatThrownBy(() -> empty.entry("resources", "storage", "owner", keys("className")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Command 'inspect': setting 'resources' is missing");
+        assertThatThrownBy(() -> empty.entry("absent", "storage", "owner", keys("className")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Command 'inspect': setting 'absent' is missing");
+    }
+
     /** The keys a block knows, entered in the order given. */
     private static ConfigReader.Keys keys(String... names) {
         ConfigReader.Keys keys = new ConfigReader.Keys();

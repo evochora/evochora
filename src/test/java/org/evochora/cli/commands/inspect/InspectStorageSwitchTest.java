@@ -15,7 +15,8 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * The storage {@code inspect storage} reads is the one {@code --storage} names, or else the one the
  * command's option {@code storage} names. The storage of the option cannot be built, and the other
- * one lies in a temporary directory and holds no run, so which one was read shows in the error.
+ * one lies in a temporary directory and holds no run, so which one was read shows in the error. A
+ * third entry of {@code resources} cannot be read at all, and the command never reads it.
  */
 @Tag("integration")
 class InspectStorageSwitchTest {
@@ -28,7 +29,7 @@ class InspectStorageSwitchTest {
         CommandRun run = CommandRun.of(command(), "storage", "-r", "no-run", "-t", "1");
 
         assertThat(run.exitCode()).isEqualTo(1);
-        assertThat(run.err()).contains("Failed to create resource 'unbuildable-storage'");
+        assertThat(run.err()).contains("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
     }
 
     @Test
@@ -43,7 +44,8 @@ class InspectStorageSwitchTest {
         String directory = Files.createDirectories(dir.resolve("storage")).toString().replace("\\", "/");
         return new InspectCommand(TestCommandContext.withOptions("inspect", """
             resources {
-              unbuildable-storage { className = "org.evochora.NoSuchStorage" }
+              unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
+              faulty-entry-never-read { colour = red }
               other-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
                 options { rootDirectory = "%s" }

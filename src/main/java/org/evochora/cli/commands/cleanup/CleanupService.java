@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
+
 import com.typesafe.config.Config;
 
 /**
@@ -21,7 +23,7 @@ public class CleanupService {
     private final StorageCleaner storageCleaner;
     private final DatabaseCleaner databaseCleaner;
     private final TopicCleaner topicCleaner;
-    private final Config resources;
+    private final List<ResourceDefinition> definitions;
 
     /**
      * Statistics for a single cleanup area.
@@ -50,18 +52,20 @@ public class CleanupService {
     /**
      * Creates a new CleanupService.
      *
-     * @param resources the definitions of the resources of the pipeline, keyed by their names; the
-     *                  analytics resources among them are cleaned, and the database cleaner finds
-     *                  the directory of the chunks of the index database there
+     * @param resources the definitions of the resources of the pipeline, keyed by their names, as they
+     *                  stand; the database cleaner finds the directory of the chunks of the index
+     *                  database there
+     * @param definitions the same definitions, read; the analytics resources among them are cleaned
      * @param dataDirectory the directory in which the storage and the topics of the runs lie
      * @param database the block of the database whose runs are listed and deleted, with
      *                 {@code jdbcUrl}, {@code username} and {@code password}
      */
-    public CleanupService(Config resources, String dataDirectory, Config database) {
+    public CleanupService(Config resources, List<ResourceDefinition> definitions, String dataDirectory,
+                          Config database) {
         this.storageCleaner = new StorageCleaner(dataDirectory);
         this.databaseCleaner = new DatabaseCleaner(database, resources);
         this.topicCleaner = new TopicCleaner(dataDirectory);
-        this.resources = resources;
+        this.definitions = definitions;
     }
 
     /**
@@ -87,7 +91,7 @@ public class CleanupService {
             boolean doAnalytics,
             boolean force,
             PrintWriter out) throws Exception {
-        try (AnalyticsCleaner analyticsCleaner = new AnalyticsCleaner(resources)) {
+        try (AnalyticsCleaner analyticsCleaner = new AnalyticsCleaner(definitions)) {
             return cleanup(pattern, keepMode, doStorage, doDatabase, doTopics, doAnalytics ? analyticsCleaner : null,
                 force, out);
         }

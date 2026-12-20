@@ -1,6 +1,7 @@
 package org.evochora.node;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -14,7 +15,7 @@ import java.util.Set;
 
 import org.evochora.node.spi.IProcess;
 import org.evochora.node.spi.IServiceProvider;
-import org.evochora.util.CauseChain;
+import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +32,11 @@ import ch.qos.logback.classic.LoggerContext;
  *
  * <p>Processes can declare dependencies on other processes via the configuration. The Node
  * resolves these dependencies using topological sorting and injects them via constructors.</p>
+ *
+ * <p>A start gives a complete node or none: a process that cannot be read, built or started ends
+ * the start, and the processes started before it are stopped again. A process ends it for a known
+ * cause with a {@link ProcessStartException}, which the node reports as one line without a stack
+ * trace; every other failure is reported with its stack trace.</p>
  */
 public final class Node {
     private static final Logger LOGGER = LoggerFactory.getLogger(Node.class);
@@ -45,21 +51,57 @@ public final class Node {
      * The node reads the processes it runs from the setting {@code processes} of its block; a block
      * without that setting ends the construction, since a node that starts nothing would hide the
      * missing setting.
+     * <p>
+     * The processes are built and started in the order of their dependencies, and the first that
+     * cannot be read, built or started ends the construction: the processes started before it are
+     * stopped in reverse order, as {@link #stop()} stops them. A process that ends the start for a
+     * known cause, with a {@link ProcessStartException} from its constructor or its
+     * {@code start()}, is reported as the one line {@code The node cannot start: <message>} at
+     * ERROR without a stack trace. Any other failure is logged with its stack trace.
      *
      * @param nodeBlock the resolved block {@code node} of the configuration
      * @throws IllegalArgumentException if the block has no setting {@code processes}; the message
      *                                  names the setting
-     * @throws IllegalStateException if the processes cannot be initialized
+     * @throws NodeStartException if a process ended the start for a known cause, which is logged
+     * @throws IllegalStateException if the processes cannot be initialized for any other cause
      */
     public Node(final Config nodeBlock) {
         final ConfigObject processesConfig =
             new ConfigReader("Node", nodeBlock).freeBlock(PROCESSES_CONFIG_PATH).root();
         try {
             initializeProcesses(processesConfig);
-        } catch (final Exception e) {
+        } catch (final Exception | Error e) {
+            // A start gives a complete node or none: what was started is stopped again
+            stopProcesses();
+            final ProcessStartException knownCause = knownCauseOf(e);
+            if (knownCause != null) {
+                LOGGER.error("The node cannot start: {}", knownCause.getMessage());
+                throw new NodeStartException(knownCause);
+            }
+            if (e instanceof Error error) {
+                throw error;
+            }
             LOGGER.error("Failed to initialize the node.", e);
             throw new IllegalStateException("Node initialization failed", e);
         }
+    }
+
+    /**
+     * Returns the end of the start a process reported for a known cause: a
+     * {@link ProcessStartException} thrown by its {@code start()}, or by its constructor, which the
+     * reflection that calls the constructor wraps.
+     *
+     * @param failure what ended the initialization of the processes
+     * @return the process's report of a known cause, or {@code null} if the failure is none
+     */
+    private static ProcessStartException knownCauseOf(final Throwable failure) {
+        if (failure instanceof ProcessStartException known) {
+            return known;
+        }
+        if (failure instanceof InvocationTargetException wrapped && wrapped.getCause() instanceof ProcessStartException known) {
+            return known;
+        }
+        return null;
     }
 
     /**
@@ -97,8 +139,21 @@ public final class Node {
             }
         }
 
-        // Stop processes in reverse order (LIFO - last created, first stopped)
         LOGGER.debug("\u001B[34m========== Management Interface Shutdown ==========\u001B[0m");
+        stopProcesses();
+        LOGGER.info("Node stopped.");
+        
+        // Ensure all logs are flushed before JVM exits (only during actual JVM shutdown)
+        if (isJvmShutdown) {
+            flushAndStopLogger();
+        }
+    }
+    
+    /**
+     * Stops the managed processes in reverse order (LIFO - last started, first stopped). A process
+     * that fails to stop is logged and the others are stopped all the same.
+     */
+    private void stopProcesses() {
         final List<String> processNames = new ArrayList<>(managedProcesses.keySet());
         Collections.reverse(processNames);
 
@@ -111,14 +166,8 @@ public final class Node {
                 LOGGER.error("Error while stopping process '{}': {}", name, e.getMessage());
             }
         }
-        LOGGER.info("Node stopped.");
-        
-        // Ensure all logs are flushed before JVM exits (only during actual JVM shutdown)
-        if (isJvmShutdown) {
-            flushAndStopLogger();
-        }
     }
-    
+
     /**
      * Flushes all pending log messages and stops the logging framework.
      * <p>
@@ -144,7 +193,7 @@ public final class Node {
         }
     }
 
-    private void initializeProcesses(final ConfigObject processesConfig) {
+    private void initializeProcesses(final ConfigObject processesConfig) throws Exception {
         LOGGER.debug("Initializing processes...");
         LOGGER.debug("Found {} configured process(es): {}", processesConfig.keySet().size(), processesConfig.keySet());
 
@@ -180,11 +229,8 @@ public final class Node {
                 processDefs.put(processName, new ProcessDefinition(processName, className, options, requires));
                 LOGGER.debug("Parsed process definition: '{}' (class: {}, dependencies: {})",
                     processName, className, requires.isEmpty() ? "none" : requires.values());
-
-            } catch (final Exception e) {
-                Throwable cause = CauseChain.root(e);
-                String errorMsg = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
-                LOGGER.error("Failed to parse process '{}': {}. Skipping this process.", processName, errorMsg);
+            } catch (final RuntimeException e) {
+                throw new IllegalStateException("Failed to parse process '" + processName + "'", e);
             }
         }
 
@@ -263,9 +309,12 @@ public final class Node {
                 LOGGER.debug("Successfully initialized process '{}'.", processName);
 
             } catch (final Exception e) {
-                Throwable cause = CauseChain.root(e);
-                String errorMsg = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
-                LOGGER.error("Failed to initialize process '{}': {}. Skipping this process.", processName, errorMsg);
+                // A known cause is passed on as the process reported it; any other failure is named
+                // with the process it belongs to, for the stack trace that reports it
+                if (knownCauseOf(e) != null) {
+                    throw e;
+                }
+                throw new IllegalStateException("Failed to initialize process '" + processName + "'", e);
             }
         }
 

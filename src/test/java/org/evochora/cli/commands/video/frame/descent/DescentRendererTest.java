@@ -105,7 +105,7 @@ class DescentRendererTest {
     void isRegisteredAsTheVideoSubcommandDescent() {
         assertThat(new CommandLine(new DescentRenderer()).getCommandName()).isEqualTo("descent");
         assertThat(new CommandLine(new RenderVideoCommand(TestCommandContext.withOptions("video",
-            "resources { tick-storage { className = a.Storage } }, storage = tick-storage"))).getSubcommands())
+            "resources { tick-storage { className = a.Storage, options {} } }, storage = tick-storage"))).getSubcommands())
             .containsKey("descent");
     }
 

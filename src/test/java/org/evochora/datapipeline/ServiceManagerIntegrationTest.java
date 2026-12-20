@@ -31,6 +31,7 @@ public class ServiceManagerIntegrationTest {
               }
               "consumer-dlq" {
                 className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+                options {}
               }
               "consumer-idempotency-tracker" {
                 className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"

@@ -28,11 +28,21 @@ public record Diagnostic(
         INFO
     }
 
+    /**
+     * Returns the place and the message of the diagnostic, without its type: the file and the line
+     * before the message, or the message alone for an issue that has no file.
+     *
+     * @return the place and the message
+     */
+    public String placeAndMessage() {
+        if (fileName == null || fileName.isEmpty()) {
+            return message;
+        }
+        return String.format("%s:%d: %s", fileName, lineNumber, message);
+    }
+
     @Override
     public String toString() {
-        if (fileName == null || fileName.isEmpty()) {
-            return String.format("[%s] %s", type, message);
-        }
-        return String.format("[%s] %s:%d: %s", type, fileName, lineNumber, message);
+        return String.format("[%s] %s", type, placeAndMessage());
     }
 }

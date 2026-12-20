@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Optional;
 
+import org.evochora.cli.spi.CommandConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,9 +17,10 @@ import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests that {@link NodeCommandOptions} reads every option of the command {@code node}, takes none
- * for granted, rejects an option it does not know, takes the blocks {@code resources},
- * {@code profiles} and {@code node} as a whole, and checks what can be checked of them, of the
- * switches, of the commands and of {@code help-order}.
+ * for granted, rejects an option it does not know, reads the entry of {@code resources} the option
+ * {@code storage} names and no other entry, takes the blocks {@code profiles} and {@code node} as a
+ * whole, and checks what can be checked of them, of the switches, of the commands and of
+ * {@code help-order}.
  */
 @Tag("unit")
 class NodeCommandOptionsTest {
@@ -26,7 +28,7 @@ class NodeCommandOptionsTest {
     private static final String OWNER = "Command 'node'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { "any.storage" { className = "a.Storage" } }
+        resources { "any.storage" { className = "a.Storage", options { rootDirectory = "/x" } } }
         storage = "any.storage"
         profiles { sparse { sampling-interval = 10 }, dense { sampling-interval = 250 } }
         node { processes { http { className = "a.Process" } } }
@@ -49,8 +51,10 @@ class NodeCommandOptionsTest {
     void readsEveryOption() {
         NodeCommandOptions options = NodeCommandOptions.fromConfig(OWNER, COMPLETE);
 
-        assertThat(options.resources().root().keySet()).containsExactly("any.storage");
-        assertThat(options.storage()).isEqualTo("any.storage");
+        assertThat(options.storage().name()).isEqualTo("any.storage");
+        assertThat(options.storage().className()).isEqualTo("a.Storage");
+        assertThat(options.storage().options().getString("rootDirectory")).isEqualTo("/x");
+        assertThat(options.resources().definition("any.storage")).hasValue(options.storage());
         assertThat(options.profiles().root().keySet()).containsExactlyInAnyOrder("sparse", "dense");
         assertThat(options.node().getString("processes.http.className")).isEqualTo("a.Process");
         assertThat(options.showWelcomeMessage()).isFalse();
@@ -106,6 +110,22 @@ class NodeCommandOptionsTest {
                 ConfigFactory.parseString("storage = other").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage(OWNER + ": setting 'storage' names 'other', which is no entry of 'resources'");
+    }
+
+    @Test
+    void readsOnlyTheEntryOfTheStorageAndNoOtherEntryOfTheResources() {
+        NodeCommandOptions options = NodeCommandOptions.fromConfig(OWNER,
+            ConfigFactory.parseString("resources.faulty { unknownKey = 1 }").withFallback(COMPLETE));
+
+        assertThat(options.storage().name()).isEqualTo("any.storage");
+    }
+
+    @Test
+    void anEntryOfTheStorageThatCannotBeReadIsNamedWithTheResource() {
+        assertThatThrownBy(() -> NodeCommandOptions.fromConfig(OWNER,
+                COMPLETE.withoutPath("resources.\"any.storage\".options")))
+            .isInstanceOf(CommandConfigurationException.class)
+            .hasMessage(OWNER + ", resource 'any.storage': setting 'options' is missing");
     }
 
     @Test

@@ -1,25 +1,26 @@
 package org.evochora.cli.commands.inspect;
 
+import org.evochora.cli.commands.CommandResources;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigUtil;
 
 /**
  * The options of the {@link InspectCommand}, read from the options of its entry under
  * {@code commandline.commands}. Every option is required; the shipped values stand in
  * {@code reference.conf}.
  * <p>
- * The keys of {@code resources} are the names of the resources of the pipeline. The block is taken
- * as a whole; the storage is built from the definition under its name. That the option
- * {@code storage} names an entry of {@code resources} is checked when the command line starts.
+ * The keys of {@code resources} are the names of the resources of the pipeline. Only the entry the
+ * option {@code storage} names is read, when the command line starts, and the one {@code --storage}
+ * names when the command is carried out; no other entry is read.
  *
  * @param resources the definitions of the resources of the pipeline, keyed by their names; may be
  *                  empty
- * @param storage the name of the storage inspect storage reads when {@code --storage} is not given; an
- *                entry of {@code resources}
+ * @param storage the definition of the storage inspect storage reads when {@code --storage} is not
+ *                given, the entry of {@code resources} the option {@code storage} names
  */
-record InspectCommandOptions(Config resources, String storage) {
+record InspectCommandOptions(CommandResources resources, ResourceDefinition storage) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String RESOURCES = KEYS.add("resources");
@@ -31,21 +32,16 @@ record InspectCommandOptions(Config resources, String storage) {
      * @param owner the owner the messages name, the command by its entry
      * @param options the options of the command's entry
      * @return the options as read
-     * @throws IllegalArgumentException if an option is missing or unknown, or the option
-     *                                  {@code storage} names no entry of {@code resources}; the
-     *                                  message names the owner and the option
+     * @throws IllegalArgumentException if an option is missing or unknown, the option
+     *                                  {@code storage} names no entry of {@code resources}, or that
+     *                                  entry cannot be read; the message names the owner and the
+     *                                  option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static InspectCommandOptions fromConfig(String owner, Config options) {
         ConfigReader reader = new ConfigReader(owner, options, KEYS);
-        Config resources = reader.freeBlock(RESOURCES);
-        String storage = reader.requiredString(STORAGE);
-        try {
-            reader.freeBlock(RESOURCES + "." + ConfigUtil.quoteString(storage));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(owner + ": setting '" + STORAGE + "' names '" + storage
-                + "', which is no entry of '" + RESOURCES + "'", e);
-        }
+        CommandResources resources = CommandResources.read(reader, owner, RESOURCES);
+        ResourceDefinition storage = resources.required(STORAGE, reader.requiredString(STORAGE));
         return new InspectCommandOptions(resources, storage);
     }
 }

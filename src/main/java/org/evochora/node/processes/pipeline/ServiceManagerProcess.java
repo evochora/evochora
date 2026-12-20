@@ -1,9 +1,11 @@
 package org.evochora.node.processes.pipeline;
 
 import com.typesafe.config.Config;
+import org.evochora.datapipeline.PipelineStartException;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IServiceProvider;
+import org.evochora.node.spi.ProcessStartException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,16 +34,26 @@ public class ServiceManagerProcess extends AbstractProcess implements IServicePr
     private final ServiceManager serviceManager;
 
     /**
-     * Constructs a new ServiceManagerProcess.
+     * Constructs a new ServiceManagerProcess, which builds the {@link ServiceManager} and with it
+     * brings the pipeline up.
+     * <p>
+     * A pipeline that cannot start for a known cause ends the start of the node: the service
+     * manager has taken down what it started, and its message is passed on unchanged.
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param options The block {@code pipeline}: {@code startup}, {@code resources} and {@code services}.
+     * @throws ProcessStartException if the pipeline cannot start for a known cause; the message says
+     *                               what cannot be read, built or started
      */
     public ServiceManagerProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
         super(processName, dependencies, options);
 
-        this.serviceManager = new ServiceManager(options);
+        try {
+            this.serviceManager = new ServiceManager(options);
+        } catch (final PipelineStartException e) {
+            throw new ProcessStartException(e.getMessage(), e);
+        }
         LOGGER.debug("ServiceManagerProcess '{}' initialized.", processName);
     }
 

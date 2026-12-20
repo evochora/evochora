@@ -3,12 +3,10 @@ package org.evochora.cli.commands.node;
 import java.time.Instant;
 import java.util.List;
 
-import org.evochora.cli.commands.CliResourceFactory;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.typesafe.config.Config;
 
 /**
  * Resolves the run a node subcommand takes up: the newest run in a storage resource when none
@@ -26,17 +24,18 @@ final class RunLookup {
     }
 
     /**
-     * Returns the ID of the newest run in the named storage resource.
+     * Returns the ID of the newest run in the given storage resource.
      *
-     * @param resources   the definitions of the resources of the pipeline, keyed by their names
-     * @param storageName the name of the storage resource among them
+     * @param definition the definition of the storage resource
      * @return the ID of the newest run
-     * @throws IllegalArgumentException if the resources hold no such storage resource
+     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if the initializer of the
+     *         storage cannot be run or the storage cannot be built; the message names it
      * @throws IllegalStateException    if the storage holds no run
-     * @throws Exception                if the storage cannot be built or read
+     * @throws Exception                if the storage cannot be read
      */
-    static String newest(final Config resources, final String storageName) throws Exception {
-        return withStorage(resources, storageName, storage -> {
+    static String newest(final ResourceDefinition definition) throws Exception {
+        final String storageName = definition.name();
+        return withStorage(definition, storage -> {
             final List<String> runIds = storage.listRunIds(Instant.EPOCH);
             if (runIds.isEmpty()) {
                 throw new IllegalStateException(
@@ -48,18 +47,19 @@ final class RunLookup {
     }
 
     /**
-     * Returns the given run ID after making sure the named storage resource holds that run.
+     * Returns the given run ID after making sure the given storage resource holds that run.
      *
-     * @param resources   the definitions of the resources of the pipeline, keyed by their names
-     * @param storageName the name of the storage resource among them
-     * @param runId       the run named on the command line
+     * @param definition the definition of the storage resource
+     * @param runId      the run named on the command line
      * @return the run ID, unchanged
-     * @throws IllegalArgumentException if the resources hold no such storage resource, or the
-     *                                  storage holds no run of that ID
-     * @throws Exception                if the storage cannot be built or read
+     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if the initializer of the
+     *         storage cannot be run or the storage cannot be built; the message names it
+     * @throws IllegalArgumentException if the storage holds no run of that ID
+     * @throws Exception                if the storage cannot be read
      */
-    static String existing(final Config resources, final String storageName, final String runId) throws Exception {
-        return withStorage(resources, storageName, storage -> {
+    static String existing(final ResourceDefinition definition, final String runId) throws Exception {
+        final String storageName = definition.name();
+        return withStorage(definition, storage -> {
             if (storage.findMetadataPath(runId).isEmpty()) {
                 throw new IllegalArgumentException(
                     "Storage resource '" + storageName + "' holds no run '" + runId + "'.");
@@ -69,24 +69,22 @@ final class RunLookup {
     }
 
     /**
-     * Builds the named storage resource from its definition among the resources, hands it to the
-     * lookup and closes it again, so nothing of it outlives the lookup.
+     * Runs the initializer of the storage resource and builds it from its definition, hands it to
+     * the lookup and closes it again, so nothing of it outlives the lookup.
      *
-     * @param resources   the definitions of the resources of the pipeline, keyed by their names
-     * @param storageName the name of the storage resource among them
-     * @param lookup      what to ask the storage
+     * @param definition the definition of the storage resource
+     * @param lookup     what to ask the storage
      * @return what the lookup answered
-     * @throws IllegalArgumentException if the resources hold no such storage resource
-     * @throws Exception                if the storage cannot be built or read
+     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if the initializer of the
+     *         storage cannot be run or the storage cannot be built
+     * @throws Exception                if the storage cannot be read
      */
-    private static String withStorage(final Config resources, final String storageName,
-                                      final Lookup lookup) throws Exception {
-        final IBatchStorageRead storage =
-            CliResourceFactory.createNamed(storageName, IBatchStorageRead.class, resources);
+    private static String withStorage(final ResourceDefinition definition, final Lookup lookup) throws Exception {
+        final IBatchStorageRead storage = definition.initializeAndBuild(IBatchStorageRead.class);
         try {
             return lookup.answer(storage);
         } finally {
-            close(storage, storageName);
+            close(storage, definition.name());
         }
     }
 

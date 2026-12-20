@@ -36,20 +36,24 @@ class VideoConfigurationTest {
             .doesNotContain("not configured");
     }
 
-    /** The storage of the option cannot be built, so reading it shows in the error. */
+    /**
+     * The storage of the option cannot be built, so reading it shows in the error, with the message
+     * of the resource that cannot be built.
+     */
     @Test
     void withoutStorageAVideoCommandReadsTheStorageOfTheOption() throws Exception {
         CommandRun run = CommandRun.of(command(), "exact");
 
         assertThat(run.exitCode()).isEqualTo(1);
-        assertThat(run.err()).contains("Failed to create resource 'unbuildable-storage'");
+        assertThat(run.err()).contains("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
     }
 
     private RenderVideoCommand command() throws IOException {
         String storage = Files.createDirectories(dir.resolve("storage")).toString().replace("\\", "/");
         return new RenderVideoCommand(TestCommandContext.withOptions("video", """
             resources {
-              unbuildable-storage { className = "org.evochora.NoSuchStorage" }
+              unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
+              faulty-entry-never-read { colour = red }
               video-test-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
                 options { rootDirectory = "%s" }

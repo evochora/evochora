@@ -16,7 +16,8 @@ import org.junit.jupiter.api.io.TempDir;
  * The storage in which {@code node resume} and {@code node fork} look for a run is the one
  * {@code --storage} names, or else the one the option {@code storage} names. The storage of the
  * option holds no run, so each call ends at the lookup, before a node is built; a name the option
- * {@code resources} does not define is a wrong call.
+ * {@code resources} does not define is a wrong call. Only the entry of the storage is read: an entry
+ * of {@code resources} that cannot be read at all never stops a call that does not name it.
  */
 @Tag("integration")
 class NodeStorageSwitchTest {
@@ -57,12 +58,26 @@ class NodeStorageSwitchTest {
             .contains("node-test-storage, other-storage");
     }
 
-    /** A node command whose two storages lie in the temporary directory and hold no run. */
+    @Test
+    void aStorageThatCannotBeBuiltIsReportedByItsName() throws IOException {
+        CommandRun run = CommandRun.of(nodeCommand(), "resume", "--storage", "unbuildable-storage");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err())
+            .contains("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
+    }
+
+    /**
+     * A node command whose two storages lie in the temporary directory and hold no run, beside a
+     * storage that cannot be built and an entry that cannot be read.
+     */
     private NodeCommand nodeCommand() throws IOException {
         return new NodeCommand(TestCommandContext.withOptions("node", """
             resources {
               node-test-storage { className = "%1$s", options { rootDirectory = "%2$s" } }
               other-storage { className = "%1$s", options { rootDirectory = "%3$s" } }
+              unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
+              faulty-entry-never-read { colour = red }
             }
             storage = "node-test-storage"
             profiles { sparse {} }

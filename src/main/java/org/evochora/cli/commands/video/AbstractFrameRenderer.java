@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.evochora.cli.commands.AbstractSubcommand;
-import org.evochora.cli.commands.CliResourceFactory;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.runtime.model.EnvironmentProperties;
@@ -298,11 +298,10 @@ public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVid
     public Integer call() throws Exception {
         RenderVideoCommandOptions options = options();
         String storageSwitch = videoOptions.storageName;
-        if (storageSwitch != null && !CliResourceFactory.isDefined(storageSwitch, options.resources())) {
-            throw wrongCall("--storage: " + CliResourceFactory.unknownResource(storageSwitch, options.resources()));
-        }
-        String storageName = storageSwitch != null ? storageSwitch : options.storage();
-        return new VideoRenderEngine(videoOptions, this, () -> command().storage(storageName), out(), err(),
+        ResourceDefinition storage = storageSwitch == null ? options.storage()
+            : options.resources().definition(storageSwitch)
+                .orElseThrow(() -> wrongCall("--storage: " + options.resources().unknown(storageSwitch)));
+        return new VideoRenderEngine(videoOptions, this, () -> command().storage(storage), out(), err(),
             this::wrongCall).execute();
     }
 }

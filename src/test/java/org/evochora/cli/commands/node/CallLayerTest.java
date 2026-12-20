@@ -40,7 +40,7 @@ class CallLayerTest {
           }
         }
         commandline.commands.node.options {
-          resources { s { className = "a.Storage" } }
+          resources { s { className = "a.Storage", options {} } }
           storage = "s"
           profiles {}
           node { processes {} }

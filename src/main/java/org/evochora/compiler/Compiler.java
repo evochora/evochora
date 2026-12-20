@@ -25,6 +25,7 @@ import org.evochora.compiler.frontend.ModuleContextTracker;
 import org.evochora.compiler.frontend.ScopeTracker;
 import org.evochora.compiler.frontend.semantics.SemanticAnalyzer;
 import org.evochora.compiler.diagnostics.CompilerLogger;
+import org.evochora.compiler.diagnostics.Diagnostic;
 import org.evochora.compiler.diagnostics.DiagnosticsEngine;
 import org.evochora.compiler.diagnostics.ErrorRecoveryException;
 import org.evochora.compiler.frontend.lexer.IDependencyInfo;
@@ -343,11 +344,15 @@ public class Compiler implements ICompiler {
      * phase that reports through the diagnostics engine, so that a later phase never runs on
      * input an earlier one has rejected. The backend phases throw instead of reporting.
      *
-     * @throws CompilationException listing the errors reported so far
+     * @throws CompilationException listing the diagnostics reported so far as its message, and the
+     *                              errors among them one by one
      */
     private static void failOnErrors(DiagnosticsEngine diagnostics) throws CompilationException {
         if (diagnostics.hasErrors()) {
-            throw new CompilationException(diagnostics.summary());
+            throw new CompilationException(diagnostics.summary(), diagnostics.getDiagnostics().stream()
+                    .filter(diagnostic -> diagnostic.type() == Diagnostic.Type.ERROR)
+                    .map(Diagnostic::placeAndMessage)
+                    .toList());
         }
     }
 

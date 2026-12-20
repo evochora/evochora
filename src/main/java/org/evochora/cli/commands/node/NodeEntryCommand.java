@@ -76,7 +76,7 @@ final class NodeEntryCommand implements Callable<Integer> {
      * Starts the node with the settings of the command and the switches the call gave, and waits
      * for its end.
      *
-     * @return the exit code, 0 once the node has stopped
+     * @return the exit code, 0 once the node has stopped, 1 if it did not start for a known cause
      * @throws org.evochora.cli.spi.CommandConfigurationException if the configuration with the
      *                                                            layer of the call cannot be loaded
      *                                                            or the options cannot be read from

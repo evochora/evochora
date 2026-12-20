@@ -13,8 +13,8 @@ import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests that {@link CleanupCommandOptions} reads every option of the command {@code cleanup}, takes
- * none for granted, rejects an option it does not know, and takes {@code resources} and
- * {@code database} as a whole.
+ * none for granted, rejects an option it does not know, reads every entry of {@code resources} as a
+ * definition of a resource, and takes {@code resources} and {@code database} as a whole.
  */
 @Tag("unit")
 class CleanupCommandOptionsTest {
@@ -22,7 +22,7 @@ class CleanupCommandOptionsTest {
     private static final String OWNER = "Command 'cleanup'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { any-storage { className = "a.Storage" } }
+        resources { any-storage { className = "a.Storage", options { rootDirectory = "/x" } } }
         data-directory = "/data"
         database { jdbcUrl = "jdbc:h2:/data/db", username = "sa", password = "", maxPoolSize = 3 }
         """);
@@ -32,9 +32,21 @@ class CleanupCommandOptionsTest {
         CleanupCommandOptions options = CleanupCommandOptions.fromConfig(OWNER, COMPLETE);
 
         assertThat(options.resources().getString("any-storage.className")).isEqualTo("a.Storage");
+        assertThat(options.definitions()).singleElement().satisfies(definition -> {
+            assertThat(definition.name()).isEqualTo("any-storage");
+            assertThat(definition.className()).isEqualTo("a.Storage");
+            assertThat(definition.options().getString("rootDirectory")).isEqualTo("/x");
+        });
         assertThat(options.dataDirectory()).isEqualTo("/data");
         assertThat(options.database().getString("jdbcUrl")).isEqualTo("jdbc:h2:/data/db");
         assertThat(options.database().getInt("maxPoolSize")).isEqualTo(3);
+    }
+
+    @Test
+    void anEntryOfTheResourcesThatCannotBeReadIsNamedWithTheResource() {
+        assertThatThrownBy(() -> CleanupCommandOptions.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.options")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage(OWNER + ", resource 'any-storage': setting 'options' is missing");
     }
 
     @ParameterizedTest

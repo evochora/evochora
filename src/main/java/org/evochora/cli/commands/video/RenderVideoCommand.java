@@ -1,13 +1,13 @@
 package org.evochora.cli.commands.video;
 
 import org.evochora.cli.commands.AbstractCommandGroup;
-import org.evochora.cli.commands.CliResourceFactory;
 import org.evochora.cli.commands.video.frame.DensityMapRenderer;
 import org.evochora.cli.commands.video.frame.ExactFrameRenderer;
 import org.evochora.cli.commands.video.frame.LineageRenderer;
 import org.evochora.cli.commands.video.frame.MinimapFrameRenderer;
 import org.evochora.cli.commands.video.frame.descent.DescentRenderer;
 import org.evochora.cli.spi.ICommandContext;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 
 import picocli.CommandLine.Command;
@@ -51,15 +51,15 @@ public class RenderVideoCommand extends AbstractCommandGroup<RenderVideoCommandO
     }
 
     /**
-     * Builds the storage of the given name from its definition in the option {@code resources}.
+     * Runs the initializer of the storage and builds it from its definition, an entry of the option
+     * {@code resources}.
      *
-     * @param storageName the name of the storage, an entry of the option {@code resources}
+     * @param definition the definition of the storage
      * @return the storage, named as it is configured
-     * @throws IllegalArgumentException if the option {@code resources} defines no storage of that
-     *                                  name; the message names it
-     * @throws RuntimeException if the storage cannot be built
+     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if the initializer of the
+     *         storage cannot be run or the storage cannot be built; the message names it
      */
-    IBatchStorageRead storage(String storageName) {
-        return CliResourceFactory.createNamed(storageName, IBatchStorageRead.class, options().resources());
+    IBatchStorageRead storage(ResourceDefinition definition) {
+        return definition.initializeAndBuild(IBatchStorageRead.class);
     }
 }

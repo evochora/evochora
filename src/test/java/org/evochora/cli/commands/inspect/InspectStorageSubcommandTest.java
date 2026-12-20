@@ -31,7 +31,7 @@ public class InspectStorageSubcommandTest {
     @Test
     public void anUnknownFormatIsRejectedAsAnInvalidCommandLine() {
         InspectCommand inspect = new InspectCommand(TestCommandContext.withOptions("inspect", """
-            resources { tick-storage { className = "a.Storage" } }
+            resources { tick-storage { className = "a.Storage", options {} } }
             storage = "tick-storage"
             """));
 

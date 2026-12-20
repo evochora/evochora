@@ -35,7 +35,8 @@ import com.typesafe.config.ConfigValueType;
  * block through {@link #block(String, Keys)}, which checks the keys of that block in the same way;
  * its keys are then single keys. A nested block whose keys are names the user chooses and whose
  * values are entries of one form is read through {@link #entries(String, Function, Keys)}, which
- * gives a reader for each entry that checks its keys in the same way. Any other nested block whose
+ * gives a reader for each entry that checks its keys in the same way, or through
+ * {@link #entry(String, String, String, Keys)} for the one entry of a given name. Any other nested block whose
  * keys are names the user chooses is taken as it stands through {@link #freeBlock(String)}, and so
  * is a block whose keys another class checks.
  * A key that begins with {@code x-} passes every check: it belongs to whoever writes the configuration and holds a value of theirs that several entries of
@@ -316,16 +317,57 @@ public final class ConfigReader {
             if (value.valueType() == ConfigValueType.NULL) {
                 continue;
             }
-            String entryOwner = ownerOfEntry.apply(name);
-            if (!(value instanceof ConfigObject entry)) {
-                throw new IllegalArgumentException(entryOwner + ": the entry is no block but "
-                    + value.valueType().name().toLowerCase(Locale.ROOT) + " (" + value.origin().description() + ")");
-            }
-            ConfigReader reader = new ConfigReader(entryOwner, "", entry.toConfig());
-            reader.checkKeys(knownKeys);
-            entries.add(new Entry(name, reader));
+            entries.add(new Entry(name, entryReader(value, ownerOfEntry.apply(name), knownKeys)));
         }
         return entries;
+    }
+
+    /**
+     * Returns the reader of one entry of a block whose keys are names the user chooses and whose
+     * values are entries of one form, for a caller that needs the one entry it names and none of the
+     * others: the other entries are not looked at, and a fault in one of them is not reported here.
+     * The reader accepts only the keys an entry knows, and its messages name the given owner and a
+     * setting by its key in the entry, as a reader of {@link #entries(String, Function, Keys)} does.
+     *
+     * @param key the key of the block
+     * @param name the name of the entry, its key in the block; it may hold any character, a dot
+     *             included
+     * @param ownerOfEntry the owner the messages of the entry name, for example
+     *                     {@code owner + ", resource '" + name + "'"}
+     * @param knownKeys the keys the entry may hold directly; must not be null
+     * @return the reader of the entry, or an empty value if the block has no entry of that name or
+     *         the entry is {@code null}
+     * @throws IllegalArgumentException if the block is missing or {@code null}, if the entry is no
+     *                                  block, or if it holds a key that is not one of
+     *                                  {@code knownKeys} and does not begin with {@code x-}; the
+     *                                  message names the component or the entry's owner, and the
+     *                                  setting
+     * @throws com.typesafe.config.ConfigException.WrongType if the value under the key is not a
+     *                                                       block
+     */
+    public Optional<ConfigReader> entry(String key, String name, String ownerOfEntry, Keys knownKeys) {
+        require(key);
+        ConfigValue value = config.getObject(key).get(name);
+        if (value == null || value.valueType() == ConfigValueType.NULL) {
+            return Optional.empty();
+        }
+        return Optional.of(entryReader(value, ownerOfEntry, knownKeys));
+    }
+
+    /**
+     * Returns the reader of an entry of a block of entries, which accepts only the keys an entry
+     * knows.
+     *
+     * @throws IllegalArgumentException if the entry is no block, or it holds a key it does not know
+     */
+    private static ConfigReader entryReader(ConfigValue value, String ownerOfEntry, Keys knownKeys) {
+        if (!(value instanceof ConfigObject entry)) {
+            throw new IllegalArgumentException(ownerOfEntry + ": the entry is no block but "
+                + value.valueType().name().toLowerCase(Locale.ROOT) + " (" + value.origin().description() + ")");
+        }
+        ConfigReader reader = new ConfigReader(ownerOfEntry, "", entry.toConfig());
+        reader.checkKeys(knownKeys);
+        return reader;
     }
 
     /**
