@@ -233,6 +233,7 @@ class SimulationMetadataIntegrationTest {
         String hoconConfig = String.format("""
             startup.auto-start = false
             startup.sequence = ["metadata-persistence-service", "simulation-engine", "persistence-service"]
+            startup.excluded-resources = []
 
             resources {
               tick-storage {

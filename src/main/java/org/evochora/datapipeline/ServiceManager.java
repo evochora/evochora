@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -48,7 +49,8 @@ import com.typesafe.config.ConfigException;
  * <p>
  * The manager is built from the block {@code pipeline} of the configuration and reads nothing
  * outside it; {@link ServiceManagerOptions} reads the block. It builds every
- * declared resource once from its {@link ResourceDefinition}, builds one factory per declared
+ * declared resource once from its {@link ResourceDefinition}, except those
+ * {@code startup.excluded-resources} names, builds one factory per declared
  * service, and — unless auto-start is switched off — starts the services named in the startup
  * sequence. A service exists as an object only from a successful {@link #startService(String)}
  * until the next start of the same name; before the first start there is a configured name and a
@@ -100,6 +102,8 @@ public class ServiceManager implements IMonitorable {
     private final Map<String, IResource> resources = new ConcurrentHashMap<>();
     private final Map<String, List<ResourceBinding>> serviceResourceBindings = new ConcurrentHashMap<>();
     private final List<String> startupSequence;
+    // The resources that are defined and not built in this node, from startup.excluded-resources
+    private final Set<String> excludedResources;
     private final Map<String, List<PendingBinding>> pendingBindingsMap = new ConcurrentHashMap<>();
     // Stores the wrapped resources currently being created for a service (used to coordinate between factory and bindings)
     private final Map<String, Map<String, List<IResource>>> activeWrappedResources = new ConcurrentHashMap<>();
@@ -114,8 +118,10 @@ public class ServiceManager implements IMonitorable {
      * {@code resources} and {@code services} among them; the initializers the resource entries
      * declare in their {@code init} blocks are run, each class once, before any resource class is
      * loaded, because some drivers read system properties when they are loaded; every resource is
-     * built; every service entry is checked: its class, its constructor, and that every binding
-     * names a resource that was built. Then, if {@code startup.auto-start} is true and
+     * built. A resource {@code startup.excluded-resources} names is neither built nor is its
+     * initializer run. Every service entry is checked: its class, its constructor, and that every
+     * binding names a defined resource; a service of the startup sequence must bind only resources
+     * that are built. Then, if {@code startup.auto-start} is true and
      * {@code startup.sequence} is not empty, the services it names are started in that order, and
      * a memory estimate for the running pipeline is logged afterwards when a simulation runs among
      * them. Otherwise nothing is started and the services wait for {@link #startAll()} or
@@ -133,9 +139,12 @@ public class ServiceManager implements IMonitorable {
      * @param pipelineConfig the block {@code pipeline}, holding {@code startup}, {@code resources}
      *                       and {@code services}
      * @throws PipelineStartException if a setting of the block is missing, unknown or of the wrong
-     *                                type or {@code startup.sequence} names a service twice, an
-     *                                initializer cannot be run, a resource cannot be built,
-     *                                a service entry cannot be used, a name of the startup sequence
+     *                                type, {@code startup.sequence} names a service twice,
+     *                                {@code startup.excluded-resources} names a resource twice or
+     *                                one that is not defined, an initializer cannot be run, a
+     *                                resource cannot be built, a service entry cannot be used, a
+     *                                service of the sequence binds a resource that is not built,
+     *                                a name of the startup sequence
      *                                is not defined, or a service of the sequence cannot start for a
      *                                known cause
      * @throws ServiceStartException if a service of the startup sequence cannot start for a cause
@@ -144,13 +153,19 @@ public class ServiceManager implements IMonitorable {
     public ServiceManager(Config pipelineConfig) {
         ServiceManagerOptions options = readOptions(pipelineConfig);
         this.startupSequence = options.startupSequence();
+        this.excludedResources = options.excludedResources();
         log.debug("Initializing ServiceManager...");
         try {
+            List<ResourceDefinition> built = options.resources().stream()
+                    .filter(definition -> !excludedResources.contains(definition.name()))
+                    .toList();
             // Run resource initializers BEFORE loading any resource classes
             // This allows initializers to set system properties that drivers read at load time
-            runResourceInitializers(options.resources());
-            instantiateResources(options.resources());
-            buildServiceFactories(options.services());
+            runResourceInitializers(built);
+            instantiateResources(built);
+            Set<String> defined = options.resources().stream().map(ResourceDefinition::name)
+                    .collect(Collectors.toSet());
+            buildServiceFactories(options.services(), defined);
 
             log.debug("ServiceManager initialized with {} resources and {} service factories.", resources.size(), serviceFactories.size());
 
@@ -259,12 +274,18 @@ public class ServiceManager implements IMonitorable {
 
     /**
      * Checks every service entry and builds a factory for it: its class is loaded, it has the
-     * constructor a service has, and every binding names a resource that was built.
+     * constructor a service has, and every binding names a resource that is defined. A service of
+     * the startup sequence must, beyond that, bind only resources that are built; a service outside
+     * it may bind an excluded resource, and a start of it through the API is then refused, see
+     * {@link #startService(String)}.
      *
      * @param entries the entries of the services
-     * @throws PipelineStartException if an entry cannot be used; the message names the service
+     * @param defined the names of the defined resources, the excluded ones included
+     * @throws PipelineStartException if an entry cannot be used, or a service of the startup sequence
+     *                                binds a resource that is not built; the message names the
+     *                                service
      */
-    private void buildServiceFactories(List<ServiceManagerOptions.ServiceEntry> entries) {
+    private void buildServiceFactories(List<ServiceManagerOptions.ServiceEntry> entries, Set<String> defined) {
         log.debug("\u001B[34m========== Service Initialization ==========\u001B[0m");
         for (ServiceManagerOptions.ServiceEntry entry : entries) {
             String serviceName = entry.name();
@@ -284,10 +305,15 @@ public class ServiceManager implements IMonitorable {
             for (Map.Entry<String, String> binding : entry.bindings().entrySet()) {
                 String portName = binding.getKey();
                 ResourceContext context = parseResourceUri(binding.getValue(), serviceName, portName);
-                IResource baseResource = resources.get(context.resourceName());
-                if (baseResource == null) {
+                if (!defined.contains(context.resourceName())) {
                     throw new PipelineStartException(String.format("service '%s' references unknown resource '%s' for port '%s'",
                             serviceName, context.resourceName(), portName));
+                }
+                // An excluded resource is not built: the binding holds no resource, and a start of
+                // the service is refused
+                IResource baseResource = resources.get(context.resourceName());
+                if (baseResource == null && startupSequence.contains(serviceName)) {
+                    throw new PipelineStartException(notBuilt(serviceName, context));
                 }
                 pendingBindings.add(new PendingBinding(context, baseResource));
             }
@@ -339,6 +365,24 @@ public class ServiceManager implements IMonitorable {
         return new ResourceContext(serviceName, portName, usageType, resourceName, Collections.unmodifiableMap(params));
     }
 
+    /**
+     * Says that a service binds a resource this node does not build.
+     *
+     * @param serviceName the configured name of the service
+     * @param context the binding, which names the resource and the port
+     * @return the message, as one line
+     */
+    private static String notBuilt(String serviceName, ResourceContext context) {
+        return "service '" + serviceName + "' binds resource '" + context.resourceName() + "' for port '"
+            + context.portName() + "', which this node does not build";
+    }
+
+    /**
+     * A binding of a service as its entry names it.
+     *
+     * @param context the binding: the service, the port, the usage and the resource
+     * @param baseResource the resource it binds, or {@code null} if this node does not build it
+     */
     private record PendingBinding(ResourceContext context, IResource baseResource) {}
 
     private void applyToAllServices(Consumer<String> action, List<String> serviceNames) {
@@ -625,9 +669,10 @@ public class ServiceManager implements IMonitorable {
      * A service that identifies itself as the source of the simulation run becomes the one the
      * manager reports through {@link #getActiveRunId()}.
      * <p>
-     * Insufficient memory, a program that does not compile, a checkpoint that cannot be resumed
-     * from and a rejected configuration are logged with an
-     * explanation and not passed on; for a program that does not compile, each of its errors is
+     * A service whose binding names a resource this node does not build, one that
+     * {@code startup.excluded-resources} names, is not started; this, insufficient memory, a program
+     * that does not compile, a checkpoint that cannot be resumed from and a rejected configuration
+     * are logged with an explanation and not passed on; for a program that does not compile, each of its errors is
      * logged on a line of its own before it. Any other failure, exception or {@link Error}, is a defect and
      * passed on, unlogged, to whoever handles it. In each case the service is left without an
      * instance and is reported as {@link IService.State#STOPPED} afterwards.
@@ -680,6 +725,11 @@ public class ServiceManager implements IMonitorable {
         IServiceFactory factory = serviceFactories.get(name);
         if (factory == null) {
             throw new IllegalArgumentException("Service '" + name + "' is not defined.");
+        }
+        for (PendingBinding pending : pendingBindingsMap.getOrDefault(name, Collections.emptyList())) {
+            if (pending.baseResource() == null) {
+                return Optional.of(notBuilt(name, pending.context()));
+            }
         }
 
         // The bindings created for this start, so that a start that fails can close them again
@@ -1075,11 +1125,17 @@ public class ServiceManager implements IMonitorable {
      * @param expectedType Expected type of the resource
      * @param <T> Resource type
      * @return The resource instance, cast to expected type
-     * @throws IllegalArgumentException if resource not found or wrong type
+     * @throws IllegalArgumentException if the resource is not defined, is not built in this node
+     *                                  because {@code startup.excluded-resources} names it, or has
+     *                                  the wrong type; the message says which
      */
     public <T> T getResource(String name, Class<T> expectedType) {
         IResource resource = resources.get(name);
 
+        if (resource == null && excludedResources.contains(name)) {
+            throw new IllegalArgumentException(
+                "Resource '" + name + "' is not built in this node: startup.excluded-resources names it");
+        }
         if (resource == null) {
             throw new IllegalArgumentException(
                 "Resource '" + name + "' not found. Available resources: " + resources.keySet()

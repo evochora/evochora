@@ -27,6 +27,7 @@ class ServiceManagerOptionsTest {
         startup {
             auto-start = true
             sequence = ["consumer", "producer"]
+            excluded-resources = []
         }
         resources {
             any-resource-name {
@@ -50,6 +51,7 @@ class ServiceManagerOptionsTest {
 
         assertThat(options.autoStart()).isTrue();
         assertThat(options.startupSequence()).containsExactly("consumer", "producer");
+        assertThat(options.excludedResources()).isEmpty();
 
         assertThat(options.resources()).hasSize(1);
         ResourceDefinition resource = options.resources().get(0);
@@ -73,7 +75,7 @@ class ServiceManagerOptionsTest {
     @Test
     void anEmptySequenceAndEmptyBlocksAreValid() {
         ServiceManagerOptions options = ServiceManagerOptions.fromConfig(ConfigFactory.parseString("""
-            startup { auto-start = false, sequence = [] }
+            startup { auto-start = false, sequence = [], excluded-resources = [] }
             resources {}
             services {}
             """));
@@ -104,7 +106,8 @@ class ServiceManagerOptionsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"startup", "startup.auto-start", "startup.sequence", "resources", "services"})
+    @ValueSource(strings = {"startup", "startup.auto-start", "startup.sequence", "startup.excluded-resources", "resources",
+        "services"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> ServiceManagerOptions.fromConfig(COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)
@@ -125,6 +128,31 @@ class ServiceManagerOptionsTest {
                 ConfigFactory.parseString("startup.startupSequence = []").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Pipeline: unknown setting 'startup.startupSequence' (");
+    }
+
+    @Test
+    void readsTheResourcesThatAreNotBuilt() {
+        ServiceManagerOptions options = ServiceManagerOptions.fromConfig(ConfigFactory.parseString(
+            "startup.excluded-resources = [any-resource-name]").withFallback(COMPLETE));
+
+        assertThat(options.excludedResources()).containsExactly("any-resource-name");
+        assertThat(options.resources()).as("an excluded resource stays defined").hasSize(1);
+    }
+
+    @Test
+    void anExcludedResourceNamedTwiceIsNamed() {
+        assertThatThrownBy(() -> ServiceManagerOptions.fromConfig(ConfigFactory.parseString(
+                "startup.excluded-resources = [any-resource-name, any-resource-name]").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'startup.excluded-resources' names 'any-resource-name' twice");
+    }
+
+    @Test
+    void anExcludedResourceWithoutAnEntryIsNamed() {
+        assertThatThrownBy(() -> ServiceManagerOptions.fromConfig(ConfigFactory.parseString(
+                "startup.excluded-resources = [nowhere]").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'startup.excluded-resources' names 'nowhere', which is no entry of 'resources'");
     }
 
     @Test

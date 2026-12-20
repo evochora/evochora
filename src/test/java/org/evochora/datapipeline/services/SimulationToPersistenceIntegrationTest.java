@@ -181,7 +181,8 @@ class SimulationToPersistenceIntegrationTest {
                 // their own start a second one.
                 "startup", Map.of(
                     "auto-start", false,
-                    "sequence", java.util.List.of("simulation-engine", "persistence-1")
+                    "sequence", java.util.List.of("simulation-engine", "persistence-1"),
+                    "excluded-resources", java.util.List.of()
                 ),
                 "resources", Map.of(
                     "storage-main", Map.of(

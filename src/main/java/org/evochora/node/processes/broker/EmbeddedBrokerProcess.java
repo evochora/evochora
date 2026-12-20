@@ -2,10 +2,11 @@ package org.evochora.node.processes.broker;
 
 import java.util.Map;
 
+import org.evochora.datapipeline.backends.artemis.BrokerDataDirectoryInUseException;
+import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerDefinition;
 import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
 import org.evochora.node.processes.AbstractProcess;
-import org.evochora.node.spi.IServiceProvider;
-import org.evochora.util.ConfigReader;
+import org.evochora.node.spi.ProcessStartException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,34 +19,34 @@ import com.typesafe.config.Config;
  * {@link EmbeddedBrokerRegistry}; this class only ties one of them to the node's process model.
  * Several instances can run in the same JVM, each configured with its own InVM server-ID.
  * <p>
- * <strong>Startup ordering:</strong> The {@code pipeline} process declares
- * {@code require} dependencies on broker processes so that topological sorting places
- * them before {@code pipeline}. The Node constructs and starts each process
- * in dependency order, guaranteeing all brokers are running before ServiceManager
- * creates resources.
+ * <strong>Startup ordering:</strong> the startup sequence of the node names the broker processes
+ * before the {@code pipeline} process. The Node constructs and starts each process in the order
+ * of the sequence, guaranteeing all brokers are running before ServiceManager creates resources.
  * <p>
- * <strong>Shutdown ordering:</strong> Node stops processes in reverse topological order
- * (LIFO). Since {@code pipeline} depends on the broker processes, the pipeline
- * (and all its services/resources) stops first, then the brokers shut down cleanly.
+ * <strong>Shutdown ordering:</strong> Node stops processes in the reverse order of the sequence
+ * (LIFO), so the pipeline (and all its services/resources) stops first, then the brokers shut
+ * down cleanly.
  * <p>
- * <strong>Dual-mode deployment:</strong> When connecting to an external broker
- * ({@code broker-url = "tcp://..."}), set {@code enabled = false} to skip embedded
- * broker startup.
+ * <strong>Dual-mode deployment:</strong> a node whose resources connect to an external broker
+ * ({@code broker-url = "tcp://..."}) leaves the broker processes out of its startup sequence.
  * <p>
- * <strong>Configuration:</strong> the process itself reads only {@code enabled}. Every other
- * option of its {@code options} block belongs to the broker: the process hands the block on
- * without {@code enabled} to {@link EmbeddedBrokerRegistry#ensureStarted(Config)}, which rejects a
- * key the broker does not know; {@code reference.conf} holds the blocks of the two brokers a node
- * starts.
+ * <strong>Configuration:</strong> the process itself reads no option. Its {@code options} block
+ * belongs to the broker: the process has it read by
+ * {@link EmbeddedBrokerRegistry#readOptions(String, Config)} when it is built, which rejects a key
+ * the broker does not know, and starts the broker with what was read;
+ * {@code reference.conf} holds the blocks of the two brokers a node starts. A fault of the
+ * options ends the start of the node with a {@link ProcessStartException} that names the process.
+ * <p>
+ * A broker whose data directory is held by another broker, such as the broker of a second node on
+ * the same data, ends the start of the node with a {@link ProcessStartException} once its wait for
+ * the directory runs out.
  */
-public class EmbeddedBrokerProcess extends AbstractProcess implements IServiceProvider {
+public class EmbeddedBrokerProcess extends AbstractProcess {
 
     private static final Logger log = LoggerFactory.getLogger(EmbeddedBrokerProcess.class);
 
-    private static final String ENABLED = "enabled";
-
-    /** Whether this process starts a broker; false when the node uses a broker outside this JVM. */
-    private final boolean enabled;
+    /** The broker this process starts, as its options were read when the process was built. */
+    private final EmbeddedBrokerDefinition broker;
 
     /** The InVM server-ID of the broker this process started; null as long as it has started none. */
     private volatile Integer serverId;
@@ -56,38 +57,34 @@ public class EmbeddedBrokerProcess extends AbstractProcess implements IServicePr
      * @param processName  The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param options      The configuration for the embedded broker.
-     * @throws IllegalArgumentException if {@code enabled} is missing
+     * @throws ProcessStartException if an option of the broker is missing, unknown or of the wrong
+     *                               type, or the options do not fit together; the message names
+     *                               the process and the option
      */
     public EmbeddedBrokerProcess(final String processName, final Map<String, Object> dependencies,
                                  final Config options) {
         super(processName, dependencies, options);
-        this.enabled = new ConfigReader("Embedded broker process '" + processName + "'", options)
-            .requiredBoolean(ENABLED);
+        this.broker = readOptions(EmbeddedBrokerRegistry::readOptions);
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Exposes this process instance so that dependent processes (e.g. {@code pipeline})
-     * can declare a startup-order dependency via {@code require}. The pipeline process
-     * does not use the injected object — the dependency exists solely to guarantee the
-     * broker is running before resources connect.
+     * Starts the broker with the options this process read when it was built.
      *
-     * @return this process instance (non-null to satisfy the require contract)
+     * @throws ProcessStartException if the broker's data directory is held by another broker after
+     *                               the broker has waited for it as long as its options say; the
+     *                               message names the process and the directory
+     * @throws RuntimeException if the broker cannot be started for any other cause
      */
     @Override
-    public Object getExposedService() {
-        return this;
-    }
-
-    @Override
     public void start() {
-        if (!enabled) {
-            log.debug("Embedded broker process '{}' is disabled in configuration. Skipping startup.", processName);
-            return;
+        try {
+            serverId = EmbeddedBrokerRegistry.ensureStarted(broker);
+        } catch (final BrokerDataDirectoryInUseException e) {
+            throw new ProcessStartException("process '" + processName + "': its data directory "
+                + e.dataDirectory() + " is in use by another node", e);
         }
-
-        serverId = EmbeddedBrokerRegistry.ensureStarted(options.withoutPath(ENABLED));
     }
 
     @Override

@@ -1,6 +1,7 @@
 package org.evochora.node.processes.http;
 
 import java.lang.reflect.Constructor;
+import java.net.BindException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IController;
+import org.evochora.node.spi.ProcessStartException;
 import org.evochora.node.spi.ServiceRegistry;
 import org.evochora.util.CauseChain;
 import org.slf4j.Logger;
@@ -37,7 +39,11 @@ import io.javalin.http.HttpStatus;
  * as specified.
  *
  * <p>The controllers get what they work with from a {@link ServiceRegistry} this process fills:
- * the service manager and the resources its {@code resourceBindings} name.</p>
+ * the service manager and the resources its {@code resourceBindings} name. A binding that cannot be
+ * made ends the start of the node.</p>
+ *
+ * <p>If its port cannot be opened, the process ends the start of the node with a
+ * {@link ProcessStartException} that names the port and the reason.</p>
  */
 public class HttpServerProcess extends AbstractProcess {
     private static final Logger LOGGER = LoggerFactory.getLogger(HttpServerProcess.class);
@@ -67,6 +73,10 @@ public class HttpServerProcess extends AbstractProcess {
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (expects "serviceManager" from pipeline process).
      * @param options  The configuration for this process, including network settings and routes.
+     * @throws ProcessStartException if a binding of {@code resourceBindings} cannot be made: its
+     *                               interface is not found, or the service manager has no such
+     *                               resource of that type; the message names the process, the
+     *                               resource, the interface and the reason
      */
     public HttpServerProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
         super(processName, dependencies, options);
@@ -99,15 +109,40 @@ public class HttpServerProcess extends AbstractProcess {
                     LOGGER.debug("Registered resource binding: {} -> {}", interfaceName, resourceName);
                     
                 } catch (ClassNotFoundException e) {
-                    LOGGER.warn("Failed to bind resource: Interface class not found: {}", interfaceName);
+                    throw cannotBind(resourceName, interfaceName, "the interface is not found", e);
                 } catch (Exception e) {
-                    LOGGER.warn("Failed to bind resource '{}' to interface '{}': {}", resourceName, interfaceName, e.getMessage());
+                    throw cannotBind(resourceName, interfaceName, e.getMessage(), e);
                 }
             }
         }
         
         parseRoutes();
         LOGGER.debug("HttpServerProcess '{}' initialized with ServiceManager dependency.", processName);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Starts the HTTP server on its host and port, with the routes of its options.
+     *
+     * @throws ProcessStartException if the server cannot bind its port, as when the port is in
+     *                               use; the server and the controllers it created are closed
+     *                               again, and the message names the process, the port and the
+     *                               reason the bind failed with
+     */
+    /**
+     * Says that a resource binding of this server cannot be made, which ends the start of the node.
+     *
+     * @param resourceName the resource the binding names
+     * @param interfaceName the interface the binding names
+     * @param reason why the binding cannot be made
+     * @param cause the failure that reported it
+     * @return the exception to throw
+     */
+    private ProcessStartException cannotBind(final String resourceName, final String interfaceName, final String reason,
+                                             final Exception cause) {
+        return new ProcessStartException("process '" + processName + "': resource '" + resourceName
+            + "' cannot be bound to " + interfaceName + ": " + reason, cause);
     }
 
     @Override
@@ -198,7 +233,17 @@ public class HttpServerProcess extends AbstractProcess {
             registerControllers(config.routes);
         });
 
-        app.start(host, port);
+        try {
+            app.start(host, port);
+        } catch (final RuntimeException e) {
+            final BindException portFailure = CauseChain.find(e, BindException.class);
+            if (portFailure == null) {
+                throw e;
+            }
+            stop();
+            throw new ProcessStartException("process '" + processName + "': cannot open port " + port + ": "
+                + portFailure.getMessage(), e);
+        }
         if (servesRootPage()) {
             LOGGER.debug("HTTP server started on {}:{}", host, port);
             LOGGER.info(WEB_INTERFACE_LINE, webInterfaceUrl(host, port));

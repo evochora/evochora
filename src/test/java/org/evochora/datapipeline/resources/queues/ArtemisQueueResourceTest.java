@@ -140,6 +140,7 @@ class ArtemisQueueResourceTest {
                 port = %d
             }
             data-directory = "%s"
+            data-directory-lock-timeout-ms = 5000
             persistence-enabled = true
             force-writes-to-disk = true
             journal-retention {
@@ -154,7 +155,7 @@ class ArtemisQueueResourceTest {
                 page-size-bytes = 104857600
             }
             """.formatted(networkPort, configPath));
-        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only queue-specific settings, no broker config

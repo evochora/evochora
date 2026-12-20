@@ -1,10 +1,13 @@
 package org.evochora.node.processes;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigException;
 import org.evochora.node.spi.IProcess;
+import org.evochora.node.spi.ProcessStartException;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 /**
  * An abstract base class for {@link IProcess} implementations. It provides a consistent
@@ -14,6 +17,12 @@ import java.util.Map;
  * <p>Dependencies are explicitly declared in the configuration and injected via the constructor.
  * Subclasses can use {@link #getDependency(String, Class)} for type-safe access to required
  * dependencies, or {@link #getOptionalDependency(String, Class)} for optional ones.</p>
+ *
+ * <p>A process with an options class reads its options through {@link #readOptions(BiFunction)},
+ * with the owner {@code process '<name of the entry>'}: a fault the reader reports, an
+ * {@link IllegalArgumentException} whose message names that owner or a {@link ConfigException}, is
+ * a fault of the configuration and ends the start of the node with a {@link ProcessStartException}
+ * whose message names the process. The base knows no option of any process.</p>
  */
 public abstract class AbstractProcess implements IProcess {
 
@@ -32,9 +41,8 @@ public abstract class AbstractProcess implements IProcess {
     protected final Map<String, Object> dependencies;
     /**
      * The {@code options} block of this process instance's configuration entry, holding the
-     * settings that belong to this instance alone. A process declared without such a block receives
-     * an empty configuration, so subclasses must treat every setting as absent unless they check
-     * for it or supply a default.
+     * settings that belong to this instance alone. Every entry of a process has this block; it may
+     * be empty.
      */
     protected final Config options;
 
@@ -112,5 +120,28 @@ public abstract class AbstractProcess implements IProcess {
         }
 
         return expectedType.cast(dep);
+    }
+
+    /**
+     * Reads the options of this process through the reader of its options class.
+     *
+     * @param reader the reader of the options class, which takes the owner the messages name,
+     *               {@code process '<name>'}, and the options of this process; it reports a fault
+     *               as an {@link IllegalArgumentException} whose message names the owner, or as a
+     *               {@link ConfigException}
+     * @param <O> the type of the options
+     * @return the options as read
+     * @throws ProcessStartException if the options cannot be read; the message names the process
+     *                               and the setting
+     */
+    protected final <O> O readOptions(final BiFunction<String, Config, O> reader) {
+        final String owner = "process '" + processName + "'";
+        try {
+            return reader.apply(owner, options);
+        } catch (final IllegalArgumentException e) {
+            throw new ProcessStartException(e.getMessage(), e);
+        } catch (final ConfigException e) {
+            throw new ProcessStartException(owner + ": " + e.getMessage(), e);
+        }
     }
 }

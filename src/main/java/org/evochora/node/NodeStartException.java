@@ -1,9 +1,9 @@
 package org.evochora.node;
 
 /**
- * Says that the node did not start because a process ended its start for a known cause. The node
- * has stopped the processes it had started and logged the cause as one line before it throws this,
- * so whoever started the node reports nothing more.
+ * Says that the node did not start for a known cause: a fault of its block, or a process that ended
+ * its start for a known cause. The node has stopped the processes it had started and logged the
+ * cause as one line before it throws this, so whoever started the node reports nothing more.
  */
 public class NodeStartException extends RuntimeException {
 
@@ -12,9 +12,10 @@ public class NodeStartException extends RuntimeException {
     /**
      * Creates the report that the node did not start.
      *
-     * @param cause the end of the start a process reported
+     * @param reason what kept the node from starting, as the node logged it
+     * @param cause the exception that reported it
      */
-    NodeStartException(Throwable cause) {
-        super("The node did not start: " + cause.getMessage(), cause);
+    NodeStartException(String reason, Throwable cause) {
+        super("The node did not start: " + reason, cause);
     }
 }

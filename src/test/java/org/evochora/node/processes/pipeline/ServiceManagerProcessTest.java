@@ -21,7 +21,7 @@ class ServiceManagerProcessTest {
     @Test
     void aPipelineThatCannotStartForAKnownCauseEndsTheStartOfTheNodeWithItsMessage() {
         assertThatThrownBy(() -> new ServiceManagerProcess("pipeline", Map.of(), ConfigFactory.parseString("""
-                startup { auto-start = false, sequence = [] }
+                startup { auto-start = false, sequence = [], excluded-resources = [] }
                 resources { missing { className = "org.example.NoResource", options {} } }
                 services {}
                 """)))

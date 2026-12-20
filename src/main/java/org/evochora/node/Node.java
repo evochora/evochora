@@ -5,78 +5,74 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
-import java.util.Set;
 
 import org.evochora.node.spi.IProcess;
 import org.evochora.node.spi.IServiceProvider;
 import org.evochora.node.spi.ProcessStartException;
-import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigObject;
-import com.typesafe.config.ConfigValueType;
+import com.typesafe.config.ConfigException;
 
 import ch.qos.logback.classic.LoggerContext;
 
 /**
  * The main entry point for the Evochora application node. This class initializes the system,
- * loads and starts all configured background processes, and manages their lifecycle.
+ * builds and starts the background processes its configuration names, and manages their lifecycle.
  *
- * <p>Processes can declare dependencies on other processes via the configuration. The Node
- * resolves these dependencies using topological sorting and injects them via constructors.</p>
+ * <p>The setting {@code startup-sequence} of the node's block names the processes the node starts
+ * and the order it starts them in; a process that is defined under {@code processes} and not named
+ * there is not built. A process can be handed the service of another process through its
+ * {@code require}; that process must stand before it in the sequence, and the node injects its
+ * service through the constructor.</p>
  *
- * <p>A start gives a complete node or none: a process that cannot be read, built or started ends
- * the start, and the processes started before it are stopped again. A process ends it for a known
- * cause with a {@link ProcessStartException}, which the node reports as one line without a stack
- * trace; every other failure is reported with its stack trace.</p>
+ * <p>A start gives a complete node or none: a fault of the node's block, or a process that cannot
+ * be built or started, ends the start, and the processes started before it are stopped again. A
+ * fault of the block, and a process that ends the start for a known cause with a
+ * {@link ProcessStartException}, are reported as one line without a stack trace; every other
+ * failure is reported with its stack trace.</p>
  */
 public final class Node {
     private static final Logger LOGGER = LoggerFactory.getLogger(Node.class);
-    private static final String PROCESSES_CONFIG_PATH = "processes";
 
     private final Map<String, IProcess> managedProcesses = new LinkedHashMap<>();
     private Thread shutdownHook;
 
     /**
-     * Constructs the Node, initializing all processes with dependency injection.
+     * Constructs the Node, building and starting the processes of its startup sequence.
      * <p>
-     * The node reads the processes it runs from the setting {@code processes} of its block; a block
-     * without that setting ends the construction, since a node that starts nothing would hide the
-     * missing setting.
+     * The node reads its block as {@link NodeOptions} describes it before it builds anything. A
+     * fault of the block, such as a missing setting, a name of {@code startup-sequence} without an
+     * entry or a process that requires one that does not stand before it, is reported as the one
+     * line {@code The node cannot start: <message>} at ERROR without a stack trace, and nothing is
+     * built.
      * <p>
-     * The processes are built and started in the order of their dependencies, and the first that
-     * cannot be read, built or started ends the construction: the processes started before it are
-     * stopped in reverse order, as {@link #stop()} stops them. A process that ends the start for a
-     * known cause, with a {@link ProcessStartException} from its constructor or its
-     * {@code start()}, is reported as the one line {@code The node cannot start: <message>} at
-     * ERROR without a stack trace. Any other failure is logged with its stack trace.
+     * The processes are built and started in the order of {@code startup-sequence}, each started
+     * before the next is built, and the first that cannot be built or started ends the
+     * construction: the processes started before it are stopped in reverse order, as
+     * {@link #stop()} stops them. A process that ends the start for a known cause, with a
+     * {@link ProcessStartException} from its constructor or its {@code start()}, is reported as the
+     * same one line. Any other failure is logged with its stack trace.
      *
      * @param nodeBlock the resolved block {@code node} of the configuration
-     * @throws IllegalArgumentException if the block has no setting {@code processes}; the message
-     *                                  names the setting
-     * @throws NodeStartException if a process ended the start for a known cause, which is logged
+     * @throws NodeStartException if the block has a fault or a process ended the start for a known
+     *                            cause, which is logged
      * @throws IllegalStateException if the processes cannot be initialized for any other cause
      */
     public Node(final Config nodeBlock) {
-        final ConfigObject processesConfig =
-            new ConfigReader("Node", nodeBlock).freeBlock(PROCESSES_CONFIG_PATH).root();
+        final NodeOptions options = readOptions(nodeBlock);
         try {
-            initializeProcesses(processesConfig);
+            initializeProcesses(options.startupSequence());
         } catch (final Exception | Error e) {
             // A start gives a complete node or none: what was started is stopped again
             stopProcesses();
             final ProcessStartException knownCause = knownCauseOf(e);
             if (knownCause != null) {
-                LOGGER.error("The node cannot start: {}", knownCause.getMessage());
-                throw new NodeStartException(knownCause);
+                throw cannotStart(knownCause.getMessage(), knownCause);
             }
             if (e instanceof Error error) {
                 throw error;
@@ -84,6 +80,35 @@ public final class Node {
             LOGGER.error("Failed to initialize the node.", e);
             throw new IllegalStateException("Node initialization failed", e);
         }
+    }
+
+    /**
+     * Reads the options of the node; a fault of its block ends the start as a known cause.
+     *
+     * @throws NodeStartException if a setting is missing, unknown, of the wrong type or breaks a
+     *                            rule of the block, which is logged
+     */
+    private static NodeOptions readOptions(final Config nodeBlock) {
+        try {
+            return NodeOptions.fromConfig(nodeBlock);
+        } catch (final IllegalArgumentException e) {
+            throw cannotStart(e.getMessage(), e);
+        } catch (final ConfigException e) {
+            throw cannotStart(NodeOptions.OWNER + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Logs the one line that says why the node cannot start, and returns the exception that says
+     * so to whoever started it.
+     *
+     * @param reason what keeps the node from starting, complete, as one line
+     * @param cause the exception that reported it
+     * @return the exception to throw
+     */
+    private static NodeStartException cannotStart(final String reason, final Throwable cause) {
+        LOGGER.error("The node cannot start: {}", reason);
+        return new NodeStartException(reason, cause);
     }
 
     /**
@@ -108,7 +133,7 @@ public final class Node {
      * Registers the shutdown hook for graceful termination.
      * <p>
      * All processes are already started during {@link #Node(Config) construction}
-     * in dependency order. This method only registers the JVM shutdown hook.
+     * in the order of the startup sequence. This method only registers the JVM shutdown hook.
      */
     public void start() {
         if (managedProcesses.isEmpty()) {
@@ -193,74 +218,28 @@ public final class Node {
         }
     }
 
-    private void initializeProcesses(final ConfigObject processesConfig) throws Exception {
+    /**
+     * Builds and starts the processes of the startup sequence in its order, each started before
+     * the next is built, so that the service a process exposes is there for the processes after it
+     * that require it.
+     *
+     * @param startupSequence the processes to start, in this order
+     * @throws Exception the first failure of a process: a {@link ProcessStartException}, or the
+     *                   reflection's wrapping of one, as the process reported it; any other failure
+     *                   named with the process it belongs to
+     */
+    private void initializeProcesses(final List<NodeOptions.ProcessEntry> startupSequence) throws Exception {
         LOGGER.debug("Initializing processes...");
-        LOGGER.debug("Found {} configured process(es): {}", processesConfig.keySet().size(), processesConfig.keySet());
+        LOGGER.debug("Startup sequence: {}", startupSequence.stream().map(NodeOptions.ProcessEntry::name).toList());
 
-        // Step 1: Parse all process definitions
-        final Map<String, ProcessDefinition> processDefs = new LinkedHashMap<>();
-        for (final String processName : processesConfig.keySet()) {
-            // A process set to null is not there: that is how a configuration takes a process
-            // out that the defaults declare.
-            if (processesConfig.get(processName).valueType() == ConfigValueType.NULL) {
-                LOGGER.debug("Process '{}' is set to null and is not loaded.", processName);
-                continue;
-            }
-            try {
-                final Config processConfig = processesConfig.toConfig().getConfig(processName);
-                final String className = processConfig.getString("className");
-                final Config options = processConfig.hasPath("options")
-                    ? processConfig.getConfig("options")
-                    : com.typesafe.config.ConfigFactory.empty();
-
-                final Map<String, String> requires = new HashMap<>();
-                if (processConfig.hasPath("require")) {
-                    final ConfigObject requireConfig = processConfig.getObject("require");
-                    for (final String localName : requireConfig.keySet()) {
-                        // A dependency set to null is not required, like a process set to null
-                        // is not there.
-                        if (requireConfig.get(localName).valueType() == ConfigValueType.NULL) {
-                            continue;
-                        }
-                        requires.put(localName, requireConfig.toConfig().getString(localName));
-                    }
-                }
-
-                processDefs.put(processName, new ProcessDefinition(processName, className, options, requires));
-                LOGGER.debug("Parsed process definition: '{}' (class: {}, dependencies: {})",
-                    processName, className, requires.isEmpty() ? "none" : requires.values());
-            } catch (final RuntimeException e) {
-                throw new IllegalStateException("Failed to parse process '" + processName + "'", e);
-            }
-        }
-
-        // Step 2: Perform topological sort to determine instantiation order
-        final List<String> orderedProcessNames;
-        try {
-            orderedProcessNames = topologicalSort(processDefs);
-            LOGGER.debug("Process instantiation order: {}", orderedProcessNames);
-        } catch (final IllegalStateException e) {
-            LOGGER.error("Failed to resolve process dependencies: {}", e.getMessage());
-            throw e;
-        }
-
-        // Step 3: Instantiate and start processes in dependency order.
-        // Each process is started immediately after construction so that its
-        // services are available when the next process is instantiated.
-        // Example: EmbeddedBrokerProcess must be running before ServiceManagerProcess
-        // constructs ArtemisQueueResource (which connects to vm://0).
         final Map<String, Object> exposedServices = new HashMap<>();
 
-        for (final String processName : orderedProcessNames) {
-            final ProcessDefinition def = processDefs.get(processName);
-            if (def == null) {
-                continue; // Shouldn't happen, but be defensive
-            }
-
+        for (final NodeOptions.ProcessEntry def : startupSequence) {
+            final String processName = def.name();
             try {
                 // Resolve dependencies for this process
                 final Map<String, Object> injectedDeps = new HashMap<>();
-                for (final Map.Entry<String, String> reqEntry : def.requires.entrySet()) {
+                for (final Map.Entry<String, String> reqEntry : def.requires().entrySet()) {
                     final String localName = reqEntry.getKey();
                     final String sourceProcess = reqEntry.getValue();
                     final Object service = exposedServices.get(sourceProcess);
@@ -268,7 +247,7 @@ public final class Node {
                     if (service == null) {
                         throw new IllegalStateException(
                             "Process '" + processName + "' requires service from '" + sourceProcess +
-                            "' but it is not available. Check configuration order.");
+                            "' but that process exposes no service.");
                     }
 
                     injectedDeps.put(localName, service);
@@ -277,17 +256,17 @@ public final class Node {
                 }
 
                 // Instantiate the process
-                LOGGER.debug("Instantiating process '{}' with class '{}'", processName, def.className);
-                final Class<?> processClass = Class.forName(def.className);
+                LOGGER.debug("Instantiating process '{}' with class '{}'", processName, def.className());
+                final Class<?> processClass = Class.forName(def.className());
 
                 if (!IProcess.class.isAssignableFrom(processClass)) {
-                    throw new IllegalArgumentException("Class " + def.className + " does not implement IProcess.");
+                    throw new IllegalArgumentException("Class " + def.className() + " does not implement IProcess.");
                 }
 
                 final Constructor<?> constructor = processClass.getConstructor(
                     String.class, Map.class, Config.class);
                 final IProcess processInstance = (IProcess) constructor.newInstance(
-                    processName, injectedDeps, def.options);
+                    processName, injectedDeps, def.options());
 
                 // Start the process immediately so its services are available
                 // for subsequent processes that depend on it.
@@ -319,92 +298,5 @@ public final class Node {
         }
 
         LOGGER.debug("Initialized {} process(es) successfully.", managedProcesses.size());
-    }
-
-    /**
-     * Performs topological sort on process definitions to determine dependency order.
-     * Uses Kahn's algorithm to detect cycles and resolve dependencies.
-     *
-     * @param processDefs The process definitions with their dependencies
-     * @return List of process names in dependency order (dependencies first)
-     * @throws IllegalStateException if a circular dependency is detected
-     */
-    private List<String> topologicalSort(final Map<String, ProcessDefinition> processDefs) {
-        // Build adjacency list and in-degree map
-        final Map<String, Set<String>> dependents = new HashMap<>(); // Who depends on this process
-        final Map<String, Integer> inDegree = new HashMap<>();
-
-        // Initialize
-        for (final String processName : processDefs.keySet()) {
-            dependents.putIfAbsent(processName, new HashSet<>());
-            inDegree.putIfAbsent(processName, 0);
-        }
-
-        // Build graph
-        for (final ProcessDefinition def : processDefs.values()) {
-            for (final String requiredProcess : def.requires.values()) {
-                if (!processDefs.containsKey(requiredProcess)) {
-                    throw new IllegalStateException(
-                        "Process '" + def.name + "' depends on '" + requiredProcess +
-                        "' which is not defined in the configuration.");
-                }
-                dependents.get(requiredProcess).add(def.name);
-                inDegree.put(def.name, inDegree.get(def.name) + 1);
-            }
-        }
-
-        // Kahn's algorithm
-        final Queue<String> queue = new LinkedList<>();
-        final List<String> result = new ArrayList<>();
-
-        // Start with processes that have no dependencies
-        for (final Map.Entry<String, Integer> entry : inDegree.entrySet()) {
-            if (entry.getValue() == 0) {
-                queue.add(entry.getKey());
-            }
-        }
-
-        while (!queue.isEmpty()) {
-            final String current = queue.poll();
-            result.add(current);
-
-            // Reduce in-degree for all dependents
-            for (final String dependent : dependents.get(current)) {
-                final int newDegree = inDegree.get(dependent) - 1;
-                inDegree.put(dependent, newDegree);
-                if (newDegree == 0) {
-                    queue.add(dependent);
-                }
-            }
-        }
-
-        // Check for cycles
-        if (result.size() != processDefs.size()) {
-            final List<String> remaining = new ArrayList<>(processDefs.keySet());
-            remaining.removeAll(result);
-            throw new IllegalStateException(
-                "Circular dependency detected among processes: " + remaining +
-                ". Check the 'require' configuration.");
-        }
-
-        return result;
-    }
-
-    /**
-     * Internal representation of a process definition from configuration.
-     */
-    private static class ProcessDefinition {
-        final String name;
-        final String className;
-        final Config options;
-        final Map<String, String> requires; // local name -> source process name
-
-        ProcessDefinition(final String name, final String className, final Config options,
-                         final Map<String, String> requires) {
-            this.name = name;
-            this.className = className;
-            this.options = options;
-            this.requires = requires;
-        }
     }
 }

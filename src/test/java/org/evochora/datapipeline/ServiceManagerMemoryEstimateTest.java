@@ -119,6 +119,7 @@ class ServiceManagerMemoryEstimateTest {
         return ConfigFactory.parseString("""
             startup.auto-start = true
             startup.sequence = %s
+            startup.excluded-resources = []
             resources {
               "test-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"

@@ -76,6 +76,7 @@ class DummyWriterReaderIntegrationTest {
             }
             // Define explicit startup sequence for clarity
             startup.sequence = ["dummy-writer", "dummy-reader"]
+            startup.excluded-resources = []
             """, rootDirectory, chunksPerWrite, maxWrites);
 
         Config config = ConfigFactory.parseString(configString);

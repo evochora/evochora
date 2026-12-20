@@ -1,11 +1,13 @@
 package org.evochora.node.processes.h2;
 
+import java.net.BindException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import org.evochora.node.processes.AbstractProcess;
+import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.CauseChain;
 import org.h2.tools.Server;
 import org.slf4j.Logger;
@@ -19,10 +21,10 @@ import com.typesafe.config.Config;
  *
  * <p>Security considerations:</p>
  * <ul>
- *   <li>By default the console listens on this computer only ({@code database.reachableFromNetwork = false})</li>
- *   <li>Set {@code database.reachableFromNetwork = true} to enable remote access (security risk!);
- *       {@code allowOthers} follows it and can close the console alone</li>
- *   <li>Consider disabling this process in production environments</li>
+ *   <li>By default the console listens on this computer only ({@code database.reachable-from-network = false})</li>
+ *   <li>Set {@code database.reachable-from-network = true} to enable remote access (security risk!);
+ *       {@code allow-others} follows it and can close the console alone</li>
+ *   <li>Consider leaving this process out of the startup sequence in production environments</li>
  * </ul>
  *
  * <p>Configuration example:</p>
@@ -30,13 +32,17 @@ import com.typesafe.config.Config;
  * h2-console {
  *   className = "org.evochora.node.processes.h2.H2ConsoleProcess"
  *   options {
- *     enabled = true
  *     network {
  *       port = 8082
  *     }
- *     allowOthers = false
- *     database = ${shared.database}   # Required: its jdbcUrl
- *     useSSL = false
+ *     allow-others = false
+ *     database {
+ *       jdbc-url = ${shared.database.jdbcUrl}
+ *       username = ${shared.database.username}
+ *       password = ${shared.database.password}
+ *       reachable-from-network = ${shared.database.reachableFromNetwork}
+ *     }
+ *     use-ssl = false
  *     trace = false
  *   }
  * }
@@ -44,18 +50,22 @@ import com.typesafe.config.Config;
  *
  * <p>After starting, the console is accessible from this computer at
  * {@code http://localhost:8082}, on the configured port and with {@code https} when
- * {@code useSSL} is set; the process writes the address into the log.</p>
+ * {@code use-ssl} is set; the process writes the address into the log. If the port cannot be
+ * opened, the process ends the start of the node with a {@link ProcessStartException} that names
+ * the port and the reason.</p>
  *
  * <p>Users must manually enter database connection details on first access:</p>
  * <ul>
- *   <li>JDBC URL: {@code database.jdbcUrl}, which the process writes into the log at startup</li>
- *   <li>Username: {@code sa}</li>
- *   <li>Password: (empty)</li>
+ *   <li>JDBC URL: {@code database.jdbc-url}, which the process writes into the log at startup</li>
+ *   <li>Username: {@code database.username}, which the process writes into the log as well</li>
+ *   <li>Password: {@code database.password}</li>
  * </ul>
  */
 public class H2ConsoleProcess extends AbstractProcess {
     private static final Logger LOGGER = LoggerFactory.getLogger(H2ConsoleProcess.class);
 
+    /** The options of this process, read when it is built. */
+    private final H2ConsoleOptions consoleOptions;
     private Server webServer;
 
     /**
@@ -63,35 +73,32 @@ public class H2ConsoleProcess extends AbstractProcess {
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param options The configuration for this process, including network settings, H2 options
-     *                and {@code database.jdbcUrl}, the URL of the database the console is meant for.
-     * @throws IllegalArgumentException if the console is enabled and {@code database.jdbcUrl} is missing.
+     * @param options The configuration for this process, as {@link H2ConsoleOptions} reads it.
+     * @throws ProcessStartException if an option is missing, unknown or of the wrong type; the
+     *                               message names the process and the option
      */
     public H2ConsoleProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
         super(processName, dependencies, options);
-        final boolean enabled = !options.hasPath("enabled") || options.getBoolean("enabled");
-        if (enabled && !options.hasPath("database.jdbcUrl")) {
-            throw new IllegalArgumentException("The H2 web console needs database.jdbcUrl; "
-                + "reference.conf sets it to the index database");
-        }
+        this.consoleOptions = readOptions(H2ConsoleOptions::fromConfig);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Starts the H2 web console on its port.
+     *
+     * @throws ProcessStartException if the port cannot be opened; the message names the process,
+     *                               the port and the reason
+     * @throws RuntimeException if the console cannot be started for any other cause
+     */
     @Override
     public void start() {
-        // Check if console is explicitly disabled
-        if (options.hasPath("enabled") && !options.getBoolean("enabled")) {
-            LOGGER.debug("H2 web console is disabled in configuration. Skipping startup.");
-            return;
-        }
-
         if (webServer != null) {
             LOGGER.warn("H2 web console is already running.");
             return;
         }
 
-        final int port = options.hasPath("network.port") 
-            ? options.getInt("network.port") 
-            : 8082;
+        final int port = consoleOptions.port();
 
         // Build H2 server arguments
         final List<String> args = new ArrayList<>();
@@ -100,23 +107,21 @@ public class H2ConsoleProcess extends AbstractProcess {
         args.add(String.valueOf(port));
 
         // Allow remote connections (security consideration!)
-        final boolean allowOthers = options.hasPath("allowOthers") && options.getBoolean("allowOthers");
+        final boolean allowOthers = consoleOptions.allowOthers();
         if (allowOthers) {
             args.add("-webAllowOthers");
             LOGGER.warn("H2 console allows remote connections - this is a security risk!");
         }
-        final boolean reachableFromNetwork = options.hasPath("database.reachableFromNetwork")
-            && options.getBoolean("database.reachableFromNetwork");
-        H2ServerNetwork.apply("H2 web console", reachableFromNetwork, allowOthers);
+        H2ServerNetwork.apply("H2 web console", consoleOptions.reachableFromNetwork(), allowOthers);
 
         // Enable SSL if configured
-        final boolean useSsl = options.hasPath("useSSL") && options.getBoolean("useSSL");
+        final boolean useSsl = consoleOptions.useSsl();
         if (useSsl) {
             args.add("-webSSL");
         }
 
         // Enable trace output
-        if (options.hasPath("trace") && options.getBoolean("trace")) {
+        if (consoleOptions.trace()) {
             args.add("-trace");
         }
 
@@ -126,12 +131,11 @@ public class H2ConsoleProcess extends AbstractProcess {
 
             final String consoleAddress = addressOf(webServer.getPort(), useSsl, allowOthers);
 
-            final Config dbConfig = options.getConfig("database");
-            final String username = dbConfig.hasPath("username") ? dbConfig.getString("username") : "sa";
-            final String password = dbConfig.hasPath("password") ? dbConfig.getString("password") : "";
+            final String username = consoleOptions.username();
+            final String password = consoleOptions.password();
             // The console connects to the database the node has open, so the settings the URL
             // carries after the path are not needed to log in
-            final String jdbcUrl = dbConfig.getString("jdbcUrl");
+            final String jdbcUrl = consoleOptions.jdbcUrl();
             final int settings = jdbcUrl.indexOf(';');
             LOGGER.info("H2 web console: {} - JDBC URL: {}, user: {}, password: {}",
                 consoleAddress,
@@ -140,8 +144,13 @@ public class H2ConsoleProcess extends AbstractProcess {
                 password.isEmpty() ? "(empty)" : "***");
 
         } catch (final SQLException e) {
-            // Known ground: the port, the address or the database the console is configured for;
-            // the causes say which
+            final BindException portFailure = H2ServerNetwork.portFailureOf(e);
+            if (portFailure != null) {
+                throw new ProcessStartException("process '" + processName + "': cannot open port " + port + ": "
+                    + portFailure.getMessage(), e);
+            }
+            // Known ground: the address or the database the console is configured for; the causes
+            // say which
             LOGGER.error("Failed to start H2 web console: {}", CauseChain.messages(e));
             throw new RuntimeException("Failed to start H2 web console", e);
         }

@@ -133,6 +133,51 @@ class ShippedCommandsTest {
     }
 
     /**
+     * {@code node show} starts no broker process: its node keeps the pipeline process, the H2
+     * console, the H2 TCP server and the HTTP server, and starts nothing else.
+     */
+    @Test
+    void showStartsNoBrokerButThePipelineTheH2ProcessesAndTheHttpServer() {
+        Config shipped = shipped(ConfigFactory.empty());
+
+        Config call = shipped(layerOf(shipped, List.of("node", "show")));
+
+        List<String> classes = new ArrayList<>();
+        for (String name : call.getStringList("node.startup-sequence")) {
+            classes.add(call.getString("node.processes." + ConfigUtil.quoteString(name) + ".className"));
+        }
+        assertThat(classes).containsExactlyInAnyOrder(
+            "org.evochora.node.processes.pipeline.ServiceManagerProcess",
+            "org.evochora.node.processes.h2.H2ConsoleProcess",
+            "org.evochora.node.processes.h2.H2TcpServerProcess",
+            "org.evochora.node.processes.http.HttpServerProcess");
+    }
+
+    /**
+     * {@code node show} excludes the four resources that use the brokers it does not start, and
+     * nothing its node builds or starts needs one of them: no service of its startup sequence binds
+     * one, and no resource binding of the HTTP server names one.
+     */
+    @Test
+    void showExcludesTheResourcesOfTheBrokersAndNothingItStartsBindsThem() {
+        Config shipped = shipped(ConfigFactory.empty());
+
+        Config call = shipped(layerOf(shipped, List.of("node", "show")));
+
+        List<String> excluded = call.getStringList("pipeline.startup.excluded-resources");
+        assertThat(excluded).containsExactlyInAnyOrder("batch-topic", "metadata-topic", "tick-queue", "metadata-queue");
+        for (String service : call.getStringList("pipeline.startup.sequence")) {
+            for (Object binding : call.getObject("pipeline.services." + ConfigUtil.quoteString(service) + ".resources")
+                    .unwrapped().values()) {
+                String resource = String.valueOf(binding).replaceFirst("^[^:]*:", "").replaceFirst("\\?.*$", "");
+                assertThat(excluded).as(service + " binds " + binding).doesNotContain(resource);
+            }
+        }
+        assertThat(call.getObject("node.processes.http.options.resourceBindings").unwrapped().values())
+            .as("the resource bindings of the HTTP server").doesNotContainAnyElementsOf(excluded);
+    }
+
+    /**
      * Checks that the pipeline starts the services of the chosen pipeline, or that the engine
      * records with the chosen recording profile, where the switch sets the one or the other.
      */

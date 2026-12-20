@@ -52,6 +52,7 @@ class NodeIntegrationTest {
               startup {
                 auto-start = false
                 sequence = ["test-producer", "test-consumer"]
+                excluded-resources = []
               }
 
               resources {
@@ -88,6 +89,7 @@ class NodeIntegrationTest {
             }
 
             node {
+              startup-sequence = [pipeline, httpServer]
               processes {
                 pipeline {
                   className = "org.evochora.node.processes.pipeline.ServiceManagerProcess"

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,13 +29,15 @@ import com.typesafe.config.ConfigUtil;
  * @param autoStart whether the service manager starts the services of the startup sequence when
  *                  it is built
  * @param startupSequence the services to start, in this order, each named once; may be empty
+ * @param excludedResources the resources that are defined and not built, each an entry of
+ *                          {@code resources} named once; may be empty
  * @param resources the definitions of the resources, in the alphabetical order of their names; may
  *                  be empty
  * @param services the definitions of the services, in the alphabetical order of their names; may be
  *                 empty
  */
-record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, List<ResourceDefinition> resources,
-                             List<ServiceEntry> services) {
+record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, Set<String> excludedResources,
+                             List<ResourceDefinition> resources, List<ServiceEntry> services) {
 
     /** The owner the messages name. */
     static final String OWNER = "Pipeline";
@@ -47,6 +50,7 @@ record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, Li
     private static final ConfigReader.Keys STARTUP_KEYS = new ConfigReader.Keys();
     private static final String AUTO_START = STARTUP_KEYS.add("auto-start");
     private static final String SEQUENCE = STARTUP_KEYS.add("sequence");
+    private static final String EXCLUDED_RESOURCES = STARTUP_KEYS.add("excluded-resources");
 
     /**
      * Reads the options of the service manager.
@@ -54,7 +58,8 @@ record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, Li
      * @param pipeline the block {@code pipeline}
      * @return the options as read
      * @throws IllegalArgumentException if an option is missing or unknown, {@code startup.sequence}
-     *                                  names a service twice, or an entry of
+     *                                  names a service twice, {@code startup.excluded-resources}
+     *                                  names a resource twice or one that has no entry, or an entry of
      *                                  {@code resources} or {@code services} is no block, lacks a
      *                                  setting or holds an unknown one; the message names the
      *                                  option, and the entry where there is one
@@ -72,12 +77,27 @@ record ServiceManagerOptions(boolean autoStart, List<String> startupSequence, Li
                     + "' twice");
             }
         }
+        List<String> excluded = startup.requiredStringList(EXCLUDED_RESOURCES);
         List<ResourceDefinition> resources = ResourceDefinition.readEntries(reader, OWNER, RESOURCES);
+        Set<String> defined = new HashSet<>();
+        resources.forEach(resource -> defined.add(resource.name()));
+        Set<String> excludedResources = new LinkedHashSet<>();
+        for (String name : excluded) {
+            if (!excludedResources.add(name)) {
+                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP + "." + EXCLUDED_RESOURCES
+                    + "' names '" + name + "' twice");
+            }
+            if (!defined.contains(name)) {
+                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP + "." + EXCLUDED_RESOURCES
+                    + "' names '" + name + "', which is no entry of '" + RESOURCES + "'");
+            }
+        }
         List<ServiceEntry> services = new ArrayList<>();
         for (ConfigReader.Entry entry : reader.entries(SERVICES, ServiceEntry::ownerOf, ServiceEntry.KEYS)) {
             services.add(ServiceEntry.read(entry.name(), entry.reader()));
         }
-        return new ServiceManagerOptions(autoStart, sequence, List.copyOf(resources), List.copyOf(services));
+        return new ServiceManagerOptions(autoStart, sequence, Collections.unmodifiableSet(excludedResources),
+            List.copyOf(resources), List.copyOf(services));
     }
 
     /**

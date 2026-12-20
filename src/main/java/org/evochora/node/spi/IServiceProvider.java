@@ -15,7 +15,8 @@ public interface IServiceProvider {
 
     /**
      * Returns the service instance that this process exposes to other processes.
-     * This method is called during process initialization to build the dependency graph.
+     * This method is called once the process has started, so that the processes after it in the
+     * startup sequence of the node can require the service.
      *
      * @return The service instance, or null if this process doesn't expose a service
      */

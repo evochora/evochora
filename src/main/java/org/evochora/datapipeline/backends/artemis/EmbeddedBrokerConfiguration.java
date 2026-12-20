@@ -91,6 +91,10 @@ final class EmbeddedBrokerConfiguration {
             artemisConfig.setLargeMessagesDirectory(dataDir + "/largemessages");
             artemisConfig.setPagingDirectory(dataDir + "/paging");
 
+            // The broker locks its data directory; while another broker holds the lock, it waits
+            // this long and then fails rather than waiting without end
+            artemisConfig.setJournalLockAcquisitionTimeout(options.dataDirectoryLockTimeoutMs());
+
             // Forcing a write means that the sender or consumer waits until the journal record,
             // or the body of a large message, is on the disk. A broker that does not force them
             // still writes to disk rather than to memory; a failure of the machine can then

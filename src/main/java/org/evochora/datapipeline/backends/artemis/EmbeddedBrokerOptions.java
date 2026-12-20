@@ -7,8 +7,9 @@ import com.typesafe.config.Config;
 /**
  * The options of an embedded broker, read and checked once before the broker starts.
  * <p>
- * {@link #fromConfig(Config)} reads every option the broker uses; a missing option, or options
- * that do not fit together, fail there with a message that names the broker and the option. The
+ * {@link #fromConfig(String, Config)} reads every option the broker uses; a missing option, or
+ * options that do not fit together, fail there with a message that names the owner it is given,
+ * such as the process that starts the broker, and the option. The
  * options that only a persistent broker or only a broker with journal retention uses are read
  * only for such a broker.
  * <p>
@@ -22,6 +23,9 @@ import com.typesafe.config.Config;
  * @param persistenceEnabled whether the broker keeps its messages in journal files
  * @param dataDirectory the directory of the journal files; null exactly when
  *                      {@code persistenceEnabled} is false
+ * @param dataDirectoryLockTimeoutMs the milliseconds the broker waits for the lock on its data
+ *                                   directory while another broker holds it, at least 1; 0 when
+ *                                   {@code persistenceEnabled} is false, where nothing is locked
  * @param forceWritesToDisk whether the broker waits until a message is on the disk before it
  *                          confirms it; false when {@code persistenceEnabled} is false, where
  *                          nothing is written
@@ -33,7 +37,7 @@ import com.typesafe.config.Config;
  */
 record EmbeddedBrokerOptions(int serverId, String username, String password, Network network,
                              boolean persistenceEnabled, String dataDirectory,
-                             boolean forceWritesToDisk, int maxDiskUsage,
+                             int dataDirectoryLockTimeoutMs, boolean forceWritesToDisk, int maxDiskUsage,
                              JournalRetention journalRetention, AddressSettings addressSettings) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
@@ -42,6 +46,7 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
     private static final String PASSWORD = KEYS.add("password");
     private static final String PERSISTENCE_ENABLED = KEYS.add("persistence-enabled");
     private static final String DATA_DIRECTORY = KEYS.add("data-directory");
+    private static final String DATA_DIRECTORY_LOCK_TIMEOUT_MS = KEYS.add("data-directory-lock-timeout-ms");
     private static final String FORCE_WRITES_TO_DISK = KEYS.add("force-writes-to-disk");
     private static final String MAX_DISK_USAGE = KEYS.add("max-disk-usage");
     private static final String NETWORK = KEYS.add("network");
@@ -51,50 +56,53 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
     /**
      * Reads and checks the options of a broker.
      *
+     * @param owner the owner the messages name, such as the process that starts the broker
      * @param config the broker's options
      * @return the options as read
      * @throws IllegalArgumentException if an option is missing or unknown, if journal retention or the
      *                                  network is enabled for a broker without persistence or
      *                                  for one that does not force its writes to disk, or if
-     *                                  the memory limit of an address is below 1; the message
-     *                                  names the option
+     *                                  the wait for the lock on the data directory or the memory
+     *                                  limit of an address is below 1; the message names the
+     *                                  owner and the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
-    static EmbeddedBrokerOptions fromConfig(Config config) {
-        int serverId = new ConfigReader("Embedded broker", config, KEYS).requiredInt(SERVER_ID);
-        ConfigReader reader = new ConfigReader("Embedded broker (" + SERVER_ID + "=" + serverId + ")", config, KEYS);
+    static EmbeddedBrokerOptions fromConfig(String owner, Config config) {
+        ConfigReader reader = new ConfigReader(owner, config, KEYS);
+        int serverId = reader.requiredInt(SERVER_ID);
 
         boolean persistenceEnabled = reader.requiredBoolean(PERSISTENCE_ENABLED);
         String dataDirectory = persistenceEnabled ? reader.requiredString(DATA_DIRECTORY) : null;
+        int dataDirectoryLockTimeoutMs = persistenceEnabled ? reader.requiredInt(DATA_DIRECTORY_LOCK_TIMEOUT_MS, 1) : 0;
         boolean forceWritesToDisk = persistenceEnabled && reader.requiredBoolean(FORCE_WRITES_TO_DISK);
         JournalRetention journalRetention = JournalRetention.read(reader);
         if (journalRetention != null && !persistenceEnabled) {
             // Starting without retention instead would lose data silently and late: only much
             // later would a newly added consumer group receive nothing but new messages, because
             // the history it should replay was never kept.
-            throw new IllegalArgumentException(
-                JournalRetention.ENABLED_PATH + "=true requires " + PERSISTENCE_ENABLED + "=true "
+            throw new IllegalArgumentException(owner + ": "
+                + JournalRetention.ENABLED_PATH + "=true requires " + PERSISTENCE_ENABLED + "=true "
                 + "(broker " + SERVER_ID + "=" + serverId + "). Retention keeps the message history "
                 + "that new consumer groups replay; without persistence there is none.");
         }
 
         if (journalRetention != null && !forceWritesToDisk) {
-            throw new IllegalArgumentException(
-                JournalRetention.ENABLED_PATH + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
+            throw new IllegalArgumentException(owner + ": "
+                + JournalRetention.ENABLED_PATH + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
                 + "(broker " + SERVER_ID + "=" + serverId + "). A consumer group that joins later replays the "
                 + "kept messages; a message lost when the machine fails would be missing from them.");
         }
 
         Network network = Network.read(reader);
         if (network != null && !persistenceEnabled) {
-            throw new IllegalArgumentException(
-                Network.ENABLED_PATH + "=true requires " + PERSISTENCE_ENABLED + "=true "
+            throw new IllegalArgumentException(owner + ": "
+                + Network.ENABLED_PATH + "=true requires " + PERSISTENCE_ENABLED + "=true "
                 + "(broker " + SERVER_ID + "=" + serverId + "). A node that uses the broker over the network goes on "
                 + "running when the broker's node restarts; without persistence the messages the broker held are gone.");
         }
         if (network != null && !forceWritesToDisk) {
-            throw new IllegalArgumentException(
-                Network.ENABLED_PATH + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
+            throw new IllegalArgumentException(owner + ": "
+                + Network.ENABLED_PATH + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
                 + "(broker " + SERVER_ID + "=" + serverId + "). A node that uses the broker over the network goes on "
                 + "running when the broker's machine fails; a message the broker confirmed and had not yet "
                 + "written would be missing, and nobody sends it again.");
@@ -103,14 +111,14 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
         AddressSettings addressSettings = AddressSettings.read(reader);
         if (addressSettings.maxSizeBytes() < 1) {
             // Artemis takes -1 for an address without a limit, whose memory nothing bounds
-            throw new IllegalArgumentException(
-                AddressSettings.MAX_SIZE_BYTES_PATH + " must be at least 1, but was " + addressSettings.maxSizeBytes()
+            throw new IllegalArgumentException(owner + ": "
+                + AddressSettings.MAX_SIZE_BYTES_PATH + " must be at least 1, but was " + addressSettings.maxSizeBytes()
                 + " (broker " + SERVER_ID + "=" + serverId + "). An address holds messages in memory up to this limit "
                 + "and pages the rest to disk; without a limit its memory is not bounded.");
         }
 
         return new EmbeddedBrokerOptions(serverId, reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
-            network, persistenceEnabled, dataDirectory, forceWritesToDisk,
+            network, persistenceEnabled, dataDirectory, dataDirectoryLockTimeoutMs, forceWritesToDisk,
             reader.requiredInt(MAX_DISK_USAGE), journalRetention, addressSettings);
     }
 

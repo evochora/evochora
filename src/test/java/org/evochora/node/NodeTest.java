@@ -8,8 +8,10 @@ import java.util.Map;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IProcess;
 import org.evochora.node.spi.ProcessStartException;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,12 +49,15 @@ class NodeTest {
         TestProcess2.started = false;
         TestProcess2.stopped = false;
         testConfig = ConfigFactory.parseString("""
+            startup-sequence = [test-process-1, test-process-2]
             processes {
               test-process-1 {
                 className = "org.evochora.node.NodeTest$TestProcess1"
+                options {}
               }
               test-process-2 {
                 className = "org.evochora.node.NodeTest$TestProcess2"
+                options {}
               }
             }
             """);
@@ -95,30 +100,35 @@ class NodeTest {
     }
 
     @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: Node: setting 'processes' is missing")
     @DisplayName("Should end the construction when its block holds no processes")
     void constructor_shouldHandleMissingProcessConfiguration() {
-        Config blockWithoutProcesses = ConfigFactory.parseString("other = true");
+        Config blockWithoutProcesses = ConfigFactory.parseString("startup-sequence = []");
 
         assertThatThrownBy(() -> new Node(blockWithoutProcesses))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Node: setting 'processes' is missing");
+            .isInstanceOf(NodeStartException.class)
+            .hasMessage("The node did not start: Node: setting 'processes' is missing")
+            .cause().isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: Node: unknown setting 'node' .*")
     @DisplayName("Should take the processes from its own block, not from a block node within the configuration")
     void constructor_shouldTakeTheProcessesFromItsOwnBlock() {
-        Config wholeConfiguration = ConfigFactory.parseString("node { processes { } }");
+        Config wholeConfiguration = ConfigFactory.parseString("node { startup-sequence = [], processes { } }");
 
         assertThatThrownBy(() -> new Node(wholeConfiguration))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Node: setting 'processes' is missing");
+            .isInstanceOf(NodeStartException.class)
+            .hasMessageStartingWith("The node did not start: Node: unknown setting 'node'");
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @ExpectLog(level = LogLevel.ERROR,
+        messagePattern = "The node cannot start: Node, process 'no-class': setting 'className' is missing")
     @DisplayName("Should end the construction at a process whose definition cannot be read")
     void constructor_shouldEndAtAProcessWhoseDefinitionCannotBeRead() {
         Config config = ConfigFactory.parseString("""
+            startup-sequence = [no-class]
             processes {
               no-class {
                 options {}
@@ -127,8 +137,22 @@ class NodeTest {
             """);
 
         assertThatThrownBy(() -> new Node(config))
-            .isInstanceOf(IllegalStateException.class)
-            .cause().hasMessage("Failed to parse process 'no-class'");
+            .isInstanceOf(NodeStartException.class)
+            .hasMessage("The node did not start: Node, process 'no-class': setting 'className' is missing");
+    }
+
+    /**
+     * A wrong type in the block is a fault of the block as well: one line that names the node and
+     * the setting, and nothing is started.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: Node: .*startup-sequence.*")
+    void constructor_endsTheStartAtASettingOfTheWrongType() {
+        Config config = ConfigFactory.parseString("startup-sequence = 1, processes {}");
+
+        assertThatThrownBy(() -> new Node(config))
+            .isInstanceOf(NodeStartException.class)
+            .cause().isInstanceOf(com.typesafe.config.ConfigException.WrongType.class);
     }
 
     @Test
@@ -136,9 +160,11 @@ class NodeTest {
     @DisplayName("Should end the construction at an invalid process class name")
     void constructor_shouldHandleInvalidProcessClassName() {
         Config invalidConfig = ConfigFactory.parseString("""
+            startup-sequence = [invalid-process]
             processes {
               invalid-process {
                 className = "org.nonexistent.InvalidProcess"
+                options {}
               }
             }
             """);
@@ -154,9 +180,11 @@ class NodeTest {
     @DisplayName("Should end the construction at a process that doesn't implement IProcess")
     void constructor_shouldHandleProcessThatDoesNotImplementIProcess() {
         Config invalidConfig = ConfigFactory.parseString("""
+            startup-sequence = [invalid-process]
             processes {
               invalid-process {
                 className = "org.evochora.node.NodeTest$InvalidProcess"
+                options {}
               }
             }
             """);
@@ -172,9 +200,11 @@ class NodeTest {
     @DisplayName("Should end the construction at a process that throws an exception in its constructor")
     void constructor_shouldHandleProcessConstructorException() {
         Config failingConfig = ConfigFactory.parseString("""
+            startup-sequence = [failing-process]
             processes {
               failing-process {
                 className = "org.evochora.node.NodeTest$FailingProcess"
+                options {}
               }
             }
             """);
@@ -190,9 +220,11 @@ class NodeTest {
     @DisplayName("Should end the construction at a process that throws an exception in its start method")
     void constructor_shouldHandleProcessStartException() {
         Config failingStartConfig = ConfigFactory.parseString("""
+            startup-sequence = [failing-start-process]
             processes {
               failing-start-process {
                 className = "org.evochora.node.NodeTest$FailingStartProcess"
+                options {}
               }
             }
             """);
@@ -209,9 +241,11 @@ class NodeTest {
     void stop_shouldHandleProcessStopException() {
         // Arrange - Config with process that throws exception in stop
         Config failingStopConfig = ConfigFactory.parseString("""
+            startup-sequence = [failing-stop-process]
             processes {
               failing-stop-process {
                 className = "org.evochora.node.NodeTest$FailingStopProcess"
+                options {}
               }
             }
             """);
@@ -238,16 +272,11 @@ class NodeTest {
     void constructor_shouldHandleMixedValidAndInvalidProcesses() {
         OrderRecordingProcess.EVENTS.clear();
         Config mixedConfig = ConfigFactory.parseString("""
+            startup-sequence = [first, second, invalid-process]
             processes {
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess" }
-              second {
-                className = "org.evochora.node.NodeTest$OrderRecordingProcess"
-                require { before = "first" }
-              }
-              invalid-process {
-                className = "org.nonexistent.InvalidProcess"
-                require { before = "second" }
-              }
+              invalid-process { className = "org.nonexistent.InvalidProcess", options {} }
+              second { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
             }
             """);
 
@@ -276,16 +305,11 @@ class NodeTest {
     void constructor_endsTheStartForAKnownCauseWithOneLineAndStopsTheProcessesStartedBefore() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""
+            startup-sequence = [first, second, ending]
             processes {
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess" }
-              second {
-                className = "org.evochora.node.NodeTest$OrderRecordingProcess"
-                require { before = "first" }
-              }
-              ending {
-                className = "org.evochora.node.NodeTest$KnownCauseProcess"
-                require { before = "second" }
-              }
+              ending { className = "org.evochora.node.NodeTest$KnownCauseProcess", options {} }
+              second { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
             }
             """);
 
@@ -309,18 +333,139 @@ class NodeTest {
     void constructor_endsTheStartForAKnownCauseThrownByTheStartOfAProcess() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""
+            startup-sequence = [first, ending]
             processes {
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess" }
-              ending {
-                className = "org.evochora.node.NodeTest$KnownCauseAtStartProcess"
-                require { before = "first" }
-              }
+              ending { className = "org.evochora.node.NodeTest$KnownCauseAtStartProcess", options {} }
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
             }
             """);
 
         assertThatThrownBy(() -> new Node(config)).isInstanceOf(NodeStartException.class);
 
         assertThat(OrderRecordingProcess.EVENTS).containsExactly("started first", "stopped first");
+    }
+
+    /**
+     * The node starts the processes in the order of its startup sequence, whatever the order of
+     * their entries, and stops them in reverse order.
+     */
+    @Test
+    void constructor_startsTheProcessesInTheOrderOfTheSequence() {
+        OrderRecordingProcess.EVENTS.clear();
+        Config config = ConfigFactory.parseString("""
+            startup-sequence = [c, a, b]
+            processes {
+              a { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
+              b { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
+              c { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
+            }
+            """);
+
+        testNode = new Node(config);
+        testNode.stop();
+        testNode = null;
+
+        assertThat(OrderRecordingProcess.EVENTS).containsExactly("started c", "started a", "started b",
+            "stopped b", "stopped a", "stopped c");
+    }
+
+    /** A process that is defined and not named in the startup sequence is not built. */
+    @Test
+    void constructor_buildsNoProcessOutsideTheSequence() {
+        RecordingProcess.constructed.clear();
+        Config config = ConfigFactory.parseString("""
+            startup-sequence = [named]
+            processes {
+              named { className = "org.evochora.node.NodeTest$RecordingProcess", options {} }
+              defined { className = "org.evochora.node.NodeTest$RecordingProcess", options {} }
+            }
+            """);
+
+        testNode = new Node(config);
+
+        assertThat(RecordingProcess.constructed.keySet()).containsExactly("named");
+    }
+
+    /**
+     * A fault of the block ends the start before any process is built: one line without a stack
+     * trace, and the node says by its exception that it did not start.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR,
+        messagePattern = "The node cannot start: Node: setting 'startup-sequence' names 'missing', which is no entry of 'processes'")
+    void constructor_endsTheStartAtAFaultOfTheBlockWithOneLineAndStartsNothing() {
+        OrderRecordingProcess.EVENTS.clear();
+        Config config = ConfigFactory.parseString("""
+            startup-sequence = [first, missing]
+            processes {
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
+            }
+            """);
+
+        ErrorCalls log = watchNodeLog();
+        try {
+            assertThatThrownBy(() -> new Node(config))
+                .isInstanceOf(NodeStartException.class)
+                .hasMessage("The node did not start: Node: setting 'startup-sequence' names 'missing', "
+                    + "which is no entry of 'processes'");
+        } finally {
+            unwatchNodeLog(log);
+        }
+
+        assertThat(OrderRecordingProcess.EVENTS).isEmpty();
+        assertThat(log.withException).as("one line, without a stack trace").containsExactly(false);
+    }
+
+    /**
+     * A process whose options cannot be read ends the start with the one line, which names the
+     * process and the setting, without a stack trace; the processes started before it are stopped.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: process 'reading': setting 'size' is missing")
+    void constructor_endsTheStartAtAFaultOfTheOptionsOfAProcessWithOneLine() {
+        OrderRecordingProcess.EVENTS.clear();
+        Config config = ConfigFactory.parseString("""
+            startup-sequence = [first, reading]
+            processes {
+              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", options {} }
+              reading { className = "org.evochora.node.NodeTest$OptionsReadingProcess", options {} }
+            }
+            """);
+
+        ErrorCalls log = watchNodeLog();
+        try {
+            assertThatThrownBy(() -> new Node(config))
+                .isInstanceOf(NodeStartException.class)
+                .cause().isInstanceOf(ProcessStartException.class)
+                .hasMessage("process 'reading': setting 'size' is missing");
+        } finally {
+            unwatchNodeLog(log);
+        }
+
+        assertThat(OrderRecordingProcess.EVENTS).containsExactly("started first", "stopped first");
+        assertThat(log.withException).as("one line, without a stack trace").containsExactly(false);
+    }
+
+    /** A process that reads its options through the reader of an options class, as the shipped processes do. */
+    @SuppressWarnings("unused") // Used via reflection in tests
+    private static class OptionsReadingProcess extends AbstractProcess {
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String SIZE = KEYS.add("size");
+
+        public OptionsReadingProcess(String processName, Map<String, Object> dependencies, Config config) {
+            super(processName, dependencies, config);
+            readOptions((owner, options) -> new ConfigReader(owner, options, KEYS).requiredInt(SIZE));
+        }
+
+        @Override
+        public void start() {
+            // Never reached: the options cannot be read
+        }
+
+        @Override
+        public void stop() {
+            // Never started
+        }
     }
 
     /**
@@ -359,22 +504,15 @@ class NodeTest {
     }
 
     /**
-     * A process that records its start and its stop under its name, in the order they happen, and
-     * exposes itself as a service so that another process can require it, which fixes the order in
-     * which the node starts them.
+     * A process that records its start and its stop under its name, in the order they happen.
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class OrderRecordingProcess implements IProcess, org.evochora.node.spi.IServiceProvider {
+    private static class OrderRecordingProcess implements IProcess {
         static final java.util.List<String> EVENTS = new java.util.concurrent.CopyOnWriteArrayList<>();
         private final String name;
 
         public OrderRecordingProcess(String processName, Map<String, Object> dependencies, Config config) {
             this.name = processName;
-        }
-
-        @Override
-        public Object getExposedService() {
-            return this;
         }
 
         @Override
@@ -641,8 +779,9 @@ class NodeTest {
     void constructor_leavesOutAProcessSetToNull() {
         RecordingProcess.constructed.clear();
         Config config = ConfigFactory.parseString("""
+            startup-sequence = [kept]
             processes {
-              kept { className = "org.evochora.node.NodeTest$RecordingProcess" }
+              kept { className = "org.evochora.node.NodeTest$RecordingProcess", options {} }
               gone = null
             }
             """);
@@ -661,10 +800,12 @@ class NodeTest {
     void constructor_leavesOutARequireEntrySetToNull() {
         RecordingProcess.constructed.clear();
         Config config = ConfigFactory.parseString("""
+            startup-sequence = [provider, user]
             processes {
-              provider { className = "org.evochora.node.NodeTest$RecordingProcess" }
+              provider { className = "org.evochora.node.NodeTest$RecordingProcess", options {} }
               user {
                 className = "org.evochora.node.NodeTest$RecordingProcess"
+                options {}
                 require {
                   kept = "provider"
                   gone = null

@@ -114,6 +114,7 @@ class ArtemisTopicIntegrationTest {
                 port = %d
             }
             data-directory = "%s"
+            data-directory-lock-timeout-ms = 5000
             persistence-enabled = true
             force-writes-to-disk = true
             journal-retention {
@@ -131,7 +132,7 @@ class ArtemisTopicIntegrationTest {
                 page-size-bytes = 104857600
             }
             """.formatted(networkPort, configPath, configPath));
-        EmbeddedBrokerRegistry.ensureStarted(brokerConfig);
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only topic-specific settings, no broker config
@@ -731,12 +732,13 @@ class ArtemisTopicIntegrationTest {
         messagePattern = "The broker of topic 'no-retention-test_RUN' keeps no retention journal: .*")
     void aBrokerWithoutRetentionMakesTheTopicSayThatANewGroupGetsNoEarlierMessages() throws Exception {
         String dataDirectory = new File(testDir, "no-retention").getAbsolutePath().replace("\\", "/");
-        EmbeddedBrokerRegistry.ensureStarted(ConfigFactory.parseString("""
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", ConfigFactory.parseString("""
             server-id = 5
             username = "tester"
             password = "secret"
             network { enabled = false }
             data-directory = "%s"
+            data-directory-lock-timeout-ms = 5000
             persistence-enabled = true
             force-writes-to-disk = false
             journal-retention { enabled = false }
@@ -748,7 +750,7 @@ class ArtemisTopicIntegrationTest {
                 max-size-bytes = 20971520
                 page-size-bytes = 104857600
             }
-            """.formatted(dataDirectory)));
+            """.formatted(dataDirectory))));
         this.topic = newTopic("no-retention-test",
             ConfigFactory.parseString("broker-url = \"vm://5\"").withFallback(sharedConfig));
         @SuppressWarnings("unchecked")

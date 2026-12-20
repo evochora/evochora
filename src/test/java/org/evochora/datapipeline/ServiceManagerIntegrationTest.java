@@ -24,6 +24,7 @@ public class ServiceManagerIntegrationTest {
         return ConfigFactory.parseString("""
             startup.auto-start = false
             startup.sequence = ["consumer", "producer"]
+            startup.excluded-resources = []
             resources {
               "message-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"

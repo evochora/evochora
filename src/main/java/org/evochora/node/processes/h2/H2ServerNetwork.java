@@ -1,11 +1,16 @@
 package org.evochora.node.processes.h2;
 
+import java.net.BindException;
+import java.sql.SQLException;
+
+import org.evochora.util.CauseChain;
+import org.h2.api.ErrorCode;
 import org.h2.engine.SysProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Makes the H2 servers of a node listen where the option {@code database.reachableFromNetwork}
+ * Makes the H2 servers of a node listen where the option {@code database.reachable-from-network}
  * of each of them says.
  * <p>
  * Left to itself, H2 opens the port of a server on every network address of the computer and
@@ -20,6 +25,9 @@ import org.slf4j.LoggerFactory;
  * servers are the first to use H2 in a node whose configuration gives them no dependency; where
  * something used H2 before them, the property comes too late, and the server reports it. A
  * property given at the start of the JVM is left as it is.
+ * <p>
+ * It also finds, in a failure of a server's start, the failure to open the server's port, so that
+ * the server can report that cause with the reason the operating system gave.
  */
 final class H2ServerNetwork {
 
@@ -59,5 +67,21 @@ final class H2ServerNetwork {
         if (System.getProperty(PROPERTY) == null) {
             System.setProperty(PROPERTY, THIS_COMPUTER);
         }
+    }
+
+    /**
+     * Returns the failure to open a server's port behind a failure of the server's start: H2
+     * reports a port it cannot open with its error code for that, and carries the failure of the
+     * bind in its cause chain.
+     *
+     * @param e the failure H2 reported for the start of a server
+     * @return the failure of the bind, whose message gives the reason, or {@code null} if H2 did not
+     *         report a port it could not open, or reported it without a failure of the bind
+     */
+    static BindException portFailureOf(final SQLException e) {
+        if (e.getErrorCode() != ErrorCode.EXCEPTION_OPENING_PORT_2) {
+            return null;
+        }
+        return CauseChain.find(e, BindException.class);
     }
 }

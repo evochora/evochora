@@ -50,12 +50,13 @@ class BrokerManagementTest {
 
     @BeforeAll
     static void startBroker(@TempDir Path dataDirectory) {
-        EmbeddedBrokerRegistry.ensureStarted(ConfigFactory.parseString("""
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", ConfigFactory.parseString("""
             server-id = 7
             username = "tester"
             password = "secret"
             network { enabled = false }
             data-directory = "%s"
+            data-directory-lock-timeout-ms = 5000
             persistence-enabled = true
             force-writes-to-disk = false
             journal-retention {
@@ -69,7 +70,7 @@ class BrokerManagementTest {
                 max-size-bytes = 20971520
                 page-size-bytes = 1048576
             }
-            """.formatted(dataDirectory.toString().replace("\\", "/"))));
+            """.formatted(dataDirectory.toString().replace("\\", "/")))));
         connectionFactory = new ActiveMQConnectionFactory(BROKER_URL);
     }
 

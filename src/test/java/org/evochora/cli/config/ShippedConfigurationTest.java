@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -119,8 +120,8 @@ class ShippedConfigurationTest {
         Config console = config.getConfig("node.processes.h2-console.options");
         Config tcpServer = config.getConfig("node.processes.h2-tcp-server.options");
         return List.of(
-                console.getBoolean("database.reachableFromNetwork"), console.getBoolean("allowOthers"),
-                tcpServer.getBoolean("database.reachableFromNetwork"), tcpServer.getBoolean("tcpAllowOthers"));
+                console.getBoolean("database.reachable-from-network"), console.getBoolean("allow-others"),
+                tcpServer.getBoolean("database.reachable-from-network"), tcpServer.getBoolean("tcp-allow-others"));
     }
 
     /**
@@ -188,6 +189,69 @@ class ShippedConfigurationTest {
                 shippedConfig().getConfigList("shared.analytics.plugins"));
 
         assertThat(entries).isNotEmpty();
+    }
+
+    /**
+     * The startup sequence of the node names only processes that are defined, each once; the
+     * broker processes stand before the pipeline process, whose resources connect to them, and so
+     * do the two H2 processes, which must set where H2 listens before the pipeline uses H2; every
+     * process the sequence names stands after the processes it requires.
+     */
+    @Test
+    void theStartupSequenceNamesDefinedProcessesOnceAndTheBrokersBeforeThePipeline() {
+        Config node = shippedConfig().getConfig("node");
+        List<String> sequence = node.getStringList("startup-sequence");
+        Config processes = node.getConfig("processes");
+
+        assertThat(sequence).doesNotHaveDuplicates();
+        assertThat(processes.root().keySet()).containsAll(sequence);
+        List<String> classes = sequence.stream()
+            .map(name -> processes.getString(ConfigUtil.joinPath(name, "className"))).toList();
+        int pipeline = classes.indexOf("org.evochora.node.processes.pipeline.ServiceManagerProcess");
+        List<Integer> brokers = new ArrayList<>();
+        for (int i = 0; i < classes.size(); i++) {
+            if (classes.get(i).equals("org.evochora.node.processes.broker.EmbeddedBrokerProcess")) {
+                brokers.add(i);
+            }
+        }
+        assertThat(pipeline).as("the pipeline process is started").isNotNegative();
+        assertThat(brokers).as("both brokers are started").hasSize(2).allMatch(broker -> broker < pipeline);
+        assertTheH2ProcessesStandBeforeThePipeline(sequence, processes, "the shipped sequence");
+        for (int i = 0; i < sequence.size(); i++) {
+            Config entry = processes.getConfig(ConfigUtil.quoteString(sequence.get(i)));
+            if (entry.hasPath("require")) {
+                Set<String> before = Set.copyOf(sequence.subList(0, i));
+                for (Map.Entry<String, Object> required : entry.getObject("require").unwrapped().entrySet()) {
+                    assertThat(before).as(sequence.get(i) + " requires " + required.getValue())
+                        .contains((String) required.getValue());
+                }
+            }
+        }
+    }
+
+    /**
+     * The sequence the command {@code node show} sets starts both H2 processes before the pipeline
+     * process.
+     */
+    @Test
+    void theSequenceOfShowStartsTheH2ProcessesBeforeThePipeline() {
+        Config config = shippedConfig();
+        List<String> sequence = config.getStringList(
+            "commandline.commands.node.options.commands.show.settings.shared.run.processes");
+
+        assertTheH2ProcessesStandBeforeThePipeline(sequence, config.getConfig("node.processes"), "the sequence of show");
+    }
+
+    /** Checks that both H2 processes are in the sequence and stand before the pipeline process. */
+    private static void assertTheH2ProcessesStandBeforeThePipeline(List<String> sequence, Config processes, String described) {
+        List<String> classes = sequence.stream()
+            .map(name -> processes.getString(ConfigUtil.joinPath(name, "className"))).toList();
+        int pipeline = classes.indexOf("org.evochora.node.processes.pipeline.ServiceManagerProcess");
+        int console = classes.indexOf("org.evochora.node.processes.h2.H2ConsoleProcess");
+        int tcpServer = classes.indexOf("org.evochora.node.processes.h2.H2TcpServerProcess");
+        assertThat(pipeline).as(described + ": the pipeline process").isNotNegative();
+        assertThat(console).as(described + ": the H2 console").isNotNegative().isLessThan(pipeline);
+        assertThat(tcpServer).as(described + ": the H2 TCP server").isNotNegative().isLessThan(pipeline);
     }
 
     /** The shipped configuration, resolved through the loader a node uses. */

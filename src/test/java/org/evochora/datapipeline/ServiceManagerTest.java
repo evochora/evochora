@@ -42,6 +42,7 @@ public class ServiceManagerTest {
         return ConfigFactory.parseString(String.format("""
             startup.auto-start = false
             startup.sequence = ["consumer", "producer"]
+            startup.excluded-resources = []
             resources {
               "test-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
@@ -200,7 +201,7 @@ public class ServiceManagerTest {
     private static Config recordingConfig() {
         EVENTS.clear();
         return ConfigFactory.parseString("""
-            startup { auto-start = false, sequence = [] }
+            startup { auto-start = false, sequence = [], excluded-resources = [] }
             resources {
               a-recorder { className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource", options {} }
             }
@@ -294,6 +295,89 @@ public class ServiceManagerTest {
         assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS);
     }
 
+    /**
+     * A resource {@code startup.excluded-resources} names is defined and not built: its initializer
+     * does not run, it is not among the resources the manager reports or closes, and asking for it
+     * says that this node does not build it.
+     */
+    @Test
+    void anExcludedResourceIsNotBuiltAndItsInitializerDoesNotRun() {
+        Config config = ConfigFactory.parseString("""
+            startup.excluded-resources = [b-recorder]
+            resources.b-recorder {
+              className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
+              options {}
+              init { className = "org.evochora.datapipeline.ServiceManagerTest$RecordingInitializer", options { mark = b } }
+            }
+            """).withFallback(recordingConfig());
+
+        ServiceManager sm = new ServiceManager(config);
+        try {
+            assertEquals(java.util.Set.of("a-recorder"), sm.getAllResourceStatus().keySet());
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                    () -> sm.getResource("b-recorder", IResource.class));
+            assertEquals("Resource 'b-recorder' is not built in this node: startup.excluded-resources names it",
+                    thrown.getMessage());
+        } finally {
+            sm.shutdown();
+        }
+        assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS);
+    }
+
+    @Test
+    void aServiceOfTheSequenceThatBindsAnExcludedResourceEndsTheStart() {
+        Config config = ConfigFactory.parseString("""
+            startup { auto-start = true, sequence = ["last", "first"], excluded-resources = [b-recorder] }
+            resources.b-recorder { className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource", options {} }
+            services.first.resources { port = "any:b-recorder" }
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("service 'first' binds resource 'b-recorder' for port 'port', which this node does not build",
+                thrown.getMessage());
+        assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS, "no service was started");
+    }
+
+    /**
+     * A service outside the startup sequence may bind an excluded resource: the manager starts.
+     * Its start through the API is refused as a known cause, with the same text, and the manager
+     * goes on.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR,
+        messagePattern = "service 'first' binds resource 'b-recorder' for port 'port', which this node does not build")
+    void aServiceOutsideTheSequenceThatBindsAnExcludedResourceIsRefusedOnlyWhenItIsStarted() {
+        Config config = ConfigFactory.parseString("""
+            startup { auto-start = true, sequence = ["last"], excluded-resources = [b-recorder] }
+            resources.b-recorder { className = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource", options {} }
+            services.first.resources { port = "any:b-recorder" }
+            """).withFallback(recordingConfig());
+
+        ServiceManager sm = new ServiceManager(config);
+        try {
+            sm.startService("first");
+            assertEquals(IService.State.STOPPED, sm.getServiceStatus("first").state());
+            assertEquals(IService.State.RUNNING, sm.getServiceStatus("last").state(), "the manager goes on");
+        } finally {
+            sm.shutdown();
+        }
+        assertEquals(List.of("built a-recorder", "started last", "stopped last", "closed a-recorder"), EVENTS);
+    }
+
+    /** A binding to a resource that is not defined is a fault for every service, in the sequence or not. */
+    @Test
+    void aBindingToAnUndefinedResourceEndsTheStartAlsoWhenResourcesAreExcluded() {
+        Config config = ConfigFactory.parseString("""
+            startup { auto-start = false, sequence = [], excluded-resources = [a-recorder] }
+            services.last.resources { port = "any:missing" }
+            """).withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("service 'last' references unknown resource 'missing' for port 'port'", thrown.getMessage());
+    }
+
     @Test
     void aServiceClassWithoutTheConstructorOfAServiceEndsTheStart() {
         Config config = ConfigFactory.parseString("""
@@ -309,7 +393,7 @@ public class ServiceManagerTest {
     @Test
     void aNameOfTheSequenceThatIsNotDefinedEndsTheStartAndTheServicesStartedBeforeAreStopped() {
         Config config = ConfigFactory.parseString("""
-            startup { auto-start = true, sequence = ["first", "missing", "last"] }
+            startup { auto-start = true, sequence = ["first", "missing", "last"], excluded-resources = [] }
             """).withFallback(recordingConfig());
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
@@ -330,7 +414,7 @@ public class ServiceManagerTest {
         "configuration | Configuration error for service 'broken': test-induced rejected setting"})
     void aServiceOfTheSequenceThatCannotStartForAKnownCauseEndsTheStartWithItsExplanation(String cause, String explanation) {
         Config config = ConfigFactory.parseString("""
-            startup { auto-start = true, sequence = ["first", "broken", "last"] }
+            startup { auto-start = true, sequence = ["first", "broken", "last"], excluded-resources = [] }
             services.broken {
               className = "org.evochora.datapipeline.ServiceManagerTest$KnownCauseService"
               options { cause = %s }
@@ -353,7 +437,7 @@ public class ServiceManagerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'broken': main\\.evo:2: second error")
     void aProgramOfTheSequenceThatDoesNotCompileEndsTheStartAfterOneLinePerError() {
         Config config = ConfigFactory.parseString("""
-            startup { auto-start = true, sequence = ["first", "broken", "last"] }
+            startup { auto-start = true, sequence = ["first", "broken", "last"], excluded-resources = [] }
             services.broken {
               className = "org.evochora.datapipeline.ServiceManagerTest$KnownCauseService"
               options { cause = compilation }
@@ -462,6 +546,7 @@ public class ServiceManagerTest {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = true
             startup.sequence = ["first", "broken", "last"]
+            startup.excluded-resources = []
             services.broken = { className = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", options {}, resources {} }
         """).withFallback(recordingConfig());
 
@@ -499,6 +584,7 @@ public class ServiceManagerTest {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = true
             startup.sequence = ["first", "broken", "last"]
+            startup.excluded-resources = []
             services.broken = { className = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService", options {}, resources {} }
         """).withFallback(recordingConfig());
 
@@ -642,6 +728,7 @@ public class ServiceManagerTest {
         return ConfigFactory.parseString("""
             startup.auto-start = false
             startup.sequence = []
+            startup.excluded-resources = []
             resources {
               recorded { className = "org.evochora.datapipeline.ServiceManagerTest$BindingRecordingResource", options {} }
             }
@@ -722,7 +809,7 @@ public class ServiceManagerTest {
             + "Shape: \\[524256, 524256, 524256, 524256, 524256\\]")
     void anEnvironmentTooLargeForTheEngineIsReportedAsAConfigurationError() {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
-            startup { auto-start = false, sequence = [] }
+            startup { auto-start = false, sequence = [], excluded-resources = [] }
             resources {
               ticks {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
@@ -907,6 +994,7 @@ public class ServiceManagerTest {
         return ConfigFactory.parseString("""
             startup.auto-start = false
             startup.sequence = ["consumer", "producer"]
+            startup.excluded-resources = []
             resources {
               "test-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
@@ -980,6 +1068,7 @@ public class ServiceManagerTest {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
             startup.auto-start = false
             startup.sequence = ["one-shot"]
+            startup.excluded-resources = []
             resources {}
             services {
               one-shot {
@@ -1017,7 +1106,7 @@ public class ServiceManagerTest {
     @Test
     void testErrorHandling() {
         Config badResourceConfig = ConfigFactory.parseString("""
-             startup { auto-start = false, sequence = [] }
+             startup { auto-start = false, sequence = [], excluded-resources = [] }
              resources {}
              services.test {
                className = "org.evochora.datapipeline.services.DummyConsumerService"
@@ -1031,7 +1120,7 @@ public class ServiceManagerTest {
                 unknownResource.getMessage());
 
         Config badClassConfig = ConfigFactory.parseString("""
-            startup { auto-start = false, sequence = [] }
+            startup { auto-start = false, sequence = [], excluded-resources = [] }
             resources {}
             services.test {
               className = "com.example.NonExistent"
@@ -1177,6 +1266,7 @@ public class ServiceManagerTest {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
             startup.auto-start = false
             startup.sequence = ["producer"]
+            startup.excluded-resources = []
             resources {
               "test-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
@@ -1203,6 +1293,7 @@ public class ServiceManagerTest {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
             startup.auto-start = false
             startup.sequence = ["producer"]
+            startup.excluded-resources = []
             resources {
               "test-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
@@ -1233,6 +1324,7 @@ public class ServiceManagerTest {
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
             startup.auto-start = false
             startup.sequence = ["producer"]
+            startup.excluded-resources = []
             resources {
               "test-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"

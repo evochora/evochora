@@ -1,12 +1,13 @@
 package org.evochora.node.processes.h2;
 
+import java.net.BindException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import org.evochora.node.processes.AbstractProcess;
+import org.evochora.node.spi.ProcessStartException;
 import org.h2.tools.Server;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,10 +23,10 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Security considerations:</strong>
  * <ul>
- *   <li>By default the server listens on this computer only ({@code database.reachableFromNetwork = false})</li>
- *   <li>Set {@code database.reachableFromNetwork = true} to enable remote access (security risk!);
- *       {@code tcpAllowOthers} follows it and can close this server alone</li>
- *   <li>Consider disabling this process in production environments</li>
+ *   <li>By default the server listens on this computer only ({@code database.reachable-from-network = false})</li>
+ *   <li>Set {@code database.reachable-from-network = true} to enable remote access (security risk!);
+ *       {@code tcp-allow-others} follows it and can close this server alone</li>
+ *   <li>Consider leaving this process out of the startup sequence in production environments</li>
  * </ul>
  * <p>
  * <strong>Configuration example:</strong>
@@ -33,31 +34,32 @@ import com.typesafe.config.Config;
  * h2-tcp-server {
  *   className = "org.evochora.node.processes.h2.H2TcpServerProcess"
  *   options {
- *     enabled = false              # Default: false (opt-in)
- *     tcpPort = 9092               # TCP port (default: 9092)
- *     tcpAllowOthers = false       # Allow remote connections (default: false)
- *     database = ${shared.database}   # Required: its jdbcUrl
+ *     tcp-port = 9092
+ *     tcp-allow-others = false
+ *     database {
+ *       jdbc-url = ${shared.database.jdbcUrl}
+ *       reachable-from-network = ${shared.database.reachableFromNetwork}
+ *     }
  *   }
  * }
  * </pre>
  * <p>
  * <strong>Connecting from external clients:</strong>
  * <ul>
- *   <li>JDBC URL: the TCP form of {@code database.jdbcUrl}, which the process writes into the log
+ *   <li>JDBC URL: the TCP form of {@code database.jdbc-url}, which the process writes into the log
  *       at startup, such as {@code jdbc:h2:tcp://localhost:9092//path/to/indexdb}</li>
  *   <li>Username: {@code sa}</li>
  *   <li>Password: (empty)</li>
  * </ul>
  * <p>
- * <strong>Port conflicts:</strong> If the configured port is already in use, a WARN log
- * is emitted and the server start is skipped (no exception thrown).
+ * <strong>Port conflicts:</strong> If the configured port cannot be opened, the process ends the
+ * start of the node with a {@link ProcessStartException} that names the port and the reason.
  */
 public class H2TcpServerProcess extends AbstractProcess {
     private static final Logger log = LoggerFactory.getLogger(H2TcpServerProcess.class);
 
-    private static final String H2_PREFIX = "jdbc:h2:";
-
-    private final String databasePath;
+    /** The options of this process, read when it is built. */
+    private final H2TcpServerOptions serverOptions;
     private Server tcpServer;
 
     /**
@@ -65,54 +67,34 @@ public class H2TcpServerProcess extends AbstractProcess {
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param options The configuration for this process, including TCP port and security settings,
-     *                and {@code database.jdbcUrl}, the file URL of the database the server serves.
-     * @throws IllegalArgumentException if the process is enabled and {@code database.jdbcUrl} is
-     *                                  missing or not the URL of an H2 database file.
+     * @param options The configuration for this process, as {@link H2TcpServerOptions} reads it.
+     * @throws ProcessStartException if an option is missing, unknown or of the wrong type, or
+     *                               {@code database.jdbc-url} is not the URL of an H2 database
+     *                               file; the message names the process and the option
      */
     public H2TcpServerProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
         super(processName, dependencies, options);
-        final boolean enabled = !options.hasPath("enabled") || options.getBoolean("enabled");
-        this.databasePath = enabled ? databasePath(options) : null;
+        this.serverOptions = readOptions(H2TcpServerOptions::fromConfig);
     }
 
     /**
-     * The path of the database file in {@code database.jdbcUrl}: what follows {@code jdbc:h2:},
-     * up to the first parameter.
+     * {@inheritDoc}
+     * <p>
+     * Starts the H2 TCP server on its port.
+     *
+     * @throws ProcessStartException if the port cannot be opened; the message names the process,
+     *                               the port and the reason
+     * @throws RuntimeException if the server cannot be started for any other cause
      */
-    private static String databasePath(final Config options) {
-        if (!options.hasPath("database.jdbcUrl")) {
-            throw new IllegalArgumentException("The H2 TCP server needs database.jdbcUrl; "
-                + "reference.conf sets it to the index database");
-        }
-        final String jdbcUrl = options.getString("database.jdbcUrl");
-        if (!jdbcUrl.startsWith(H2_PREFIX)) {
-            throw new IllegalArgumentException("database.jdbcUrl of the H2 TCP server is no H2 URL: " + jdbcUrl);
-        }
-        final String path = jdbcUrl.substring(H2_PREFIX.length());
-        final int parameters = path.indexOf(';');
-        return parameters >= 0 ? path.substring(0, parameters) : path;
-    }
-
     @Override
     public void start() {
-        // Check if TCP server is explicitly disabled (default: false = disabled)
-        if (options.hasPath("enabled") && !options.getBoolean("enabled")) {
-            log.debug("H2 TCP server is disabled in configuration. Skipping startup.");
-            return;
-        }
-
         if (tcpServer != null) {
             log.warn("H2 TCP server is already running.");
             return;
         }
 
-        final int tcpPort = options.hasPath("tcpPort") 
-            ? options.getInt("tcpPort") 
-            : 9092;
-        
-        final boolean tcpAllowOthers = options.hasPath("tcpAllowOthers") 
-            && options.getBoolean("tcpAllowOthers");
+        final int tcpPort = serverOptions.tcpPort();
+        final boolean tcpAllowOthers = serverOptions.tcpAllowOthers();
 
         // Build H2 TCP server arguments
         final List<String> args = new ArrayList<>();
@@ -122,49 +104,28 @@ public class H2TcpServerProcess extends AbstractProcess {
         if (tcpAllowOthers) {
             args.add("-tcpAllowOthers");
         }
-        final boolean reachableFromNetwork = options.hasPath("database.reachableFromNetwork")
-            && options.getBoolean("database.reachableFromNetwork");
-        H2ServerNetwork.apply("H2 TCP server", reachableFromNetwork, tcpAllowOthers);
+        H2ServerNetwork.apply("H2 TCP server", serverOptions.reachableFromNetwork(), tcpAllowOthers);
 
         try {
             tcpServer = Server.createTcpServer(args.toArray(new String[0]));
             tcpServer.start();
 
-            String jdbcUrl = H2_PREFIX + "tcp://localhost:" + tcpPort + "/" + databasePath;
+            String jdbcUrl = H2TcpServerOptions.H2_PREFIX + "tcp://localhost:" + tcpPort + "/" + serverOptions.databasePath();
             String accessInfo = tcpAllowOthers ? "remote allowed" : "localhost only";
             
             log.info("H2 TCP server: {} ({})", jdbcUrl, accessInfo);
 
         } catch (final SQLException e) {
-            // Check if error is port-related (graceful handling)
-            if (isPortConflictError(e)) {
-                log.warn("Port {} already in use - H2 TCP Server not started", tcpPort);
-                return; // Silent skip
+            final BindException portFailure = H2ServerNetwork.portFailureOf(e);
+            if (portFailure != null) {
+                throw new ProcessStartException("process '" + processName + "': cannot open port " + tcpPort + ": "
+                    + portFailure.getMessage(), e);
             }
             
             // Other errors are fatal
             log.error("Failed to start H2 TCP Server: {}", e.getMessage());
             throw new RuntimeException("Failed to start H2 TCP Server", e);
         }
-    }
-
-    /**
-     * Checks if the SQLException is related to port conflicts.
-     *
-     * @param e The SQLException to check.
-     * @return true if the error is port-related, false otherwise.
-     */
-    private boolean isPortConflictError(final SQLException e) {
-        String message = e.getMessage();
-        if (message == null) {
-            return false;
-        }
-        
-        // H2 error messages for port conflicts
-        message = message.toLowerCase(Locale.ROOT);
-        return message.contains("port") 
-            || message.contains("bind") 
-            || message.contains("address already in use");
     }
 
     @Override

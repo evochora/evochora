@@ -180,6 +180,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
         String hoconConfig = String.format("""
             startup.auto-start = false
             startup.sequence = ["simulation-engine", "persistence-1"]
+            startup.excluded-resources = []
             
             resources {
               tick-storage {
