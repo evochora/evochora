@@ -149,6 +149,15 @@ class NodeCommandTest {
             .contains("Usage:");
     }
 
+    @Test
+    void aValueThatIsNoValueOfAConfigurationLineIsAWrongCall() {
+        CommandRun run = CommandRun.of(command(OPTIONS), "run", "--name", "a,b");
+
+        assertThat(run.exitCode()).isEqualTo(2);
+        assertThat(run.err()).contains("Invalid value for option '--name': 'a,b' is no value of a configuration file")
+            .contains("Usage:");
+    }
+
     /**
      * A command of the test sets the option {@code storage} of the command {@code node} to a storage
      * that has no entry, and a switch sets it to another one: reading the options again with the

@@ -1,6 +1,7 @@
 package org.evochora.cli.commands.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigValueType;
 
 /**
  * Tests that {@link CallLayer} lays the settings of a command and the switches a call gives over a
@@ -50,10 +52,11 @@ class CallLayerTest {
             environment { description = "e", sets = "shared.run.environment", choices = ${shared.presets.environments} }
             name { description = "n", sets = "shared.run.name" }
             alias { description = "a", sets = "shared.run.name" }
+            until { description = "u", sets = "shared.run.until" }
             quiet { description = "q", sets = "shared.run.quiet", value = true }
           }
           commands {
-            run { description = "r", switches = [recording, environment, name, alias, quiet] }
+            run { description = "r", switches = [recording, environment, name, alias, until, quiet] }
             sized {
               description = "s"
               switches = [environment]
@@ -85,10 +88,10 @@ class CallLayerTest {
     }
 
     @Test
-    void aValueFromTheCallIsSetAsAValue() {
-        Config call = call("run", given("name", "${shared.run.quiet}"));
-
-        assertThat(call.getString("shared.run.name")).isEqualTo("${shared.run.quiet}");
+    void aReferenceGivenWithASwitchIsResolvedAndAQuotedOneIsSetAsText() {
+        assertThat(call("run", given("name", "${shared.run.quiet}")).getBoolean("shared.run.name")).isFalse();
+        assertThat(call("run", given("name", "\"${shared.run.quiet}\"")).getString("shared.run.name"))
+            .isEqualTo("${shared.run.quiet}");
     }
 
     @Test
@@ -129,6 +132,33 @@ class CallLayerTest {
             .isEqualTo(set("shared.run.environment = ${shared.presets.environments.L}"));
         assertThat(call("run", given("name", "alpha"))).isEqualTo(set("shared.run.name = alpha"));
         assertThat(call("run", given("quiet", null))).isEqualTo(set("shared.run.quiet = true"));
+    }
+
+    /**
+     * What a call gives with a switch is read as the value of a line of a configuration file: a
+     * number, a boolean, a list, a quoted text and a reference each set what {@code --set} sets.
+     */
+    @Test
+    void theValueOfASwitchIsReadAsSetReadsIt() {
+        assertThat(call("run", given("until", "1000000"))).isEqualTo(set("shared.run.until = 1000000"));
+        assertThat(call("run", given("until", "1000000")).getValue("shared.run.until").valueType())
+            .isEqualTo(ConfigValueType.NUMBER);
+        assertThat(call("run", given("until", "true"))).isEqualTo(set("shared.run.until = true"));
+        assertThat(call("run", given("until", "[256, 160]")).getIntList("shared.run.until")).containsExactly(256, 160);
+        assertThat(call("run", given("until", "\"2026\"")).getValue("shared.run.until").valueType())
+            .isEqualTo(ConfigValueType.STRING);
+        assertThat(call("run", given("until", "my run")).getString("shared.run.until")).isEqualTo("my run");
+        assertThat(call("run", given("until", "${shared.run.name}")).getString("shared.run.until")).isEqualTo("unnamed");
+    }
+
+    @Test
+    void whatIsNoValueOfAConfigurationLineIsRejectedWithTheSwitchAndTheArgument() {
+        assertThatThrownBy(() -> CallLayer.valueOf("until", "a,b"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("'a,b' is no value of a configuration file: ");
+        assertThatThrownBy(() -> CallLayer.valueOf("until", "null"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("'null' sets nothing");
+        assertThatThrownBy(() -> CallLayer.valueOf("until", "1\nshared.run.name = x"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageEndingWith("is more than one value");
     }
 
     /** A switch given with its argument, or without one where the argument is {@code null}. */

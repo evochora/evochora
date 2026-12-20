@@ -114,6 +114,16 @@ final class NodeEntryCommand implements Callable<Integer> {
                     return argument;
                 })
                 .build())
-            .orElseGet(() -> option.description(switchEntry.description()).build());
+            .orElseGet(() -> option
+                .description(switchEntry.description())
+                .converters(argument -> {
+                    try {
+                        CallLayer.valueOf(switchEntry.name(), argument);
+                    } catch (IllegalArgumentException e) {
+                        throw new CommandLine.TypeConversionException(e.getMessage());
+                    }
+                    return argument;
+                })
+                .build());
     }
 }

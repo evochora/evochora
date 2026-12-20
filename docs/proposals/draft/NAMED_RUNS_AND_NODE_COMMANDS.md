@@ -617,14 +617,16 @@ The settings of a command are resolved together with everything else of the call
 refers to the environment takes the environment the call chooses.
 
 A switch is `--set` with a name and a help text: an entry with a `description` and `sets`, the
-setting it sets. It is of one of three kinds. With nothing else, the value comes from the call. With
+setting it sets. It is of one of three kinds. With nothing else, the value comes from the call and
+is read as `--set` reads what stands behind its equals sign: a number, a boolean, a list, a
+reference or a text. With
 `value`, the switch takes no value and sets that one. With `choices`, a reference to a block of
 named entries, the call names one of them, and that entry is laid over the setting as a line of a
 configuration file would lay it. What works with `--set` works as a switch and the other way
 round, and a test checks that.
 
-Each command lists the switches it takes. A switch a command does not list, and a name that
-`choices` does not hold, are rejected with a reference to the help and exit code 2. The help is
+Each command lists the switches it takes. A switch a command does not list, a name that
+`choices` does not hold, and a value that is no value of a configuration file are rejected with a reference to the help and exit code 2. The help is
 built from the same entries: `evochora node --help` lists the commands with their descriptions,
 `evochora node <command> --help` the switches of that command with the names a switch chooses
 from.
