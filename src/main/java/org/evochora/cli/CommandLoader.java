@@ -2,9 +2,6 @@ package org.evochora.cli;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
 import java.util.function.BiFunction;
 
 import org.evochora.cli.spi.CommandConfigurationException;
@@ -13,7 +10,6 @@ import org.evochora.cli.spi.ICommandContext;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
-import com.typesafe.config.ConfigUtil;
 
 import picocli.CommandLine;
 
@@ -25,8 +21,8 @@ import picocli.CommandLine;
  * {@link ICommand}, and the options it reads. The loader loads the class, checks that it is an
  * {@link ICommand} with a public constructor that takes an {@link ICommandContext}, builds it with
  * the context of its entry, and registers it under the name of the entry. The commands are
- * registered in the order of {@code commandline.help-order}, then the entries that list does not
- * name in alphabetical order, then {@code help}, which the loader always registers.
+ * registered in the order of the help, which {@link CommandLineOptions} reads from
+ * {@code commandline.help-order} and checks, then {@code help}, which the loader always registers.
  * <p>
  * <strong>Thread Safety:</strong> not thread-safe; it is used once, when the command line starts.
  */
@@ -43,7 +39,9 @@ final class CommandLoader {
      *
      * @param commandline the block {@code commandline} of the configuration
      * @param contexts gives the context of an entry, from the name of the entry and its options
-     * @throws IllegalArgumentException if the block cannot be read; the message names the setting
+     * @throws IllegalArgumentException if the block cannot be read, an entry cannot be read, or
+     *                                  {@code help-order} names a command twice or one that has no
+     *                                  entry; the message names the setting
      */
     CommandLoader(Config commandline, BiFunction<String, Config, ICommandContext> contexts) {
         this.options = readOptions(commandline);
@@ -55,19 +53,14 @@ final class CommandLoader {
      * help, and {@code help} after them.
      *
      * @param commandLine the command line of the root command
-     * @throws IllegalArgumentException if {@code help-order} names a command twice or one that has
-     *                                  no entry, if an entry cannot be read, or if the class of an
-     *                                  entry cannot be loaded, is no {@link ICommand}, has no public
+     * @throws IllegalArgumentException if the class of an entry cannot be loaded, is no {@link ICommand}, has no public
      *                                  constructor that takes an {@link ICommandContext} or is no
      *                                  command of PicoCLI; the message names the entry and the class
      * @throws CommandConfigurationException if a command finds a fault in its options
      * @throws IllegalStateException if a command fails to be built for a cause it does not know
      */
     void registerCommands(CommandLine commandLine) {
-        for (String name : helpOrder()) {
-            CommandLine command = commandLine(name, build(name, entry(options, name)));
-            commandLine.addSubcommand(name, command);
-        }
+        options.commands().forEach((name, entry) -> commandLine.addSubcommand(name, commandLine(name, build(name, entry))));
         commandLine.addSubcommand(HELP_COMMAND, new CommandLine.HelpCommand());
     }
 
@@ -77,27 +70,6 @@ final class CommandLoader {
         } catch (ConfigException e) {
             throw new IllegalArgumentException("Command line: " + e.getMessage(), e);
         }
-    }
-
-    /**
-     * Returns the names of the commands in the order {@code --help} lists them: those
-     * {@code help-order} names, in its order, then the others in alphabetical order.
-     */
-    private List<String> helpOrder() {
-        Set<String> entries = options.commands().root().keySet();
-        List<String> order = new ArrayList<>();
-        for (String name : options.helpOrder()) {
-            if (!entries.contains(name)) {
-                throw new IllegalArgumentException("Command line: setting 'help-order' names '" + name
-                    + "', which has no entry under commands. Entries: " + String.join(", ", entries.stream().sorted().toList()));
-            }
-            if (order.contains(name)) {
-                throw new IllegalArgumentException("Command line: setting 'help-order' names '" + name + "' twice");
-            }
-            order.add(name);
-        }
-        entries.stream().filter(name -> !order.contains(name)).sorted().forEach(order::add);
-        return order;
     }
 
     /**
@@ -111,20 +83,11 @@ final class CommandLoader {
      *                                  the entry cannot be read; the message names the setting
      */
     static Config optionsOf(Config commandline, String name) {
-        CommandLineOptions options = readOptions(commandline);
-        if (!options.commands().root().containsKey(name)) {
+        CommandLineOptions.Entry entry = readOptions(commandline).commands().get(name);
+        if (entry == null) {
             throw new IllegalArgumentException("Command line: setting 'commands." + name + "' is missing");
         }
-        return entry(options, name).options();
-    }
-
-    /** Reads the entry of a command under {@code commands}. */
-    private static CommandLineOptions.Entry entry(CommandLineOptions options, String name) {
-        try {
-            return CommandLineOptions.Entry.fromConfig(name, options.commands().getConfig(ConfigUtil.quoteString(name)));
-        } catch (ConfigException e) {
-            throw new IllegalArgumentException("Command '" + name + "': " + e.getMessage(), e);
-        }
+        return entry.options();
     }
 
     /** Builds the command of an entry through its public constructor that takes an {@link ICommandContext}. */

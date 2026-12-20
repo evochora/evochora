@@ -226,9 +226,6 @@ for f in run.tsv steps.tsv state.tsv cells.tsv; do
 done
 ls "$OUT"/artifact_*.json 2>/dev/null | sed 's/^/  /'
 grep "TRACE drained lastTick=" "$LOG" | tail -1 | sed 's/.*TRACE/  /'
-if [ -e "$DATA" ]; then
-    echo "  the node created $DATA although nothing is persisted; removed"
-    rm -rf "$DATA"
-fi
+rm -rf "$DATA"
 rm -rf "$CLASSES"
 exit $STATUS

@@ -68,6 +68,11 @@ class CommandLoaderTest {
             }
 
             @Override
+            public String optionsPath() {
+                return "commandline." + CommandLineOptions.optionsPathOf(name);
+            }
+
+            @Override
             public Config optionsWith(Config overrides) {
                 throw new UnsupportedOperationException("no settings are laid over the options in these tests");
             }

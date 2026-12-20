@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -27,16 +25,6 @@ import ch.qos.logback.core.Appender;
  */
 @Tag("unit")
 class LoggingConfiguratorTest {
-
-    @BeforeEach
-    void setUp() {
-        LoggingConfigurator.reset();
-    }
-
-    @AfterEach
-    void tearDown() {
-        LoggingConfigurator.reset();
-    }
 
     @Test
     void configure_withPlainFormat_shouldSetPlainFormat() {
@@ -194,7 +182,7 @@ class LoggingConfiguratorTest {
     }
 
     @Test
-    void configure_calledMultipleTimes_shouldBeIdempotent() {
+    void configure_calledTwice_shouldApplyTheSecondSettings() {
         // Given
         final Config config = ConfigFactory.parseString("""
             logging {
@@ -213,8 +201,8 @@ class LoggingConfiguratorTest {
 
         // Then
         final LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
-        assertEquals("CONSOLE_PLAIN", context.getProperty("evochora.logging.format"),
-            "The second call is skipped, so the format of the first one survives");
+        assertEquals("CONSOLE", context.getProperty("evochora.logging.format"),
+            "The second call applies its settings, so its format replaces the one of the first call");
     }
 
     @Test

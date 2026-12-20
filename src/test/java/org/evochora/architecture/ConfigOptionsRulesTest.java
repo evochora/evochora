@@ -32,8 +32,10 @@ import com.typesafe.config.Config;
  *   <li>reads the configuration only through {@link ConfigReader}, so that a missing option fails
  *       in the same way and with the same message everywhere,</li>
  *   <li>builds a {@link ConfigReader} only with a {@link ConfigReader.Keys} object that names the
- *       keys its block knows, or obtains one for a nested block from {@link ConfigReader#block},
- *       so that a key it does not know is rejected.</li>
+ *       keys its block knows, or obtains one for a nested block from {@link ConfigReader#block}, or
+ *       one for each entry of a block of entries under free names from
+ *       {@link ConfigReader#entries}, both of which take the keys as well, so that a key it does
+ *       not know is rejected.</li>
  * </ul>
  * The last two hold for the types nested in it as well.
  * A class that reads its configuration without such a class is not checked here.

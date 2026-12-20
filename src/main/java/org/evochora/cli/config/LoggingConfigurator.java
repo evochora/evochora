@@ -33,23 +33,15 @@ public final class LoggingConfigurator {
     private static final String DEFAULT_LEVEL_KEY = "default-level";
     private static final String LEVELS_KEY = "levels";
 
-    private static boolean loggingConfigured = false;
-
     /**
-     * Configures the logging system based on the provided configuration.
-     * This method is idempotent - calling it multiple times has no additional effect.
+     * Configures the logging system based on the provided configuration. Every call applies the
+     * settings it is given: a setting it gives replaces what an earlier call set for it.
      *
      * @param config The application configuration containing logging settings.
      */
     public static void configure(final Config config) {
-        if (loggingConfigured) {
-            LOGGER.debug("Logging already configured, skipping.");
-            return;
-        }
-
         if (!config.hasPath(LOGGING_CONFIG_PATH)) {
             LOGGER.debug("No logging configuration found, using Logback defaults.");
-            loggingConfigured = true;
             return;
         }
 
@@ -66,12 +58,10 @@ public final class LoggingConfigurator {
             // Configure specific logger levels
             configureSpecificLevels(loggingConfig, context);
 
-            loggingConfigured = true;
             LOGGER.debug("Logging configuration applied successfully.");
 
         } catch (final Exception e) {
             LOGGER.error("Failed to configure logging, using Logback defaults.", e);
-            loggingConfigured = true; // Prevent retry attempts
         }
     }
 
@@ -164,13 +154,5 @@ public final class LoggingConfigurator {
         }
 
         LOGGER.debug("Configured {} specific logger levels.", configuredCount);
-    }
-
-    /**
-     * Resets the logging configuration state. This is primarily useful for testing.
-     * In production, this method should not be called after the initial configuration.
-     */
-    public static void reset() {
-        loggingConfigured = false;
     }
 }

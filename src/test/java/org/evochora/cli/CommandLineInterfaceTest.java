@@ -7,23 +7,28 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.evochora.BuildInfo;
 import org.evochora.cli.config.ConfigLoader;
-import org.evochora.cli.config.LoggingConfigurator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.ConfigFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.LoggerContext;
 
 import picocli.CommandLine;
 
 /**
  * Tests of the root command: how it answers {@code --version}, when it writes the lines of the
- * loading, and how it reports a fault of a command.
+ * loading, how it reports a fault of a command, how it lays {@code --set} over every load, and when
+ * it sets the logging up again.
  * <p>
  * Each test writes its configuration file into a temporary directory. The file replaces the shipped
  * commands by {@link ProbeCommand} and {@link ProbeGroup}, so that nothing of a shipped command takes
@@ -37,14 +42,12 @@ public class CommandLineInterfaceTest {
 
     /**
      * reference.conf resolves its paths against the project directory, which the loader sets at
-     * startup. The levels of the logging are applied once in a JVM; another test may have applied
-     * them before, so they are applied anew.
+     * startup.
      */
     @BeforeEach
     void setProjectDirectory() {
         System.setProperty(ConfigLoader.HOME_KEY, dir.toString());
         ConfigFactory.invalidateCaches();
-        LoggingConfigurator.reset();
     }
 
     @AfterEach
@@ -235,5 +238,83 @@ public class CommandLineInterfaceTest {
 
         assertEquals(2, call.exitCode());
         assertThat(call.err()).contains("nothing");
+    }
+
+    /** {@code --set} ranks above the file in the first load, and above the settings a command lays over the configuration in a reload. */
+    @Test
+    public void aSettingOfSetIsLaidOverTheFirstLoadAndOverAReload() throws IOException {
+        Path file = configuration("greeting = hello");
+
+        CliCall call = CliCall.of("-c", file.toString(), "--set", "commandline.commands.probe.options.greeting=set",
+            "probe", "--override", "commandline.commands.probe.options.greeting = again");
+
+        assertEquals(0, call.exitCode(), call.all());
+        assertThat(call.out().lines()).containsExactly("greeting=set", "greeting=set");
+    }
+
+    @Test
+    public void aLaterSetOfOneSettingRanksOverAnEarlierOne() throws IOException {
+        Path file = configuration("greeting = hello");
+
+        CliCall call = CliCall.of("-c", file.toString(),
+            "--set", "commandline.commands.probe.options.greeting=first",
+            "--set", "commandline.commands.probe.options.greeting=second", "probe");
+
+        assertEquals(0, call.exitCode(), call.all());
+        assertThat(call.out().lines()).containsExactly("greeting=second");
+    }
+
+    /** An argument of {@code --set} that is no line of a configuration file, or one that sets nothing, is a wrong call. */
+    @Test
+    public void aFaultySetIsAWrongCall() throws IOException {
+        Path file = configuration("greeting = hello");
+
+        for (String argument : List.of("greeting", "# a comment")) {
+            CliCall call = CliCall.of("-c", file.toString(), "--set", argument, "probe");
+
+            assertEquals(2, call.exitCode(), call.all());
+            assertThat(call.err()).as(argument)
+                .contains("Invalid value for option '--set'").contains("'" + argument + "'")
+                .contains("Usage: evochora");
+            assertThat(call.out()).isEmpty();
+        }
+    }
+
+    /**
+     * The logging is set up again after a reload whose block {@code logging} differs from the one
+     * in force, and not after one whose block is the same. The configurator writes a line at DEBUG
+     * each time it applies the settings.
+     */
+    @Test
+    public void theLoggingIsSetUpAgainOnlyAfterAReloadThatChangedIt() throws IOException {
+        Path file = dir.resolve("experiment.conf");
+        Files.writeString(file, """
+            logging {
+              format = "PLAIN"
+              levels { "org.evochora.cli.config.LoggingConfigurator" = "DEBUG" }
+            }
+            commandline {
+              commands = null
+              commands { probe { className = "%s", options { greeting = hello } } }
+              help-order = [probe]
+            }
+            """.formatted(ProbeCommand.class.getName()));
+        String applied = "Logging configuration applied successfully.";
+
+        CliCall unchanged = CliCall.of("-c", file.toString(), "probe",
+            "--override", "commandline.commands.probe.options.greeting = again");
+        CliCall changed = CliCall.of("-c", file.toString(), "probe",
+            "--override", "logging.levels.\"org.evochora.cli.ProbeLevel\" = \"TRACE\"");
+
+        assertEquals(0, unchanged.exitCode(), unchanged.all());
+        assertThat(occurrences(unchanged.systemErr(), applied)).as(unchanged.systemErr()).isEqualTo(1);
+        assertEquals(0, changed.exitCode(), changed.all());
+        assertThat(occurrences(changed.systemErr(), applied)).as(changed.systemErr()).isEqualTo(2);
+        assertThat(((LoggerContext) LoggerFactory.getILoggerFactory()).getLogger("org.evochora.cli.ProbeLevel").getLevel())
+            .isEqualTo(Level.TRACE);
+    }
+
+    private static int occurrences(String text, String part) {
+        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }

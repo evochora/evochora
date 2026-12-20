@@ -41,7 +41,7 @@ public final class ForkSource {
 
         Config config;
         try {
-            config = ConfigLoader.resolve(configFile, (level, message) -> { });
+            config = ConfigLoader.resolve(configFile, (level, message) -> { }).config();
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
             System.exit(1);

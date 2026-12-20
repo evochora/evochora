@@ -68,6 +68,9 @@ class NodeStorageSwitchTest {
             profiles { sparse {} }
             node { processes {} }
             show-welcome-message = false
+            switches {}
+            commands {}
+            help-order = []
             """.formatted("org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
                 directory("storage"), directory("other"))));
     }

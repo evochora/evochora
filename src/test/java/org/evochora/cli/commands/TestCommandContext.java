@@ -60,6 +60,11 @@ public final class TestCommandContext implements ICommandContext {
     }
 
     @Override
+    public String optionsPath() {
+        return ConfigUtil.joinPath("commandline", "commands", name, "options");
+    }
+
+    @Override
     public Config optionsWith(Config overrides) {
         return optionsOf(overrides.withFallback(configuration));
     }
@@ -70,6 +75,6 @@ public final class TestCommandContext implements ICommandContext {
     }
 
     private Config optionsOf(Config unresolved) {
-        return unresolved.resolve().getConfig("commandline.commands." + ConfigUtil.quoteString(name) + ".options");
+        return unresolved.resolve().getConfig(optionsPath());
     }
 }

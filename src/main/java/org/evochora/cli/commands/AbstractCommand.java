@@ -31,7 +31,8 @@ import picocli.CommandLine.Spec;
  * <strong>Thread Safety:</strong> not thread-safe; a command is built and carried out on one thread.
  * <p>
  * The class carries an empty {@link Command} annotation, which PicoCLI requires of a class whose
- * fields it fills; each command gives its name, help and subcommands with an annotation of its own.
+ * fields it fills; each command gives its name, help and subcommands with an annotation of its own,
+ * and adds what an annotation cannot say through {@link #completeSpec(CommandSpec)}.
  *
  * @param <O> the type of the command's options
  */
@@ -44,7 +45,6 @@ public abstract class AbstractCommand<O> implements ICommand {
     private final O options;
 
     /** The command as PicoCLI built it, which holds its outputs. */
-    @Spec
     private CommandSpec spec;
 
     /**
@@ -62,6 +62,35 @@ public abstract class AbstractCommand<O> implements ICommand {
         this.reader = reader;
         this.owner = "Command '" + context.name() + "'";
         this.options = read(context.options());
+    }
+
+    /**
+     * Receives the command as PicoCLI built it from the annotations, keeps it for the outputs, and
+     * lets the command add to it what its annotations cannot say, through
+     * {@link #completeSpec(CommandSpec)}. PicoCLI calls it once for every command line it builds
+     * around this command.
+     *
+     * @param spec the command as PicoCLI built it
+     */
+    @Spec
+    private void spec(CommandSpec spec) {
+        this.spec = spec;
+        completeSpec(spec);
+    }
+
+    /**
+     * Adds to the command as PicoCLI built it from the annotations what the annotations cannot say,
+     * such as subcommands and options the command's options describe. It does nothing unless a
+     * command overrides it.
+     * <p>
+     * PicoCLI calls it while it builds a command line around the command, after the command was
+     * built and its options were read, so an override may use {@link #options()}. It is never
+     * called from a constructor.
+     *
+     * @param spec the command as PicoCLI built it, to which the override adds
+     */
+    protected void completeSpec(CommandSpec spec) {
+        // A command whose annotations say everything adds nothing
     }
 
     /**
@@ -103,6 +132,17 @@ public abstract class AbstractCommand<O> implements ICommand {
      */
     protected final PrintWriter err() {
         return spec.commandLine().getErr();
+    }
+
+    /**
+     * Returns the path of the command's options in the configuration, as the configuration library
+     * writes a path. A command uses it only to let a setting it lays over the configuration through
+     * {@link #optionsWith(Config)} refer to a place in its own options, as a substitution.
+     *
+     * @return the path of the options of the command's entry
+     */
+    protected final String optionsPath() {
+        return context.optionsPath();
     }
 
     /**

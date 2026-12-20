@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -297,6 +298,90 @@ class ConfigReaderTest {
         assertThat(reader.optionalFreeBlock("block")).hasValueSatisfying(block -> assertThat(block.getInt("nested")).isEqualTo(7));
         assertThat(reader.optionalFreeBlock("absent")).isEmpty();
         assertThatThrownBy(() -> reader.optionalFreeBlock("count")).isInstanceOf(ConfigException.WrongType.class);
+    }
+
+    @Test
+    void anOptionalValueOfAnyTypeIsReturnedAsItStandsWhenPresentAndEmptyWhenMissingOrNull() {
+        ConfigReader values = new ConfigReader("Switch", ConfigFactory.parseString(
+            "text = fast, number = 3, list = [a, b], block { nested = 7 }, unset = null"));
+
+        assertThat(values.optionalValue("text")).hasValueSatisfying(value -> assertThat(value.unwrapped()).isEqualTo("fast"));
+        assertThat(values.optionalValue("number")).hasValueSatisfying(value -> assertThat(value.unwrapped()).isEqualTo(3));
+        assertThat(values.optionalValue("list")).hasValueSatisfying(value -> assertThat(value.unwrapped()).isEqualTo(List.of("a", "b")));
+        assertThat(values.optionalValue("block")).hasValueSatisfying(value -> assertThat(value.unwrapped()).isEqualTo(Map.of("nested", 7)));
+        assertThat(values.optionalValue("absent")).isEmpty();
+        assertThat(values.optionalValue("unset")).isEmpty();
+    }
+
+    @Test
+    void theEntriesOfABlockUnderFreeNamesAreReadInAlphabeticalOrderAndAnEntrySetToNullIsLeftOut() {
+        ConfigReader commands = new ConfigReader("Command 'node'", ConfigFactory.parseString("""
+            commands {
+              show { description = "Shows" }
+              run { description = "Runs", x-note = "kept" }
+              gone = null
+            }
+            """));
+
+        List<ConfigReader.Entry> entries = commands.entries("commands", name -> "Command 'node', command '" + name + "'",
+            keys("description"));
+
+        assertThat(entries).extracting(ConfigReader.Entry::name).containsExactly("run", "show");
+        assertThat(entries.get(0).reader().requiredString("description")).isEqualTo("Runs");
+        assertThatThrownBy(() -> entries.get(1).reader().requiredString("switches"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Command 'node', command 'show': setting 'switches' is missing");
+        assertThat(new ConfigReader("Command 'node'", ConfigFactory.parseString("commands {}"))
+            .entries("commands", name -> name, keys("description"))).isEmpty();
+    }
+
+    @Test
+    void anEntryWithAKeyItDoesNotKnowIsRejectedNamingTheEntrysOwner() {
+        ConfigReader commands = new ConfigReader("Command 'node'", ConfigFactory.parseString(
+            "commands { run { description = Runs, colour = red } }"));
+
+        assertThatThrownBy(() -> commands.entries("commands", name -> "Command 'node', command '" + name + "'",
+                keys("description")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Command 'node', command 'run': unknown setting 'colour' (");
+    }
+
+    @Test
+    void anEntryThatIsNoBlockIsRejectedNamingTheEntrysOwner() {
+        ConfigReader commands = new ConfigReader("Command 'node'", ConfigFactory.parseString("commands { run = text }"));
+
+        assertThatThrownBy(() -> commands.entries("commands", name -> "Command 'node', command '" + name + "'",
+                keys("description")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Command 'node', command 'run': the entry is no block but string (");
+    }
+
+    @Test
+    void theNamesOfTheEntriesOfAnOptionalBlockAreReadInAlphabeticalOrderAndAnEntrySetToNullIsLeftOut() {
+        ConfigReader switches = new ConfigReader("Command 'node', switch 'pipeline'", ConfigFactory.parseString("""
+            choices { standard = [a, b], none = [], dense { interval = 5 }, gone = null }
+            empty {}
+            list = [a, b]
+            """));
+
+        assertThat(switches.optionalEntryNames("choices")).hasValue(List.of("dense", "none", "standard"));
+        assertThat(switches.optionalEntryNames("empty")).hasValue(List.of());
+        assertThat(switches.optionalEntryNames("absent")).isEmpty();
+        assertThatThrownBy(() -> switches.optionalEntryNames("list"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Command 'node', switch 'pipeline': setting 'list' must be a block of named entries, but is list");
+    }
+
+    @Test
+    void aMissingOrNullBlockOfEntriesFailsLikeAMissingSetting() {
+        ConfigReader empty = new ConfigReader("Command 'node'", ConfigFactory.parseString("commands = null"));
+
+        assertThatThrownBy(() -> empty.entries("commands", name -> name, keys("description")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Command 'node': setting 'commands' is missing");
+        assertThatThrownBy(() -> empty.entries("absent", name -> name, keys("description")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Command 'node': setting 'absent' is missing");
     }
 
     /** The keys a block knows, entered in the order given. */

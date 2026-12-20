@@ -8,7 +8,6 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.evochora.cli.config.ConfigLoader;
-import org.evochora.cli.config.LoggingConfigurator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -33,13 +32,12 @@ class CommandLineInterfaceFooterTest {
 
     /**
      * reference.conf resolves its paths against the project directory, which the loader sets at
-     * startup. The levels of the logging are applied once in a JVM, so they are applied anew.
+     * startup.
      */
     @BeforeEach
     void setProjectDirectory() {
         System.setProperty(ConfigLoader.HOME_KEY, dir.toString());
         ConfigFactory.invalidateCaches();
-        LoggingConfigurator.reset();
     }
 
     @AfterEach

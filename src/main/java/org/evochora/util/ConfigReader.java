@@ -1,12 +1,18 @@
 package org.evochora.util;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigObject;
+import com.typesafe.config.ConfigValue;
+import com.typesafe.config.ConfigValueType;
 
 /**
  * Reads the settings of a component from its configuration, for the class that holds a
@@ -27,8 +33,11 @@ import com.typesafe.config.Config;
  * a message that names the key, where it was set and the keys the block knows. The check holds for
  * the keys directly in the block. An options class builds its reader this way and reads a nested
  * block through {@link #block(String, Keys)}, which checks the keys of that block in the same way;
- * its keys are then single keys. A nested block whose keys are names the user chooses is taken as
- * it stands through {@link #freeBlock(String)}, and so is a block whose keys another class checks.
+ * its keys are then single keys. A nested block whose keys are names the user chooses and whose
+ * values are entries of one form is read through {@link #entries(String, Function, Keys)}, which
+ * gives a reader for each entry that checks its keys in the same way. Any other nested block whose
+ * keys are names the user chooses is taken as it stands through {@link #freeBlock(String)}, and so
+ * is a block whose keys another class checks.
  * A key that begins with {@code x-} passes every check: it belongs to whoever writes the configuration and holds a value of theirs that several entries of
  * the block refer to, and no code reads it. A reader built without known keys checks no key, and a key given
  * to it may also be a path into a nested block, such as {@code memory-estimate.cell-occupancy}.
@@ -277,6 +286,86 @@ public final class ConfigReader {
         return config.hasPath(key) ? Optional.of(config.getConfig(key)) : Optional.empty();
     }
 
+    /**
+     * Returns a reader for each entry of a block whose keys are names the user chooses and whose
+     * values are entries of one form, such as the switches of a command, in the alphabetical order
+     * of the names. Each reader accepts only the keys an entry knows, and its messages name the
+     * owner the given function gives for the entry and a setting by its key in the entry. An entry
+     * whose value is {@code null} is not there and is left out.
+     *
+     * @param key the key of the block
+     * @param ownerOfEntry gives the owner the messages of an entry name, from the name of the
+     *                     entry, for example {@code name -> owner + ", switch '" + name + "'"}
+     * @param knownKeys the keys an entry may hold directly; must not be null
+     * @return the name and the reader of each entry, in the alphabetical order of the names; empty
+     *         if the block is empty
+     * @throws IllegalArgumentException if the block is missing or {@code null}, if an entry is no
+     *                                  block, or if an entry holds a key that is not one of
+     *                                  {@code knownKeys} and does not begin with {@code x-}; the
+     *                                  message names the component or the entry's owner, and the
+     *                                  setting
+     * @throws com.typesafe.config.ConfigException.WrongType if the value under the key is not a
+     *                                                       block
+     */
+    public List<Entry> entries(String key, Function<String, String> ownerOfEntry, Keys knownKeys) {
+        require(key);
+        ConfigObject block = config.getObject(key);
+        List<Entry> entries = new ArrayList<>();
+        for (String name : new TreeSet<>(block.keySet())) {
+            ConfigValue value = block.get(name);
+            if (value.valueType() == ConfigValueType.NULL) {
+                continue;
+            }
+            String entryOwner = ownerOfEntry.apply(name);
+            if (!(value instanceof ConfigObject entry)) {
+                throw new IllegalArgumentException(entryOwner + ": the entry is no block but "
+                    + value.valueType().name().toLowerCase(Locale.ROOT) + " (" + value.origin().description() + ")");
+            }
+            ConfigReader reader = new ConfigReader(entryOwner, "", entry.toConfig());
+            reader.checkKeys(knownKeys);
+            entries.add(new Entry(name, reader));
+        }
+        return entries;
+    }
+
+    /**
+     * Reads the names of the entries of an optional block whose keys are names the user chooses
+     * and whose entries may be of any form, for a block whose absence has a meaning of its own. The
+     * entries themselves are not read; an entry whose value is {@code null} is not there and is left
+     * out.
+     *
+     * @param key the key of the block
+     * @return the names of the entries in alphabetical order, which may be none, or an empty value
+     *         if the block is missing
+     * @throws IllegalArgumentException if the value under the key is not a block; the message names
+     *                                  the component and the setting
+     */
+    public Optional<List<String>> optionalEntryNames(String key) {
+        if (!config.hasPath(key)) {
+            return Optional.empty();
+        }
+        ConfigValue value = config.getValue(key);
+        if (!(value instanceof ConfigObject block)) {
+            throw new IllegalArgumentException(owner + ": setting '" + pathOf(key)
+                + "' must be a block of named entries, but is " + value.valueType().name().toLowerCase(Locale.ROOT));
+        }
+        return Optional.of(new TreeSet<>(block.keySet()).stream()
+            .filter(name -> block.get(name).valueType() != ConfigValueType.NULL)
+            .toList());
+    }
+
+    /**
+     * Reads an optional setting of any type, for a setting whose absence has a meaning of its own
+     * and whose value may be a text, a number, a boolean, a list or a block. The value is returned
+     * as the configuration holds it; whoever receives it decides what it means.
+     *
+     * @param key the key of the setting
+     * @return the value of the setting, or an empty value if the setting is missing
+     */
+    public Optional<ConfigValue> optionalValue(String key) {
+        return config.hasPath(key) ? Optional.of(config.getValue(key)) : Optional.empty();
+    }
+
     private void checkKeys(Keys knownKeys) {
         for (String key : new TreeSet<>(config.root().keySet())) {
             if (!knownKeys.keys.contains(key) && !key.startsWith(WRITER_KEY_PREFIX)) {
@@ -295,6 +384,17 @@ public final class ConfigReader {
 
     private String pathOf(String key) {
         return pathPrefix + key;
+    }
+
+    /**
+     * One entry of a block whose keys are names the user chooses: its name and the reader of its
+     * settings.
+     *
+     * @param name the name of the entry, its key in the block
+     * @param reader the reader of the entry's settings, which accepts only the keys an entry knows
+     *               and names the entry's owner in its messages
+     */
+    public record Entry(String name, ConfigReader reader) {
     }
 
     /**

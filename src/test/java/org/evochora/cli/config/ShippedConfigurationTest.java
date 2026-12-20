@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.File;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.evochora.datapipeline.api.analytics.AnalyticsPluginEntry;
 
@@ -148,6 +150,32 @@ class ShippedConfigurationTest {
                 }
             }
         }
+    }
+
+    /**
+     * Every recording profile holds the same keys, and so does every environment entry: a profile
+     * or an entry chosen over another one is merged with it, so a key only one of them held would
+     * remain from the other.
+     */
+    @Test
+    void everyRecordingProfileAndEveryEnvironmentEntryHoldTheSameKeys() {
+        Config presets = shippedConfig().getConfig("shared.presets");
+
+        for (String kind : List.of("recordings", "environments")) {
+            Config entries = presets.getConfig(kind);
+            Set<String> names = entries.root().keySet();
+            assertThat(names).as(kind).hasSizeGreaterThan(1);
+            Set<String> first = keysOf(entries.getConfig(ConfigUtil.quoteString(names.iterator().next())));
+            for (String name : names) {
+                assertThat(keysOf(entries.getConfig(ConfigUtil.quoteString(name)))).as(kind + " " + name)
+                        .isEqualTo(first);
+            }
+        }
+    }
+
+    /** The paths of every setting of an entry. */
+    private static Set<String> keysOf(Config entry) {
+        return entry.entrySet().stream().map(Map.Entry::getKey).collect(Collectors.toSet());
     }
 
     /**

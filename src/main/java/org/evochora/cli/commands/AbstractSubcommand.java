@@ -12,7 +12,7 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * The base of a part of a command that PicoCLI builds with the command, such as {@code node run}
+ * The base of a part of a command that PicoCLI builds with the command, such as {@code node resume}
  * or {@code inspect storage}. It reads no configuration: it asks its command for the command's
  * options and hands them to its subclass, and a subclass reaches its command, which it gets with
  * its type, for what it needs of it besides the options.

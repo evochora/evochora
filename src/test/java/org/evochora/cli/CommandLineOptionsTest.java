@@ -13,7 +13,8 @@ import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests that {@link CommandLineOptions} reads the block {@code commandline} and the entries of its
- * commands, takes none of their settings for granted, and rejects a setting it does not know.
+ * commands, takes none of their settings for granted, rejects a setting it does not know, and puts
+ * the commands in the order of the help.
  */
 @Tag("unit")
 class CommandLineOptionsTest {
@@ -34,8 +35,7 @@ class CommandLineOptionsTest {
     void readsEveryOption() {
         CommandLineOptions options = CommandLineOptions.fromConfig(COMPLETE);
 
-        assertThat(options.commands().root().keySet()).containsExactly("any-name");
-        assertThat(options.helpOrder()).containsExactly("any-name");
+        assertThat(options.commands().keySet()).containsExactly("any-name");
     }
 
     @ParameterizedTest
@@ -56,7 +56,7 @@ class CommandLineOptionsTest {
 
     @Test
     void anEntryIsReadWithItsOptionsAsTheyStand() {
-        CommandLineOptions.Entry entry = CommandLineOptions.Entry.fromConfig("inspect", ENTRY);
+        CommandLineOptions.Entry entry = CommandLineOptions.fromConfig(withInspect(ENTRY)).commands().get("inspect");
 
         assertThat(entry.className()).isEqualTo("a.Command");
         assertThat(entry.options().getString("storage")).isEqualTo("s");
@@ -66,16 +66,21 @@ class CommandLineOptionsTest {
     @ParameterizedTest
     @ValueSource(strings = {"className", "options"})
     void aMissingSettingOfAnEntryIsNamedWithTheCommand(String setting) {
-        assertThatThrownBy(() -> CommandLineOptions.Entry.fromConfig("inspect", ENTRY.withoutPath(setting)))
+        assertThatThrownBy(() -> CommandLineOptions.fromConfig(withInspect(ENTRY.withoutPath(setting))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'inspect': setting '" + setting + "' is missing");
     }
 
     @Test
     void anUnknownSettingOfAnEntryIsNamedWithTheCommand() {
-        assertThatThrownBy(() -> CommandLineOptions.Entry.fromConfig("inspect",
-                ConfigFactory.parseString("resources {}").withFallback(ENTRY)))
+        assertThatThrownBy(() -> CommandLineOptions.fromConfig(
+                withInspect(ConfigFactory.parseString("resources {}").withFallback(ENTRY))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Command 'inspect': unknown setting 'resources' (");
+    }
+
+    /** A block {@code commandline} whose one command is the given entry, under the name {@code inspect}. */
+    private static Config withInspect(Config entry) {
+        return ConfigFactory.parseString("help-order = []").withFallback(entry.atPath("commands.inspect"));
     }
 }
