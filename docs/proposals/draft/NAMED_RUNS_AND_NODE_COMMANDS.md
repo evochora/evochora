@@ -586,8 +586,10 @@ start names no class of a command.
 The options of every command are read when the command line starts, whichever command is called:
 the keys, the values, and that a named resource exists. A fault is one line that names the command
 and the setting, without a stack trace, and ends the call with exit code 1; this holds for
-`--help` too, and `--version` alone answers without a configuration. The exit codes are the same
-for every command: 0 carried out, 1 failed, 2 called wrongly.
+`--help` too, and `--version` alone answers without a configuration. A faulty entry of a resource
+is such a fault and ends every call, because `cleanup` reads every entry; a resource that is
+entered rightly and cannot be built or reached stops only the command that uses it. The exit codes
+are the same for every command: 0 carried out, 1 failed, 2 called wrongly.
 
 The help of a command that has a class stands in the class. `evochora --help` lists the commands
 in the order of `commandline.help-order`; a command the list does not name follows the named ones
