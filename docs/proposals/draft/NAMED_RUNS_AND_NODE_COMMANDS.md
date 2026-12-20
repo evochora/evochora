@@ -339,7 +339,8 @@ shared {
     environment = ${shared.presets.environments.S} { topology = "TORUS" }
     recording   = ${shared.presets.recordings.sparse}
     pipeline    = ${shared.presets.pipelines.standard}
-    processes   = [topic-broker, queue-broker, pipeline, h2-console, h2-tcp-server, http]
+    processes   = [topic-broker, queue-broker, h2-console, h2-tcp-server, pipeline, http]
+    excluded-resources = []
   }
 
   presets {
@@ -377,7 +378,7 @@ commandline {
 logging  { format, default-level, levels }
 
 pipeline {
-  startup   { auto-start, sequence = ${shared.run.pipeline} }
+  startup   { auto-start, sequence = ${shared.run.pipeline}, excluded-resources = ${shared.run.excluded-resources} }
   resources { ... }
   services  { ... }
 }
@@ -533,6 +534,24 @@ stopped.
   node no longer orders the processes itself.
 - The option `enabled` of the brokers and of the two H2 processes goes: whether a process runs is
   said in one place.
+- The two H2 processes stand before the pipeline process in the shipped sequence: the database
+  of the pipeline loads H2, and H2 reads where it listens when it is loaded.
+- A start ends with one line where it waited, was skipped or came with a stack trace before: a
+  port that cannot be opened, of the HTTP server, the H2 console or the H2 TCP server, with the
+  reason the library gives; the data directory of an embedded broker that another node holds,
+  after the time its option `data-directory-lock-timeout-ms` says; a fault in the options of a
+  process; a resource the HTTP server cannot bind.
+
+### The resources a node builds
+
+- The service manager builds every defined resource, except those `startup.excluded-resources`
+  names. The empty list builds everything defined; a role names only what it leaves out.
+- Every binding of every defined service names a defined resource. A service of the startup
+  sequence that binds an excluded resource ends the start; one that is started later through the
+  API is reported, and the node goes on.
+- What a node holds for others is a process of the node, the brokers and the H2 TCP server; a
+  resource is the way on which a service, the web server or a command reaches something. A node
+  that hosts only brokers therefore starts the broker processes and builds no resource.
 
 ### Engine, indexers and metadata
 
@@ -590,8 +609,10 @@ options of the command `node`.
 
 A command is an entry with a `description`, the list of the `switches` it takes and a block
 `settings`: configuration that is laid over the rest, written as in a configuration file. A role
-says two things there: which processes the node starts, in `shared.run.processes`, and which
-services the pipeline starts, in `shared.run.pipeline`. A command without `settings` sets nothing.
+says three things there: which processes the node starts, in `shared.run.processes`, which
+services the pipeline starts, in `shared.run.pipeline`, and which of the defined resources the
+node does not build, in `shared.run.excluded-resources`. `show` starts no brokers and leaves out
+the resources that connect to them. A command without `settings` sets nothing.
 The settings of a command are resolved together with everything else of the call, so a setting that
 refers to the environment takes the environment the call chooses.
 
@@ -672,7 +693,10 @@ which only tests use.
 - the option `enabled` of the broker processes and of the two H2 processes, the requirement of the
   pipeline process on the brokers, and the ordering of the processes by the node
 - the default of `insertBatchSize` beside its reference to the recording
-- the skipping of a resource or a service that cannot be built when the node starts
+- the skipping of a resource or a service that cannot be built when the node starts, of a process
+  the node cannot build, of the H2 TCP server whose port is taken, and of a resource the HTTP
+  server cannot bind
+- the wait without end for the data directory of an embedded broker that another node holds
 
 ## Not part of this proposal
 
@@ -717,7 +741,8 @@ configurations of the repository it touches.
      and a start that ends on a faulty entry or a resource that cannot be built. The commands that
      build a resource follow.
    - 4c. The processes of the node: the startup sequence, `require` for what is handed over, no
-     `enabled`. `show` starts no brokers.
+     `enabled`, the resources a node leaves out, and the starts that end with one line. `show`
+     starts no brokers.
 5. In two parts.
    - 5a. The assignment of names in the storage and the name in the run id.
    - 5b. The lease resource.
