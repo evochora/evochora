@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -153,6 +154,10 @@ public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand,
             
             return 0;
             
+        } catch (ResourceBuildException e) {
+            // The cause is known and the message says it: one line, no stack trace
+            err().println(e.getMessage());
+            return 1;
         } catch (Exception e) {
             err().println("Error inspecting storage: " + e.getMessage());
             e.printStackTrace(err());

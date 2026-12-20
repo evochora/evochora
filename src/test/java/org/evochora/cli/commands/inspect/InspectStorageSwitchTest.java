@@ -33,6 +33,15 @@ class InspectStorageSwitchTest {
     }
 
     @Test
+    void aStorageThatCannotBeBuiltIsReportedInOneLineWithoutAStackTrace() throws IOException {
+        CommandRun run = CommandRun.of(command(), "storage", "-r", "no-run", "-t", "1");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err().strip())
+            .isEqualTo("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
+    }
+
+    @Test
     void storageNamesTheStorageThatIsRead() throws IOException {
         CommandRun run = CommandRun.of(command(), "storage", "-r", "no-run", "-t", "1", "--storage", "other-storage");
 
