@@ -136,29 +136,29 @@ class IdempotencyComponentTest {
     }
     
     @Test
-    void testIsProcessed_NullBatchId() {
+    void testIsProcessed_NullMessageId() {
         // Given: Valid component
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
         IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
-        // When/Then: isProcessed rejects null batchId
+        // When/Then: isProcessed rejects a null message id
         assertThatThrownBy(() -> component.isProcessed(null))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("batchId must not be null");
+            .hasMessageContaining("messageId must not be null");
     }
     
     @Test
-    void testMarkProcessed_NullBatchId() {
+    void testMarkProcessed_NullMessageId() {
         // Given: Valid component
         @SuppressWarnings("unchecked")
         IIdempotencyTracker<String> tracker = mock(IIdempotencyTracker.class);
         IdempotencyComponent component = new IdempotencyComponent(tracker, "dummy");
         
-        // When/Then: markProcessed rejects null batchId
+        // When/Then: markProcessed rejects a null message id
         assertThatThrownBy(() -> component.markProcessed(null))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("batchId must not be null");
+            .hasMessageContaining("messageId must not be null");
     }
 }
 

@@ -506,10 +506,10 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * turned into objects.
      */
     @Override
-    protected void readAndProcessChunks(StoragePath path, String batchId) throws Exception {
+    protected void readAndProcessChunks(StoragePath path, String messageId) throws Exception {
         storage.forEachChunk(path, getChunkFieldFilter(), tickRelevance, chunk -> {
             processChunk(chunk);
-            onChunkStreamed(batchId, chunk.getTickCount());
+            onChunkStreamed(messageId, chunk.getTickCount());
         });
     }
 

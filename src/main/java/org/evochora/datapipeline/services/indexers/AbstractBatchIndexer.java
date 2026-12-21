@@ -497,9 +497,11 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         log.debug("Received BatchInfo: storagePath={}, ticks=[{}-{}]",
             batch.getStoragePath(), batch.getTickStart(), batch.getTickEnd());
 
-        // Idempotency check (skip storage read if already processed)
+        // A message that was processed and acknowledged and is delivered once more is skipped.
+        // It is recognised by its id: a new message that announces the same batch again, as a
+        // continued run sends one for the batch it writes once more, is no delivery repeated
         if (components != null && components.idempotency != null) {
-            if (components.idempotency.isProcessed(batchId)) {
+            if (components.idempotency.isProcessed(msg.messageId())) {
                 log.warn("Batch {} was delivered again after it had been processed and is skipped", tickRange(batch));
                 recordError("DUPLICATE_BATCH", "Batch delivered again after it had been processed",
                     "BatchId: " + batchId);
@@ -528,7 +530,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             // Streaming path: process one chunk at a time via forEachChunk.
             // Retry count clearing and idempotency marking happen in streamingCommitAndAck()
             // after the batch is actually committed.
-            processStreamingBatch(batch, batchId, storagePath, msg);
+            processStreamingBatch(batch, storagePath, msg);
 
         } catch (InterruptedException e) {
             // Normal shutdown - re-throw to stop service
@@ -682,25 +684,26 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * and ACK tracking are managed by {@link StreamingAckTracker}.
      *
      * @param batch     The batch info from the topic message
-     * @param batchId   The batch identifier (storage path)
      * @param path      The resolved storage path
      * @param msg       The topic message to ACK after all chunks are committed
      * @throws Exception if reading, processing, or committing fails
      */
-    private void processStreamingBatch(BatchInfo batch, String batchId, StoragePath path,
+    private void processStreamingBatch(BatchInfo batch, StoragePath path,
                                        TopicMessage<BatchInfo, ACK> msg) throws Exception {
-        streamingTracker.registerBatch(batchId, msg);
+        // Tracked by the id of the message: two messages may announce the same batch
+        String messageId = msg.messageId();
+        streamingTracker.registerBatch(messageId, msg);
 
         try {
-            readAndProcessChunks(path, batchId);
+            readAndProcessChunks(path, messageId);
 
-            streamingTracker.completeBatch(batchId);
+            streamingTracker.completeBatch(messageId);
             ackCompletedBatches();
 
             log.debug("Streamed batch: {}, ticks=[{}-{}]",
                 batch.getStoragePath(), batch.getTickStart(), batch.getTickEnd());
         } catch (Exception e) {
-            streamingTracker.removeBatch(batchId);
+            streamingTracker.removeBatch(messageId);
             throw e;
         }
     }
@@ -716,13 +719,13 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * streaming via {@code forEachRawChunk} for pass-through storage).
      *
      * @param path    The resolved storage path
-     * @param batchId The batch identifier for tracker bookkeeping
+     * @param messageId The id of the message that announced the batch, under which the batch is tracked
      * @throws Exception if reading, processing, or committing fails
      */
-    protected void readAndProcessChunks(StoragePath path, String batchId) throws Exception {
+    protected void readAndProcessChunks(StoragePath path, String messageId) throws Exception {
         storage.forEachChunk(path, getChunkFieldFilter(), chunk -> {
             processChunk(chunk);
-            onChunkStreamed(batchId, chunk.getTickCount());
+            onChunkStreamed(messageId, chunk.getTickCount());
         });
     }
 
@@ -733,12 +736,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * has been processed. Tracks chunk completion in {@link StreamingAckTracker} and
      * triggers a commit when {@code insertBatchSize} uncommitted chunks have accumulated.
      *
-     * @param batchId   The batch identifier
+     * @param messageId The id of the message that announced the batch
      * @param tickCount Number of ticks in the processed chunk
      * @throws Exception if commit fails
      */
-    protected final void onChunkStreamed(String batchId, int tickCount) throws Exception {
-        streamingTracker.onChunkProcessed(batchId, tickCount);
+    protected final void onChunkStreamed(String messageId, int tickCount) throws Exception {
+        streamingTracker.onChunkProcessed(messageId, tickCount);
         if (streamingUncommittedChunks == 0) {
             streamingOldestPendingSinceNanos = System.nanoTime();
         }
@@ -801,10 +804,10 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             ticksProcessed.addAndGet(completed.ticksProcessed());
 
             if (components != null && components.idempotency != null) {
-                components.idempotency.markProcessed(completed.batchId());
+                components.idempotency.markProcessed(completed.messageId());
             }
             if (components != null && components.retryCount != null) {
-                clearRetryCount(batchMsg.payload(), completed.batchId());
+                clearRetryCount(batchMsg.payload(), batchMsg.payload().getStoragePath());
             }
         }
     }
@@ -960,6 +963,9 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     /**
      * Tracks batch completion and commit progress for streaming processing.
      * <p>
+     * A batch is tracked under the id of the message that announced it, so that two messages
+     * announcing the same batch are kept apart.
+     * <p>
      * Manages the relationship between chunk processing, commits, and batch ACKs.
      * A batch can only be ACKed when all its chunks are both processed AND committed.
      * <p>
@@ -974,21 +980,21 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         /**
          * Registers a new batch for tracking.
          *
-         * @param batchId The batch identifier
+         * @param messageId The id of the message that announced the batch
          * @param msg     The topic message to ACK when the batch is fully committed
          */
-        void registerBatch(String batchId, TopicMessage<?, ACK> msg) {
-            pending.add(new PendingBatch<>(batchId, msg));
+        void registerBatch(String messageId, TopicMessage<?, ACK> msg) {
+            pending.add(new PendingBatch<>(messageId, msg));
         }
 
         /**
          * Records that a chunk from the specified batch has been processed.
          *
-         * @param batchId   The batch identifier
+         * @param messageId The id of the message that announced the batch
          * @param tickCount Number of ticks in the processed chunk
          */
-        void onChunkProcessed(String batchId, int tickCount) {
-            PendingBatch<ACK> batch = findBatch(batchId);
+        void onChunkProcessed(String messageId, int tickCount) {
+            PendingBatch<ACK> batch = findBatch(messageId);
             batch.chunksProcessed++;
             batch.ticksProcessed += tickCount;
         }
@@ -996,10 +1002,10 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         /**
          * Marks a batch as complete (all chunks have been streamed from storage).
          *
-         * @param batchId The batch identifier
+         * @param messageId The id of the message that announced the batch
          */
-        void completeBatch(String batchId) {
-            findBatch(batchId).complete = true;
+        void completeBatch(String messageId) {
+            findBatch(messageId).complete = true;
         }
 
         /**
@@ -1030,12 +1036,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         /**
          * Removes a batch from tracking (used on processing failure).
          *
-         * @param batchId The batch identifier to remove
+         * @param messageId The id of the message whose batch is removed
          */
-        void removeBatch(String batchId) {
+        void removeBatch(String messageId) {
             Iterator<PendingBatch<ACK>> it = pending.iterator();
             while (it.hasNext()) {
-                if (it.next().batchId.equals(batchId)) {
+                if (it.next().messageId.equals(messageId)) {
                     it.remove();
                     return;
                 }
@@ -1057,7 +1063,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             while (it.hasNext()) {
                 PendingBatch<ACK> b = it.next();
                 if (b.complete && b.chunksCommitted >= b.chunksProcessed) {
-                    completed.add(new CompletedBatch<>(b.batchId, b.message, b.ticksProcessed));
+                    completed.add(new CompletedBatch<>(b.messageId, b.message, b.ticksProcessed));
                     it.remove();
                 } else {
                     break;
@@ -1069,34 +1075,34 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         /**
          * Completed batch information for ACK processing.
          *
-         * @param batchId        The batch identifier
+         * @param messageId      The id of the message that announced the batch
          * <strong>Thread Safety:</strong> Immutable record, inherently thread-safe.
          *
          * @param message        The topic message to ACK
          * @param ticksProcessed Total ticks processed in this batch
          * @param <ACK>          The acknowledgment token type
          */
-        record CompletedBatch<ACK>(String batchId, TopicMessage<?, ACK> message, int ticksProcessed) {}
+        record CompletedBatch<ACK>(String messageId, TopicMessage<?, ACK> message, int ticksProcessed) {}
 
-        private PendingBatch<ACK> findBatch(String batchId) {
+        private PendingBatch<ACK> findBatch(String messageId) {
             for (int i = pending.size() - 1; i >= 0; i--) {
-                if (pending.get(i).batchId.equals(batchId)) {
+                if (pending.get(i).messageId.equals(messageId)) {
                     return pending.get(i);
                 }
             }
-            throw new IllegalStateException("Unknown batch: " + batchId);
+            throw new IllegalStateException("No batch is tracked for message: " + messageId);
         }
 
         private static class PendingBatch<ACK> {
-            final String batchId;
+            final String messageId;
             final TopicMessage<?, ACK> message;
             int chunksProcessed;
             int chunksCommitted;
             boolean complete;
             int ticksProcessed;
 
-            PendingBatch(String batchId, TopicMessage<?, ACK> msg) {
-                this.batchId = batchId;
+            PendingBatch(String messageId, TopicMessage<?, ACK> msg) {
+                this.messageId = messageId;
                 this.message = msg;
             }
         }

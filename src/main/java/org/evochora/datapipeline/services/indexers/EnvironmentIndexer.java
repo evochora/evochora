@@ -115,15 +115,15 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
      * directly to the database strategy for compression and file writing.
      *
      * @param path Storage path of the batch file
-     * @param batchId Batch identifier for ACK tracking
+     * @param messageId The id of the message that announced the batch, under which the batch is tracked
      * @throws Exception if read or write fails
      */
     @Override
-    protected void readAndProcessChunks(StoragePath path, String batchId) throws Exception {
+    protected void readAndProcessChunks(StoragePath path, String messageId) throws Exception {
         storage.forEachRawChunk(path, rawChunk -> {
             database.writeRawChunk(rawChunk.firstTick(), rawChunk.lastTick(),
                                    rawChunk.tickCount(), rawChunk.samplingInterval(), rawChunk.data());
-            onChunkStreamed(batchId, rawChunk.tickCount());
+            onChunkStreamed(messageId, rawChunk.tickCount());
         });
     }
 

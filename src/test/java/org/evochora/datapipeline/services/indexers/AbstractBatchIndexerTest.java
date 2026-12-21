@@ -632,6 +632,107 @@ class AbstractBatchIndexerTest {
         assertEquals("DUPLICATE_BATCH", streamingIndexer.getErrors().get(0).errorType());
     }
 
+    /**
+     * A batch announced again by a new message, as a continued run announces the batch it writes
+     * once more, is no delivery repeated: it is processed again and acknowledged, and nothing is
+     * reported.
+     */
+    @Test
+    void aBatchAnnouncedAgainByANewMessageIsProcessedAgainAndNotReported() throws Exception {
+        String runId = "test-run-d02";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_d02.pb", 0, 2);
+        TopicMessage<BatchInfo, String> first = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-d02-first", "test-consumer", "ack-d02-first");
+        TopicMessage<BatchInfo, String> second = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-d02-second", "test-consumer", "ack-d02-second");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(first)
+            .thenReturn(second)
+            .thenAnswer(emptyPoll());
+        storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
+
+        Config config = ConfigFactory.parseString("""
+            runId = "%s"
+            metadataPollIntervalMs = 100
+            metadataMaxPollDurationMs = 5000
+            insertBatchSize = 3
+            flushTimeoutMs = 5000
+            """.formatted(runId));
+        Map<String, List<IResource>> resources = new HashMap<>();
+        resources.put("storage", List.of((IResource) mockStorage));
+        resources.put("topic", List.of((IResource) mockTopic));
+        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        resources.put("idempotency", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
+            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"))));
+        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            verify(mockTopic).ack(first);
+            verify(mockTopic).ack(second);
+        });
+        verify(mockStorage, times(2)).forEachChunk(any(), any(), any());
+        assertEquals(0L, streamingIndexer.getMetrics().get("batches_duplicate").longValue());
+        assertTrue(streamingIndexer.getErrors().isEmpty(), "a batch announced again is no error");
+    }
+
+    /**
+     * Two messages that announce the same batch are told apart while both are in work: when the
+     * second one fails, the first one, whose chunks are committed, is still acknowledged, and the
+     * second one is handed back.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Batch 0-2 could not be processed and is tried again; .*")
+    void aFailedSecondAnnouncementOfABatchLeavesTheFirstOneToBeAcknowledged() throws Exception {
+        String runId = "test-run-d03";
+        BatchInfo batchInfo = createBatchInfo(runId, "batch_d03.pb", 0, 2);
+        TopicMessage<BatchInfo, String> first = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-d03-first", "test-consumer", "ack-d03-first");
+        TopicMessage<BatchInfo, String> second = new TopicMessage<>(
+            batchInfo, System.currentTimeMillis(), "msg-d03-second", "test-consumer", "ack-d03-second");
+        lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
+        when(mockTopic.poll(anyLong(), any(TimeUnit.class)))
+            .thenReturn(first)
+            .thenReturn(second)
+            .thenAnswer(emptyPoll());
+        storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
+        AtomicInteger reads = new AtomicInteger();
+        lenient().doAnswer(invocation -> {
+            if (reads.incrementAndGet() == 2) {
+                throw new IOException("Storage read failed");
+            }
+            CheckedConsumer<TickDataChunk> c = invocation.getArgument(2);
+            for (TickDataChunk chunk : storedChunks.get(invocation.<StoragePath>getArgument(0))) {
+                c.accept(chunk);
+            }
+            return null;
+        }).when(mockStorage).forEachChunk(any(), any(), any());
+
+        // More chunks fit one commit than the batch holds, so the first message is still
+        // unacknowledged when the second one arrives
+        Config config = ConfigFactory.parseString("""
+            runId = "%s"
+            metadataPollIntervalMs = 100
+            metadataMaxPollDurationMs = 5000
+            insertBatchSize = 10
+            flushTimeoutMs = 5000
+            """.formatted(runId));
+        Map<String, List<IResource>> resources = new HashMap<>();
+        resources.put("storage", List.of((IResource) mockStorage));
+        resources.put("topic", List.of((IResource) mockTopic));
+        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            verify(mockTopic).ack(first);
+            verify(mockTopic).release(second);
+        });
+        verify(mockTopic, never()).ack(second);
+    }
+
     // ========== Failed Batches: Retry Count and Dead Letter Queue ==========
 
     /**
