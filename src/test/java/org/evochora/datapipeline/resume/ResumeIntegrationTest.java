@@ -7,12 +7,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.DeltaType;
 import org.evochora.datapipeline.api.contracts.OrganismState;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -31,7 +31,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 import org.evochora.test.utils.ProtoTestUtils;
 
 /**
@@ -215,9 +214,7 @@ class ResumeIntegrationTest {
     // ==================== Helper Methods ====================
 
     private FileSystemStorageResource createStorageResource() {
-        Config storageConfig = ConfigFactory.parseMap(Map.of(
-            "rootDirectory", storageDir.toString()
-        ));
+        Config storageConfig = FileSystemStorageConfigs.options(storageDir);
         return new FileSystemStorageResource("test-storage", storageConfig);
     }
 

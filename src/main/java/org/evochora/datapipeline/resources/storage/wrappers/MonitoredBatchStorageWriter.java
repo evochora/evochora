@@ -50,17 +50,14 @@ public class MonitoredBatchStorageWriter implements IBatchStorageWrite, IWrapped
      * The wrapper counts and times the calls it forwards; it holds no I/O resources and never
      * closes the delegate.
      *
-     * @param delegate the writer every call is forwarded to
-     * @param context  the binding context; its {@code metricsWindowSeconds} parameter sizes the
-     *                 sliding metric windows (default 30)
-     * @throws NumberFormatException if the {@code metricsWindowSeconds} parameter is not an integer
+     * @param delegate      the writer every call is forwarded to
+     * @param context       the binding context
+     * @param windowSeconds the seconds over which the sliding metric windows average, as the
+     *                      storage resource has resolved them for this binding
      */
-    public MonitoredBatchStorageWriter(IBatchStorageWrite delegate, ResourceContext context) {
+    public MonitoredBatchStorageWriter(IBatchStorageWrite delegate, ResourceContext context, int windowSeconds) {
         this.delegate = delegate;
         this.context = context;
-        
-        // Configuration hierarchy: Context parameter > Resource option > Default (30)
-        int windowSeconds = Integer.parseInt(context.parameters().getOrDefault("metricsWindowSeconds", "30"));
         
         this.batchesCounter = new SlidingWindowCounter(windowSeconds);
         this.chunksCounter = new SlidingWindowCounter(windowSeconds);

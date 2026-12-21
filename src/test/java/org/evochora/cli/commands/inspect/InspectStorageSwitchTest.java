@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import org.evochora.cli.commands.CommandRun;
 import org.evochora.cli.commands.TestCommandContext;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,17 +51,17 @@ class InspectStorageSwitchTest {
     }
 
     private InspectCommand command() throws IOException {
-        String directory = Files.createDirectories(dir.resolve("storage")).toString().replace("\\", "/");
+        String storageOptions = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
         return new InspectCommand(TestCommandContext.withOptions("inspect", """
             resources {
               unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
               faulty-entry-never-read { colour = red }
               other-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options { rootDirectory = "%s" }
+                options = %s
               }
             }
             storage = "unbuildable-storage"
-            """.formatted(directory)));
+            """.formatted(storageOptions)));
     }
 }

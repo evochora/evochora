@@ -64,7 +64,9 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
      *
      * @param parent The parent topic resource.
      * @param context The resource context (must include consumerGroup parameter).
-     * @throws IllegalArgumentException if consumerGroup is null or blank.
+     * @throws IllegalArgumentException if consumerGroup is null or blank, or if the binding's URI
+     *                                  parameter {@code metricsWindowSeconds} is no positive whole
+     *                                  number.
      */
     protected AbstractTopicDelegateReader(P parent, ResourceContext context) {
         super(parent, context);
@@ -80,9 +82,7 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
         // The URI parameter of the binding comes first, then the window of the topic. Allows a
         // per-service override:
         // input = "topic-read:tick-topic?metricsWindowSeconds=10"
-        int metricsWindow = context.parameters().containsKey("metricsWindowSeconds")
-            ? Integer.parseInt(context.parameters().get("metricsWindowSeconds"))
-            : parent.metricsWindowSeconds();
+        int metricsWindow = parent.bindingWindowSeconds(context);
         this.readThroughput = new SlidingWindowCounter(metricsWindow);
     }
     

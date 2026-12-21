@@ -12,6 +12,7 @@ import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.IResourceInitializer;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
-import com.typesafe.config.ConfigUtil;
 
 /**
  * Tests for the lookup of the newest run, which {@code node resume} and {@code node fork} use when
@@ -134,7 +134,7 @@ class RunLookupTest {
      */
     private ResourceDefinition storage() {
         return new ResourceDefinition("tick-storage", FileSystemStorageResource.class.getName(),
-            ConfigFactory.parseString("rootDirectory = " + ConfigUtil.quoteString(storageDir.toAbsolutePath().toString())),
+            FileSystemStorageConfigs.options(storageDir.toAbsolutePath()),
             Optional.empty());
     }
 
@@ -147,7 +147,7 @@ class RunLookupTest {
     private void writeMetadata(final String runId) throws IOException {
         Files.createDirectories(storageDir);
         FileSystemStorageResource storage = new FileSystemStorageResource("tick-storage",
-            ConfigFactory.parseString("rootDirectory = " + ConfigUtil.quoteString(storageDir.toAbsolutePath().toString())));
+            FileSystemStorageConfigs.options(storageDir.toAbsolutePath()));
         storage.writeMetadata(SimulationMetadata.newBuilder().setSimulationRunId(runId).build());
     }
 }

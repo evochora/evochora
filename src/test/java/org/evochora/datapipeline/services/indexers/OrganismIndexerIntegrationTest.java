@@ -31,6 +31,7 @@ import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -83,9 +84,7 @@ class OrganismIndexerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        Config storageConfig = ConfigFactory.parseString(
-                "rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\""
-        );
+        Config storageConfig = FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath());
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
 
         dbUrl = "jdbc:h2:mem:test-organism-indexer-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";

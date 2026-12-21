@@ -232,6 +232,27 @@ class ConfigReaderTest {
     }
 
     @Test
+    void readsARequiredListOfLongsAndAcceptsAnEmptyOne() {
+        ConfigReader lists = new ConfigReader("Storage", ConfigFactory.parseString("""
+            levels = [10000000000, 100000]
+            none = []
+            unset = null
+            words = [a]
+            """));
+
+        assertThat(lists.requiredLongList("levels")).containsExactly(10_000_000_000L, 100_000L);
+        assertThat(lists.requiredLongList("none")).isEmpty();
+        assertThatThrownBy(() -> lists.requiredLongList("absent"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Storage: setting 'absent' is missing");
+        assertThatThrownBy(() -> lists.requiredLongList("unset"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Storage: setting 'unset' is missing");
+        assertThatThrownBy(() -> lists.requiredLongList("words"))
+            .isInstanceOf(com.typesafe.config.ConfigException.WrongType.class);
+    }
+
+    @Test
     void aFreeBlockIsReturnedAsItStandsWithoutCheckingItsKeys() {
         Config config = ConfigFactory.parseString("""
             services { any-name { className = x }, other { } }

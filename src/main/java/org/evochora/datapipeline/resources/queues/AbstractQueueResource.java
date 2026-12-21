@@ -81,22 +81,7 @@ public abstract class AbstractQueueResource<T> extends AbstractResource implemen
      * @throws IllegalArgumentException if the binding's parameter is no positive whole number
      */
     int bindingWindowSeconds(ResourceContext context) {
-        String window = context.parameters().get("metricsWindowSeconds");
-        if (window == null) {
-            return metricsWindowSeconds;
-        }
-        int seconds;
-        try {
-            seconds = Integer.parseInt(window);
-        } catch (NumberFormatException e) {
-            seconds = 0;
-        }
-        if (seconds <= 0) {
-            throw new IllegalArgumentException(String.format(
-                "metricsWindowSeconds must be a positive whole number in the binding of service '%s' to queue '%s', but is '%s'.",
-                context.serviceName(), getResourceName(), window));
-        }
-        return seconds;
+        return context.positiveIntParameter("metricsWindowSeconds").orElse(metricsWindowSeconds);
     }
 
     /**

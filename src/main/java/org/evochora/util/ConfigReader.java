@@ -233,6 +233,20 @@ public final class ConfigReader {
     }
 
     /**
+     * Reads a required list of longs. An empty list is a value like any other.
+     *
+     * @param key the key of the setting
+     * @return the value of the setting
+     * @throws IllegalArgumentException if the setting is missing; the message names the component
+     *                                  and the setting
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a list of longs
+     */
+    public List<Long> requiredLongList(String key) {
+        require(key);
+        return config.getLongList(key);
+    }
+
+    /**
      * Returns the block under a key as it stands, for a block whose keys are names the user
      * chooses, such as the names of the services of a pipeline, and for a block whose keys another
      * class checks, the one that receives the block. The reader does not look into the block: its

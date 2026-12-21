@@ -194,44 +194,6 @@ class CompressionCodecFactoryTest {
     }
 
     @Nested
-    @DisplayName("Validation Tests")
-    class ValidationTests {
-
-        @Test
-        @DisplayName("createAndValidate returns validated codec for NoneCodec")
-        void createAndValidate_noneCodec_succeeds() throws CompressionException {
-            // Arrange: Config without compression (NoneCodec)
-            Config config = ConfigFactory.parseString("rootDirectory = \"/data\"");
-
-            // Act
-            ICompressionCodec codec = CompressionCodecFactory.createAndValidate(config);
-
-            // Assert: Should succeed (NoneCodec has no validation requirements)
-            assertThat(codec).isInstanceOf(NoneCodec.class);
-        }
-
-        @Test
-        @DisplayName("createAndValidate returns validated codec for ZstdCodec")
-        void createAndValidate_zstdCodec_succeeds() throws CompressionException {
-            // Arrange: Config with zstd compression
-            Config config = ConfigFactory.parseString("""
-                compression {
-                  enabled = true
-                  codec = "zstd"
-                  level = 3
-                }
-                """);
-
-            // Act
-            ICompressionCodec codec = CompressionCodecFactory.createAndValidate(config);
-
-            // Assert: Should succeed if zstd-jni native library is available
-            assertThat(codec).isInstanceOf(ZstdCodec.class);
-            assertThat(codec.getName()).isEqualTo("zstd");
-        }
-    }
-
-    @Nested
     @DisplayName("Magic Byte Detection Tests")
     class MagicByteDetection {
 

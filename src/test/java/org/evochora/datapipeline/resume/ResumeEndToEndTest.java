@@ -22,6 +22,7 @@ import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.datapipeline.services.SimulationEngine;
@@ -86,9 +87,7 @@ class ResumeEndToEndTest {
         Files.copy(sourceProgram, programFile, StandardCopyOption.REPLACE_EXISTING);
 
         // Create storage resource
-        Config storageConfig = ConfigFactory.parseMap(Map.of(
-            "rootDirectory", storageDir.toString()
-        ));
+        Config storageConfig = FileSystemStorageConfigs.options(storageDir);
         storage = new FileSystemStorageResource("test-storage", storageConfig);
     }
 

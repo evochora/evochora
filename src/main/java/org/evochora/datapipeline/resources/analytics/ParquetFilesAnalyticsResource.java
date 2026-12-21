@@ -124,6 +124,9 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         Pattern.compile("(\\d{" + TICK_DIGITS + "})-(\\d{" + TICK_DIGITS + "})\\.parquet");
     private static final String TEMP_SUFFIX = ".tmp";
 
+    /** The option that configures the folder levels below a table. */
+    private static final String FOLDER_LEVELS_OPTION = "folderStructure.levels";
+
     /**
      * What {@value #TABLE_FILE} holds.
      *
@@ -169,8 +172,8 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
     }
 
     private static FolderLevels folderLevelsOption(String name, Config options) {
-        require(name, options, FolderLevels.OPTION);
-        return new FolderLevels(options.getLongList(FolderLevels.OPTION));
+        require(name, options, FOLDER_LEVELS_OPTION);
+        return new FolderLevels(FOLDER_LEVELS_OPTION, options.getLongList(FOLDER_LEVELS_OPTION));
     }
 
     // ---------------------------------------------------------------- paths

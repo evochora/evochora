@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests reading a chunk that carries deltas, with and without a narrowing relevance.
@@ -42,8 +41,7 @@ class FileSystemStorageRelevanceTest {
 
     @BeforeEach
     void setUp() {
-        Config config = ConfigFactory.parseMap(
-            Map.of("rootDirectory", tempDir.toAbsolutePath().toString()));
+        Config config = FileSystemStorageConfigs.options(tempDir.toAbsolutePath());
         storage = new FileSystemStorageResource("test-storage", config);
     }
 

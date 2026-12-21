@@ -25,6 +25,7 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -62,9 +63,7 @@ class EnvironmentIndexerIntegrationTest {
     @BeforeEach
     void setUp() {
         // Setup temporary storage
-        Config storageConfig = ConfigFactory.parseString(
-            "rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\""
-        );
+        Config storageConfig = FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath());
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
         
         // Setup in-memory H2 database with unique name for parallel testing

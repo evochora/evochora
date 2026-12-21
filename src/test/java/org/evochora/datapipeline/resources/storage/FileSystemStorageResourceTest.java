@@ -44,6 +44,8 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -61,8 +63,7 @@ class FileSystemStorageResourceTest {
 
     @BeforeEach
     void setUp() {
-        Map<String, String> configMap = Map.of("rootDirectory", tempDir.toAbsolutePath().toString());
-        config = ConfigFactory.parseMap(configMap);
+        config = FileSystemStorageConfigs.options(tempDir.toAbsolutePath());
         storage = new FileSystemStorageResource("test-storage", config);
     }
     
@@ -187,9 +188,9 @@ class FileSystemStorageResourceTest {
         
         // Use ConfigFactory.parseMap for variable definitions to avoid systemProperties() caching issues
         Config varsConfig = ConfigFactory.parseMap(Map.of("java.io.tmpdir", javaTmpDir));
-        Config config = ConfigFactory.parseString("rootDirectory = ${java.io.tmpdir}/evochora-test-sysprop")
-            .withFallback(varsConfig)
-            .resolve();
+        Config config = ConfigFactory.parseString("root-directory = ${java.io.tmpdir}/evochora-test-sysprop")
+            .resolveWith(varsConfig)
+            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -207,9 +208,9 @@ class FileSystemStorageResourceTest {
 
         // Use ConfigFactory.parseMap for the variable definition to avoid caching issues
         Config varsConfig = ConfigFactory.parseMap(Map.of("TEST_EVOCHORA_DIR", testDirPath));
-        Config config = ConfigFactory.parseString("rootDirectory = ${TEST_EVOCHORA_DIR}")
-            .withFallback(varsConfig)
-            .resolve();
+        Config config = ConfigFactory.parseString("root-directory = ${TEST_EVOCHORA_DIR}")
+            .resolveWith(varsConfig)
+            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -229,9 +230,9 @@ class FileSystemStorageResourceTest {
             "java.io.tmpdir", javaTmpDir,
             "test.project", "evochora-multi-var-test"
         ));
-        Config config = ConfigFactory.parseString("rootDirectory = ${java.io.tmpdir}/${test.project}/data")
-            .withFallback(varsConfig)
-            .resolve();
+        Config config = ConfigFactory.parseString("root-directory = ${java.io.tmpdir}/${test.project}/data")
+            .resolveWith(varsConfig)
+            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -246,7 +247,7 @@ class FileSystemStorageResourceTest {
         // Note: Variables must be OUTSIDE quotes for HOCON to recognize them as substitutions
         com.typesafe.config.ConfigException.UnresolvedSubstitution exception = 
             assertThrows(com.typesafe.config.ConfigException.UnresolvedSubstitution.class, () -> {
-                ConfigFactory.parseString("rootDirectory = ${THIS_VARIABLE_DOES_NOT_EXIST}/data").resolve();
+                ConfigFactory.parseString("root-directory = ${THIS_VARIABLE_DOES_NOT_EXIST}/data").resolve();
             });
         assertTrue(exception.getMessage().contains("THIS_VARIABLE_DOES_NOT_EXIST"));
     }
@@ -256,7 +257,7 @@ class FileSystemStorageResourceTest {
         // HOCON throws a parse exception for unclosed substitutions
         com.typesafe.config.ConfigException.Parse exception = assertThrows(
             com.typesafe.config.ConfigException.Parse.class, () -> {
-                ConfigFactory.parseString("rootDirectory = ${user.home/data").resolve();
+                ConfigFactory.parseString("root-directory = ${user.home/data").resolve();
             });
         // The error message should indicate a parsing problem
         assertNotNull(exception.getMessage());
@@ -266,9 +267,9 @@ class FileSystemStorageResourceTest {
     void testVariableExpansion_MustBeAbsoluteAfterExpansion() {
         // Use ConfigFactory.parseMap for the variable definition to avoid caching issues
         Config varsConfig = ConfigFactory.parseMap(Map.of("test.relative", "relative/path"));
-        Config config = ConfigFactory.parseString("rootDirectory = ${test.relative}/data")
-            .withFallback(varsConfig)
-            .resolve();
+        Config config = ConfigFactory.parseString("root-directory = ${test.relative}/data")
+            .resolveWith(varsConfig)
+            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
             new FileSystemStorageResource("test-storage", config);
@@ -280,7 +281,7 @@ class FileSystemStorageResourceTest {
     void testVariableExpansion_NoVariables() {
         // Test that paths without variables still work
         Path plainDir = tempDir.resolve("no-variables");
-        Config config = ConfigFactory.parseMap(Map.of("rootDirectory", plainDir.toAbsolutePath().toString()));
+        Config config = FileSystemStorageConfigs.options(plainDir.toAbsolutePath());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -298,9 +299,9 @@ class FileSystemStorageResourceTest {
         
         // Use ConfigFactory.parseMap for variable definitions to avoid systemProperties() caching issues
         Config varsConfig = ConfigFactory.parseMap(Map.of("java.io.tmpdir", javaTmpDir));
-        Config config = ConfigFactory.parseString("rootDirectory = ${java.io.tmpdir}/evochora-test")
-            .withFallback(varsConfig)
-            .resolve();
+        Config config = ConfigFactory.parseString("root-directory = ${java.io.tmpdir}/evochora-test")
+            .resolveWith(varsConfig)
+            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -311,7 +312,7 @@ class FileSystemStorageResourceTest {
     @Test
     void testConstruction_CreatesNoDirectory() {
         Path missing = tempDir.resolve("never-written");
-        Config config = ConfigFactory.parseMap(Map.of("rootDirectory", missing.toAbsolutePath().toString()));
+        Config config = FileSystemStorageConfigs.options(missing.toAbsolutePath());
 
         FileSystemStorageResource readOnly = new FileSystemStorageResource("test-storage", config);
         readOnly.getWrappedResource(new ResourceContext(
@@ -324,12 +325,39 @@ class FileSystemStorageResourceTest {
     @Test
     void testRequestingAWriter_CreatesTheDirectory() {
         Path missing = tempDir.resolve("written-later");
-        Config config = ConfigFactory.parseMap(Map.of("rootDirectory", missing.toAbsolutePath().toString()));
+        Config config = FileSystemStorageConfigs.options(missing.toAbsolutePath());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
         assertTrue(Files.isDirectory(missing),
             "Asking for a writer should create the root directory: " + missing);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "soon"})
+    void testBindingWindow_NotAPositiveWholeNumber_Throws(String window) {
+        Path missing = tempDir.resolve("never-prepared");
+        FileSystemStorageResource resource = new FileSystemStorageResource("test-storage",
+            FileSystemStorageConfigs.options(missing.toAbsolutePath()));
+
+        for (String usageType : List.of("storage-read", "storage-write")) {
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> resource.getWrappedResource(new ResourceContext("test-service", "storage-port", usageType,
+                    "test-storage", Map.of("metricsWindowSeconds", window))));
+            assertEquals("metricsWindowSeconds must be a positive whole number in the binding of service "
+                + "'test-service' to resource 'test-storage', but is '" + window + "'.", thrown.getMessage());
+        }
+        assertFalse(Files.exists(missing), "A writer that is refused must not prepare the storage: " + missing);
+    }
+
+    @Test
+    void testBindingWindow_NamedOrMissing_IsAccepted() {
+        for (String usageType : List.of("storage-read", "storage-write")) {
+            assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", usageType,
+                "test-storage", Map.of("metricsWindowSeconds", "10"))));
+            assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", usageType,
+                "test-storage", Map.of())));
+        }
     }
 
     /** Asks the storage for a writer, as a service that writes to it does when it is built. */
@@ -887,7 +915,7 @@ class FileSystemStorageResourceTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator());
 
         FileSystemStorageResource deeperStorage = new FileSystemStorageResource("deeper-storage",
-            ConfigFactory.parseString("folderStructure { levels = [100000000, 100000, 1000] }")
+            ConfigFactory.parseString("folder-structure { levels = [100000000, 100000, 1000] }")
                 .withFallback(config));
 
         IllegalStateException containing = assertThrows(IllegalStateException.class,
@@ -927,7 +955,7 @@ class FileSystemStorageResourceTest {
     void testFindBatchFileContaining_EmptyLeavesBeforeTarget_StepsBackToTheFile() throws IOException {
         // Folder levels of 1000 and 100 put every hundred ticks into their own leaf
         FileSystemStorageResource smallFolders = new FileSystemStorageResource("small-folders",
-            ConfigFactory.parseString("folderStructure { levels = [1000, 100] }").withFallback(config));
+            ConfigFactory.parseString("folder-structure { levels = [1000, 100] }").withFallback(config));
 
         // One batch in leaf 000/000, reaching into the tick range of leaf 000/003
         StoragePath spanningPath = smallFolders.writeChunkBatchStreaming(
@@ -1021,7 +1049,7 @@ class FileSystemStorageResourceTest {
     void testConstructor_LevelRatioTooLarge_Throws() {
         IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
             () -> new FileSystemStorageResource("too-wide-storage",
-                ConfigFactory.parseString("folderStructure { levels = [1000000, 100] }").withFallback(config)),
+                ConfigFactory.parseString("folder-structure { levels = [1000000, 100] }").withFallback(config)),
             "A level holding 10000 folders should be rejected");
         assertTrue(thrown.getMessage().contains("1000000"), "Message should name the configured levels");
     }
@@ -1029,7 +1057,7 @@ class FileSystemStorageResourceTest {
     @Test
     void testWriteChunkBatch_TickBeyondFolderLevels_Throws() {
         FileSystemStorageResource smallFolders = new FileSystemStorageResource("small-folders",
-            ConfigFactory.parseString("folderStructure { levels = [1000, 100] }").withFallback(config));
+            ConfigFactory.parseString("folder-structure { levels = [1000, 100] }").withFallback(config));
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
             () -> smallFolders.writeChunkBatchStreaming(

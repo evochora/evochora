@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import org.evochora.cli.commands.CommandRun;
 import org.evochora.cli.commands.TestCommandContext;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,17 +50,17 @@ class VideoConfigurationTest {
     }
 
     private RenderVideoCommand command() throws IOException {
-        String storage = Files.createDirectories(dir.resolve("storage")).toString().replace("\\", "/");
+        String storageOptions = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
         return new RenderVideoCommand(TestCommandContext.withOptions("video", """
             resources {
               unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
               faulty-entry-never-read { colour = red }
               video-test-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options { rootDirectory = "%s" }
+                options = %s
               }
             }
             storage = "unbuildable-storage"
-            """.formatted(storage)));
+            """.formatted(storageOptions)));
     }
 }

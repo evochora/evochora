@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -42,14 +43,14 @@ class DummyWriterReaderIntegrationTest {
         final int maxWrites = 5;
         final long totalChunks = (long) chunksPerWrite * maxWrites;
 
-        String rootDirectory = tempDir.toAbsolutePath().toString().replace("\\", "\\\\");
+        String storageOptions = FileSystemStorageConfigs.block(tempDir.toAbsolutePath());
 
         String configString = String.format("""
             startup.auto-start = false // We will start manually
             resources {
               "storage-main" {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options { rootDirectory = "%s" }
+                options = %s
               }
             }
             services {
@@ -77,7 +78,7 @@ class DummyWriterReaderIntegrationTest {
             // Define explicit startup sequence for clarity
             startup.sequence = ["dummy-writer", "dummy-reader"]
             startup.excluded-resources = []
-            """, rootDirectory, chunksPerWrite, maxWrites);
+            """, storageOptions, chunksPerWrite, maxWrites);
 
         Config config = ConfigFactory.parseString(configString);
         serviceManager = new ServiceManager(config);

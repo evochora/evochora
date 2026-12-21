@@ -15,6 +15,7 @@ import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resume.RecordingHarness.CapturingQueue;
 import org.evochora.datapipeline.resume.RecordingHarness.Recording;
@@ -74,7 +75,7 @@ class ResumeRecordingNeutralityTest {
         programFile = RecordingHarness.writeProgram(tempDir);
         Path storageDir = Files.createDirectories(tempDir.resolve("storage"));
         storage = new FileSystemStorageResource("resume-storage",
-                ConfigFactory.parseMap(Map.of("rootDirectory", storageDir.toString())));
+                FileSystemStorageConfigs.options(storageDir));
     }
 
     /**

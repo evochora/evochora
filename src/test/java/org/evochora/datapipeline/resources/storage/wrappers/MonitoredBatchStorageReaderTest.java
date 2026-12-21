@@ -43,7 +43,7 @@ class MonitoredBatchStorageReaderTest {
         mockDelegate = mock(IResourceBatchStorageRead.class);
         ResourceContext context = new ResourceContext(
             "test-service", "port", "storage-read", "test-storage", Map.of());
-        reader = new MonitoredBatchStorageReader(mockDelegate, context);
+        reader = new MonitoredBatchStorageReader(mockDelegate, context, 30);
     }
 
     // ========================================================================

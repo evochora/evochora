@@ -1,7 +1,3 @@
-/*
- * Copyright (c) 2024-Present Perracodex. Use of this source code is governed by an MIT license.
- */
-
 package org.evochora.datapipeline.services.indexers;
 
 import static org.awaitility.Awaitility.await;
@@ -31,6 +27,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -63,7 +60,7 @@ class MetadataIndexerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        Config storageConfig = ConfigFactory.parseString("rootDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "\"");
+        Config storageConfig = FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath());
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
 
         dbUrl = "jdbc:h2:mem:test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";

@@ -73,7 +73,7 @@ class AbstractQueueResourceTest {
         assertThatThrownBy(() -> queue.getWrappedResource(binding))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("metricsWindowSeconds must be a positive whole number in the binding of service "
-                + "'test-service' to queue 'test-queue', but is '" + window + "'.");
+                + "'test-service' to resource 'test-queue', but is '" + window + "'.");
     }
 
     @ParameterizedTest

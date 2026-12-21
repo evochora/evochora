@@ -113,8 +113,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     /**
      * Tick counts per directory level, outermost first. The folder of a batch is derived from its
      * first tick by dividing by each level in turn and formatting every quotient as three digits.
-     * Never empty and all entries positive; defaults to 100,000,000 and 100,000 when
-     * {@code folderStructure.levels} is absent from the configuration.
+     * Never empty and all entries positive.
      */
     protected final List<Long> folderLevels;
     /** The folder hierarchy of {@link #folderLevels}, which maps a tick to its folder. */
@@ -126,8 +125,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      */
     protected final ICompressionCodec codec;
     /**
-     * Length in seconds of the sliding window behind the throughput and latency metrics
-     * ({@code metricsWindowSeconds}, default 30).
+     * Length in seconds of the sliding window behind the throughput and latency metrics, which a
+     * binding takes where it names no window of its own.
      */
     protected final int metricsWindowSeconds;
 
@@ -166,28 +165,31 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     private final SlidingWindowPercentiles readLatencyTracker;
 
     /**
-     * Reads the configuration shared by all batch storage backends and prepares the metric trackers.
+     * Creates the part every batch storage backend shares from what the implementation has read
+     * from its options, and prepares the metric trackers.
      * <p>
-     * The compression codec is created and validated here, so a codec that cannot run in this
-     * environment fails construction instead of the first write. No storage is opened or touched;
-     * that is left to the subclass.
+     * The compression codec is validated here, so a codec that cannot run in this environment
+     * fails construction instead of the first write. No storage is opened or touched; that is
+     * left to the subclass.
      *
-     * @param name    resource name from the configuration
-     * @param options resource configuration; read here are the compression settings,
-     *                {@code folderStructure.levels} (default {@code [100000000, 100000]}) and
-     *                {@code metricsWindowSeconds} (default 30)
-     * @throws IllegalArgumentException if {@code folderStructure.levels} is present but empty,
-     *                                  contains a level that is not positive, or holds a level
-     *                                  that does not divide the one above it into at most 1000
-     *                                  folders
-     * @throws IllegalStateException    if the compression codec cannot be created or validated
+     * @param name                 resource name from the configuration
+     * @param options              resource configuration
+     * @param codec                the codec every file is written with, as the implementation has
+     *                             read it from its options
+     * @param folderStructure      the folder hierarchy below a run, as the implementation has read
+     *                             it from its options
+     * @param metricsWindowSeconds the seconds over which the throughput and latency metrics are
+     *                             averaged, as the implementation has read it from its options
+     * @throws IllegalStateException if the compression codec cannot run in this environment
      */
-    protected AbstractBatchStorageResource(String name, Config options) {
+    protected AbstractBatchStorageResource(String name, Config options, ICompressionCodec codec,
+                                           FolderLevels folderStructure, int metricsWindowSeconds) {
         super(name, options);
 
-        // Initialize compression codec (fail-fast if environment validation fails)
+        // Fail-fast if the codec cannot run in this environment
         try {
-            this.codec = org.evochora.datapipeline.utils.compression.CompressionCodecFactory.createAndValidate(options);
+            codec.validateEnvironment();
+            this.codec = codec;
             if (!"none".equals(codec.getName())) {
                 log.debug("Storage '{}' using compression: codec={}, level={}",
                     name, codec.getName(), codec.getLevel());
@@ -196,14 +198,9 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
             throw new IllegalStateException("Failed to initialize compression codec for storage '" + name + "'", e);
         }
 
-        // Parse folder structure configuration
-        this.folderStructure = FolderLevels.fromOptions(options);
+        this.folderStructure = folderStructure;
         this.folderLevels = folderStructure.levels();
-
-        // Parse metrics window configuration (default: 30 seconds)
-        this.metricsWindowSeconds = options.hasPath("metricsWindowSeconds")
-            ? options.getInt("metricsWindowSeconds")
-            : 30;
+        this.metricsWindowSeconds = metricsWindowSeconds;
 
         // Initialize performance metrics trackers
         this.writeOpsCounter = new SlidingWindowCounter(metricsWindowSeconds);
@@ -1741,7 +1738,9 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *
      * @param context The resource context containing usage type and service information
      * @return The wrapped resource with monitoring capabilities
-     * @throws IllegalArgumentException if usageType is null or not supported
+     * @throws IllegalArgumentException if usageType is null or not supported, or if the binding's
+     *                                  URI parameter {@code metricsWindowSeconds} is no positive
+     *                                  whole number
      */
     @Override
     public final IWrappedResource getWrappedResource(ResourceContext context) {
@@ -1756,16 +1755,29 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
 
         return switch (context.usageType()) {
             case "storage-write" -> {
+                int windowSeconds = bindingWindowSeconds(context);
                 prepareForWriting();
-                yield new MonitoredBatchStorageWriter(this, context);
+                yield new MonitoredBatchStorageWriter(this, context, windowSeconds);
             }
-            case "storage-read" -> new MonitoredBatchStorageReader(this, context);
+            case "storage-read" -> new MonitoredBatchStorageReader(this, context, bindingWindowSeconds(context));
             default -> throw new IllegalArgumentException(String.format(
                 "Unsupported usage type '%s' for storage resource '%s'. " +
                 "Supported types: storage-write, storage-read",
                 context.usageType(), getResourceName()
             ));
         };
+    }
+
+    /**
+     * The window over which a binding averages its metrics: the binding's URI parameter
+     * {@code metricsWindowSeconds}, or the window of this storage where the binding names none.
+     *
+     * @param context the binding
+     * @return the window in seconds
+     * @throws IllegalArgumentException if the binding's parameter is no positive whole number
+     */
+    private int bindingWindowSeconds(ResourceContext context) {
+        return context.positiveIntParameter("metricsWindowSeconds").orElse(metricsWindowSeconds);
     }
 
     /**

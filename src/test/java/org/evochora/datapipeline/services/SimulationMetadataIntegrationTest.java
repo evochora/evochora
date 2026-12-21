@@ -11,13 +11,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -238,9 +238,7 @@ class SimulationMetadataIntegrationTest {
             resources {
               tick-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options {
-                  rootDirectory = "%s"
-                }
+                options = %s
               }
 
               raw-tick-data {
@@ -394,7 +392,7 @@ class SimulationMetadataIntegrationTest {
               }
             }
             """,
-            tempStorageDir.toAbsolutePath().toString().replace("\\", "/"),
+            FileSystemStorageConfigs.block(tempStorageDir.toAbsolutePath()),
             topicJdbcUrl,
             programFile.toAbsolutePath().toString().replace("\\", "/"),
             batchTopicJdbcUrl
@@ -428,9 +426,7 @@ class SimulationMetadataIntegrationTest {
         // readMessage() handles length-delimited protobuf format correctly
         Path storageRoot = metadataFile.getParent().getParent().getParent();
 
-        Config storageConfig = ConfigFactory.parseMap(
-            Map.of("rootDirectory", storageRoot.toAbsolutePath().toString())
-        );
+        Config storageConfig = FileSystemStorageConfigs.options(storageRoot.toAbsolutePath());
 
         FileSystemStorageResource storage = new FileSystemStorageResource("test-storage", storageConfig);
 

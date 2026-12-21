@@ -113,13 +113,15 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     }
 
     /**
-     * The window over which the throughput of this topic is averaged; a delegate takes it where its
-     * binding names no window of its own.
+     * The window over which a delegate averages its throughput: the binding's URI parameter
+     * {@code metricsWindowSeconds}, or the window of this topic where the binding names none.
      *
+     * @param context the binding
      * @return the window in seconds
+     * @throws IllegalArgumentException if the binding's parameter is no positive whole number
      */
-    int metricsWindowSeconds() {
-        return metricsWindowSeconds;
+    int bindingWindowSeconds(ResourceContext context) {
+        return context.positiveIntParameter("metricsWindowSeconds").orElse(metricsWindowSeconds);
     }
     
     /**

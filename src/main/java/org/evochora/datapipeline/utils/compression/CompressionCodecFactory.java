@@ -4,50 +4,26 @@ import com.typesafe.config.Config;
 import java.util.Locale;
 
 /**
- * Factory for creating compression codecs from Typesafe Config.
+ * Factory for creating compression codecs: by name and level, from the {@code compression} block
+ * of a configuration, and from the extension or the first bytes of a file.
  * <p>
- * Supports three configuration scenarios for backward compatibility and explicit control:
+ * {@link #create(Config)} reads the {@code compression} block of the configuration it is given:
  * <ol>
- *   <li><strong>No compression section:</strong> Returns {@link NoneCodec} (backward compatible)</li>
- *   <li><strong>Explicit disabled:</strong> {@code compression.enabled = false} → {@link NoneCodec}</li>
+ *   <li><strong>No compression block:</strong> {@link NoneCodec}</li>
+ *   <li><strong>Disabled:</strong> {@code compression.enabled = false}, or no {@code enabled} key → {@link NoneCodec}</li>
  *   <li><strong>Enabled with codec:</strong> {@code compression.enabled = true, codec = "zstd"} → {@link ZstdCodec}</li>
  * </ol>
  * <p>
- * <strong>Configuration Examples:</strong>
+ * <strong>Configuration Example:</strong>
  * <pre>
- * # Scenario 1: No compression (backward compatible with existing configs)
- * # compression section missing entirely
- * storage {
- *   className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
- *   options {
- *     rootDirectory = "/data"
- *   }
- * }
- *
- * # Scenario 2: Explicitly disabled compression
- * storage {
- *   className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
- *   options {
- *     rootDirectory = "/data"
- *     compression {
- *       enabled = false
- *     }
- *   }
- * }
- *
- * # Scenario 3: Enabled with zstd codec (recommended for production)
- * storage {
- *   className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
- *   options {
- *     rootDirectory = "/data"
- *     compression {
- *       enabled = true
- *       codec = "zstd"
- *       level = 3  # Optional, default: 3
- *     }
- *   }
+ * compression {
+ *   enabled = true
+ *   codec = "zstd"
+ *   level = 3  # Optional for create(Config): without it the codec's own level applies
  * }
  * </pre>
+ * A component that reads its options strictly reads the block itself and creates the codec with
+ * {@link #create(String, int)}.
  * <p>
  * <strong>Thread Safety:</strong> This factory is stateless and thread-safe.
  * Returned codec instances are also thread-safe for concurrent stream creation.
@@ -131,30 +107,6 @@ public class CompressionCodecFactory {
             default -> throw new IllegalArgumentException(
                 "Unknown compression codec: '" + codecName + "'. Supported codecs: 'zstd', 'none'");
         };
-    }
-
-    /**
-     * Convenience method to create codec and validate environment in one step.
-     * <p>
-     * Equivalent to:
-     * <pre>
-     * ICompressionCodec codec = create(config);
-     * codec.validateEnvironment();
-     * return codec;
-     * </pre>
-     * <p>
-     * Use this method at resource initialization to fail-fast if compression
-     * environment is invalid (e.g., missing native libraries).
-     *
-     * @param config the configuration object
-     * @return a validated compression codec instance
-     * @throws IllegalArgumentException if codec configuration is invalid
-     * @throws CompressionException if codec environment validation fails
-     */
-    public static ICompressionCodec createAndValidate(Config config) throws CompressionException {
-        ICompressionCodec codec = create(config);
-        codec.validateEnvironment();
-        return codec;
     }
 
     /**

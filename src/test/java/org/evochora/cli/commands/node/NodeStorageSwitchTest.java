@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import org.evochora.cli.commands.CommandRun;
 import org.evochora.cli.commands.TestCommandContext;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -74,8 +75,8 @@ class NodeStorageSwitchTest {
     private NodeCommand nodeCommand() throws IOException {
         return new NodeCommand(TestCommandContext.withOptions("node", """
             resources {
-              node-test-storage { className = "%1$s", options { rootDirectory = "%2$s" } }
-              other-storage { className = "%1$s", options { rootDirectory = "%3$s" } }
+              node-test-storage { className = "%1$s", options = %2$s }
+              other-storage { className = "%1$s", options = %3$s }
               unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
               faulty-entry-never-read { colour = red }
             }
@@ -87,10 +88,10 @@ class NodeStorageSwitchTest {
             commands {}
             help-order = []
             """.formatted("org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
-                directory("storage"), directory("other"))));
+                storageOptions("storage"), storageOptions("other"))));
     }
 
-    private String directory(String name) throws IOException {
-        return Files.createDirectories(dir.resolve(name)).toString().replace("\\", "/");
+    private String storageOptions(String name) throws IOException {
+        return FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve(name)));
     }
 }

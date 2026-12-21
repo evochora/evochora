@@ -1,7 +1,3 @@
-/*
- * Copyright (c) 2024-Present Perracodex. Use of this source code is governed by an MIT license.
- */
-
 package org.evochora.datapipeline.utils.monitoring;
 
 import org.junit.jupiter.api.Tag;

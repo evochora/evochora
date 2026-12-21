@@ -14,12 +14,15 @@ import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests what {@link AbstractTopicResource} does for every topic when it is told its run: the
- * setup a topic does for the run is done once, and done again when it failed.
+ * setup a topic does for the run is done once, and done again when it failed. Tests as well the
+ * metrics window a binding of the topic takes.
  */
 @Tag("unit")
 class AbstractTopicResourceTest {
@@ -152,5 +155,28 @@ class AbstractTopicResourceTest {
 
             assertThat(topic.setups).isEqualTo(1);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "soon"})
+    void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) {
+        TopicWithFailingSetup topic = new TopicWithFailingSetup(0);
+        ResourceContext binding = new ResourceContext("test-service", "port", "topic-write", "topic-under-test",
+            Map.of("metricsWindowSeconds", window));
+
+        assertThatThrownBy(() -> topic.getWrappedResource(binding))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding of service "
+                + "'test-service' to resource 'topic-under-test', but is '" + window + "'.");
+    }
+
+    @Test
+    void aBindingTakesTheWindowItNamesOrElseTheWindowOfTheTopic() {
+        TopicWithFailingSetup topic = new TopicWithFailingSetup(0);
+
+        assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
+            "topic-under-test", Map.of("metricsWindowSeconds", "10")))).isEqualTo(10);
+        assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
+            "topic-under-test", Map.of()))).isEqualTo(30);
     }
 }

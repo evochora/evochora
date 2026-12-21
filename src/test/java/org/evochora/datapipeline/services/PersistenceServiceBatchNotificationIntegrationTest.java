@@ -7,6 +7,7 @@ import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.runtime.isa.Instruction;
@@ -185,9 +186,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
             resources {
               tick-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options {
-                  rootDirectory = "%s"
-                }
+                options = %s
               }
               
               raw-tick-data {
@@ -292,7 +291,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               }
             }
             """,
-            tempStorageDir.toAbsolutePath().toString().replace("\\", "/"),
+            FileSystemStorageConfigs.block(tempStorageDir.toAbsolutePath()),
             topicJdbcUrl,
             programFile.toAbsolutePath().toString().replace("\\", "/")
         );

@@ -50,6 +50,8 @@ public abstract class AbstractTopicDelegateWriter<P extends AbstractTopicResourc
      *
      * @param parent The parent topic resource.
      * @param context The resource context.
+     * @throws IllegalArgumentException if the binding's URI parameter {@code metricsWindowSeconds}
+     *                                  is no positive whole number.
      */
     protected AbstractTopicDelegateWriter(P parent, ResourceContext context) {
         super(parent, context);
@@ -57,9 +59,7 @@ public abstract class AbstractTopicDelegateWriter<P extends AbstractTopicResourc
         // The URI parameter of the binding comes first, then the window of the topic. Allows a
         // per-service override:
         // output = "topic-write:tick-topic?metricsWindowSeconds=10"
-        int metricsWindow = context.parameters().containsKey("metricsWindowSeconds")
-            ? Integer.parseInt(context.parameters().get("metricsWindowSeconds"))
-            : parent.metricsWindowSeconds();
+        int metricsWindow = parent.bindingWindowSeconds(context);
         this.writeThroughput = new SlidingWindowCounter(metricsWindow);
     }
     

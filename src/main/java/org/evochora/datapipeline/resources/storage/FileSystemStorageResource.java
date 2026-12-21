@@ -45,20 +45,18 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * and {@link #prepareForWriting()} sets the directory up for a storage that is written.
      *
      * @param name    resource name from the configuration
-     * @param options resource configuration; requires {@code rootDirectory} as an absolute path,
-     *                on top of the options read by the base class
-     * @throws IllegalArgumentException if {@code rootDirectory} is missing or is not absolute
+     * @param options resource configuration, as {@link FileSystemStorageOptions} reads it
+     * @throws IllegalArgumentException if an option is missing, unknown or out of its range
+     * @throws IllegalStateException    if the compression codec cannot run in this environment
      */
     public FileSystemStorageResource(String name, Config options) {
-        super(name, options);
-        if (!options.hasPath("rootDirectory")) {
-            throw new IllegalArgumentException("rootDirectory is required for FileSystemStorageResource");
-        }
-        String rootPath = options.getString("rootDirectory");
-        this.rootDirectory = new File(rootPath);
-        if (!this.rootDirectory.isAbsolute()) {
-            throw new IllegalArgumentException("rootDirectory must be an absolute path: " + rootPath);
-        }
+        this(name, options, FileSystemStorageOptions.fromConfig(name, options));
+    }
+
+    private FileSystemStorageResource(String name, Config options, FileSystemStorageOptions storageOptions) {
+        super(name, options, storageOptions.compression(), storageOptions.folderLevels(),
+            storageOptions.metricsWindowSeconds());
+        this.rootDirectory = storageOptions.rootDirectory();
     }
 
     /**
@@ -71,10 +69,10 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
     @Override
     protected void prepareForWriting() {
         if (!rootDirectory.exists() && !rootDirectory.mkdirs()) {
-            throw new IllegalArgumentException("Cannot create rootDirectory: " + rootDirectory);
+            throw new IllegalArgumentException("Cannot create root-directory: " + rootDirectory);
         }
         if (!rootDirectory.canWrite()) {
-            throw new IllegalArgumentException("rootDirectory is not writable: " + rootDirectory);
+            throw new IllegalArgumentException("root-directory is not writable: " + rootDirectory);
         }
     }
 

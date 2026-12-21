@@ -5,6 +5,7 @@ import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.services.IService.State;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.runtime.isa.Instruction;
 import org.junit.jupiter.api.AfterEach;
@@ -187,7 +188,7 @@ class SimulationToPersistenceIntegrationTest {
                 "resources", Map.of(
                     "storage-main", Map.of(
                         "className", "org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
-                        "options", Map.of("rootDirectory", tempStorageDir.toString())
+                        "options", FileSystemStorageConfigs.options(tempStorageDir).root().unwrapped()
                     ),
                     "raw-tick-data", Map.of(
                         "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",

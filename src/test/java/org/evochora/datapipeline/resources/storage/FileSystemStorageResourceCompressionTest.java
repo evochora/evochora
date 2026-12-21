@@ -91,13 +91,14 @@ class FileSystemStorageResourceCompressionTest {
         @BeforeEach
         void setUp() {
             Config config = ConfigFactory.parseString(String.format("""
-                rootDirectory = "%s"
+                root-directory = "%s"
                 compression {
                   enabled = true
                   codec = "zstd"
                   level = 3
                 }
-                """, tempDir.toString().replace("\\", "\\\\")));
+                """, tempDir.toString().replace("\\", "\\\\")))
+                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
             storage = new FileSystemStorageResource("test-storage", config);
             
             // Determine compression extension dynamically from config (future-proof for gzip, lz4, etc.)
@@ -289,8 +290,9 @@ class FileSystemStorageResourceCompressionTest {
         void uncompressedStorageCanReadOldFiles() throws IOException {
             // Arrange: Create storage WITHOUT compression and write file
             Config uncompressedConfig = ConfigFactory.parseString(String.format("""
-                rootDirectory = "%s"
-                """, tempDir.toString().replace("\\", "\\\\")));
+                root-directory = "%s"
+                """, tempDir.toString().replace("\\", "\\\\")))
+                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
             FileSystemStorageResource uncompressedStorage =
                 new FileSystemStorageResource("uncompressed", uncompressedConfig);
 
@@ -316,8 +318,9 @@ class FileSystemStorageResourceCompressionTest {
         void compressedStorageCanReadLegacyFiles() throws IOException {
             // Arrange: Write file WITHOUT compression
             Config uncompressedConfig = ConfigFactory.parseString(String.format("""
-                rootDirectory = "%s"
-                """, tempDir.toString().replace("\\", "\\\\")));
+                root-directory = "%s"
+                """, tempDir.toString().replace("\\", "\\\\")))
+                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
             FileSystemStorageResource uncompressedStorage =
                 new FileSystemStorageResource("uncompressed", uncompressedConfig);
 
@@ -328,13 +331,14 @@ class FileSystemStorageResourceCompressionTest {
 
             // Act: Read with compressed storage (reading legacy uncompressed file)
             Config compressedConfig = ConfigFactory.parseString(String.format("""
-                rootDirectory = "%s"
+                root-directory = "%s"
                 compression {
                   enabled = true
                   codec = "zstd"
                   level = 3
                 }
-                """, tempDir.toString().replace("\\", "\\\\")));
+                """, tempDir.toString().replace("\\", "\\\\")))
+                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
             FileSystemStorageResource compressedStorage =
                 new FileSystemStorageResource("compressed", compressedConfig);
 
@@ -354,11 +358,12 @@ class FileSystemStorageResourceCompressionTest {
         void compressionExplicitlyDisabled() throws IOException {
             // Arrange
             Config config = ConfigFactory.parseString(String.format("""
-                rootDirectory = "%s"
+                root-directory = "%s"
                 compression {
                   enabled = false
                 }
-                """, tempDir.toString().replace("\\", "\\\\")));
+                """, tempDir.toString().replace("\\", "\\\\")))
+                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
             FileSystemStorageResource storage = new FileSystemStorageResource("test", config);
 
             String key = "runs/test-run/metadata.pb";
@@ -377,24 +382,26 @@ class FileSystemStorageResourceCompressionTest {
         void differentCompressionLevels() throws Exception {
             // Level 1 (fast, lower ratio)
             Config configLevel1 = ConfigFactory.parseString(String.format("""
-                rootDirectory = "%s"
+                root-directory = "%s"
                 compression {
                   enabled = true
                   codec = "zstd"
                   level = 1
                 }
-                """, tempDir.resolve("level1").toString().replace("\\", "\\\\")));
+                """, tempDir.resolve("level1").toString().replace("\\", "\\\\")))
+                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
             FileSystemStorageResource storageLevel1 = new FileSystemStorageResource("level1", configLevel1);
 
             // Level 9 (slower, better ratio)
             Config configLevel9 = ConfigFactory.parseString(String.format("""
-                rootDirectory = "%s"
+                root-directory = "%s"
                 compression {
                   enabled = true
                   codec = "zstd"
                   level = 9
                 }
-                """, tempDir.resolve("level9").toString().replace("\\", "\\\\")));
+                """, tempDir.resolve("level9").toString().replace("\\", "\\\\")))
+                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
             FileSystemStorageResource storageLevel9 = new FileSystemStorageResource("level9", configLevel9);
 
             // Arrange: 50 chunks (testing compression ratio with meaningful data volume)

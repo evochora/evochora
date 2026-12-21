@@ -2,8 +2,6 @@ package org.evochora.datapipeline.utils.paths;
 
 import java.util.List;
 
-import com.typesafe.config.Config;
-
 /**
  * The folder hierarchy that files named by ticks are spread over: the ticks per folder on each
  * level, outermost first, and the folder a tick falls into.
@@ -28,12 +26,6 @@ public final class FolderLevels {
     /** Folders a level can hold and still order them by name: ten to the power of the name width. */
     public static final int FOLDERS_PER_LEVEL = 1000;
 
-    /** The option that configures the levels. */
-    public static final String OPTION = "folderStructure.levels";
-
-    /** The levels where {@value #OPTION} is not configured. */
-    public static final List<Long> DEFAULT_LEVELS = List.of(100_000_000L, 100_000L);
-
     /** Format of a folder name, derived from {@link #FOLDER_NAME_DIGITS}. */
     private static final String FOLDER_NAME_FORMAT = "%0" + FOLDER_NAME_DIGITS + "d";
 
@@ -42,18 +34,21 @@ public final class FolderLevels {
     /**
      * Creates the hierarchy from its levels.
      *
+     * @param option The option the levels were read from, as the caller's configuration names it;
+     *               the messages name it
      * @param levels The ticks per folder on each level, outermost first
      * @throws IllegalArgumentException if the levels are empty, one is not positive, or one does
      *                                  not divide the level above it into at most
      *                                  {@value #FOLDERS_PER_LEVEL} folders
      */
-    public FolderLevels(List<Long> levels) {
+    public FolderLevels(String option, List<Long> levels) {
         if (levels.isEmpty()) {
-            throw new IllegalArgumentException(OPTION + " cannot be empty");
+            throw new IllegalArgumentException(option + " cannot be empty");
         }
         for (Long level : levels) {
             if (level <= 0) {
-                throw new IllegalArgumentException("All folder levels must be positive");
+                throw new IllegalArgumentException(String.format(
+                    option + " %s: all folder levels must be positive", levels));
             }
         }
         for (int i = 1; i < levels.size(); i++) {
@@ -61,24 +56,12 @@ public final class FolderLevels {
             long inner = levels.get(i);
             if (outer % inner != 0 || outer / inner > FOLDERS_PER_LEVEL) {
                 throw new IllegalArgumentException(String.format(
-                    OPTION + " %s: level %d must divide level %d into at most %d folders, "
+                    option + " %s: level %d must divide level %d into at most %d folders, "
                         + "because a folder name holds %d digits",
                     levels, inner, outer, FOLDERS_PER_LEVEL, FOLDER_NAME_DIGITS));
             }
         }
         this.levels = List.copyOf(levels);
-    }
-
-    /**
-     * Reads the hierarchy from a resource's options.
-     *
-     * @param options The options of the resource
-     * @return The levels of {@value #OPTION}, or {@link #DEFAULT_LEVELS} where it is not configured
-     * @throws IllegalArgumentException if the configured levels break a rule of
-     *                                  {@link #FolderLevels(List)}
-     */
-    public static FolderLevels fromOptions(Config options) {
-        return new FolderLevels(options.hasPath(OPTION) ? options.getLongList(OPTION) : DEFAULT_LEVELS);
     }
 
     /**

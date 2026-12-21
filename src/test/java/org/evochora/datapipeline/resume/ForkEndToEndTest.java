@@ -25,6 +25,7 @@ import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.delta.ChunkCorruptedException;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.datapipeline.services.SimulationEngine;
@@ -113,7 +114,7 @@ class ForkEndToEndTest {
         Files.copy(sourceProgram, programFile, StandardCopyOption.REPLACE_EXISTING);
 
         storage = new FileSystemStorageResource("test-storage",
-            ConfigFactory.parseMap(Map.of("rootDirectory", storageDir.toString())));
+            FileSystemStorageConfigs.options(storageDir));
     }
 
     @Test

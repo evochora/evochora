@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.resources.storage;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,8 +31,7 @@ class FileSystemStorageResourceTickFilterTest {
 
     @BeforeEach
     void setUp() {
-        Map<String, String> configMap = Map.of("rootDirectory", tempDir.toAbsolutePath().toString());
-        Config config = ConfigFactory.parseMap(configMap);
+        Config config = FileSystemStorageConfigs.options(tempDir.toAbsolutePath());
         storage = new FileSystemStorageResource("test-storage", config);
     }
 

@@ -444,7 +444,7 @@ and for the resources that connect to it, and each of the two would otherwise re
 the other.
 
 Options classes are new for the simulation engine, the service manager, the base class of the
-analytics plugins, the lease resource and the block `commandline`. The six that exist adopt the
+analytics plugins, the file system storage, the lease resource and the block `commandline`. The six that exist adopt the
 check and kebab-case: `EmbeddedBrokerOptions`, `ArtemisQueueOptions`, `ArtemisTopicOptions`,
 `InMemoryBlockingQueueOptions`, `NullQueueOptions`, `JvmMemoryMonitorOptions`. The engine reads
 all its options before it compiles anything and has no default left in its code. `className`
@@ -795,7 +795,8 @@ configurations of the repository it touches.
      starts no brokers.
 5. In three parts.
    - 5a. The storage keeps its layout to itself: the runs in a folder `runs` without `raw`, the
-     methods that take a run id, and the Parquet analytics store in a directory of its own.
+     methods that take a run id, and the Parquet analytics store in a directory of its own. The
+     file system storage reads its options through an options class.
    - 5b. The assignment of names in the storage, the identifier of a storage, the name in the
      run id, and the storage removing a run itself.
    - 5c. The lease resource.

@@ -1,10 +1,7 @@
-/*
- * Copyright (c) 2024-Present Perracodex. Use of this source code is governed by an MIT license.
- */
-
 package org.evochora.datapipeline.api.resources;
 
 import java.util.Map;
+import java.util.OptionalInt;
 
 /**
  * Provides context information to a resource during the dependency injection process.
@@ -18,6 +15,9 @@ import java.util.Map;
  * The usageType can be null for non-contextual resources (e.g., IdempotencyTracker)
  * that have only one usage mode and don't require wrapper selection. Contextual resources
  * (e.g., queues, storage) require a non-null usageType and will throw an exception if null.
+ * <p>
+ * A parameter that must be a positive whole number is read through
+ * {@link #positiveIntParameter(String)}, which rejects any other value of it.
  *
  * @param serviceName The name of the service requesting the resource.
  * @param portName    The logical port within the service that this resource will be connected to.
@@ -32,4 +32,32 @@ public record ResourceContext(
         String resourceName,
         Map<String, String> parameters
 ) {
+
+    /**
+     * Reads a parameter of the binding that must be a positive whole number.
+     *
+     * @param name the name of the parameter, such as {@code metricsWindowSeconds}
+     * @return the value of the parameter, or an empty value if the binding does not name it
+     * @throws IllegalArgumentException if the binding names the parameter with a value that is no
+     *                                  positive whole number; the message names the parameter, the
+     *                                  service, the resource and the value
+     */
+    public OptionalInt positiveIntParameter(String name) {
+        String value = parameters.get(name);
+        if (value == null) {
+            return OptionalInt.empty();
+        }
+        int number;
+        try {
+            number = Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            number = 0;
+        }
+        if (number <= 0) {
+            throw new IllegalArgumentException(String.format(
+                "%s must be a positive whole number in the binding of service '%s' to resource '%s', but is '%s'.",
+                name, serviceName, resourceName, value));
+        }
+        return OptionalInt.of(number);
+    }
 }

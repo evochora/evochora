@@ -40,22 +40,17 @@ class FileSystemStorageResourceTickFilterCompressionTest {
     @BeforeEach
     void setUp() {
         // Storage with compression enabled
-        Map<String, Object> compressedConfig = Map.of(
-            "rootDirectory", tempDir.toAbsolutePath().toString() + "/compressed",
+        Config configCompressed = ConfigFactory.parseMap(Map.of(
             "compression", Map.of(
                 "enabled", true,
                 "codec", "zstd",
                 "level", 3
             )
-        );
-        Config configCompressed = ConfigFactory.parseMap(compressedConfig);
+        )).withFallback(FileSystemStorageConfigs.options(tempDir.toAbsolutePath().resolve("compressed")));
         storageCompressed = new FileSystemStorageResource("compressed-storage", configCompressed);
 
         // Storage without compression
-        Map<String, String> uncompressedConfig = Map.of(
-            "rootDirectory", tempDir.toAbsolutePath().toString() + "/uncompressed"
-        );
-        Config configUncompressed = ConfigFactory.parseMap(uncompressedConfig);
+        Config configUncompressed = FileSystemStorageConfigs.options(tempDir.toAbsolutePath().resolve("uncompressed"));
         storageUncompressed = new FileSystemStorageResource("uncompressed-storage", configUncompressed);
     }
 
