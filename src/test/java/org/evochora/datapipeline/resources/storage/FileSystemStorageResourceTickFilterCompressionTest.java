@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * when using compression (files have .zst extension on disk, but logical API
  * sees only .pb extensions).
  */
-@Tag("unit")
+@Tag("integration")
 class FileSystemStorageResourceTickFilterCompressionTest {
 
     @TempDir
@@ -98,7 +98,7 @@ class FileSystemStorageResourceTickFilterCompressionTest {
         storageCompressed.writeChunkBatchStreaming(List.of(createChunk(100, 200, 1)).iterator());
 
         // List all batches (no tick filter)
-        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim/", null, 100);
+        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim", null, 100);
 
         assertEquals(2, result.getFilenames().size(), "Should find 2 batches");
         
@@ -119,7 +119,7 @@ class FileSystemStorageResourceTickFilterCompressionTest {
         storageCompressed.writeChunkBatchStreaming(List.of(createChunk(1000, 2000, 1)).iterator());
 
         // Filter by start tick with compression
-        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim/", null, 100, 100L);
+        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim", null, 100, 100L);
 
         assertEquals(2, result.getFilenames().size(), "Should find 2 batches >= tick 100");
         
@@ -144,7 +144,7 @@ class FileSystemStorageResourceTickFilterCompressionTest {
         storageCompressed.writeChunkBatchStreaming(List.of(createChunk(2000, 2099, 1)).iterator());
 
         // Filter by tick range
-        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim/", null, 100, 500L, 1000L);
+        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim", null, 100, 500L, 1000L);
 
         assertEquals(2, result.getFilenames().size(), "Should find 2 batches in range [500, 1000]");
         
@@ -165,8 +165,8 @@ class FileSystemStorageResourceTickFilterCompressionTest {
         assertEquals(5678, storageCompressed.parseBatchEndTick("batch_0000000000000001234_0000000000000005678.pb"));
         
         // Test with path prefix
-        assertEquals(0, storageCompressed.parseBatchStartTick("test-sim/raw/000/000/batch_0000000000000000000_0000000000000000999.pb.zst"));
-        assertEquals(999, storageCompressed.parseBatchEndTick("test-sim/raw/000/000/batch_0000000000000000000_0000000000000000999.pb.zst"));
+        assertEquals(0, storageCompressed.parseBatchStartTick("runs/test-sim/000/000/batch_0000000000000000000_0000000000000000999.pb.zst"));
+        assertEquals(999, storageCompressed.parseBatchEndTick("runs/test-sim/000/000/batch_0000000000000000000_0000000000000000999.pb.zst"));
     }
 
     @Test
@@ -180,8 +180,8 @@ class FileSystemStorageResourceTickFilterCompressionTest {
         }
 
         // Query both with same tick filter
-        BatchFileListResult compressedResult = storageCompressed.listBatchFiles("test-sim/", null, 100, 2000L);
-        BatchFileListResult uncompressedResult = storageUncompressed.listBatchFiles("test-sim/", null, 100, 2000L);
+        BatchFileListResult compressedResult = storageCompressed.listBatchFiles("test-sim", null, 100, 2000L);
+        BatchFileListResult uncompressedResult = storageUncompressed.listBatchFiles("test-sim", null, 100, 2000L);
 
         // Results should be identical (both return logical paths)
         assertEquals(compressedResult.getFilenames().size(), uncompressedResult.getFilenames().size(),
@@ -205,7 +205,7 @@ class FileSystemStorageResourceTickFilterCompressionTest {
         storageCompressed.writeChunkBatchStreaming(originalBatch.iterator());
 
         // Filter to find this batch
-        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim/", null, 100, 1000L, 1000L);
+        BatchFileListResult result = storageCompressed.listBatchFiles("test-sim", null, 100, 1000L, 1000L);
         
         assertEquals(1, result.getFilenames().size(), "Should find exactly one batch");
         StoragePath path = result.getFilenames().get(0);

@@ -17,12 +17,10 @@ import java.util.Objects;
  *   <li>Value-based equality semantics</li>
  * </ul>
  * <p>
- * <strong>Example paths:</strong>
- * <ul>
- *   <li>{@code "sim123/raw/000/000/batch_0000000000_0000000999.pb.zst"} (with compression)</li>
- *   <li>{@code "sim123/raw/000/000/batch_0000000000_0000000999.pb"} (without compression)</li>
- *   <li>{@code "sim123/raw/metadata.pb.zst"} (metadata with compression)</li>
- * </ul>
+ * A path is the full key a storage answers with, such as the path of a batch file or of a run's
+ * metadata. Where in the storage it points is the storage's concern: whoever holds a path, such as
+ * a notification in a topic or an indexer, hands it back to the storage unchanged and does not
+ * look into it.
  * <p>
  * <strong>Thread Safety:</strong> This class is immutable and thread-safe.
  *

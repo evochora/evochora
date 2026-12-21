@@ -62,7 +62,7 @@ class RetryCountComponentTest {
         List<Integer> answers = new ArrayList<>();
 
         for (int i = 0; i < 6; i++) {
-            answers.add(count.recordFailure("run/raw/batch-1.pb"));
+            answers.add(count.recordFailure("runs/run/batch-1.pb"));
         }
 
         assertThat(answers).containsExactly(1, 2, 3, 4, 5, 6);

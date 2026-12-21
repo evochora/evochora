@@ -47,12 +47,12 @@ class MonitoredStorageReaderTest {
         );
         BatchFileListResult result = new BatchFileListResult(files, null, false);
 
-        when(mockDelegate.listBatchFiles("run/", null, 10, 0L, Long.MAX_VALUE,
+        when(mockDelegate.listBatchFiles("run", null, 10, 0L, Long.MAX_VALUE,
                 IResourceBatchStorageRead.SortOrder.ASCENDING)).thenReturn(result);
 
-        BatchFileListResult actualResult = monitoredReader.listBatchFiles("run/", null, 10);
+        BatchFileListResult actualResult = monitoredReader.listBatchFiles("run", null, 10);
 
-        verify(mockDelegate).listBatchFiles("run/", null, 10, 0L, Long.MAX_VALUE,
+        verify(mockDelegate).listBatchFiles("run", null, 10, 0L, Long.MAX_VALUE,
                 IResourceBatchStorageRead.SortOrder.ASCENDING);
         assertEquals(result, actualResult);
     }

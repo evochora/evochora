@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.google.protobuf.Int32Value;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
@@ -35,6 +34,14 @@ class FileSystemStorageResourceCompressionTest {
 
     @TempDir
     Path tempDir;
+
+    // Helper to create the metadata of a run, told apart by its seed
+    private static SimulationMetadata metadata(String runId, long seed) {
+        return SimulationMetadata.newBuilder()
+                .setSimulationRunId(runId)
+                .setInitialSeed(seed)
+                .build();
+    }
 
     // Helper to create TickDataChunk for chunk batch testing
     private TickDataChunk createChunk(long firstTick, long lastTick, int tickCount) {
@@ -101,19 +108,15 @@ class FileSystemStorageResourceCompressionTest {
         @Test
         @DisplayName("Writing creates compressed files")
         void writingCreatesCompressedFiles() throws IOException {
-            // Arrange
-            String key = "test/data.pb";
-            Int32Value message = Int32Value.of(42);
-
-            // Act: Write message using interface method
-            storage.writeMessage(key, message);
+            // Act: Write metadata using interface method
+            storage.writeMetadata(metadata("test-run", 42));
 
             // Assert: File exists with compression extension
-            Path compressedFile = tempDir.resolve("test/data.pb" + compressionExtension);
+            Path compressedFile = tempDir.resolve("runs/test-run/metadata.pb" + compressionExtension);
             assertThat(compressedFile).exists();
 
             // Assert: Original key without compression extension should NOT exist
-            Path uncompressedFile = tempDir.resolve("test/data.pb");
+            Path uncompressedFile = tempDir.resolve("runs/test-run/metadata.pb");
             assertThat(uncompressedFile).doesNotExist();
         }
 
@@ -121,15 +124,15 @@ class FileSystemStorageResourceCompressionTest {
         @DisplayName("Round-trip preserves data integrity")
         void roundTripPreservesData() throws IOException {
             // Arrange
-            String key = "test/message.pb";
-            Int32Value originalMessage = Int32Value.of(12345);
+            SimulationMetadata original = metadata("test-run", 12345);
 
             // Act: Write and read back
-            storage.writeMessage(key, originalMessage);
-            Int32Value readMessage = storage.readMessage(StoragePath.of(key + ".zst"), Int32Value.parser());
+            storage.writeMetadata(original);
+            SimulationMetadata read = storage.readMessage(
+                StoragePath.of("runs/test-run/metadata.pb.zst"), SimulationMetadata.parser());
 
             // Assert: Data preserved
-            assertThat(readMessage.getValue()).isEqualTo(originalMessage.getValue());
+            assertThat(read).isEqualTo(original);
         }
 
         @Test
@@ -166,42 +169,40 @@ class FileSystemStorageResourceCompressionTest {
         @DisplayName("readMessage works with compressed files")
         void readMessageWorksWithCompression() throws IOException {
             // Arrange: Write a single message
-            String key = "test/single.pb";
-            Int32Value originalMessage = Int32Value.of(9999);
+            SimulationMetadata original = metadata("single-run", 9999);
 
-            storage.writeMessage(key, originalMessage);
+            storage.writeMetadata(original);
 
             // Act: Read using readMessage
-            Int32Value readMessage = storage.readMessage(StoragePath.of(key + ".zst"), Int32Value.parser());
+            SimulationMetadata read = storage.readMessage(
+                StoragePath.of("runs/single-run/metadata.pb.zst"), SimulationMetadata.parser());
 
             // Assert
-            assertThat(readMessage.getValue()).isEqualTo(originalMessage.getValue());
+            assertThat(read.getInitialSeed()).isEqualTo(original.getInitialSeed());
         }
 
         @Test
         @DisplayName("listKeys includes compressed files")
         void listKeysIncludesCompressedFiles() throws IOException {
             // Arrange: Write multiple compressed files
-            storage.writeMessage("file1.pb", Int32Value.of(1));
-            storage.writeMessage("file2.pb", Int32Value.of(2));
+            storage.writeMetadata(metadata("run-1", 1));
+            storage.writeMetadata(metadata("run-2", 2));
 
             // Act & Assert: Verify files exist with .zst extension by reading them back
             // (listKeys() removed in Step 1, will be replaced with paginated API in Step 2)
             // Files are written with .zst extension when compression is enabled
-            Int32Value read1 = storage.readMessage(StoragePath.of("file1.pb.zst"), Int32Value.parser());
-            Int32Value read2 = storage.readMessage(StoragePath.of("file2.pb.zst"), Int32Value.parser());
+            SimulationMetadata read1 = storage.readMessage(
+                StoragePath.of("runs/run-1/metadata.pb.zst"), SimulationMetadata.parser());
+            SimulationMetadata read2 = storage.readMessage(
+                StoragePath.of("runs/run-2/metadata.pb.zst"), SimulationMetadata.parser());
 
-            assertThat(read1.getValue()).isEqualTo(1);
-            assertThat(read2.getValue()).isEqualTo(2);
+            assertThat(read1.getInitialSeed()).isEqualTo(1);
+            assertThat(read2.getInitialSeed()).isEqualTo(2);
         }
 
         @Test
         @DisplayName("Metrics are tracked on write operations")
         void testMetricsTrackedOnWrite() throws IOException {
-            // Arrange
-            String key = "metrics/write-test.pb";
-            Int32Value message = Int32Value.of(42);
-
             // Get initial metrics
             var initialMetrics = storage.getMetrics();
             long initialWrites = initialMetrics.containsKey("write_operations") ?
@@ -209,8 +210,8 @@ class FileSystemStorageResourceCompressionTest {
             long initialBytes = initialMetrics.containsKey("bytes_written") ?
                 initialMetrics.get("bytes_written").longValue() : 0L;
 
-            // Act: Write message
-            storage.writeMessage(key, message);
+            // Act: Write metadata
+            storage.writeMetadata(metadata("write-test", 42));
 
             // Assert: Metrics updated
             var finalMetrics = storage.getMetrics();
@@ -225,9 +226,7 @@ class FileSystemStorageResourceCompressionTest {
         @DisplayName("Metrics are tracked on readMessage operations")
         void testMetricsTrackedOnReadMessage() throws IOException {
             // Arrange: Write a test file
-            String key = "metrics/read-test.pb";
-            Int32Value message = Int32Value.of(42);
-            StoragePath physicalPath = storage.writeMessage(key, message);
+            StoragePath physicalPath = storage.writeMetadata(metadata("read-test", 42));
 
             // Get initial metrics
             var initialMetrics = storage.getMetrics();
@@ -237,14 +236,14 @@ class FileSystemStorageResourceCompressionTest {
                 initialMetrics.get("bytes_read").longValue() : 0L;
 
             // Act: Read the message using physical path returned from write
-            Int32Value readMessage = storage.readMessage(physicalPath, Int32Value.parser());
+            SimulationMetadata readMessage = storage.readMessage(physicalPath, SimulationMetadata.parser());
 
             // Assert: Metrics updated
             var finalMetrics = storage.getMetrics();
             long finalReads = finalMetrics.get("read_operations").longValue();
             long finalBytes = finalMetrics.get("bytes_read").longValue();
 
-            assertThat(readMessage.getValue()).isEqualTo(42);
+            assertThat(readMessage.getInitialSeed()).isEqualTo(42);
             assertThat(finalReads).isEqualTo(initialReads + 1);
             assertThat(finalBytes).isGreaterThan(initialBytes);
         }
@@ -261,8 +260,7 @@ class FileSystemStorageResourceCompressionTest {
                     .build();
             
             // Act: Write metadata (will be compressed)
-            String key = runId + "/raw/metadata.pb";
-            StoragePath writtenPath = storage.writeMessage(key, metadata);
+            StoragePath writtenPath = storage.writeMetadata(metadata);
             
             // Assert: File exists with compression extension
             Path compressedFile = tempDir.resolve(writtenPath.asString());
@@ -296,16 +294,16 @@ class FileSystemStorageResourceCompressionTest {
             FileSystemStorageResource uncompressedStorage =
                 new FileSystemStorageResource("uncompressed", uncompressedConfig);
 
-            String key = "old-file.pb";
-            Int32Value originalMessage = Int32Value.of(12345);
+            String key = "runs/old-run/metadata.pb";
+            SimulationMetadata original = metadata("old-run", 12345);
 
-            uncompressedStorage.writeMessage(key, originalMessage);
+            uncompressedStorage.writeMetadata(original);
 
             // Act: Read back with same uncompressed storage
-            Int32Value readMessage = uncompressedStorage.readMessage(StoragePath.of(key), Int32Value.parser());
+            SimulationMetadata read = uncompressedStorage.readMessage(StoragePath.of(key), SimulationMetadata.parser());
 
             // Assert
-            assertThat(readMessage.getValue()).isEqualTo(originalMessage.getValue());
+            assertThat(read).isEqualTo(original);
 
             // Verify file doesn't have .zst extension
             Path file = tempDir.resolve(key);
@@ -323,10 +321,10 @@ class FileSystemStorageResourceCompressionTest {
             FileSystemStorageResource uncompressedStorage =
                 new FileSystemStorageResource("uncompressed", uncompressedConfig);
 
-            String key = "legacy-file.pb";
-            Int32Value originalMessage = Int32Value.of(67890);
+            String key = "runs/legacy-run/metadata.pb";
+            SimulationMetadata original = metadata("legacy-run", 67890);
 
-            uncompressedStorage.writeMessage(key, originalMessage);
+            uncompressedStorage.writeMetadata(original);
 
             // Act: Read with compressed storage (reading legacy uncompressed file)
             Config compressedConfig = ConfigFactory.parseString(String.format("""
@@ -340,10 +338,10 @@ class FileSystemStorageResourceCompressionTest {
             FileSystemStorageResource compressedStorage =
                 new FileSystemStorageResource("compressed", compressedConfig);
 
-            Int32Value readMessage = compressedStorage.readMessage(StoragePath.of(key), Int32Value.parser());
+            SimulationMetadata read = compressedStorage.readMessage(StoragePath.of(key), SimulationMetadata.parser());
 
             // Assert: Can read legacy file correctly
-            assertThat(readMessage.getValue()).isEqualTo(originalMessage.getValue());
+            assertThat(read).isEqualTo(original);
         }
     }
 
@@ -363,11 +361,10 @@ class FileSystemStorageResourceCompressionTest {
                 """, tempDir.toString().replace("\\", "\\\\")));
             FileSystemStorageResource storage = new FileSystemStorageResource("test", config);
 
-            String key = "test.pb";
-            Int32Value message = Int32Value.of(100);
+            String key = "runs/test-run/metadata.pb";
 
             // Act: Write
-            storage.writeMessage(key, message);
+            storage.writeMetadata(metadata("test-run", 100));
 
             // Assert: File has NO .zst extension
             Path file = tempDir.resolve(key);

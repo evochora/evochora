@@ -104,7 +104,7 @@ class AbstractBatchIndexerTest {
 
         // All tests use configured runIds — stub storage validation to pass
         lenient().when(mockStorage.findMetadataPath(any(String.class)))
-            .thenReturn(Optional.of(StoragePath.of("dummy/raw/metadata.pb")));
+            .thenReturn(Optional.of(StoragePath.of("runs/dummy/metadata.pb")));
 
         stubForEachChunk();
     }

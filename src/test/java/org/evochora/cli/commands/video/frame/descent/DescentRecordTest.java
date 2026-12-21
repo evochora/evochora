@@ -116,7 +116,7 @@ class DescentRecordTest {
             .addDeltas(DescentRunFixture.delta(10, "1:0@10,10 2:0@20,20 3:1@30,30#3^1"))
             .addDeltas(DescentRunFixture.delta(20, "1:0@10,10 3:1@30,30 4:3@40,40#4^3"))
             .build()));
-        run.paths.add(StoragePath.of("run/raw/batch_0_20.pb"));
+        run.paths.add(StoragePath.of("runs/run/batch_0_20.pb"));
         final Path file = directory.resolve("run.ancestry");
 
         scan(run, 15).write(file, RUN);

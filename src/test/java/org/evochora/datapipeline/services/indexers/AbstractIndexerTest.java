@@ -81,7 +81,7 @@ class AbstractIndexerTest {
     @Test
     void discoverRunId_withConfiguredRunId_returnsConfiguredId() throws InterruptedException, TimeoutException, IOException {
         when(mockStorage.findMetadataPath("test-run-configured"))
-            .thenReturn(Optional.of(StoragePath.of("test-run-configured/raw/metadata.pb")));
+            .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
 
         Config config = ConfigFactory.parseString("runId = \"test-run-configured\"");
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
@@ -158,7 +158,7 @@ class AbstractIndexerTest {
     @Test
     void run_callsIndexRunWithDiscoveredId() throws IOException {
         when(mockStorage.findMetadataPath("test-run-configured"))
-            .thenReturn(Optional.of(StoragePath.of("test-run-configured/raw/metadata.pb")));
+            .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
 
         Config config = ConfigFactory.parseString("runId = \"test-run-configured\"");
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
@@ -174,7 +174,7 @@ class AbstractIndexerTest {
     @Test
     void aStopDoesNotInterruptTheIndexerWhileItSetsItsSchema() throws Exception {
         when(mockStorage.findMetadataPath("test-run-configured"))
-            .thenReturn(Optional.of(StoragePath.of("test-run-configured/raw/metadata.pb")));
+            .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
         CountDownLatch schemaEntered = new CountDownLatch(1);
         CountDownLatch schemaReleased = new CountDownLatch(1);
         AtomicReference<String> duringSchema = new AtomicReference<>();
@@ -228,7 +228,7 @@ class AbstractIndexerTest {
     @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aStopDuringTheSchemaSetupEndsTheWaitThatFollows() throws Exception {
         when(mockStorage.findMetadataPath("test-run-configured"))
-            .thenReturn(Optional.of(StoragePath.of("test-run-configured/raw/metadata.pb")));
+            .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
         CountDownLatch schemaEntered = new CountDownLatch(1);
         CountDownLatch schemaReleased = new CountDownLatch(1);
         IResource database = mock(IResource.class, withSettings().extraInterfaces(ISchemaAwareDatabase.class));

@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -109,10 +108,9 @@ class MetadataIndexerIntegrationTest {
     void testMetadataIndexing_PostMortemMode() throws Exception {
         String runId = "20250101120000-" + UUID.randomUUID();
         SimulationMetadata metadata = createTestMetadata(runId);
-        String storageKey = runId + "/raw/metadata.pb";
         
         // Write metadata to storage (simulates MetadataPersistenceService)
-        testStorage.writeMessage(storageKey, metadata);
+        String storageKey = testStorage.writeMetadata(metadata).asString();
         
         // Send notification to topic (simulates MetadataPersistenceService)
         ResourceContext topicWriterContext = new ResourceContext("test-persistence", "topic", "topic-write", "metadata-topic", Collections.emptyMap());
@@ -180,11 +178,9 @@ class MetadataIndexerIntegrationTest {
                 .format(runInstant);
         String runId = timestamp + "-" + UUID.randomUUID();
         SimulationMetadata metadata = createTestMetadata(runId);
-        String storageKey = runId + "/raw/metadata.pb";
 
         // Write metadata to storage (simulates MetadataPersistenceService)
-        Files.createDirectories(tempStorageDir.resolve(runId));
-        testStorage.writeMessage(storageKey, metadata);
+        String storageKey = testStorage.writeMetadata(metadata).asString();
         
         // Send notification to topic (simulates MetadataPersistenceService)
         ResourceContext topicWriterContext = new ResourceContext("test-persistence", "topic", "topic-write", "metadata-topic", Collections.emptyMap());

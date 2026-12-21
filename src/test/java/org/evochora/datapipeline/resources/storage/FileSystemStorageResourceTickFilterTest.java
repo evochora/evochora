@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * These tests verify the new listBatchFiles overloads that support filtering
  * by tick range.
  */
-@Tag("unit")
+@Tag("integration")
 class FileSystemStorageResourceTickFilterTest {
 
     @TempDir
@@ -65,7 +65,7 @@ class FileSystemStorageResourceTickFilterTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(5000, 6000)).iterator());
 
         // List all batches starting from tick 100
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 100, 100L);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 100, 100L);
 
         assertEquals(3, result.getFilenames().size(), "Should find 3 batches >= tick 100");
         assertTrue(result.getFilenames().stream().anyMatch(f -> f.asString().contains("batch_0000000000000000100_")));
@@ -83,7 +83,7 @@ class FileSystemStorageResourceTickFilterTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(5000, 6000)).iterator());
 
         // List batches in range [100, 1000]
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 100, 100L, 1000L);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 100, 100L, 1000L);
 
         assertEquals(2, result.getFilenames().size(), "Should find 2 batches in range [100, 1000]");
         assertTrue(result.getFilenames().stream().anyMatch(f -> f.asString().contains("batch_0000000000000000100_")));
@@ -99,7 +99,7 @@ class FileSystemStorageResourceTickFilterTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(100, 200)).iterator());
 
         // List batches from tick 0
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 100, 0L);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 100, 0L);
 
         assertEquals(2, result.getFilenames().size(), "Should find all batches");
     }
@@ -111,7 +111,7 @@ class FileSystemStorageResourceTickFilterTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(100, 200)).iterator());
 
         // Request batches starting from much higher tick
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 100, 100000L);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 100, 100000L);
 
         assertEquals(0, result.getFilenames().size(), "Should find no batches");
         assertFalse(result.isTruncated());
@@ -127,7 +127,7 @@ class FileSystemStorageResourceTickFilterTest {
         }
 
         // Request only 3 batches starting from tick 0
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 3, 0L);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 3, 0L);
 
         assertEquals(3, result.getFilenames().size(), "Should respect maxResults limit");
         assertTrue(result.isTruncated(), "Should indicate more results available");
@@ -143,7 +143,7 @@ class FileSystemStorageResourceTickFilterTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(2000, 2099)).iterator());
 
         // Request range [1000, 1500]
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 100, 1000L, 1500L);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 100, 1000L, 1500L);
 
         assertEquals(2, result.getFilenames().size(), "Should find exactly 2 batches in range");
         assertTrue(result.getFilenames().stream().anyMatch(f -> f.asString().contains("batch_0000000000000001000_")));
@@ -157,7 +157,7 @@ class FileSystemStorageResourceTickFilterTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(100, 200)).iterator());
 
         // Use old method without tick filtering
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 100);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 100);
 
         assertEquals(2, result.getFilenames().size(), "Old method should still work");
         assertFalse(result.isTruncated());
@@ -169,7 +169,7 @@ class FileSystemStorageResourceTickFilterTest {
         long tick = storage.parseBatchStartTick("batch_0000000000000001234_0000000000000005678.pb.zst");
         assertEquals(1234, tick, "Should parse start tick correctly");
 
-        tick = storage.parseBatchStartTick("sim123/raw/000/001/batch_0000000000000000000_0000000000000000999.pb");
+        tick = storage.parseBatchStartTick("runs/sim123/000/001/batch_0000000000000000000_0000000000000000999.pb");
         assertEquals(0, tick, "Should parse start tick from path");
 
         tick = storage.parseBatchStartTick("not_a_batch_file.pb");
@@ -182,7 +182,7 @@ class FileSystemStorageResourceTickFilterTest {
         long tick = storage.parseBatchEndTick("batch_0000000000000001234_0000000000000005678.pb.zst");
         assertEquals(5678, tick, "Should parse end tick correctly");
 
-        tick = storage.parseBatchEndTick("sim123/raw/000/001/batch_0000000000000000000_0000000000000000999.pb");
+        tick = storage.parseBatchEndTick("runs/sim123/000/001/batch_0000000000000000000_0000000000000000999.pb");
         assertEquals(999, tick, "Should parse end tick from path");
 
         tick = storage.parseBatchEndTick("not_a_batch_file.pb");
@@ -193,7 +193,7 @@ class FileSystemStorageResourceTickFilterTest {
     void testListBatchFiles_InvalidTickRange() {
         // Test validation: endTick < startTick
         assertThrows(IllegalArgumentException.class, () -> {
-            storage.listBatchFiles("test-sim/", null, 100, 1000L, 500L);
+            storage.listBatchFiles("test-sim", null, 100, 1000L, 500L);
         }, "Should reject invalid tick range");
     }
 
@@ -201,7 +201,7 @@ class FileSystemStorageResourceTickFilterTest {
     void testListBatchFiles_NegativeStartTick() {
         // Test validation: negative startTick
         assertThrows(IllegalArgumentException.class, () -> {
-            storage.listBatchFiles("test-sim/", null, 100, -1L);
+            storage.listBatchFiles("test-sim", null, 100, -1L);
         }, "Should reject negative start tick");
     }
 }

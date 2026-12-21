@@ -148,7 +148,6 @@ class RunLookupTest {
         Files.createDirectories(storageDir);
         FileSystemStorageResource storage = new FileSystemStorageResource("tick-storage",
             ConfigFactory.parseString("rootDirectory = " + ConfigUtil.quoteString(storageDir.toAbsolutePath().toString())));
-        storage.writeMessage(runId + "/raw/metadata.pb",
-            SimulationMetadata.newBuilder().setSimulationRunId(runId).build());
+        storage.writeMetadata(SimulationMetadata.newBuilder().setSimulationRunId(runId).build());
     }
 }

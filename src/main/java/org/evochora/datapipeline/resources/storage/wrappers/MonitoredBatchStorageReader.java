@@ -82,19 +82,19 @@ public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, I
     }
 
     @Override
-    public BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults,
+    public BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults,
                                                long startTick, long endTick, SortOrder sortOrder) throws IOException {
-        return delegate.listBatchFiles(prefix, continuationToken, maxResults, startTick, endTick, sortOrder);
+        return delegate.listBatchFiles(runId, continuationToken, maxResults, startTick, endTick, sortOrder);
     }
 
     @Override
-    public java.util.Optional<StoragePath> findLastBatchFile(String runIdPrefix) throws IOException {
-        return delegate.findLastBatchFile(runIdPrefix);
+    public java.util.Optional<StoragePath> findLastBatchFile(String runId) throws IOException {
+        return delegate.findLastBatchFile(runId);
     }
 
     @Override
-    public java.util.Optional<StoragePath> findBatchFileContaining(String runIdPrefix, long tick) throws IOException {
-        return delegate.findBatchFileContaining(runIdPrefix, tick);
+    public java.util.Optional<StoragePath> findBatchFileContaining(String runId, long tick) throws IOException {
+        return delegate.findBatchFileContaining(runId, tick);
     }
 
     /**

@@ -4,6 +4,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
+import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -67,6 +68,34 @@ class MonitoredStorageWriterTest {
         Map<String, Number> metrics = monitoredWriter.getMetrics();
         assertEquals(1L, metrics.get("batches_written").longValue());
         assertEquals(expectedBytes, metrics.get("bytes_written").longValue());
+    }
+
+    @Test
+    void testMetadataWriteCountedAsOneMessage() throws IOException {
+        SimulationMetadata metadata = SimulationMetadata.newBuilder()
+                .setSimulationRunId("test-sim").setInitialSeed(42).build();
+        StoragePath path = StoragePath.of("runs/test-sim/metadata.pb");
+        when(mockDelegate.writeMetadata(metadata)).thenReturn(path);
+
+        assertEquals(path, monitoredWriter.writeMetadata(metadata));
+
+        Map<String, Number> metrics = monitoredWriter.getMetrics();
+        assertEquals(1L, metrics.get("messages_written").longValue());
+        assertEquals((long) metadata.getSerializedSize(), metrics.get("bytes_written").longValue());
+        assertEquals(0L, metrics.get("batches_written").longValue());
+        assertEquals(0L, metrics.get("chunks_written").longValue());
+    }
+
+    @Test
+    void testErrorMetricTrackedOnFailedMetadataWrite() throws IOException {
+        SimulationMetadata metadata = SimulationMetadata.newBuilder().setSimulationRunId("test-sim").build();
+        when(mockDelegate.writeMetadata(metadata)).thenThrow(new IOException("Storage failure"));
+
+        assertThrows(IOException.class, () -> monitoredWriter.writeMetadata(metadata));
+
+        Map<String, Number> metrics = monitoredWriter.getMetrics();
+        assertEquals(1L, metrics.get("write_errors").longValue());
+        assertEquals(0L, metrics.get("messages_written").longValue());
     }
 
     @Test

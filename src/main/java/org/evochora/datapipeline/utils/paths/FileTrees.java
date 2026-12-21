@@ -48,6 +48,23 @@ public final class FileTrees {
     }
 
     /**
+     * The regular files directly in a directory, without those in the directories below it.
+     * <p>
+     * Symbolic links are followed as {@link #regularFilesUnder} follows them, and an entry that is
+     * gone by the time its attributes are read is skipped, as is a directory that does not exist;
+     * any other failure is thrown.
+     *
+     * @param dir the directory to read
+     * @return the regular files in it, in no particular order
+     * @throws IOException if the directory cannot be read for another reason than a file disappearing
+     */
+    public static List<Path> regularFilesIn(Path dir) throws IOException {
+        RegularFiles visitor = new RegularFiles();
+        Files.walkFileTree(dir, EnumSet.of(FileVisitOption.FOLLOW_LINKS), 1, visitor);
+        return visitor.files;
+    }
+
+    /**
      * Collects the regular files of a walk, passing over an entry that is gone when the walk looks
      * at it.
      */

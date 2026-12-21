@@ -22,6 +22,12 @@ import java.util.Optional;
  * <p>
  * Storage configuration (folder structure, compression) is transparent to callers.
  * <p>
+ * <strong>Runs:</strong> A caller asks for the data of a run by its run id. Where the storage keeps
+ * a run is its own concern: a {@link StoragePath} it answers with is handed back unchanged and
+ * never built or taken apart by a caller. Every method that takes a run id rejects one that is
+ * {@code null}, empty or holds a {@code /} with an {@link IllegalArgumentException} that names the
+ * value, so that a call passing anything else than a run id fails instead of finding nothing.
+ * <p>
  * <strong>Thread Safety:</strong> All methods are thread-safe. Multiple services can read
  * concurrently without coordination.
  * <p>
@@ -67,7 +73,7 @@ public interface IBatchStorageRead extends IResource {
         /**
          * Sort batch files by tick number in descending order (newest first).
          * <p>
-         * A descending listing reads every batch file name under the prefix before it returns,
+         * A descending listing reads every batch file name of the run before it returns,
          * so its cost grows with the run - see
          * {@link #listBatchFiles(String, String, int, SortOrder)}.
          */
@@ -119,12 +125,12 @@ public interface IBatchStorageRead extends IResource {
     <T extends MessageLite> T readMessage(StoragePath path, Parser<T> parser) throws IOException;
 
     /**
-     * Finds the metadata file path for a given simulation run ID.
+     * Finds the path of the metadata of a given simulation run ID.
      * <p>
-     * This method searches for metadata files matching the pattern {@code {runId}/raw/metadata.pb}
-     * and returns the physical storage path, including compression extensions if present.
-     * The method is compression-transparent and will find both uncompressed ({@code metadata.pb})
-     * and compressed variants ({@code metadata.pb.zst}, etc.).
+     * This method finds the metadata that {@link IBatchStorageWrite#writeMetadata} wrote for the run
+     * and returns its physical storage path, including compression extensions if present.
+     * The method is compression-transparent and finds the metadata whether it was written
+     * compressed or not.
      * <p>
      * This method is designed for cold-path scenarios where metadata needs to be read
      * after the simulation and persistence services have finished running, without requiring
@@ -141,10 +147,10 @@ public interface IBatchStorageRead extends IResource {
      * }
      * </pre>
      *
-     * @param runId The simulation run ID (must not be null)
+     * @param runId The simulation run ID
      * @return Optional containing the physical storage path if found, empty otherwise
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If runId is null
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}
      */
     Optional<StoragePath> findMetadataPath(String runId) throws IOException;
 
@@ -152,10 +158,10 @@ public interface IBatchStorageRead extends IResource {
      * Lists batch files within a tick range with pagination and configurable sort order.
      * <p>
      * This is the single primitive listing operation. All convenience overloads delegate here.
-     * Returns batch files where the batch start tick falls within [{@code startTick}, {@code endTick}].
+     * Returns the batch files of one run where the batch start tick falls within
+     * [{@code startTick}, {@code endTick}].
      * <p>
-     * Only files matching the pattern "batch_*" are returned. The search is recursive through
-     * the hierarchical folder structure.
+     * Only batch files are returned, those of every folder the run's batches are kept in.
      * <p>
      * <strong>Sentinel values for "no filter":</strong>
      * <ul>
@@ -163,7 +169,7 @@ public interface IBatchStorageRead extends IResource {
      *   <li>{@code endTick = Long.MAX_VALUE} — no upper bound</li>
      * </ul>
      *
-     * @param prefix Filter prefix (e.g., "sim123/" for specific simulation, "" for all)
+     * @param runId The simulation run ID whose batch files are listed
      * @param continuationToken Token from previous call, or null for first page
      * @param maxResults Maximum files to return per page (must be &gt; 0)
      * @param startTick Minimum start tick (inclusive), 0 for no lower bound
@@ -171,37 +177,39 @@ public interface IBatchStorageRead extends IResource {
      * @param sortOrder Sort order for results ({@link SortOrder#ASCENDING} or {@link SortOrder#DESCENDING})
      * @return Paginated result with filenames and continuation token
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If prefix is null, sortOrder is null, startTick &lt; 0,
-     *         endTick &lt; startTick, or maxResults &le; 0
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}, sortOrder is
+     *         null, startTick &lt; 0, endTick &lt; startTick, or maxResults &le; 0
      */
-    BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults,
+    BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults,
                                        long startTick, long endTick, SortOrder sortOrder) throws IOException;
 
     /**
-     * Convenience overload: lists all batch files with pagination, sorted ascending.
+     * Convenience overload: lists all batch files of a run with pagination, sorted ascending.
      * <p>
      * Delegates to {@link #listBatchFiles(String, String, int, long, long, SortOrder)}
      * with no tick filtering and ascending sort order.
      *
-     * @param prefix Filter prefix (e.g., "sim123/" for specific simulation, "" for all)
+     * @param runId The simulation run ID whose batch files are listed
      * @param continuationToken Token from previous call, or null for first page
      * @param maxResults Maximum files to return per page (must be &gt; 0)
      * @return Paginated result with filenames and continuation token
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If prefix is null or maxResults &le; 0
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}, or
+     *         maxResults &le; 0
      */
-    default BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults) throws IOException {
-        return listBatchFiles(prefix, continuationToken, maxResults, 0, Long.MAX_VALUE, SortOrder.ASCENDING);
+    default BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults) throws IOException {
+        return listBatchFiles(runId, continuationToken, maxResults, 0, Long.MAX_VALUE, SortOrder.ASCENDING);
     }
 
     /**
-     * Convenience overload: lists all batch files with pagination and configurable sort order.
+     * Convenience overload: lists all batch files of a run with pagination and configurable sort
+     * order.
      * <p>
      * Delegates to {@link #listBatchFiles(String, String, int, long, long, SortOrder)}
      * with no tick filtering.
      * <p>
-     * <strong>The price of {@link SortOrder#DESCENDING}:</strong> it lists every batch file under
-     * the prefix before it returns, because the listing primitive delivers ascending only, so the
+     * <strong>The price of {@link SortOrder#DESCENDING}:</strong> it lists every batch file of
+     * the run before it returns, because the listing primitive delivers ascending only, so the
      * last files can only be known after all of them were seen. The names are fetched page by
      * page, and a backend that walks the whole run for every page, as the file system does,
      * walks it once per thousand files: hundreds of walks over hundreds of thousands of names for
@@ -210,61 +218,64 @@ public interface IBatchStorageRead extends IResource {
      * file use {@link #findLastBatchFile}, which descends the folder tree instead, and for the
      * file covering one tick {@link #findBatchFileContaining}.
      *
-     * @param prefix Filter prefix (e.g., "sim123/" for specific simulation, "" for all)
+     * @param runId The simulation run ID whose batch files are listed
      * @param continuationToken Token from previous call, or null for first page
      * @param maxResults Maximum files to return per page (must be &gt; 0)
      * @param sortOrder Sort order for results ({@link SortOrder#ASCENDING} or {@link SortOrder#DESCENDING})
      * @return Paginated result with filenames and continuation token
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If prefix is null, sortOrder is null, or maxResults &le; 0
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}, sortOrder is
+     *         null, or maxResults &le; 0
      */
-    default BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults,
+    default BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults,
                                                SortOrder sortOrder) throws IOException {
-        return listBatchFiles(prefix, continuationToken, maxResults, 0, Long.MAX_VALUE, sortOrder);
+        return listBatchFiles(runId, continuationToken, maxResults, 0, Long.MAX_VALUE, sortOrder);
     }
 
     /**
-     * Convenience overload: lists batch files starting from a specific tick, sorted ascending.
+     * Convenience overload: lists the batch files of a run starting from a specific tick, sorted
+     * ascending.
      * <p>
      * Delegates to {@link #listBatchFiles(String, String, int, long, long, SortOrder)}
      * with no upper tick bound and ascending sort order.
      *
-     * @param prefix Filter prefix (e.g., "sim123/" for specific simulation)
+     * @param runId The simulation run ID whose batch files are listed
      * @param continuationToken Token from previous call, or null for first page
      * @param maxResults Maximum files to return per page (must be &gt; 0)
      * @param startTick Minimum start tick (inclusive)
      * @return Paginated result with matching batch filenames, sorted by start tick
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If prefix is null, startTick &lt; 0, or maxResults &le; 0
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}, startTick
+     *         &lt; 0, or maxResults &le; 0
      */
-    default BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults,
+    default BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults,
                                                long startTick) throws IOException {
-        return listBatchFiles(prefix, continuationToken, maxResults, startTick, Long.MAX_VALUE, SortOrder.ASCENDING);
+        return listBatchFiles(runId, continuationToken, maxResults, startTick, Long.MAX_VALUE, SortOrder.ASCENDING);
     }
 
     /**
-     * Convenience overload: lists batch files within a tick range, sorted ascending.
+     * Convenience overload: lists the batch files of a run within a tick range, sorted ascending.
      * <p>
      * Delegates to {@link #listBatchFiles(String, String, int, long, long, SortOrder)}
      * with ascending sort order.
      *
-     * @param prefix Filter prefix (e.g., "sim123/" for specific simulation)
+     * @param runId The simulation run ID whose batch files are listed
      * @param continuationToken Token from previous call, or null for first page
      * @param maxResults Maximum files to return per page (must be &gt; 0)
      * @param startTick Minimum start tick (inclusive)
      * @param endTick Maximum start tick (inclusive)
      * @return Paginated result with matching batch filenames, sorted by start tick
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If prefix is null, startTick &lt; 0, endTick &lt; startTick,
-     *         or maxResults &le; 0
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}, startTick
+     *         &lt; 0, endTick &lt; startTick, or maxResults &le; 0
      */
-    default BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults,
+    default BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults,
                                                long startTick, long endTick) throws IOException {
-        return listBatchFiles(prefix, continuationToken, maxResults, startTick, endTick, SortOrder.ASCENDING);
+        return listBatchFiles(runId, continuationToken, maxResults, startTick, endTick, SortOrder.ASCENDING);
     }
 
     /**
-     * Finds the last (most recent by tick number) batch file for a given run prefix.
+     * Finds the last (most recent by tick number) batch file of a given run.
      * <p>
      * An implementation finds it without reading the names of all batch files of the run, so
      * that the cost does not grow with the length of the run.
@@ -274,7 +285,7 @@ public interface IBatchStorageRead extends IResource {
      * <p>
      * <strong>Example usage (SnapshotLoader finding last batch for resume):</strong>
      * <pre>
-     * Optional&lt;StoragePath&gt; lastBatch = storage.findLastBatchFile("sim123/raw/");
+     * Optional&lt;StoragePath&gt; lastBatch = storage.findLastBatchFile(runId);
      * if (lastBatch.isPresent()) {
      *     TickData[] last = new TickData[1];
      *     storage.forEachChunk(lastBatch.get(), ChunkFieldFilter.SNAPSHOT_ONLY,
@@ -283,15 +294,15 @@ public interface IBatchStorageRead extends IResource {
      * }
      * </pre>
      *
-     * @param runIdPrefix The run prefix to search (e.g., "runId/raw/")
+     * @param runId The simulation run ID whose last batch file is searched
      * @return Optional containing the path to the last batch file, or empty if no batches exist
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If runIdPrefix is null
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}
      */
-    Optional<StoragePath> findLastBatchFile(String runIdPrefix) throws IOException;
+    Optional<StoragePath> findLastBatchFile(String runId) throws IOException;
 
     /**
-     * Finds the batch file whose tick range covers the given tick.
+     * Finds the batch file of a run whose tick range covers the given tick.
      * <p>
      * A batch file's range begins at its first tick and ends before the first tick of the file
      * that follows it. Not every tick in it is recorded - a run records only the ticks it samples -
@@ -313,14 +324,15 @@ public interface IBatchStorageRead extends IResource {
      * <strong>Primary use case:</strong> reading one recorded tick, and loading the chunk
      * snapshot a run is continued from when the continuation starts at a chosen tick.
      *
-     * @param runIdPrefix The run prefix to search (e.g., "runId/raw/")
+     * @param runId The simulation run ID whose batch file is searched
      * @param tick The tick the batch file must cover
      * @return Optional containing the path to the covering batch file, empty if no file begins at or
      *         before the tick
      * @throws IOException If storage access fails
-     * @throws IllegalArgumentException If runIdPrefix is null or tick is negative
+     * @throws IllegalArgumentException If runId is null, empty or holds a {@code /}, or tick is
+     *         negative
      */
-    Optional<StoragePath> findBatchFileContaining(String runIdPrefix, long tick) throws IOException;
+    Optional<StoragePath> findBatchFileContaining(String runId, long tick) throws IOException;
 
     /**
      * Streams raw chunk bytes from a batch file one at a time.

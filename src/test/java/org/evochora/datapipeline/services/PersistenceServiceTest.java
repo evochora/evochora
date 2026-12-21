@@ -454,7 +454,7 @@ class PersistenceServiceTest {
             .thenReturn(emptyBatch());
         when(mockStorage.writeChunkBatchStreaming(any()))
             .thenReturn(new StreamingWriteResult(
-                StoragePath.of("run-123/raw/batch_0000000000000000000_0000000000000000099.pb"),
+                StoragePath.of("runs/run-123/batch_0000000000000000000_0000000000000000099.pb"),
                 "run-123", 0L, 99L, 100, 100, 4096L));
 
         service.start();
@@ -465,7 +465,7 @@ class PersistenceServiceTest {
         verify(mockStorage).writeChunkBatchStreaming(any());
         verify(mockBatchTopic).send(argThat(notification ->
             notification.getSimulationRunId().equals("run-123") &&
-            notification.getStoragePath().equals("run-123/raw/batch_0000000000000000000_0000000000000000099.pb") &&
+            notification.getStoragePath().equals("runs/run-123/batch_0000000000000000000_0000000000000000099.pb") &&
             notification.getTickStart() == 0 &&
             notification.getTickEnd() == 99 &&
             notification.getWrittenAtMs() > 0
@@ -488,7 +488,7 @@ class PersistenceServiceTest {
             .thenReturn(emptyBatch());
         when(mockStorage.writeChunkBatchStreaming(any()))
             .thenReturn(new StreamingWriteResult(
-                StoragePath.of("run-abc-def/raw/batch_0000000000000001000_0000000000000001099.pb"),
+                StoragePath.of("runs/run-abc-def/batch_0000000000000001000_0000000000000001099.pb"),
                 "run-abc-def", 1000L, 1099L, 100, 100, 4096L));
 
         service.start();
@@ -500,7 +500,7 @@ class PersistenceServiceTest {
 
         verify(mockBatchTopic).send(argThat(notification -> {
             assertEquals("run-abc-def", notification.getSimulationRunId());
-            assertEquals("run-abc-def/raw/batch_0000000000000001000_0000000000000001099.pb", notification.getStoragePath());
+            assertEquals("runs/run-abc-def/batch_0000000000000001000_0000000000000001099.pb", notification.getStoragePath());
             assertEquals(1000, notification.getTickStart());
             assertEquals(1099, notification.getTickEnd());
             assertTrue(notification.getWrittenAtMs() >= beforeWrite);
@@ -549,7 +549,7 @@ class PersistenceServiceTest {
             .thenReturn(emptyBatch());
         when(mockStorage.writeChunkBatchStreaming(any()))
             .thenReturn(new StreamingWriteResult(
-                StoragePath.of("run-123/raw/batch.pb"), "run-123", 0L, 99L, 100, 100, 4096L));
+                StoragePath.of("runs/run-123/batch.pb"), "run-123", 0L, 99L, 100, 100, 4096L));
 
         // Topic send throws InterruptedException → service stops, no commit
         doThrow(new InterruptedException("Topic unavailable"))
@@ -585,7 +585,7 @@ class PersistenceServiceTest {
             .thenThrow(new InterruptedException("Test shutdown"));
         when(mockStorage.writeChunkBatchStreaming(any()))
             .thenReturn(new StreamingWriteResult(
-                StoragePath.of("run-123/raw/batch.pb"), "run-123", 0L, 99L, 100, 100, 4096L));
+                StoragePath.of("runs/run-123/batch.pb"), "run-123", 0L, 99L, 100, 100, 4096L));
         doThrow(new RuntimeException("Topic unavailable"))
             .when(mockBatchTopic).send(any(BatchInfo.class));
 

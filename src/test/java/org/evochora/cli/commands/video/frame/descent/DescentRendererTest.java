@@ -143,7 +143,7 @@ class DescentRendererTest {
             .addDeltas(DescentRunFixture.delta(10, TICKS[1]))
             .addDeltas(DescentRunFixture.delta(20, TICKS[2]))
             .build()));
-        run.paths.add(StoragePath.of("run/raw/batch_0_20.pb"));
+        run.paths.add(StoragePath.of("runs/run/batch_0_20.pb"));
         renderer.prepare(run.storage(), run.paths, "run", 15, 20, 5);
 
         renderer.applySnapshotState(DescentRunFixture.snapshot(0, TICKS[0]));

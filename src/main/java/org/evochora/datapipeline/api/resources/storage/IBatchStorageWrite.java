@@ -1,6 +1,6 @@
 package org.evochora.datapipeline.api.resources.storage;
 
-import com.google.protobuf.MessageLite;
+import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
 
@@ -16,7 +16,7 @@ import java.util.Iterator;
  * <ul>
  *   <li>Hierarchical folder organization based on tick ranges</li>
  *   <li>Atomic batch writes with compression</li>
- *   <li>Single-message writes for metadata and configuration files</li>
+ *   <li>The write of a run's metadata</li>
  * </ul>
  * <p>
  * Storage configuration (folder structure, compression) is transparent to callers.
@@ -31,39 +31,32 @@ import java.util.Iterator;
 public interface IBatchStorageWrite extends IResource {
 
     /**
-     * Writes a single protobuf message to storage at the specified key.
+     * Writes the metadata of the run the message names.
      * <p>
-     * This method is designed for non-batch data like metadata, configurations, or
-     * checkpoint files that need to be part of the simulation run but aren't tick data.
-     * <p>
-     * The message is:
+     * The run is the one {@link SimulationMetadata#getSimulationRunId()} names. The metadata is:
      * <ul>
      *   <li>Written as a length-delimited protobuf message</li>
      *   <li>Compressed according to storage configuration</li>
-     *   <li>Stored at the exact key path provided (e.g., "{simulationRunId}/raw/metadata.pb")</li>
-     *   <li>Atomically committed (temp file → final file)</li>
+     *   <li>Atomically committed: a reader finds the complete message or none</li>
+     *   <li>Found again by {@link IBatchStorageRead#findMetadataPath(String)} with the same run id</li>
      * </ul>
      * <p>
-     * The returned {@link StoragePath} represents the physical path including compression
-     * extension. This path can be passed directly to {@link IBatchStorageRead#readMessage(StoragePath, com.google.protobuf.Parser)}
-     * for reading.
+     * The returned {@link StoragePath} can be passed directly to
+     * {@link IBatchStorageRead#readMessage(StoragePath, com.google.protobuf.Parser)} for reading.
      * <p>
      * <strong>Example usage (MetadataPersistenceService):</strong>
      * <pre>
-     * SimulationMetadata metadata = buildMetadata();
-     * String key = simulationRunId + "/raw/metadata.pb";
-     * StoragePath path = storage.writeMessage(key, metadata);
-     * log.info("Wrote metadata to {}", path);
+     * StoragePath path = storage.writeMetadata(metadata);
+     * log.debug("Wrote metadata of run {} to {}", metadata.getSimulationRunId(), path);
      * </pre>
      *
-     * @param key The storage key (relative path without compression extension, e.g., "sim-123/raw/metadata.pb")
-     * @param message The protobuf message to write
-     * @param <T> The protobuf message type
-     * @return The physical storage path where message was written (includes compression extension)
+     * @param metadata The metadata to write; it must name its run
+     * @return The path the metadata was written to, to be handed back unchanged
      * @throws IOException If write fails
-     * @throws IllegalArgumentException If key is null/empty or message is null
+     * @throws IllegalArgumentException If metadata is null, or its run id is empty or holds a
+     *         {@code /}
      */
-    <T extends MessageLite> StoragePath writeMessage(String key, T message) throws IOException;
+    StoragePath writeMetadata(SimulationMetadata metadata) throws IOException;
 
     /**
      * Writes chunks from an iterator to storage, streaming one chunk at a time.
@@ -95,7 +88,8 @@ public interface IBatchStorageWrite extends IResource {
      * @param chunks iterator over tick data chunks (must have at least one element)
      * @return result containing storage path, tick range, chunk count, and bytes written
      * @throws IOException if the write fails (temp file is cleaned up)
-     * @throws IllegalArgumentException if the iterator is null or empty
+     * @throws IllegalArgumentException if the iterator is null or empty, or the run id the first
+     *         chunk names is empty or holds a {@code /}
      */
     StreamingWriteResult writeChunkBatchStreaming(Iterator<TickDataChunk> chunks) throws IOException;
 

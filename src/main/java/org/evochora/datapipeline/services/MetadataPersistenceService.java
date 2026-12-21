@@ -54,8 +54,9 @@ import com.typesafe.config.Config;
  * wait between two attempts in {@link ShutdownPhase#WAITING}, so that a stop ends the wait at
  * once. A stopped service leaves the metadata message in its input queue.
  * <p>
- * <strong>Storage Pattern:</strong> Writes metadata to <code>{simulationRunId}/raw/metadata.pb</code>
- * in the same directory as tick data batches for easy correlation.
+ * <strong>Storage:</strong> The metadata is written with {@link IBatchStorageWrite#writeMetadata}, which
+ * keeps it with the run it names; the path the storage answers with is the one the topic
+ * notification carries.
  * <p>
  * <strong>Thread Safety:</strong> Runs in its own thread. No synchronization needed.
  * Service terminates after processing the single message.
@@ -221,14 +222,12 @@ public class MetadataPersistenceService extends AbstractService {
                     return;
                 }
 
-                // Generate storage key: {simulationRunId}/raw/metadata.pb
                 String simulationRunId = metadata.getSimulationRunId();
-                String key = simulationRunId + "/raw/metadata.pb";
 
                 // Write metadata with retry logic, then commit
                 setShutdownPhase(ShutdownPhase.PROCESSING);
                 try {
-                    writeMetadataWithRetry(key, metadata);
+                    writeMetadataWithRetry(metadata);
                     batch.commit();
                 } finally {
                     setShutdownPhase(ShutdownPhase.WAITING);
@@ -250,12 +249,11 @@ public class MetadataPersistenceService extends AbstractService {
      * Called in {@link ShutdownPhase#PROCESSING}. The wait between two attempts runs in
      * {@link ShutdownPhase#WAITING}; the method returns in PROCESSING.
      *
-     * @param key storage key for the metadata file
      * @param metadata the simulation metadata to persist
      * @throws InterruptedException if interrupted during an attempt, the wait between two attempts,
      *                              or while sending the topic notification
      */
-    private void writeMetadataWithRetry(String key, SimulationMetadata metadata) throws InterruptedException {
+    private void writeMetadataWithRetry(SimulationMetadata metadata) throws InterruptedException {
         String runId = metadata.getSimulationRunId();
         int failures = 0;
         int backoff = retryBackoffMs;
@@ -263,7 +261,7 @@ public class MetadataPersistenceService extends AbstractService {
         while (true) {
             StoragePath storagePath;
             try {
-                storagePath = writeMetadata(key, metadata);
+                storagePath = writeMetadata(metadata);
             } catch (IOException e) {
                 if (CauseChain.isInterruptInduced(e)) {
                     log.debug("Interrupted while writing metadata of run {}", runId);
@@ -274,13 +272,13 @@ public class MetadataPersistenceService extends AbstractService {
                     log.warn("Metadata of run {} could not be written and is tried again; until then the run cannot be resumed or forked and is not indexed: {}",
                         runId, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
                     recordError("METADATA_WRITE_FAILED", "Metadata could not be written, trying again",
-                        "Key: " + key + ", Error: " + CauseChain.messages(e));
+                        "Run: " + runId + ", Error: " + CauseChain.messages(e));
                 } else {
-                    log.debug("Failed to write metadata {} (failure {}): {}, retrying in {}ms",
-                        key, failures, CauseChain.messages(e), backoff);
+                    log.debug("Failed to write metadata of run {} (failure {}): {}, retrying in {}ms",
+                        runId, failures, CauseChain.messages(e), backoff);
                 }
                 if (dlq != null && failures > maxRetries) {
-                    giveUp(key, metadata, e);
+                    giveUp(metadata, e);
                     return;
                 }
                 waitBeforeNextAttempt(backoff, runId);
@@ -316,18 +314,18 @@ public class MetadataPersistenceService extends AbstractService {
      *
      * @throws InterruptedException if the service is stopped while the dead letter queue is waited for
      *
-     * @param key storage key for the metadata file
      * @param metadata the metadata that could not be written
      * @param lastException the failure of the last attempt
      */
-    private void giveUp(String key, SimulationMetadata metadata, Exception lastException) throws InterruptedException {
+    private void giveUp(SimulationMetadata metadata, Exception lastException) throws InterruptedException {
         sendToDLQ(metadata, lastException.getMessage(), lastException);
         log.warn("Metadata of run {} given up after {} retries and moved to the dead letter queue",
             metadata.getSimulationRunId(), maxRetries);
         recordError(
             "METADATA_MOVED_TO_DLQ",
             "Metadata given up and moved to the dead letter queue",
-            String.format("Key: %s, Retries: %d, Exception: %s", key, maxRetries, lastException.getMessage())
+            String.format("Run: %s, Retries: %d, Exception: %s", metadata.getSimulationRunId(), maxRetries,
+                lastException.getMessage())
         );
         metadataFailed.incrementAndGet();
     }
@@ -345,7 +343,6 @@ public class MetadataPersistenceService extends AbstractService {
             throws InterruptedException {
         String simulationRunId = metadata.getSimulationRunId() != null ?
             metadata.getSimulationRunId() : "UNKNOWN";
-        String storageKey = simulationRunId + "/raw/metadata.pb";
 
         // Build stack trace
         List<String> stackTraceLines = new ArrayList<>();
@@ -372,7 +369,6 @@ public class MetadataPersistenceService extends AbstractService {
             .putMetadata("simulationRunId", simulationRunId)
             .putMetadata("initialSeed", String.valueOf(metadata.getInitialSeed()))
             .putMetadata("startTimeMs", String.valueOf(metadata.getStartTimeMs()))
-            .putMetadata("storageKey", storageKey)
             .putMetadata("exceptionType", exception != null ? exception.getClass().getName() : "Unknown")
             .build();
 
@@ -402,7 +398,7 @@ public class MetadataPersistenceService extends AbstractService {
     /**
      * Performs a single attempt to write metadata to storage.
      * <p>
-     * Uses the storage abstraction's writeMessage() method, which:
+     * Uses the storage abstraction's writeMetadata() method, which:
      * <ul>
      *   <li>Works with any storage backend (local filesystem, cloud storage, etc.)</li>
      *   <li>Handles compression automatically based on storage configuration</li>
@@ -410,13 +406,12 @@ public class MetadataPersistenceService extends AbstractService {
      *   <li>Performs atomic write (temp file → final file)</li>
      * </ul>
      *
-     * @param key storage key for the metadata file (logical path without compression)
      * @param metadata the simulation metadata to persist
      * @return the physical storage path where metadata was written (includes compression extension)
      * @throws IOException if write operation fails
      */
-    private StoragePath writeMetadata(String key, SimulationMetadata metadata) throws IOException {
-        return storage.writeMessage(key, metadata);
+    private StoragePath writeMetadata(SimulationMetadata metadata) throws IOException {
+        return storage.writeMetadata(metadata);
     }
 
     /**

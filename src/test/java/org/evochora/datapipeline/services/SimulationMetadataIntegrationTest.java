@@ -88,7 +88,7 @@ class SimulationMetadataIntegrationTest {
         Path metadataFile = findMetadataFile(tempStorageDir);
         assertNotNull(metadataFile, "Metadata file should exist");
 
-        // Verify file naming convention: {simulationRunId}/raw/metadata.pb
+        // Verify file naming convention: runs/{simulationRunId}/metadata.pb
         assertTrue(metadataFile.getFileName().toString().equals("metadata.pb"));
 
         // Verify file is readable and contains valid SimulationMetadata
@@ -116,9 +116,9 @@ class SimulationMetadataIntegrationTest {
                 if (found == null) {
                     return false;
                 }
-                Path rawDir = found.getParent();
+                Path runDir = found.getParent();
                 // In this config, 100 ticks are produced with sampling 10 = 10 ticks total.
-                boolean ticksAreReadable = readAllTicksFromBatches(rawDir).size() >= 10;
+                boolean ticksAreReadable = readAllTicksFromBatches(runDir).size() >= 10;
                 if (ticksAreReadable) {
                     metadataHolder[0] = found;
                 }
@@ -130,11 +130,11 @@ class SimulationMetadataIntegrationTest {
         SimulationMetadata metadata = readMetadataFile(metadataFile);
 
         // Verify metadata and tick data are in the same directory (same simulationRunId)
-        // New structure: {runId}/raw/metadata.pb, so parent.parent = {runId}
+        // Structure: runs/{runId}/metadata.pb, so parent = {runId}
         String simulationRunId = metadata.getSimulationRunId();
-        Path rawDir = metadataFile.getParent();  // {runId}/raw/
-        Path simulationDir = rawDir.getParent();  // {runId}/
+        Path simulationDir = metadataFile.getParent();  // runs/{runId}/
         assertTrue(simulationDir.getFileName().toString().equals(simulationRunId));
+        assertTrue(simulationDir.getParent().getFileName().toString().equals("runs"));
         // Note: The await condition already verified that batch files exist and are readable.
         // No redundant assertion needed here - await guarantees the condition was met.
     }
@@ -408,11 +408,15 @@ class SimulationMetadataIntegrationTest {
             return null;
         }
 
-        // New structure: {runId}/raw/metadata.pb
-        try (Stream<Path> simulationDirs = Files.list(storageRoot)) {
+        // Structure: runs/{runId}/metadata.pb
+        Path runsDir = storageRoot.resolve("runs");
+        if (!Files.exists(runsDir)) {
+            return null;
+        }
+        try (Stream<Path> simulationDirs = Files.list(runsDir)) {
             return simulationDirs
                 .filter(Files::isDirectory)
-                .map(dir -> dir.resolve("raw/metadata.pb"))
+                .map(dir -> dir.resolve("metadata.pb"))
                 .filter(Files::exists)
                 .findFirst()
                 .orElse(null);
@@ -422,7 +426,7 @@ class SimulationMetadataIntegrationTest {
     private SimulationMetadata readMetadataFile(Path metadataFile) throws IOException {
         // Read metadata using storage resource (same as production would)
         // readMessage() handles length-delimited protobuf format correctly
-        Path storageRoot = metadataFile.getParent().getParent();
+        Path storageRoot = metadataFile.getParent().getParent().getParent();
 
         Config storageConfig = ConfigFactory.parseMap(
             Map.of("rootDirectory", storageRoot.toAbsolutePath().toString())

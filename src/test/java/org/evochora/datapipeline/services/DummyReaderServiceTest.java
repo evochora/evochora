@@ -4,7 +4,6 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -39,7 +38,7 @@ import com.typesafe.config.ConfigFactory;
 @ExtendWith(LogWatchExtension.class)
 class DummyReaderServiceTest {
 
-    private static final StoragePath BATCH = StoragePath.of("test_run/raw/000/000/batch_0000000000000000000_0000000000000000099.pb");
+    private static final StoragePath BATCH = StoragePath.of("runs/test_run/000/000/batch_0000000000000000000_0000000000000000099.pb");
 
     private IBatchStorageRead storage;
     private Map<String, List<IResource>> resources;
@@ -47,7 +46,7 @@ class DummyReaderServiceTest {
     @BeforeEach
     void setUp() throws IOException {
         storage = mock(IBatchStorageRead.class);
-        when(storage.listBatchFiles(anyString(), any(), anyInt()))
+        when(storage.listBatchFiles(eq("test_run"), any(), anyInt()))
                 .thenReturn(new BatchFileListResult(List.of(BATCH), null, false));
         resources = Map.of("storage", List.of(storage));
     }
@@ -86,6 +85,6 @@ class DummyReaderServiceTest {
     }
 
     private static Config config(int maxFiles) {
-        return ConfigFactory.parseString("keyPrefix = test\nintervalMs = 10\nmaxFiles = " + maxFiles);
+        return ConfigFactory.parseString("runIdPrefix = test\nintervalMs = 10\nmaxFiles = " + maxFiles);
     }
 }

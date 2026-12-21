@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IMonitorable;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -18,8 +19,6 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
-
-import com.google.protobuf.MessageLite;
 
 /**
  * Monitored wrapper for batch storage write operations.
@@ -73,7 +72,7 @@ public class MonitoredBatchStorageWriter implements IBatchStorageWrite, IWrapped
      * Records a write operation for performance tracking.
      * This is an O(1) operation using unified monitoring utils.
      *
-     * @param chunkCount   chunks contained in this write, zero when a single message was written
+     * @param chunkCount   chunks contained in this write, zero when metadata was written
      * @param bytes        compressed bytes written
      * @param latencyNanos duration of the write
      */
@@ -85,15 +84,20 @@ public class MonitoredBatchStorageWriter implements IBatchStorageWrite, IWrapped
         latencyTracker.record(latencyNanos);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Counted as one message written, with the serialized size of the metadata as its bytes.
+     */
     @Override
-    public <T extends MessageLite> StoragePath writeMessage(String key, T message) throws IOException {
+    public StoragePath writeMetadata(SimulationMetadata metadata) throws IOException {
         long startNanos = System.nanoTime();
         try {
-            StoragePath path = delegate.writeMessage(key, message);
+            StoragePath path = delegate.writeMetadata(metadata);
 
             // Update cumulative metrics
             messagesWritten.incrementAndGet();
-            long bytes = message.getSerializedSize();
+            long bytes = metadata.getSerializedSize();
             bytesWritten.addAndGet(bytes);
 
             // One write operation, but no chunks: this path writes a single message
@@ -157,7 +161,7 @@ public class MonitoredBatchStorageWriter implements IBatchStorageWrite, IWrapped
      * Metric definitions:
      * <ul>
      *   <li>{@code batches_written}: cumulative batch write count</li>
-     *   <li>{@code messages_written}: cumulative single-message write count</li>
+     *   <li>{@code messages_written}: cumulative count of metadata writes</li>
      *   <li>{@code bytes_written}: cumulative compressed bytes written to storage</li>
      *   <li>{@code write_errors}: cumulative write error count</li>
      *   <li>{@code chunks_written}: cumulative chunks written, counting the chunks inside each

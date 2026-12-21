@@ -36,8 +36,8 @@ message BatchInfo {
   // Simulation run identifier (matches SimulationMetadata.simulation_run_id)
   string simulation_run_id = 1;
 
-  // Physical storage path where batch was written (includes compression extension)
-  // Example: "20251014-143025-550e8400/000/000/batch_0000000000_0000000100.pb.zst"
+  // Physical storage path where batch was written (includes compression extension), as the
+  // storage answered with it; a reader hands it back to the storage unchanged
   string storage_path = 2;
 
   // First tick number in this batch (inclusive)
@@ -60,8 +60,8 @@ message MetadataInfo {
   // Simulation run identifier (matches SimulationMetadata.simulation_run_id)
   string simulation_run_id = 1;
 
-  // Physical storage path where metadata was written (includes compression extension)
-  // Example: "20251014-143025-550e8400/metadata.pb.zst"
+  // Physical storage path where metadata was written (includes compression extension), as the
+  // storage answered with it; a reader hands it back to the storage unchanged
   string storage_path = 2;
 
   // Unix timestamp in milliseconds when metadata was written to storage

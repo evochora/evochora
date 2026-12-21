@@ -114,7 +114,7 @@ class ResumeRecordingNeutralityTest {
         List<TickDataChunk> persisted = upToFirstSnapshotWithADeath(referenceChunks.getCaptured());
         SimulationMetadata metadata = referenceMetadata.getCaptured().get(0);
         String runId = metadata.getSimulationRunId();
-        storage.writeMessage(runId + "/raw/metadata.pb", metadata);
+        storage.writeMetadata(metadata);
         for (TickDataChunk chunk : persisted) {
             storage.writeChunkBatchStreaming(List.of(chunk).iterator());
         }

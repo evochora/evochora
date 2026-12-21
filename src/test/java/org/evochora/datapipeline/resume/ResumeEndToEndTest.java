@@ -110,7 +110,7 @@ class ResumeEndToEndTest {
 
         // Phase 2: Persist captured data to storage
         SimulationMetadata metadata = metadataQueue.getCaptured().get(0);
-        storage.writeMessage(runId + "/raw/metadata.pb", metadata);
+        storage.writeMetadata(metadata);
 
         for (TickDataChunk chunk : tickQueue.getCaptured()) {
             storage.writeChunkBatchStreaming(List.of(chunk).iterator());

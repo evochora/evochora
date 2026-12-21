@@ -26,7 +26,7 @@ public class DummyWriterService extends AbstractService {
     private final int chunksPerWrite;
     private final int ticksPerChunk;
     private final int maxWrites;
-    private final String keyPrefix;
+    private final String runIdPrefix;
 
     private final AtomicLong totalChunksWritten = new AtomicLong(0);
     private final AtomicLong totalBytesWritten = new AtomicLong(0);
@@ -41,7 +41,8 @@ public class DummyWriterService extends AbstractService {
      * cycles, default 1000), {@code chunksPerWrite} (chunks written per cycle, default 10),
      * {@code ticksPerChunk} (ticks contained in one chunk, default 10), {@code maxWrites}
      * (number of write cycles after which the service stops, values below 1 mean unlimited,
-     * default -1) and {@code keyPrefix} (prefix of the storage keys, default "test").
+     * default -1) and {@code runIdPrefix} (the run written is the one named by this prefix followed by
+     * {@code _run}, default "test").
      *
      * @param name      The name of the service instance.
      * @param options   The configuration for this service.
@@ -57,7 +58,7 @@ public class DummyWriterService extends AbstractService {
         this.chunksPerWrite = options.hasPath("chunksPerWrite") ? options.getInt("chunksPerWrite") : 10;
         this.ticksPerChunk = options.hasPath("ticksPerChunk") ? options.getInt("ticksPerChunk") : 10;
         this.maxWrites = options.hasPath("maxWrites") ? options.getInt("maxWrites") : -1;
-        this.keyPrefix = options.hasPath("keyPrefix") ? options.getString("keyPrefix") : "test";
+        this.runIdPrefix = options.hasPath("runIdPrefix") ? options.getString("runIdPrefix") : "test";
     }
 
     @Override
@@ -112,13 +113,13 @@ public class DummyWriterService extends AbstractService {
 
     private TickDataChunk generateDummyChunk(long startTick, int tickCount) {
         TickData snapshot = TickData.newBuilder()
-            .setSimulationRunId(keyPrefix + "_run")
+            .setSimulationRunId(runIdPrefix + "_run")
             .setTickNumber(startTick)
             .setCaptureTimeMs(System.currentTimeMillis())
             .build();
         
         TickDataChunk.Builder chunk = TickDataChunk.newBuilder()
-            .setSimulationRunId(keyPrefix + "_run")
+            .setSimulationRunId(runIdPrefix + "_run")
             .setFirstTick(startTick)
             .setLastTick(startTick + tickCount - 1)
             .setTickCount(tickCount)

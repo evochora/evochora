@@ -87,7 +87,7 @@ class ResumeIntegrationTest {
 
         // Create and store test data
         SimulationMetadata metadata = createTestMetadata();
-        storage.writeMessage(TEST_RUN_ID + "/raw/metadata.pb", metadata);
+        storage.writeMetadata(metadata);
 
         TickDataChunk chunk = createTestChunk(1, 50);
         storage.writeChunkBatchStreaming(List.of(chunk).iterator());
@@ -116,7 +116,7 @@ class ResumeIntegrationTest {
 
         // Create metadata
         SimulationMetadata metadata = createTestMetadata();
-        storage.writeMessage(TEST_RUN_ID + "/raw/metadata.pb", metadata);
+        storage.writeMetadata(metadata);
 
         // Create chunk with accumulated deltas at tick 20 and 40
         TickDataChunk chunk = createTestChunkWithAccumulatedDeltas(1, 50);
@@ -140,7 +140,7 @@ class ResumeIntegrationTest {
 
         // Create and store test data
         SimulationMetadata metadata = createTestMetadata();
-        storage.writeMessage(TEST_RUN_ID + "/raw/metadata.pb", metadata);
+        storage.writeMetadata(metadata);
 
         TickDataChunk chunk = createTestChunk(1, 50);
         storage.writeChunkBatchStreaming(List.of(chunk).iterator());
@@ -165,7 +165,7 @@ class ResumeIntegrationTest {
 
         // Create and store test data
         SimulationMetadata metadata = createTestMetadata();
-        storage.writeMessage(TEST_RUN_ID + "/raw/metadata.pb", metadata);
+        storage.writeMetadata(metadata);
 
         TickDataChunk chunk = createTestChunk(1, 50);
         storage.writeChunkBatchStreaming(List.of(chunk).iterator());
@@ -194,7 +194,7 @@ class ResumeIntegrationTest {
 
         // Create metadata
         SimulationMetadata metadata = createTestMetadata();
-        storage.writeMessage(TEST_RUN_ID + "/raw/metadata.pb", metadata);
+        storage.writeMetadata(metadata);
 
         // Create multiple chunks
         TickDataChunk chunk1 = createTestChunk(1, 50);

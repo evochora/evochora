@@ -32,7 +32,7 @@ import com.typesafe.config.ConfigFactory;
  * whole delta path of the reader - the directory, the per-delta relevance, the verification of
  * one against the other - is only exercised here.
  */
-@Tag("unit")
+@Tag("integration")
 class FileSystemStorageRelevanceTest {
 
     @TempDir
@@ -104,7 +104,7 @@ class FileSystemStorageRelevanceTest {
     @Test
     void theMonitoredReaderPassesTheRelevanceOn() throws Exception {
         storage.writeChunkBatchStreaming(List.of(chunkWithDeltas()).iterator());
-        StoragePath path = storage.listBatchFiles("", null, 10).getFilenames().get(0);
+        StoragePath path = storage.listBatchFiles("test-sim", null, 10).getFilenames().get(0);
 
         var monitored = (org.evochora.datapipeline.api.resources.storage.IBatchStorageRead)
             storage.getWrappedResource(new org.evochora.datapipeline.api.resources.ResourceContext(
@@ -123,7 +123,7 @@ class FileSystemStorageRelevanceTest {
 
     private List<TickDataChunk> readBack(ChunkFieldFilter filter, ITickRelevance relevance)
             throws Exception {
-        StoragePath path = storage.listBatchFiles("", null, 10).getFilenames().get(0);
+        StoragePath path = storage.listBatchFiles("test-sim", null, 10).getFilenames().get(0);
         List<TickDataChunk> read = new ArrayList<>();
         storage.forEachChunk(path, filter, relevance, read::add);
         return read;

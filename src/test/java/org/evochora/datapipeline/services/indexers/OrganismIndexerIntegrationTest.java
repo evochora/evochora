@@ -245,7 +245,7 @@ class OrganismIndexerIntegrationTest {
         ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", "storage-write", "test-storage", Map.of("simulationRunId", runId));
         org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite batchWriter =
             (org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite) testStorage.getWrappedResource(storageWriteContext);
-        batchWriter.writeMessage(runId + "/raw/metadata.pb", metadata);
+        batchWriter.writeMetadata(metadata);
 
         // Write metadata to database
         ResourceContext metaWriteContext = new ResourceContext("test", "metadata-port", "db-meta-write", "test-db", Map.of());

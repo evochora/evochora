@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -177,7 +178,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
         validateKey(physicalPath);
         File file = new File(rootDirectory, physicalPath);
         if (!file.exists()) {
-            throw new IOException("File does not exist: " + physicalPath);
+            throw new NoSuchFileException(physicalPath, null, "File does not exist");
         }
         return new BufferedInputStream(new FileInputStream(file));
     }
@@ -214,7 +215,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
                 .collect(java.util.stream.Collectors.toList());
         }
 
-        // List files recursively
+        // List files: under a folder at every depth, beside a file only in that file's folder
         File prefixFile = new File(rootDirectory, finalPrefix);
         File searchDir;
         String filePattern;
@@ -234,8 +235,13 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
         List<String> results = new ArrayList<>();
 
         try {
+            // A name that matches the file pattern lies directly in the search folder, so the
+            // folders below it are not read
+            List<Path> candidates = filePattern == null
+                ? FileTrees.regularFilesUnder(searchDir.toPath())
+                : FileTrees.regularFilesIn(searchDir.toPath());
             // Skip .tmp files and the superseded folder
-            List<Path> validPaths = FileTrees.regularFilesUnder(searchDir.toPath()).stream()
+            List<Path> validPaths = candidates.stream()
                     .filter(path -> !path.getFileName().toString().endsWith(".tmp"))
                     .filter(path -> !path.toString().replace(File.separatorChar, '/').contains("/superseded/"))
                     .toList();

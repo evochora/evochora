@@ -68,7 +68,7 @@ public class SnapshotLoader {
         //  has one. PersistenceService can then end its protected section after the write.
         SimulationMetadata metadata = loadMetadata(runId);
 
-        Optional<StoragePath> lastBatchOpt = storageRead.findLastBatchFile(runId + "/raw/");
+        Optional<StoragePath> lastBatchOpt = storageRead.findLastBatchFile(runId);
         if (lastBatchOpt.isEmpty()) {
             throw new ResumeException("No tick data found for run: " + runId);
         }
@@ -112,7 +112,7 @@ public class SnapshotLoader {
     public ResumeCheckpoint loadCheckpointContaining(String runId, long tick) throws IOException {
         SimulationMetadata metadata = loadMetadata(runId);
 
-        Optional<StoragePath> batchOpt = storageRead.findBatchFileContaining(runId + "/raw/", tick);
+        Optional<StoragePath> batchOpt = storageRead.findBatchFileContaining(runId, tick);
         TickData snapshot = null;
         if (batchOpt.isPresent()) {
             StoragePath batchPath = batchOpt.get();
@@ -176,8 +176,7 @@ public class SnapshotLoader {
      * @throws IOException if storage access fails
      */
     private String describeMissingTick(String runId, long tick) throws IOException {
-        String prefix = runId + "/raw/";
-        Optional<StoragePath> lastBatchOpt = storageRead.findLastBatchFile(prefix);
+        Optional<StoragePath> lastBatchOpt = storageRead.findLastBatchFile(runId);
         if (lastBatchOpt.isEmpty()) {
             return "No tick data found for run: " + runId;
         }
@@ -188,7 +187,7 @@ public class SnapshotLoader {
             return true;
         });
         long[] firstCoveredTick = {-1};
-        for (StoragePath firstBatch : storageRead.listBatchFiles(prefix, null, 1).getFilenames()) {
+        for (StoragePath firstBatch : storageRead.listBatchFiles(runId, null, 1).getFilenames()) {
             forEachSnapshotChunk(firstBatch, chunk -> {
                 firstCoveredTick[0] = chunk.getFirstTick();
                 return false;

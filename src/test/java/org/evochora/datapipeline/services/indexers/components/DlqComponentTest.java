@@ -68,7 +68,7 @@ class DlqComponentTest {
 
         for (int round = 0; round < 6; round++) {
             for (int b = 0; b < batches; b++) {
-                anyMoved |= component.shouldMoveToDlq(count.recordFailure("run/raw/batch-" + b + ".pb"));
+                anyMoved |= component.shouldMoveToDlq(count.recordFailure("runs/run/batch-" + b + ".pb"));
             }
         }
 

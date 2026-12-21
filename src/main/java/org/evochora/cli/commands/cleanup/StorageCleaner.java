@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Cleans up storage directories for simulation runs.
  * <p>
- * Storage structure: {data-directory}/storage/{runId}/, the data directory being the option
+ * Storage structure: {data-directory}/storage/runs/{runId}/, the data directory being the option
  * {@code data-directory} of the cleanup command
  */
 public class StorageCleaner {
@@ -29,10 +29,10 @@ public class StorageCleaner {
     /**
      * Creates a new StorageCleaner.
      *
-     * @param dataDirectory the directory whose folder {@code storage} holds the runs
+     * @param dataDirectory the directory whose folder {@code storage/runs} holds the runs
      */
     public StorageCleaner(String dataDirectory) {
-        this.storageDir = Path.of(dataDirectory, "storage");
+        this.storageDir = Path.of(dataDirectory, "storage", "runs");
     }
 
     /**

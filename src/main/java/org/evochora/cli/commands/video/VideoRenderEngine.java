@@ -831,7 +831,7 @@ public class VideoRenderEngine {
 
         String token = null;
         do {
-            BatchFileListResult result = storage.listBatchFiles(runId + "/raw/", token, 1000);
+            BatchFileListResult result = storage.listBatchFiles(runId, token, 1000);
             for (StoragePath path : result.getFilenames()) {
                 paths.add(path);
 

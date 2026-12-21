@@ -68,7 +68,7 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     }
 
     private Path tableDirectory() {
-        return root().resolve(RUN).resolve("analytics").resolve(VITALS);
+        return root().resolve(RUN).resolve(VITALS);
     }
 
     private static TableDescription vitals() {
@@ -106,17 +106,16 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     }
 
     @Test
-    void removingARunLeavesTheBatchesInTheDirectoryOfTheRun() throws Exception {
+    void removingARunLeavesNoDirectoryOfTheRun() throws Exception {
         open(Map.of());
         store.describeTable(RUN, vitals(), List.of());
         store.replaceRows(RUN, VITALS, List.of(new TickRange(0, 49)), rows(new TickRange(0, 49), 5));
-        Path batch = Files.createDirectories(root().resolve(RUN).resolve("raw")).resolve("batch_0_49.pb");
-        Files.writeString(batch, "batch");
+        assertThat(tableDirectory().resolve("table.json")).isRegularFile();
 
         store.deleteRun(RUN);
 
-        assertThat(root().resolve(RUN).resolve("analytics")).doesNotExist();
-        assertThat(batch).hasContent("batch");
+        assertThat(root().resolve(RUN)).doesNotExist();
+        assertThat(root()).isDirectory();
     }
 
     @Test

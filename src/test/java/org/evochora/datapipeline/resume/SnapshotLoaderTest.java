@@ -75,14 +75,14 @@ class SnapshotLoaderTest {
     @Test
     void loadLatestCheckpoint_ReturnsSnapshotFromLastChunk() throws Exception {
         // Setup: Metadata exists
-        StoragePath metadataPath = StoragePath.of(TEST_RUN_ID + "/raw/metadata.pb");
+        StoragePath metadataPath = StoragePath.of("runs/" + TEST_RUN_ID + "/metadata.pb");
         SimulationMetadata metadata = createMetadata(TEST_RUN_ID);
         when(storageRead.findMetadataPath(TEST_RUN_ID)).thenReturn(Optional.of(metadataPath));
         when(storageRead.readMessage(eq(metadataPath), any())).thenReturn(metadata);
 
         // Setup: One batch file
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001099.pb");
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001099.pb");
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.of(batchPath));
 
         TickData snapshot = createSnapshot(1000);
         stubSnapshotRead(batchPath, snapshot);
@@ -99,14 +99,14 @@ class SnapshotLoaderTest {
     @Test
     void loadLatestCheckpoint_MultipleChunks_ReturnsSnapshotFromLastChunk() throws Exception {
         // Setup: Metadata exists
-        StoragePath metadataPath = StoragePath.of(TEST_RUN_ID + "/raw/metadata.pb");
+        StoragePath metadataPath = StoragePath.of("runs/" + TEST_RUN_ID + "/metadata.pb");
         SimulationMetadata metadata = createMetadata(TEST_RUN_ID);
         when(storageRead.findMetadataPath(TEST_RUN_ID)).thenReturn(Optional.of(metadataPath));
         when(storageRead.readMessage(eq(metadataPath), any())).thenReturn(metadata);
 
         // Setup: Batch with multiple chunks
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch.pb");
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch.pb");
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.of(batchPath));
 
         // forEachChunk with SNAPSHOT_ONLY invokes consumer for each chunk; last one wins
         TickData lastSnapshot = createSnapshot(1200);
@@ -126,8 +126,8 @@ class SnapshotLoaderTest {
     void loadCheckpointContaining_TickInFirstChunk_ReturnsItsSnapshotAndStopsThere() throws Exception {
         stubMetadata();
 
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001199.pb");
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 1050L)).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001199.pb");
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 1050L)).thenReturn(Optional.of(batchPath));
         AtomicInteger chunksRead = stubChunkRead(batchPath,
             chunk(1000, 1099), chunk(1100, 1199));
 
@@ -141,8 +141,8 @@ class SnapshotLoaderTest {
     void loadCheckpointContaining_TickInLaterChunk_ReturnsThatChunksSnapshot() throws Exception {
         stubMetadata();
 
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001299.pb");
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 1250L)).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001299.pb");
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 1250L)).thenReturn(Optional.of(batchPath));
         stubChunkRead(batchPath, chunk(1000, 1099), chunk(1100, 1199), chunk(1200, 1299));
 
         ResumeCheckpoint checkpoint = loader.loadCheckpointContaining(TEST_RUN_ID, 1250);
@@ -155,8 +155,8 @@ class SnapshotLoaderTest {
     void loadCheckpointContaining_TickOnChunkFirstTick_ReturnsThatChunksSnapshot() throws Exception {
         stubMetadata();
 
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001199.pb");
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 1100L)).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001199.pb");
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 1100L)).thenReturn(Optional.of(batchPath));
         stubChunkRead(batchPath, chunk(1000, 1099), chunk(1100, 1199));
 
         ResumeCheckpoint checkpoint = loader.loadCheckpointContaining(TEST_RUN_ID, 1100);
@@ -168,8 +168,8 @@ class SnapshotLoaderTest {
     void loadCheckpointContaining_TickOnChunkLastTick_ReturnsThatChunksSnapshot() throws Exception {
         stubMetadata();
 
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001199.pb");
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 1099L)).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001199.pb");
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 1099L)).thenReturn(Optional.of(batchPath));
         stubChunkRead(batchPath, chunk(1000, 1099), chunk(1100, 1199));
 
         ResumeCheckpoint checkpoint = loader.loadCheckpointContaining(TEST_RUN_ID, 1099);
@@ -183,8 +183,8 @@ class SnapshotLoaderTest {
 
         // Both chunks record every tenth tick: the first one records 1000 to 1090 and covers
         // 1000 to 1099, so tick 1095 lies after its last recording and still belongs to it
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001190.pb");
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 1095L)).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001190.pb");
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 1095L)).thenReturn(Optional.of(batchPath));
         stubChunkRead(batchPath, sampledChunk(1000, 10, 10), sampledChunk(1100, 10, 10));
 
         ResumeCheckpoint checkpoint = loader.loadCheckpointContaining(TEST_RUN_ID, 1095);
@@ -198,10 +198,10 @@ class SnapshotLoaderTest {
 
         // The storage returns the last file for any tick behind it; its last chunk covers
         // 1100 to 1199, so tick 1250 lies beyond the recorded data
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001190.pb");
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 1250L)).thenReturn(Optional.of(batchPath));
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.of(batchPath));
-        when(storageRead.listBatchFiles(TEST_RUN_ID + "/raw/", null, 1))
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001190.pb");
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 1250L)).thenReturn(Optional.of(batchPath));
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.of(batchPath));
+        when(storageRead.listBatchFiles(TEST_RUN_ID, null, 1))
             .thenReturn(new BatchFileListResult(List.of(batchPath), null, false));
         stubChunkRead(batchPath, sampledChunk(1000, 10, 10), sampledChunk(1100, 10, 10));
 
@@ -215,11 +215,11 @@ class SnapshotLoaderTest {
     void loadCheckpointContaining_TickBeyondRecordedData_NamesLastCoveredTick() throws Exception {
         stubMetadata();
 
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 5000L)).thenReturn(Optional.empty());
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 5000L)).thenReturn(Optional.empty());
 
-        StoragePath lastBatchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch_0000000000000001000_0000000000000001199.pb");
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.of(lastBatchPath));
-        when(storageRead.listBatchFiles(TEST_RUN_ID + "/raw/", null, 1))
+        StoragePath lastBatchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch_0000000000000001000_0000000000000001199.pb");
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.of(lastBatchPath));
+        when(storageRead.listBatchFiles(TEST_RUN_ID, null, 1))
             .thenReturn(new BatchFileListResult(List.of(lastBatchPath), null, false));
         stubChunkRead(lastBatchPath, chunk(1000, 1099), chunk(1100, 1199));
 
@@ -234,11 +234,11 @@ class SnapshotLoaderTest {
     void loadCheckpointContaining_TickBeforeRecordedData_NamesWhereTheDataBegins() throws Exception {
         stubMetadata();
 
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 0L)).thenReturn(Optional.empty());
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 0L)).thenReturn(Optional.empty());
 
-        StoragePath onlyBatchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/001/batch_0000000000000150000_0000000000000150199.pb");
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.of(onlyBatchPath));
-        when(storageRead.listBatchFiles(TEST_RUN_ID + "/raw/", null, 1))
+        StoragePath onlyBatchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/001/batch_0000000000000150000_0000000000000150199.pb");
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.of(onlyBatchPath));
+        when(storageRead.listBatchFiles(TEST_RUN_ID, null, 1))
             .thenReturn(new BatchFileListResult(List.of(onlyBatchPath), null, false));
         stubChunkRead(onlyBatchPath, chunk(150000, 150099), chunk(150100, 150199));
 
@@ -252,8 +252,8 @@ class SnapshotLoaderTest {
     void loadCheckpointContaining_NoBatchFiles_ThrowsResumeException() throws Exception {
         stubMetadata();
 
-        when(storageRead.findBatchFileContaining(TEST_RUN_ID + "/raw/", 100L)).thenReturn(Optional.empty());
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.empty());
+        when(storageRead.findBatchFileContaining(TEST_RUN_ID, 100L)).thenReturn(Optional.empty());
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> loader.loadCheckpointContaining(TEST_RUN_ID, 100))
             .isInstanceOf(ResumeException.class)
@@ -274,13 +274,13 @@ class SnapshotLoaderTest {
     @Test
     void loadLatestCheckpoint_NoBatchFiles_ThrowsResumeException() throws IOException {
         // Setup: Metadata exists
-        StoragePath metadataPath = StoragePath.of(TEST_RUN_ID + "/raw/metadata.pb");
+        StoragePath metadataPath = StoragePath.of("runs/" + TEST_RUN_ID + "/metadata.pb");
         SimulationMetadata metadata = createMetadata(TEST_RUN_ID);
         when(storageRead.findMetadataPath(TEST_RUN_ID)).thenReturn(Optional.of(metadataPath));
         when(storageRead.readMessage(eq(metadataPath), any())).thenReturn(metadata);
 
         // No batch files
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.empty());
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> loader.loadLatestCheckpoint(TEST_RUN_ID))
             .isInstanceOf(ResumeException.class)
@@ -290,14 +290,14 @@ class SnapshotLoaderTest {
     @Test
     void loadLatestCheckpoint_EmptyBatch_ThrowsResumeException() throws IOException {
         // Setup: Metadata exists
-        StoragePath metadataPath = StoragePath.of(TEST_RUN_ID + "/raw/metadata.pb");
+        StoragePath metadataPath = StoragePath.of("runs/" + TEST_RUN_ID + "/metadata.pb");
         SimulationMetadata metadata = createMetadata(TEST_RUN_ID);
         when(storageRead.findMetadataPath(TEST_RUN_ID)).thenReturn(Optional.of(metadataPath));
         when(storageRead.readMessage(eq(metadataPath), any())).thenReturn(metadata);
 
         // Batch file exists but is empty (consumer never invoked → last[0] stays null)
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/batch.pb");
-        when(storageRead.findLastBatchFile(TEST_RUN_ID + "/raw/")).thenReturn(Optional.of(batchPath));
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/batch.pb");
+        when(storageRead.findLastBatchFile(TEST_RUN_ID)).thenReturn(Optional.of(batchPath));
 
         assertThatThrownBy(() -> loader.loadLatestCheckpoint(TEST_RUN_ID))
             .isInstanceOf(IOException.class)
@@ -307,7 +307,7 @@ class SnapshotLoaderTest {
     @Test
     void loadLatestCheckpoint_RunIdMismatch_ThrowsResumeException() throws IOException {
         // Setup: Metadata exists but has different run ID
-        StoragePath metadataPath = StoragePath.of(TEST_RUN_ID + "/raw/metadata.pb");
+        StoragePath metadataPath = StoragePath.of("runs/" + TEST_RUN_ID + "/metadata.pb");
         SimulationMetadata wrongMetadata = createMetadata("different-run-id");
         when(storageRead.findMetadataPath(TEST_RUN_ID)).thenReturn(Optional.of(metadataPath));
         when(storageRead.readMessage(eq(metadataPath), any())).thenReturn(wrongMetadata);
@@ -320,7 +320,7 @@ class SnapshotLoaderTest {
     // ==================== Helper Methods ====================
 
     private void stubMetadata() throws IOException {
-        StoragePath metadataPath = StoragePath.of(TEST_RUN_ID + "/raw/metadata.pb");
+        StoragePath metadataPath = StoragePath.of("runs/" + TEST_RUN_ID + "/metadata.pb");
         when(storageRead.findMetadataPath(TEST_RUN_ID)).thenReturn(Optional.of(metadataPath));
         when(storageRead.readMessage(eq(metadataPath), any())).thenReturn(createMetadata(TEST_RUN_ID));
     }

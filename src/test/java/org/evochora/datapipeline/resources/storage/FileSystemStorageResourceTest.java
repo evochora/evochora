@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -47,7 +48,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
-@Tag("unit")
+@Tag("integration")
 @ExtendWith(LogWatchExtension.class)
 class FileSystemStorageResourceTest {
 
@@ -79,31 +80,30 @@ class FileSystemStorageResourceTest {
         createdDirectories.clear();
     }
 
-    private TickData createTick(long tickNumber) {
-        return TickData.newBuilder()
-                .setTickNumber(tickNumber)
-                .setSimulationRunId("test-sim")
-                .setCaptureTimeMs(System.currentTimeMillis())
+    private static SimulationMetadata createMetadata(String runId) {
+        return SimulationMetadata.newBuilder()
+                .setSimulationRunId(runId)
+                .setStartTimeMs(System.currentTimeMillis())
+                .setInitialSeed(42)
                 .build();
     }
 
     @Test
-    void testWriteMessage_ReadMessage_RoundTrip() throws IOException {
-        String key = "single_message.pb";
-        TickData originalTick = createTick(42);
+    void testWriteMetadata_ReadMessage_RoundTrip() throws IOException {
+        SimulationMetadata original = createMetadata("test-sim");
 
-        // Write using writeMessage (interface method) - returns physical path
-        StoragePath path = storage.writeMessage(key, originalTick);
+        // Write using writeMetadata (interface method) - returns physical path
+        StoragePath path = storage.writeMetadata(original);
 
         // Read using physical path returned from write
-        TickData readTick = storage.readMessage(path, TickData.parser());
-        assertEquals(originalTick, readTick);
+        SimulationMetadata read = storage.readMessage(path, SimulationMetadata.parser());
+        assertEquals(original, read);
     }
 
     @Test
     void testReadMessage_NotFound() {
         StoragePath nonExistentPath = StoragePath.of("not_found.pb");
-        assertThrows(IOException.class, () -> storage.readMessage(nonExistentPath, TickData.parser()));
+        assertThrows(NoSuchFileException.class, () -> storage.readMessage(nonExistentPath, TickData.parser()));
     }
 
     @Test
@@ -114,10 +114,10 @@ class FileSystemStorageResourceTest {
         storage.writeChunkBatchStreaming(List.of(createChunk(100, 200, 101)).iterator());
 
         // List all batches for test-sim
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 10);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 10);
 
         assertEquals(3, result.getFilenames().size(), "Should find 3 batch files");
-        assertTrue(result.getFilenames().stream().allMatch(f -> f.asString().startsWith("test-sim/")));
+        assertTrue(result.getFilenames().stream().allMatch(f -> f.asString().startsWith("runs/test-sim/")));
         assertTrue(result.getFilenames().stream().allMatch(f -> f.asString().contains("batch_")));
         assertFalse(result.isTruncated());
     }
@@ -160,20 +160,19 @@ class FileSystemStorageResourceTest {
 
     @Test
     void testHierarchicalKeys() throws IOException {
-        String key = "a/b/c/d.pb";
-        TickData tick = createTick(1);
+        SimulationMetadata metadata = createMetadata("nested-run");
 
-        // writeMessage should create nested directories automatically
-        StoragePath path = storage.writeMessage(key, tick);
+        // writeMetadata should create nested directories automatically
+        StoragePath path = storage.writeMetadata(metadata);
 
         // Verify the file was created and is readable
-        TickData readTick = storage.readMessage(path, TickData.parser());
-        assertEquals(tick, readTick, "Read tick should match written tick");
+        SimulationMetadata read = storage.readMessage(path, SimulationMetadata.parser());
+        assertEquals(metadata, read, "Read metadata should match written metadata");
 
         // Verify all parent directories were created
-        File parentDir = new File(tempDir.toFile(), "a/b/c");
-        assertTrue(parentDir.exists(), "Parent directory a/b/c should exist");
-        assertTrue(parentDir.isDirectory(), "a/b/c should be a directory");
+        File parentDir = new File(tempDir.toFile(), "runs/nested-run");
+        assertTrue(parentDir.exists(), "Parent directory runs/nested-run should exist");
+        assertTrue(parentDir.isDirectory(), "runs/nested-run should be a directory");
     }
 
     // Variable expansion tests
@@ -350,8 +349,7 @@ class FileSystemStorageResourceTest {
                 .setInitialSeed(42)
                 .build();
         
-        String key = runId + "/raw/metadata.pb";
-        StoragePath writtenPath = storage.writeMessage(key, metadata);
+        StoragePath writtenPath = storage.writeMetadata(metadata);
         
         // Find metadata path
         java.util.Optional<StoragePath> foundPath = storage.findMetadataPath(runId);
@@ -363,6 +361,70 @@ class FileSystemStorageResourceTest {
         // Verify we can read the metadata back
         SimulationMetadata readMetadata = storage.readMessage(foundPath.get(), SimulationMetadata.parser());
         assertEquals(runId, readMetadata.getSimulationRunId());
+    }
+
+    @Test
+    void testWriteMetadata_IsReadBackThroughItsRun() throws IOException {
+        SimulationMetadata metadata = createMetadata("read-back-run");
+
+        storage.writeMetadata(metadata);
+
+        StoragePath found = storage.findMetadataPath("read-back-run").orElseThrow();
+        assertEquals(metadata, storage.readMessage(found, SimulationMetadata.parser()));
+        assertFalse(storage.findMetadataPath("other-run").isPresent(), "Another run finds no metadata");
+    }
+
+    @Test
+    void testWriteMetadata_WithoutARun_Throws() {
+        IllegalArgumentException noMetadata = assertThrows(IllegalArgumentException.class,
+            () -> storage.writeMetadata(null));
+        assertTrue(noMetadata.getMessage().contains("metadata"), noMetadata.getMessage());
+
+        IllegalArgumentException noRun = assertThrows(IllegalArgumentException.class,
+            () -> storage.writeMetadata(SimulationMetadata.newBuilder().setInitialSeed(42).build()));
+        assertTrue(noRun.getMessage().contains("''"), "Message should name the empty run id: " + noRun.getMessage());
+
+        IllegalArgumentException slash = assertThrows(IllegalArgumentException.class,
+            () -> storage.writeMetadata(createMetadata("a/b")));
+        assertTrue(slash.getMessage().contains("'a/b'"), slash.getMessage());
+        assertFalse(Files.exists(tempDir.resolve("runs")), "Nothing is written for metadata without a run");
+    }
+
+    /**
+     * Every method that takes a run id refuses a value that is no run id, and names it, rather
+     * than answering that nothing was found.
+     */
+    @Test
+    void testEveryMethodTakingARunId_RejectsNullEmptyAndASlash() {
+        for (String notARunId : java.util.Arrays.asList(null, "", "test-sim/", "runs/test-sim", "test-sim/raw/")) {
+            String named = "'" + notARunId + "'";
+            List<org.junit.jupiter.api.function.Executable> calls = List.of(
+                () -> storage.findMetadataPath(notARunId),
+                () -> storage.findLastBatchFile(notARunId),
+                () -> storage.findBatchFileContaining(notARunId, 5),
+                () -> storage.listBatchFiles(notARunId, null, 10, 0, Long.MAX_VALUE,
+                    IBatchStorageRead.SortOrder.ASCENDING),
+                () -> storage.listBatchFiles(notARunId, null, 10),
+                () -> storage.listBatchFiles(notARunId, null, 10, IBatchStorageRead.SortOrder.DESCENDING),
+                () -> storage.listBatchFiles(notARunId, null, 10, 5),
+                () -> storage.listBatchFiles(notARunId, null, 10, 5, 50));
+            for (org.junit.jupiter.api.function.Executable call : calls) {
+                IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, call,
+                    "A call with " + named + " should be rejected");
+                assertTrue(thrown.getMessage().contains(named), "Message should name the value: " + thrown.getMessage());
+            }
+        }
+    }
+
+    @Test
+    void testListRunIds_ListsOnlyTheFoldersOfRuns() throws IOException {
+        String run = "20260101-00000000-aaaaaaaa-0000-0000-0000-000000000001";
+        String beside = "20260101-00000000-aaaaaaaa-0000-0000-0000-000000000002";
+        storage.writeMetadata(createMetadata(run));
+        Files.createDirectories(tempDir.resolve(beside));
+
+        assertEquals(List.of(run), storage.listRunIds(java.time.Instant.EPOCH),
+            "Only a folder under runs is a run; a folder beside it is not");
     }
 
     @Test
@@ -384,27 +446,32 @@ class FileSystemStorageResourceTest {
     /**
      * Reading follows symbolic links, as the operating system does, so the listing follows them
      * too: a linked file and a file in a linked directory are found, and a link back into the walk
-     * fails it.
+     * fails it. The metadata is found without a walk: only the folder of the run is read, so the
+     * link below it does not stand in the way.
      */
     @Test
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Creating a symbolic link needs a privilege there")
     void testFindMetadataPath_FollowsSymbolicLinks() throws IOException {
-        StoragePath written = storage.writeMessage("source-run/raw/metadata.pb",
-                SimulationMetadata.newBuilder().setSimulationRunId("source-run").build());
-        Path sourceRaw = tempDir.resolve("source-run/raw");
+        StoragePath written = storage.writeMetadata(createMetadata("source-run"));
+        storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10).toBuilder()
+                .setSimulationRunId("source-run").build()).iterator());
+        Path sourceRun = tempDir.resolve("runs/source-run");
         Path metadataFile = tempDir.resolve(written.asString());
 
-        Path linkedFileRaw = Files.createDirectories(tempDir.resolve("linked-file-run/raw"));
-        Files.createSymbolicLink(linkedFileRaw.resolve(metadataFile.getFileName()), metadataFile);
+        Path linkedFileRun = Files.createDirectories(tempDir.resolve("runs/linked-file-run"));
+        Files.createSymbolicLink(linkedFileRun.resolve(metadataFile.getFileName()), metadataFile);
         assertTrue(storage.findMetadataPath("linked-file-run").isPresent(), "a linked file is found");
 
-        Files.createDirectories(tempDir.resolve("linked-dir-run"));
-        Files.createSymbolicLink(tempDir.resolve("linked-dir-run/raw"), sourceRaw);
+        Files.createSymbolicLink(tempDir.resolve("runs/linked-dir-run"), sourceRun);
         assertTrue(storage.findMetadataPath("linked-dir-run").isPresent(), "a file in a linked directory is found");
+        assertEquals(1, storage.listBatchFiles("linked-dir-run", null, 10).getFilenames().size(),
+                "a batch file in a linked directory is found");
 
-        Files.createSymbolicLink(sourceRaw.resolve("loop"), sourceRaw);
-        IOException failure = assertThrows(IOException.class, () -> storage.findMetadataPath("source-run"));
+        Files.createSymbolicLink(sourceRun.resolve("loop"), sourceRun);
+        IOException failure = assertThrows(IOException.class, () -> storage.listBatchFiles("source-run", null, 10));
         assertTrue(failure.getCause() instanceof FileSystemLoopException, "a link back into the walk fails it");
+        assertTrue(storage.findMetadataPath("source-run").isPresent(),
+                "the metadata is found from the folder of the run alone, without walking below it");
     }
 
     // ========================================================================
@@ -458,7 +525,7 @@ class FileSystemStorageResourceTest {
         // Write
         StoragePath path = storage.writeChunkBatchStreaming(batch.iterator()).path();
         assertNotNull(path);
-        assertTrue(path.asString().contains("test-sim"));
+        assertTrue(path.asString().startsWith("runs/test-sim/"));
         assertTrue(path.asString().contains("batch_"));
 
         // Read
@@ -470,6 +537,19 @@ class FileSystemStorageResourceTest {
     }
 
     @Test
+    void testWriteChunkBatch_ChunkWithoutARun_Throws() {
+        for (String notARunId : List.of("", "a/b")) {
+            TickDataChunk chunk = createChunk(0, 9, 10).toBuilder().setSimulationRunId(notARunId).build();
+
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> storage.writeChunkBatchStreaming(List.of(chunk).iterator()));
+            assertTrue(thrown.getMessage().contains("'" + notARunId + "'"),
+                "Message should name the value: " + thrown.getMessage());
+        }
+        assertFalse(Files.exists(tempDir.resolve("runs")), "Nothing is written for a chunk without a run");
+    }
+
+    @Test
     void testWriteChunkBatch_EmptyBatch_Throws() {
         assertThrows(IllegalArgumentException.class, 
                 () -> storage.writeChunkBatchStreaming(List.<TickDataChunk>of().iterator()));
@@ -477,8 +557,9 @@ class FileSystemStorageResourceTest {
 
     @Test
     void testForEachChunk_NotFound() {
-        StoragePath nonExistentPath = StoragePath.of("test-sim/raw/000/000/batch_not_found.pb");
-        assertThrows(IOException.class, () -> storage.forEachChunk(nonExistentPath, chunk -> {}));
+        StoragePath nonExistentPath = StoragePath.of("runs/test-sim/000/000/batch_not_found.pb");
+        assertThrows(NoSuchFileException.class, () -> storage.forEachChunk(nonExistentPath, chunk -> {}));
+        assertThrows(NoSuchFileException.class, () -> storage.forEachRawChunk(nonExistentPath, chunk -> {}));
     }
 
     // ========================================================================
@@ -499,7 +580,7 @@ class FileSystemStorageResourceTest {
 
         // File 2: batch_0_19 (partial file from crash - simulated by writing directly)
         // We need to manually create this file since writeChunkBatchStreaming would use different folder
-        File batchDir = new File(tempDir.toFile(), "test-sim/raw/000/000");
+        File batchDir = new File(tempDir.toFile(), "runs/test-sim/000/000");
         batchDir.mkdirs();
         File duplicateFile = new File(batchDir, "batch_0000000000000000000_0000000000000000019.pb");
         // Write minimal content (just to make the file exist)
@@ -509,7 +590,7 @@ class FileSystemStorageResourceTest {
         }
 
         // List batch files - should only return one (the one with smaller lastTick)
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 10);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 10);
 
         assertEquals(1, result.getFilenames().size(),
                 "Should deduplicate to 1 file when same firstTick");
@@ -529,9 +610,26 @@ class FileSystemStorageResourceTest {
         storage.writeChunkBatchStreaming(List.of(chunk3).iterator());
 
         // List batch files - should return all 3
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 10);
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 10);
 
         assertEquals(3, result.getFilenames().size(), "Should return all 3 unique batch files");
+    }
+
+    @Test
+    void testListBatchFiles_UnparsableNames_AreListedAndNeverTakenForDuplicates() throws IOException {
+        storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator());
+        Path folder = tempDir.resolve("runs/test-sim/000/000");
+        Files.writeString(folder.resolve("batch_first.pb"), "x");
+        Files.writeString(folder.resolve("batch_second.pb"), "x");
+
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 10);
+
+        assertEquals(List.of(
+                "runs/test-sim/000/000/batch_0000000000000000000_0000000000000000009.pb",
+                "runs/test-sim/000/000/batch_first.pb",
+                "runs/test-sim/000/000/batch_second.pb"),
+            result.getFilenames().stream().map(StoragePath::asString).toList(),
+            "Every file whose name cannot be parsed keeps its place, beside the others");
     }
 
     // ========================================================================
@@ -551,7 +649,7 @@ class FileSystemStorageResourceTest {
 
         // Find last batch file
         java.util.Optional<org.evochora.datapipeline.api.resources.storage.StoragePath> found =
-            storage.findLastBatchFile("test-sim/raw/");
+            storage.findLastBatchFile("test-sim");
 
         assertTrue(found.isPresent(), "Should find last batch file");
         assertEquals(lastPath.asString(), found.get().asString(),
@@ -559,16 +657,16 @@ class FileSystemStorageResourceTest {
     }
 
     @Test
-    void testFindLastBatchFile_NullRunIdPrefix_ThrowsException() {
+    void testFindLastBatchFile_NullRunId_ThrowsException() {
         assertThrows(IllegalArgumentException.class,
             () -> storage.findLastBatchFile(null),
-            "Should throw IllegalArgumentException for null runIdPrefix");
+            "Should throw IllegalArgumentException for null runId");
     }
 
     @Test
     void testFindLastBatchFile_NonExistentDirectory_ReturnsEmpty() throws IOException {
         java.util.Optional<org.evochora.datapipeline.api.resources.storage.StoragePath> found =
-            storage.findLastBatchFile("non-existent-run/raw/");
+            storage.findLastBatchFile("non-existent-run");
 
         assertFalse(found.isPresent(), "Should return empty for non-existent directory");
     }
@@ -576,11 +674,11 @@ class FileSystemStorageResourceTest {
     @Test
     void testFindLastBatchFile_EmptyDirectory_ReturnsEmpty() throws IOException {
         // Create empty directory structure
-        File emptyDir = new File(tempDir.toFile(), "empty-run/raw/000/000");
+        File emptyDir = new File(tempDir.toFile(), "runs/empty-run/000/000");
         emptyDir.mkdirs();
 
         java.util.Optional<org.evochora.datapipeline.api.resources.storage.StoragePath> found =
-            storage.findLastBatchFile("empty-run/raw/");
+            storage.findLastBatchFile("empty-run");
 
         assertFalse(found.isPresent(), "Should return empty for directory with no batch files");
     }
@@ -599,7 +697,7 @@ class FileSystemStorageResourceTest {
 
         // Find last batch file - should be in folder 001/000
         java.util.Optional<org.evochora.datapipeline.api.resources.storage.StoragePath> found =
-            storage.findLastBatchFile("test-sim/raw/");
+            storage.findLastBatchFile("test-sim");
 
         assertTrue(found.isPresent(), "Should find last batch file across folders");
         assertEquals(lastPath.asString(), found.get().asString(),
@@ -613,12 +711,12 @@ class FileSystemStorageResourceTest {
         StoragePath expectedPath = storage.writeChunkBatchStreaming(List.of(chunk).iterator()).path();
 
         // Create empty folder 000/001 (higher numbered but empty)
-        File emptyHigherFolder = new File(tempDir.toFile(), "test-sim/raw/000/001");
+        File emptyHigherFolder = new File(tempDir.toFile(), "runs/test-sim/000/001");
         emptyHigherFolder.mkdirs();
 
         // findLastBatchFile should backtrack from empty 001 to 000
         java.util.Optional<org.evochora.datapipeline.api.resources.storage.StoragePath> found =
-            storage.findLastBatchFile("test-sim/raw/");
+            storage.findLastBatchFile("test-sim");
 
         assertTrue(found.isPresent(), "Should find batch file after backtracking from empty folder");
         assertEquals(expectedPath.asString(), found.get().asString(),
@@ -635,7 +733,7 @@ class FileSystemStorageResourceTest {
 
         // Manually create a duplicate file with same firstTick but larger lastTick
         // (simulates crash scenario)
-        File batchDir = new File(tempDir.toFile(), "test-sim/raw/000/000");
+        File batchDir = new File(tempDir.toFile(), "runs/test-sim/000/000");
         File duplicateFile = new File(batchDir, "batch_0000000000000000100_0000000000000000119.pb");
         TickDataChunk chunk2 = createChunk(100, 119, 20);
         try (java.io.OutputStream out = Files.newOutputStream(duplicateFile.toPath())) {
@@ -644,7 +742,7 @@ class FileSystemStorageResourceTest {
 
         // Find last batch file - should prefer the one with smaller lastTick (109)
         java.util.Optional<org.evochora.datapipeline.api.resources.storage.StoragePath> found =
-            storage.findLastBatchFile("test-sim/raw/");
+            storage.findLastBatchFile("test-sim");
 
         assertTrue(found.isPresent(), "Should find batch file");
         assertTrue(found.get().asString().contains("_0000000000000000109.pb"),
@@ -658,13 +756,13 @@ class FileSystemStorageResourceTest {
         StoragePath normalPath = storage.writeChunkBatchStreaming(List.of(chunk).iterator()).path();
 
         // Create a .tmp file that would sort higher
-        File batchDir = new File(tempDir.toFile(), "test-sim/raw/000/000");
+        File batchDir = new File(tempDir.toFile(), "runs/test-sim/000/000");
         File tmpFile = new File(batchDir, "batch_0000000000000001000_0000000000000001009.pb.tmp");
         tmpFile.createNewFile();
 
         // Find last batch file - should ignore .tmp file
         java.util.Optional<org.evochora.datapipeline.api.resources.storage.StoragePath> found =
-            storage.findLastBatchFile("test-sim/raw/");
+            storage.findLastBatchFile("test-sim");
 
         assertTrue(found.isPresent(), "Should find batch file");
         assertEquals(normalPath.asString(), found.get().asString(),
@@ -681,7 +779,7 @@ class FileSystemStorageResourceTest {
         StoragePath middlePath = storage.writeChunkBatchStreaming(List.of(createChunk(10, 19, 10)).iterator()).path();
         storage.writeChunkBatchStreaming(List.of(createChunk(20, 29, 10)).iterator());
 
-        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim/raw/", 15);
+        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim", 15);
 
         assertTrue(found.isPresent(), "Should find the batch covering tick 15");
         assertEquals(middlePath.asString(), found.get().asString());
@@ -693,10 +791,10 @@ class FileSystemStorageResourceTest {
         StoragePath secondPath = storage.writeChunkBatchStreaming(List.of(createChunk(10, 19, 10)).iterator()).path();
 
         assertEquals(secondPath.asString(),
-            storage.findBatchFileContaining("test-sim/raw/", 10).orElseThrow().asString(),
+            storage.findBatchFileContaining("test-sim", 10).orElseThrow().asString(),
             "First tick of a batch is covered by that batch");
         assertEquals(secondPath.asString(),
-            storage.findBatchFileContaining("test-sim/raw/", 19).orElseThrow().asString(),
+            storage.findBatchFileContaining("test-sim", 19).orElseThrow().asString(),
             "Last tick of a batch is covered by that batch");
     }
 
@@ -705,7 +803,7 @@ class FileSystemStorageResourceTest {
         StoragePath firstPath = storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator()).path();
         storage.writeChunkBatchStreaming(List.of(createChunk(20, 29, 10)).iterator());
 
-        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim/raw/", 15);
+        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim", 15);
 
         assertTrue(found.isPresent(), "A batch's range reaches up to the first tick of the next batch");
         assertEquals(firstPath.asString(), found.get().asString());
@@ -716,7 +814,7 @@ class FileSystemStorageResourceTest {
         // A run forked from another begins where its window begins; nothing precedes it
         storage.writeChunkBatchStreaming(List.of(createChunk(150_000, 150_009, 10)).iterator());
 
-        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim/raw/", 0);
+        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim", 0);
 
         assertFalse(found.isPresent(), "No batch covers a tick before the run's first batch");
     }
@@ -725,7 +823,7 @@ class FileSystemStorageResourceTest {
     void testFindBatchFileContaining_TickBehindTheLastBatch_ReturnsTheLastBatch() throws IOException {
         StoragePath lastPath = storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator()).path();
 
-        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim/raw/", 1000);
+        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim", 1000);
 
         assertTrue(found.isPresent(), "The last batch has no follower to end its range");
         assertEquals(lastPath.asString(), found.get().asString());
@@ -737,7 +835,7 @@ class FileSystemStorageResourceTest {
         StoragePath higherPath = storage.writeChunkBatchStreaming(
             List.of(createChunk(100_000_000, 100_000_009, 10)).iterator()).path();
 
-        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim/raw/", 100_000_005);
+        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim", 100_000_005);
 
         assertTrue(found.isPresent(), "Should find the batch across folder levels");
         assertEquals(higherPath.asString(), found.get().asString());
@@ -745,7 +843,7 @@ class FileSystemStorageResourceTest {
 
     @Test
     void testFindBatchFileContaining_NonExistentRun_ReturnsEmpty() throws IOException {
-        assertFalse(storage.findBatchFileContaining("non-existent-run/raw/", 5).isPresent(),
+        assertFalse(storage.findBatchFileContaining("non-existent-run", 5).isPresent(),
             "Should return empty for a run without storage");
     }
 
@@ -753,9 +851,9 @@ class FileSystemStorageResourceTest {
     void testFindBatchFileContaining_InvalidArguments_ThrowsException() {
         assertThrows(IllegalArgumentException.class,
             () -> storage.findBatchFileContaining(null, 5),
-            "Should throw IllegalArgumentException for null runIdPrefix");
+            "Should throw IllegalArgumentException for null runId");
         assertThrows(IllegalArgumentException.class,
-            () -> storage.findBatchFileContaining("test-sim/raw/", -1),
+            () -> storage.findBatchFileContaining("test-sim", -1),
             "Should throw IllegalArgumentException for a negative tick");
     }
 
@@ -766,7 +864,7 @@ class FileSystemStorageResourceTest {
             List.of(createChunk(99_990, 100_010, 21)).iterator()).path();
         storage.writeChunkBatchStreaming(List.of(createChunk(100_020, 100_029, 10)).iterator());
 
-        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim/raw/", 100_005);
+        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim", 100_005);
 
         assertTrue(found.isPresent(), "Should step back into the preceding folder");
         assertEquals(spanningPath.asString(), found.get().asString());
@@ -778,7 +876,7 @@ class FileSystemStorageResourceTest {
             List.of(createChunk(99_990, 100_010, 21)).iterator()).path();
         storage.writeChunkBatchStreaming(List.of(createChunk(100_020, 100_029, 10)).iterator());
 
-        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim/raw/", 100_015);
+        java.util.Optional<StoragePath> found = storage.findBatchFileContaining("test-sim", 100_015);
 
         assertTrue(found.isPresent(), "The batch before the tick's folder holds the tick in its range");
         assertEquals(spanningPath.asString(), found.get().asString());
@@ -793,14 +891,14 @@ class FileSystemStorageResourceTest {
                 .withFallback(config));
 
         IllegalStateException containing = assertThrows(IllegalStateException.class,
-            () -> deeperStorage.findBatchFileContaining("test-sim/raw/", 5));
-        assertTrue(containing.getMessage().contains("test-sim/raw/"), "Message should name the run prefix");
+            () -> deeperStorage.findBatchFileContaining("test-sim", 5));
+        assertTrue(containing.getMessage().contains("Run 'test-sim'"), "Message should name the run");
         assertTrue(containing.getMessage().contains("tick 5"), "Message should name the requested tick");
         assertTrue(containing.getMessage().contains("1000"), "Message should name the configured levels");
 
         IllegalStateException last = assertThrows(IllegalStateException.class,
-            () -> deeperStorage.findLastBatchFile("test-sim/raw/"));
-        assertTrue(last.getMessage().contains("test-sim/raw/"), "Message should name the run prefix");
+            () -> deeperStorage.findLastBatchFile("test-sim"));
+        assertTrue(last.getMessage().contains("Run 'test-sim'"), "Message should name the run");
     }
 
     @Test
@@ -812,13 +910,13 @@ class FileSystemStorageResourceTest {
             List.of(createChunk(100_000_000, 100_000_009, 10)).iterator()).path();
 
         // A crash during a write leaves a second file with the same first tick
-        File batchDir = new File(tempDir.toFile(), "test-sim/raw/001/000");
+        File batchDir = new File(tempDir.toFile(), "runs/test-sim/001/000");
         File duplicateFile = new File(batchDir, "batch_0000000000100000000_0000000000100000019.pb");
         try (java.io.OutputStream out = Files.newOutputStream(duplicateFile.toPath())) {
             createChunk(100_000_000, 100_000_019, 20).writeDelimitedTo(out);
         }
 
-        java.util.Optional<StoragePath> found = storage.findLastBatchFile("test-sim/raw/");
+        java.util.Optional<StoragePath> found = storage.findLastBatchFile("test-sim");
 
         assertTrue(found.isPresent(), "Should find the last batch file across folder levels");
         assertEquals(completePath.asString(), found.get().asString(),
@@ -836,11 +934,11 @@ class FileSystemStorageResourceTest {
             List.of(createChunk(90, 350, 261)).iterator()).path();
 
         // A crash between creating a folder and writing its file leaves a leaf without one
-        new File(tempDir.toFile(), "test-sim/raw/000/001").mkdirs();
-        new File(tempDir.toFile(), "test-sim/raw/000/002").mkdirs();
-        new File(tempDir.toFile(), "test-sim/raw/000/003").mkdirs();
+        new File(tempDir.toFile(), "runs/test-sim/000/001").mkdirs();
+        new File(tempDir.toFile(), "runs/test-sim/000/002").mkdirs();
+        new File(tempDir.toFile(), "runs/test-sim/000/003").mkdirs();
 
-        java.util.Optional<StoragePath> found = smallFolders.findBatchFileContaining("test-sim/raw/", 320);
+        java.util.Optional<StoragePath> found = smallFolders.findBatchFileContaining("test-sim", 320);
 
         assertTrue(found.isPresent(), "Should step back over the empty leaves");
         assertEquals(spanningPath.asString(), found.get().asString());
@@ -850,10 +948,10 @@ class FileSystemStorageResourceTest {
     void testFindLastBatchFile_EmptyLeavesAfterLastBatch_StepsBackToTheFile() throws IOException {
         StoragePath batchPath = storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator()).path();
 
-        new File(tempDir.toFile(), "test-sim/raw/000/001").mkdirs();
-        new File(tempDir.toFile(), "test-sim/raw/000/002").mkdirs();
+        new File(tempDir.toFile(), "runs/test-sim/000/001").mkdirs();
+        new File(tempDir.toFile(), "runs/test-sim/000/002").mkdirs();
 
-        java.util.Optional<StoragePath> found = storage.findLastBatchFile("test-sim/raw/");
+        java.util.Optional<StoragePath> found = storage.findLastBatchFile("test-sim");
 
         assertTrue(found.isPresent(), "Should step back over the empty leaves");
         assertEquals(batchPath.asString(), found.get().asString());
@@ -869,7 +967,7 @@ class FileSystemStorageResourceTest {
             storage.writeChunkBatchStreaming(List.of(createChunk(i * 10, i * 10 + 9, 10)).iterator());
         }
 
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 1,
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 1,
             IBatchStorageRead.SortOrder.DESCENDING);
 
         assertEquals(1, result.getFilenames().size(), "Should return one file");
@@ -883,7 +981,7 @@ class FileSystemStorageResourceTest {
             storage.writeChunkBatchStreaming(List.of(createChunk(i * 10, i * 10 + 9, 10)).iterator());
         }
 
-        BatchFileListResult result = storage.listBatchFiles("test-sim/", null, 3,
+        BatchFileListResult result = storage.listBatchFiles("test-sim", null, 3,
             IBatchStorageRead.SortOrder.DESCENDING);
 
         assertEquals(3, result.getFilenames().size(), "Should return three files");
@@ -901,10 +999,10 @@ class FileSystemStorageResourceTest {
             storage.writeChunkBatchStreaming(List.of(createChunk(i * 10, i * 10 + 9, 10)).iterator());
         }
 
-        BatchFileListResult firstPage = storage.listBatchFiles("test-sim/", null, 3,
+        BatchFileListResult firstPage = storage.listBatchFiles("test-sim", null, 3,
             IBatchStorageRead.SortOrder.DESCENDING);
         assertTrue(firstPage.isTruncated(), "Seven files follow the first three");
-        BatchFileListResult secondPage = storage.listBatchFiles("test-sim/", firstPage.getNextContinuationToken(), 3,
+        BatchFileListResult secondPage = storage.listBatchFiles("test-sim", firstPage.getNextContinuationToken(), 3,
             IBatchStorageRead.SortOrder.DESCENDING);
 
         assertEquals(3, secondPage.getFilenames().size(), "The second page holds three files");
@@ -946,12 +1044,12 @@ class FileSystemStorageResourceTest {
     void testFindLastBatchFile_FullLevelOfThousandFolders_IsAccepted() throws IOException {
         // The first 10^8 ticks fill the second level completely: folders 000 to 999
         for (int folder = 0; folder < 999; folder++) {
-            assertTrue(new File(tempDir.toFile(), String.format("test-sim/raw/000/%03d", folder)).mkdirs(),
+            assertTrue(new File(tempDir.toFile(), String.format("runs/test-sim/000/%03d", folder)).mkdirs(),
                 "Should create the folder");
         }
         storage.writeChunkBatchStreaming(List.of(createChunk(99_900_000L, 99_900_009L, 10)).iterator());
 
-        java.util.Optional<StoragePath> last = storage.findLastBatchFile("test-sim/raw/");
+        java.util.Optional<StoragePath> last = storage.findLastBatchFile("test-sim");
 
         assertTrue(last.isPresent(), "A level of exactly 1000 folders is the full width of a 3-digit name");
         assertTrue(last.get().asString().contains("000/999/"), "The last folder should hold the last batch");
@@ -960,14 +1058,14 @@ class FileSystemStorageResourceTest {
     @Test
     void testFindLastBatchFile_LevelHoldsTooManyFolders_Throws() throws IOException {
         for (int folder = 0; folder <= 1000; folder++) {
-            assertTrue(new File(tempDir.toFile(), String.format("wide-run/raw/%04d", folder)).mkdirs(),
+            assertTrue(new File(tempDir.toFile(), String.format("runs/wide-run/%04d", folder)).mkdirs(),
                 "Should create the folder");
         }
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-            () -> storage.findLastBatchFile("wide-run/raw/"),
+            () -> storage.findLastBatchFile("wide-run"),
             "A level of 1001 folders should be rejected");
-        assertTrue(thrown.getMessage().contains("wide-run/raw/"), "Message should name the folder");
+        assertTrue(thrown.getMessage().contains("runs/wide-run/"), "Message should name the folder");
     }
 
     /**
@@ -977,9 +1075,9 @@ class FileSystemStorageResourceTest {
      */
     @Test
     void testReadingAnEmptyBatchFile_FailsOnEveryReadPath() throws Exception {
-        Path folder = Files.createDirectories(tempDir.resolve("test-sim/raw/000/000"));
+        Path folder = Files.createDirectories(tempDir.resolve("runs/test-sim/000/000"));
         Files.createFile(folder.resolve("batch_0000000000000000000_0000000000000000009.pb.zst"));
-        StoragePath path = StoragePath.of("test-sim/raw/000/000/batch_0000000000000000000_0000000000000000009.pb.zst");
+        StoragePath path = StoragePath.of("runs/test-sim/000/000/batch_0000000000000000000_0000000000000000009.pb.zst");
 
         IOException whole = assertThrows(IOException.class, () -> storage.forEachChunk(path, chunk -> {}),
             "Reading whole chunks should reject an empty batch file");

@@ -95,7 +95,7 @@ class AnalyticsCleanerTest {
             store.describeTable(OLD_RUN, vitals(), List.of());
             store.describeTable(NEW_RUN, vitals(), List.of());
         }
-        Files.createDirectories(dir.resolve("storage").resolve(OLD_RUN));
+        Files.createDirectories(dir.resolve("storage").resolve("runs").resolve(OLD_RUN));
 
         StringWriter preview = new StringWriter();
         CleanupService.CleanupResult previewed = cleanup(false, preview);
@@ -116,7 +116,7 @@ class AnalyticsCleanerTest {
         try (DuckDbAnalyticsResource store = store()) {
             assertThat(store.listRunIds()).containsExactly(NEW_RUN);
         }
-        assertThat(dir.resolve("storage").resolve(OLD_RUN)).doesNotExist();
+        assertThat(dir.resolve("storage").resolve("runs").resolve(OLD_RUN)).doesNotExist();
     }
 
     @Test

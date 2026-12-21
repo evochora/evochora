@@ -245,7 +245,7 @@ class ForkEndToEndTest {
         CapturingQueue<SimulationMetadata> parentMetadata = new CapturingQueue<>();
         runUntil(newEngine(PARENT_SAMPLING, null, REQUESTED_FROM, parentChunks, parentMetadata), parentChunks, 4);
         SimulationMetadata parent = parentMetadata.getCaptured().get(0);
-        storage.writeMessage(parent.getSimulationRunId() + "/raw/metadata.pb", parent);
+        storage.writeMetadata(parent);
         for (TickDataChunk chunk : parentChunks.getCaptured()) {
             storage.writeChunkBatchStreaming(List.of(chunk).iterator());
         }

@@ -35,6 +35,19 @@ class FileTreesTest {
     }
 
     @Test
+    void theRegularFilesDirectlyInADirectoryAreListedWithoutThoseBelowIt() throws Exception {
+        Path top = Files.writeString(dir.resolve("a.txt"), "a");
+        Files.writeString(Files.createDirectories(dir.resolve("x").resolve("y")).resolve("b.txt"), "b");
+
+        assertThat(FileTrees.regularFilesIn(dir)).containsExactly(top);
+    }
+
+    @Test
+    void aDirectoryThatIsGoneHoldsNoFileDirectly() throws Exception {
+        assertThat(FileTrees.regularFilesIn(dir.resolve("gone"))).isEmpty();
+    }
+
+    @Test
     void anEntryThatIsGoneWhenTheWalkLooksAtItIsPassedOverAndAnyOtherFailureEndsTheWalk() {
         FileTrees.RegularFiles visitor = new FileTrees.RegularFiles();
         Path entry = dir.resolve("renamed");

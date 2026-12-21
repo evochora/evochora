@@ -100,7 +100,7 @@ public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand,
             DeltaCodec.Decoder decoder = new DeltaCodec.Decoder(totalCells);
             
             // Find batch file containing the tick
-            StoragePath batchPath = storage.findBatchFileContaining(runId + "/raw/", tickNumber).orElse(null);
+            StoragePath batchPath = storage.findBatchFileContaining(runId, tickNumber).orElse(null);
 
             if (batchPath == null) {
                 err().println("No batch file found containing tick " + tickNumber + " for run " + runId);

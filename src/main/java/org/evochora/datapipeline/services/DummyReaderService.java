@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * 
  * <h2>Configuration Options:</h2>
  * <ul>
- *   <li><b>keyPrefix</b>: Prefix for filtering files (default: "test").</li>
+ *   <li><b>runIdPrefix</b>: The run read is the one named by this prefix followed by "_run"
+ *       (default: "test").</li>
  *   <li><b>intervalMs</b>: Milliseconds between polling cycles (default: 1000).</li>
  *   <li><b>validateData</b>: Enable data validation (default: true).</li>
  *   <li><b>maxFiles</b>: Maximum files to process, -1 for unlimited (default: -1).</li>
@@ -26,7 +27,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class DummyReaderService extends AbstractService {
     private final IBatchStorageRead storage;
-    private final String keyPrefix;
+    private final String runIdPrefix;
     private final int intervalMs;
     private final boolean validateData;
     private final int maxFiles;
@@ -57,7 +58,7 @@ public class DummyReaderService extends AbstractService {
     public DummyReaderService(String name, Config options, Map<String, List<IResource>> resources) {
         super(name, options, resources);
         this.storage = getRequiredResource("storage", IBatchStorageRead.class);
-        this.keyPrefix = options.hasPath("keyPrefix") ? options.getString("keyPrefix") : "test";
+        this.runIdPrefix = options.hasPath("runIdPrefix") ? options.getString("runIdPrefix") : "test";
         this.intervalMs = options.hasPath("intervalMs") ? options.getInt("intervalMs") : 1000;
         this.validateData = options.hasPath("validateData") ? options.getBoolean("validateData") : true;
         this.maxFiles = options.hasPath("maxFiles") ? options.getInt("maxFiles") : -1;
@@ -81,8 +82,8 @@ public class DummyReaderService extends AbstractService {
                 int filesFoundThisIteration = 0;
 
                 do {
-                    // Files are stored under simulationRunId (keyPrefix + "_run")
-                    BatchFileListResult result = storage.listBatchFiles(keyPrefix + "_run/", continuationToken, 100);
+                    // The writer names its run runIdPrefix + "_run"
+                    BatchFileListResult result = storage.listBatchFiles(runIdPrefix + "_run", continuationToken, 100);
 
                     for (StoragePath path : result.getFilenames()) {
                         // Check if max files limit reached
@@ -100,7 +101,7 @@ public class DummyReaderService extends AbstractService {
                             long[] state = {-1, 0}; // [expectedFirstTick, chunksInBatch]
                             storage.forEachChunk(path, chunk -> {
                                 // Filter by simulation run ID
-                                if (!chunk.getSimulationRunId().equals(keyPrefix + "_run")) {
+                                if (!chunk.getSimulationRunId().equals(runIdPrefix + "_run")) {
                                     return;
                                 }
 
@@ -175,7 +176,7 @@ public class DummyReaderService extends AbstractService {
                 recordError(
                     "LIST_FILES_ERROR",
                     "Failed to list batch files",
-                    String.format("Key prefix: %s", keyPrefix)
+                    String.format("Run id prefix: %s", runIdPrefix)
                 );
             }
 

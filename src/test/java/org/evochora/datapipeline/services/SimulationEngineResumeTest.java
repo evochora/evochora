@@ -281,12 +281,12 @@ class SimulationEngineResumeTest {
 
     private void setupValidCheckpoint(long snapshotTick) throws IOException {
         // Setup metadata path
-        StoragePath metadataPath = StoragePath.of(TEST_RUN_ID + "/raw/metadata.pb");
+        StoragePath metadataPath = StoragePath.of("runs/" + TEST_RUN_ID + "/metadata.pb");
         mockStorageResource.setMetadataPath(Optional.of(metadataPath));
         mockStorageResource.setMetadata(createTestMetadata());
 
         // Setup batch file
-        StoragePath batchPath = StoragePath.of(TEST_RUN_ID + "/raw/000/000/batch.pb");
+        StoragePath batchPath = StoragePath.of("runs/" + TEST_RUN_ID + "/000/000/batch.pb");
         mockStorageResource.setBatchPath(batchPath);
         mockStorageResource.setChunk(createTestChunk(snapshotTick));
     }
@@ -475,12 +475,12 @@ class SimulationEngineResumeTest {
         }
 
         @Override
-        public Optional<StoragePath> findLastBatchFile(String runIdPrefix) {
+        public Optional<StoragePath> findLastBatchFile(String runId) {
             return Optional.ofNullable(batchPath);
         }
 
         @Override
-        public Optional<StoragePath> findBatchFileContaining(String runIdPrefix, long tick) {
+        public Optional<StoragePath> findBatchFileContaining(String runId, long tick) {
             // The storage answers from the file names: the one file covers every tick from its first on
             if (chunk == null || tick < chunk.getFirstTick()) {
                 return Optional.empty();
@@ -496,7 +496,7 @@ class SimulationEngineResumeTest {
         }
 
         @Override
-        public BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults,
+        public BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults,
                 long startTick, long endTick, SortOrder sortOrder) {
             return new BatchFileListResult(batchPath != null ? List.of(batchPath) : List.of(), null, false);
         }

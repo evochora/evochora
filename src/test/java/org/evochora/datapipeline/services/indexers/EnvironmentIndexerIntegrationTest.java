@@ -484,7 +484,7 @@ class EnvironmentIndexerIntegrationTest {
         // Write metadata file to storage (required for run validation in AbstractIndexer)
         ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", "storage-write", "test-storage", Map.of("simulationRunId", runId));
         IBatchStorageWrite storageWriter = (IBatchStorageWrite) testStorage.getWrappedResource(storageWriteContext);
-        storageWriter.writeMessage(runId + "/raw/metadata.pb", metadata);
+        storageWriter.writeMetadata(metadata);
 
         // Write metadata to database
         ResourceContext metaWriteContext = new ResourceContext("test", "metadata-port", "db-meta-write", "test-db", Map.of());

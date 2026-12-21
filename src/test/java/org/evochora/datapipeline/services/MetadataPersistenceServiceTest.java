@@ -229,7 +229,7 @@ class MetadataPersistenceServiceTest {
 
         // Mock queue to return metadata
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class))).thenReturn(batchOf(metadata));
-        when(mockStorage.writeMessage(anyString(), any())).thenReturn(StoragePath.of("sim-123/raw/metadata.pb"));
+        when(mockStorage.writeMetadata(any())).thenReturn(StoragePath.of("runs/sim-123/metadata.pb"));
 
         // Start service (will process message and stop)
         service.start();
@@ -242,14 +242,14 @@ class MetadataPersistenceServiceTest {
         await().atMost(5, java.util.concurrent.TimeUnit.SECONDS)
             .until(() -> service.getCurrentState() == State.STOPPED);
 
-        // Verify storage was called with correct key and metadata
-        verify(mockStorage).writeMessage("sim-123/raw/metadata.pb", metadata);
+        // Verify storage was called with the metadata
+        verify(mockStorage).writeMetadata(metadata);
 
         // Verify topic notification was sent
         verify(mockTopic).setSimulationRun(eq("sim-123"));
         verify(mockTopic).send(argThat(info ->
             info.getSimulationRunId().equals("sim-123") &&
-            info.getStoragePath().startsWith("sim-123/raw/metadata.pb") &&
+            info.getStoragePath().equals("runs/sim-123/metadata.pb") &&
             info.getWrittenAtMs() > 0
         ));
 
@@ -258,22 +258,28 @@ class MetadataPersistenceServiceTest {
         assertTrue(service.getMetrics().get("bytes_written").longValue() > 0);
     }
 
+    /**
+     * The service builds no key: it hands the metadata, which names its run, to the storage and
+     * announces the path the storage answers with.
+     */
     @Test
-    void testStorageKeyGeneration() throws Exception {
+    void theStorageIsGivenTheMetadataOfTheRunAndItsPathIsAnnounced() throws Exception {
         service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
 
         SimulationMetadata metadata = createTestMetadata("my-simulation-run-42");
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class))).thenReturn(batchOf(metadata));
-        when(mockStorage.writeMessage(anyString(), any())).thenReturn(StoragePath.of("sim-123/raw/metadata.pb"));
+        when(mockStorage.writeMetadata(any())).thenReturn(StoragePath.of("runs/my-simulation-run-42/metadata.pb"));
 
         service.start();
 
         await().atMost(5, java.util.concurrent.TimeUnit.SECONDS)
             .until(() -> service.getMetrics().get("metadata_written").longValue() > 0);
 
-        // Verify correct storage key format: {simulationRunId}/raw/metadata.pb
-        verify(mockStorage).writeMessage("my-simulation-run-42/raw/metadata.pb", metadata);
+        verify(mockStorage).writeMetadata(argThat(written ->
+            written.getSimulationRunId().equals("my-simulation-run-42")));
+        verify(mockTopic).send(argThat(info ->
+            info.getStoragePath().equals("runs/my-simulation-run-42/metadata.pb")));
     }
 
     // ========== Validation Tests ==========
@@ -297,7 +303,7 @@ class MetadataPersistenceServiceTest {
         service.start();
 
         await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.ERROR);
-        verify(mockStorage, never()).writeMessage(anyString(), any());
+        verify(mockStorage, never()).writeMetadata(any());
         assertFalse(committed.get(), "the message is not committed");
         assertEquals(1, service.getErrors().size());
         assertTrue(service.getErrors().get(0).message().contains("no simulation run ID"));
@@ -322,19 +328,21 @@ class MetadataPersistenceServiceTest {
         SimulationMetadata metadata = createTestMetadata("sim-123");
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, metadata));
-        when(mockStorage.writeMessage(anyString(), any()))
+        when(mockStorage.writeMetadata(any()))
             .thenThrow(new IOException("Transient error"))
             .thenThrow(new IOException("Transient error"))
-            .thenReturn(StoragePath.of("sim-123/raw/metadata.pb"));
+            .thenReturn(StoragePath.of("runs/sim-123/metadata.pb"));
 
         service.start();
 
         await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
-        verify(mockStorage, times(3)).writeMessage("sim-123/raw/metadata.pb", metadata);
+        verify(mockStorage, times(3)).writeMetadata(metadata);
         assertEquals(1, service.getMetrics().get("metadata_written").longValue());
         assertTrue(committed.get(), "the message is committed once written");
         assertEquals(1, service.getErrors().size(), "only the first failure is recorded");
         assertEquals("METADATA_WRITE_FAILED", service.getErrors().get(0).errorType());
+        assertTrue(service.getErrors().get(0).details().startsWith("Run: sim-123,"),
+            "the recorded error names the run: " + service.getErrors().get(0).details());
     }
 
     /**
@@ -352,14 +360,14 @@ class MetadataPersistenceServiceTest {
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, createTestMetadata("sim-stop")));
-        doThrow(new IOException("Storage failure")).when(mockStorage).writeMessage(anyString(), any());
+        doThrow(new IOException("Storage failure")).when(mockStorage).writeMetadata(any());
 
         service.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> !service.getErrors().isEmpty());
         service.stop();
 
         assertEquals(State.STOPPED, service.getCurrentState());
-        verify(mockStorage, times(1)).writeMessage(anyString(), any());
+        verify(mockStorage, times(1)).writeMetadata(any());
         assertFalse(committed.get(), "the message is not committed");
         assertEquals(0, service.getMetrics().get("metadata_written").longValue());
     }
@@ -384,17 +392,18 @@ class MetadataPersistenceServiceTest {
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, metadata));
         when(mockInputQueue.getResourceName()).thenReturn("metadata-queue");
-        doThrow(new IOException("Storage failure")).when(mockStorage).writeMessage(anyString(), any());
+        doThrow(new IOException("Storage failure")).when(mockStorage).writeMetadata(any());
         // A queue that holds its writers back while it is full cannot refuse and has no offer
         lenient().when(mockDLQ.offer(any())).thenThrow(new UnsupportedOperationException("no offer"));
 
         service.start();
 
         await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
-        verify(mockStorage, times(3)).writeMessage("sim-456/raw/metadata.pb", metadata);
+        verify(mockStorage, times(3)).writeMetadata(metadata);
         verify(mockDLQ).put(argThat(dlqMsg ->
             dlqMsg.getMessageType().equals("SimulationMetadata")
                 && dlqMsg.getMetadataOrDefault("simulationRunId", "").equals("sim-456")
+                && !dlqMsg.containsMetadata("storageKey")
                 && dlqMsg.getFailureReason().contains("Storage failure")));
         assertTrue(committed.get(), "the message is committed once given up");
         assertEquals(1, service.getMetrics().get("metadata_failed").longValue());
@@ -402,6 +411,8 @@ class MetadataPersistenceServiceTest {
         assertEquals(List.of("METADATA_WRITE_FAILED", "METADATA_MOVED_TO_DLQ"),
             service.getErrors().stream().map(error -> error.errorType()).toList(),
             "the first failure and the giving up are recorded under their own types");
+        assertTrue(service.getErrors().get(1).details().startsWith("Run: sim-456,"),
+            "the recorded giving up names the run: " + service.getErrors().get(1).details());
     }
 
     /**
@@ -421,7 +432,7 @@ class MetadataPersistenceServiceTest {
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, createTestMetadata("sim-457")));
         when(mockInputQueue.getResourceName()).thenReturn("metadata-queue");
-        doThrow(new IOException("Storage failure")).when(mockStorage).writeMessage(anyString(), any());
+        doThrow(new IOException("Storage failure")).when(mockStorage).writeMetadata(any());
         doThrow(new IllegalStateException("the queue is closed")).when(mockDLQ).put(any());
 
         service.start();
@@ -451,7 +462,7 @@ class MetadataPersistenceServiceTest {
         service.start();
 
         await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
-        verify(mockStorage, never()).writeMessage(anyString(), any());
+        verify(mockStorage, never()).writeMetadata(any());
         verify(mockDLQ).put(any(SystemContracts.DeadLetterMessage.class));
         assertTrue(committed.get(), "the message is committed once given up");
         assertEquals(1, service.getMetrics().get("metadata_failed").longValue());
@@ -492,7 +503,7 @@ class MetadataPersistenceServiceTest {
         SimulationMetadata metadata = createTestMetadata("sim-metrics");
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class))).thenReturn(batchOf(metadata));
-        when(mockStorage.writeMessage(anyString(), any())).thenReturn(StoragePath.of("sim-123/raw/metadata.pb"));
+        when(mockStorage.writeMetadata(any())).thenReturn(StoragePath.of("runs/sim-metrics/metadata.pb"));
 
         service.start();
 

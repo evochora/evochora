@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collections;
@@ -182,8 +181,7 @@ class DummyIndexerIntegrationTest {
         SimulationMetadata metadata = createTestMetadata(runId, 10);
 
         // Write metadata file to storage (so run validation passes)
-        String storageKey = runId + "/raw/metadata.pb";
-        testStorage.writeMessage(storageKey, metadata);
+        testStorage.writeMetadata(metadata);
 
         Config config = ConfigFactory.parseString("""
             runId = "%s"
@@ -275,8 +273,7 @@ class DummyIndexerIntegrationTest {
         SimulationMetadata metadata = createTestMetadata(runId, 10);
         
         // Write metadata file to storage (simulates new run discovery)
-        Files.createDirectories(tempStorageDir.resolve(runId + "/raw"));
-        testStorage.writeMessage(runId + "/raw/metadata.pb", metadata);
+        testStorage.writeMetadata(metadata);
         
         // Index metadata
         indexMetadata(runId, metadata);
@@ -674,8 +671,7 @@ class DummyIndexerIntegrationTest {
     
     private void indexMetadata(String runId, SimulationMetadata metadata) throws Exception {
         // Write metadata file to storage
-        String storageKey = runId + "/raw/metadata.pb";
-        testStorage.writeMessage(storageKey, metadata);
+        testStorage.writeMetadata(metadata);
         
         // Write metadata directly to database (bypassing MetadataIndexer/Topic for simplicity)
         ResourceContext dbContext = new ResourceContext(

@@ -61,14 +61,14 @@ class DummyWriterReaderIntegrationTest {
                   chunksPerWrite = %d
                   ticksPerChunk = 10
                   maxWrites = %d
-                  keyPrefix = "integration_test"
+                  runIdPrefix = "integration_test"
                 }
               }
               "dummy-reader" {
                 className = "org.evochora.datapipeline.services.DummyReaderService"
                 resources { storage = "storage-read:storage-main" }
                 options {
-                  keyPrefix = "integration_test"
+                  runIdPrefix = "integration_test"
                   intervalMs = 10 // Polls frequently
                   validateData = true
                 }

@@ -19,6 +19,7 @@ import org.evochora.datapipeline.api.resources.storage.CheckedConsumer;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.PluginState;
+import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
@@ -60,10 +61,24 @@ import com.typesafe.config.Config;
  * <p>
  * This class implements all the high-level logic for batch storage:
  * <ul>
+ *   <li>The layout of the storage: where a run and its files lie</li>
  *   <li>Hierarchical folder path calculation based on tick ranges</li>
  *   <li>Atomic batch file writing with compression</li>
  *   <li>Base monitoring and metrics tracking</li>
  * </ul>
+ * <p>
+ * <strong>Layout.</strong> The storage keeps its runs in the folder {@code runs}, one
+ * folder per run id, and a run keeps its metadata and its batch files in that folder:
+ * <pre>
+ * runs/&lt;run id&gt;/metadata.pb[&lt;codec extension&gt;]
+ * runs/&lt;run id&gt;/&lt;level folders&gt;/batch_&lt;first tick&gt;_&lt;last tick&gt;.pb[&lt;codec extension&gt;]
+ * </pre>
+ * The level folders follow from a batch's first tick by {@link FolderLevels}. A {@code superseded}
+ * folder among them is not part of the tick order and is passed over, and a file whose name ends in
+ * {@code .tmp} is a write that has not been completed. No class outside this package builds or
+ * takes apart a key of this layout: every other class names a run by its run id and hands a
+ * {@link StoragePath} it received back unchanged. A run id is a name that is not empty and holds no
+ * {@code /}; every method that takes a run id as an argument rejects any other value.
  * <p>
  * Subclasses only need to implement low-level I/O primitives for their specific
  * storage backend. Inherits IMonitorable infrastructure
@@ -74,6 +89,12 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     implements IBatchStorageWrite, IResourceBatchStorageRead, IContextualResource {
 
     private static final Logger log = LoggerFactory.getLogger(AbstractBatchStorageResource.class);
+
+    /** The folder of the storage that holds one folder per run. */
+    private static final String RUNS_FOLDER = "runs";
+
+    /** Name of the file in the folder of a run that holds its metadata, before the codec extension. */
+    private static final String METADATA_FILE = "metadata.pb";
 
     /** Digits of a folder name; why the width is fixed, {@link FolderLevels} says. */
     private static final int FOLDER_NAME_DIGITS = FolderLevels.FOLDER_NAME_DIGITS;
@@ -207,7 +228,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * @param chunks iterator of chunks to write (must contain at least one element)
      * @return streaming write result with path, tick range, chunk count, and byte count
      * @throws IOException              if the streaming write or finalization fails
-     * @throws IllegalArgumentException if the iterator is null or empty
+     * @throws IllegalArgumentException if the iterator is null or empty, or the run id the first
+     *                                  chunk names is empty or holds a {@code /}
      * @throws IllegalStateException    if chunks have mismatched simulationRunIds
      */
     @Override
@@ -219,10 +241,11 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         // 1. Peek first chunk for metadata (simulationId, firstTick)
         TickDataChunk firstChunk = chunks.next();
         String simulationId = firstChunk.getSimulationRunId();
+        requireRunId(simulationId);
         long firstTick = firstChunk.getFirstTick();
 
         // 2. Compute folder path from firstTick
-        String folderPath = simulationId + "/raw/" + calculateFolderPath(firstTick);
+        String folderPath = runFolder(simulationId) + calculateFolderPath(firstTick);
 
         // 3. Write to temp file, tracking lastTick as we go
         TrackingIterable trackingIterable = new TrackingIterable(firstChunk, chunks);
@@ -864,22 +887,27 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         return builder.build();
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The metadata is written to {@code metadata.pb} in the folder of the run, with the
+     * extension of the configured codec.
+     */
     @Override
-    public <T extends MessageLite> StoragePath writeMessage(String key, T message) throws IOException {
-        if (key == null || key.isEmpty()) {
-            throw new IllegalArgumentException("key cannot be null or empty");
+    public StoragePath writeMetadata(SimulationMetadata metadata) throws IOException {
+        if (metadata == null) {
+            throw new IllegalArgumentException("metadata cannot be null");
         }
-        if (message == null) {
-            throw new IllegalArgumentException("message cannot be null");
-        }
+        String runId = metadata.getSimulationRunId();
+        requireRunId(runId);
 
         // Serialize single delimited protobuf message
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        message.writeDelimitedTo(bos);
+        metadata.writeDelimitedTo(bos);
         byte[] data = bos.toByteArray();
 
         // Convert to physical path (adds compression extension)
-        String physicalPath = toPhysicalPath(key);
+        String physicalPath = toPhysicalPath(runFolder(runId) + METADATA_FILE);
 
         // Compress message
         byte[] compressed = compressBatch(data);
@@ -1062,9 +1090,10 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
 
 
     @Override
-    public BatchFileListResult listBatchFiles(String prefix, String continuationToken, int maxResults,
+    public BatchFileListResult listBatchFiles(String runId, String continuationToken, int maxResults,
                                                long startTick, long endTick,
                                                IBatchStorageRead.SortOrder sortOrder) throws IOException {
+        requireRunId(runId);
         if (sortOrder == null) {
             throw new IllegalArgumentException("sortOrder cannot be null");
         }
@@ -1076,7 +1105,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         }
         Long startTickNullable = (startTick == 0) ? null : startTick;
         Long endTickNullable = (endTick == Long.MAX_VALUE) ? null : endTick;
-        return listBatchFilesInternal(prefix, continuationToken, maxResults, startTickNullable, endTickNullable, sortOrder);
+        return listBatchFilesInternal(runFolder(runId), continuationToken, maxResults, startTickNullable,
+            endTickNullable, sortOrder);
     }
 
     /**
@@ -1092,12 +1122,12 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * <strong>Sort Order:</strong> Results can be sorted in ascending (oldest first) or descending
      * (newest first) order. Ascending reads one page of the listing primitive per call. Descending
-     * reads every batch file name under the prefix before it returns, because the primitive
+     * reads every batch file name of the run before it returns, because the primitive
      * delivers ascending only and the last names are known only once all of them have been seen;
      * its cost therefore grows with the run. For the last batch file use
      * {@link #findLastBatchFile}, which descends the folder tree instead.
      *
-     * @param prefix Filter prefix (e.g., "sim123/" for specific simulation)
+     * @param prefix The folder of the run, ending with a slash
      * @param continuationToken Token from previous call, or null for first page
      * @param maxResults Maximum files to return per page
      * @param startTick Minimum start tick (nullable - null means no lower bound)
@@ -1109,9 +1139,6 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     private BatchFileListResult listBatchFilesInternal(String prefix, String continuationToken, int maxResults,
                                                         Long startTick, Long endTick,
                                                         IBatchStorageRead.SortOrder sortOrder) throws IOException {
-        if (prefix == null) {
-            throw new IllegalArgumentException("prefix cannot be null");
-        }
         if (maxResults <= 0) {
             throw new IllegalArgumentException("maxResults must be > 0");
         }
@@ -1136,14 +1163,16 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
             .collect(Collectors.toCollection(ArrayList::new));
 
         // Deduplicate: group by firstTick, keep file with smallest lastTick
-        Map<Long, String> deduplicatedByFirstTick = new java.util.LinkedHashMap<>();
+        // Keyed by first tick; a file whose name cannot be parsed is keyed by its path, a key of
+        // another type that meets no first tick and no other file
+        Map<Object, String> deduplicatedByFirstTick = new java.util.LinkedHashMap<>();
         for (String path : batchFilePaths) {
             long firstTick = parseBatchStartTick(path);
             long lastTick = parseBatchEndTick(path);
 
             if (firstTick < 0 || lastTick < 0) {
                 // Failed to parse, include it anyway
-                deduplicatedByFirstTick.putIfAbsent(System.nanoTime(), path);  // Use unique key
+                deduplicatedByFirstTick.putIfAbsent(path, path);
                 continue;
             }
 
@@ -1198,7 +1227,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     /**
      * Reads every page of the listing primitive under a prefix.
      *
-     * @param prefix Filter prefix (e.g., "sim123/" for specific simulation)
+     * @param prefix The folder of the run, ending with a slash
      * @param startTick Minimum start tick (nullable - null means no lower bound)
      * @param endTick Maximum start tick (nullable - null means no upper bound)
      * @return All physical paths under the prefix that pass the tick filter, ascending
@@ -1222,14 +1251,10 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
 
     @Override
     public java.util.Optional<StoragePath> findMetadataPath(String runId) throws IOException {
-        if (runId == null) {
-            throw new IllegalArgumentException("runId cannot be null");
-        }
+        requireRunId(runId);
 
-        // Search for metadata file using listRaw with prefix pattern
-        // This finds both uncompressed (metadata.pb) and compressed variants (metadata.pb.zst, etc.)
-        // The prefix "runId/raw/metadata.pb" will match files starting with this pattern
-        String metadataPrefix = runId + "/raw/metadata.pb";
+        // A prefix that names a file finds it with any codec extension, compressed or not
+        String metadataPrefix = runFolder(runId) + METADATA_FILE;
         List<String> files = listRaw(metadataPrefix, false, null, 1, null, null);
 
         // Return first matching file, if any
@@ -1263,18 +1288,16 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * names can order.
      */
     @Override
-    public java.util.Optional<StoragePath> findBatchFileContaining(String runIdPrefix, long tick) throws IOException {
-        if (runIdPrefix == null) {
-            throw new IllegalArgumentException("runIdPrefix cannot be null");
-        }
+    public java.util.Optional<StoragePath> findBatchFileContaining(String runId, long tick) throws IOException {
+        requireRunId(runId);
         if (tick < 0) {
             throw new IllegalArgumentException("tick must be >= 0");
         }
 
-        String basePrefix = withTrailingSlash(runIdPrefix);
+        String basePrefix = runFolder(runId);
         java.util.Optional<String> candidate = descendToBatchFile(basePrefix, tick);
         if (candidate.isEmpty()) {
-            requireFolderStructureReachesRun(basePrefix, tick);
+            requireFolderStructureReachesRun(runId, tick);
             return java.util.Optional.empty();
         }
 
@@ -1292,15 +1315,13 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * over, down to the nearest preceding leaf that holds one.
      */
     @Override
-    public java.util.Optional<StoragePath> findLastBatchFile(String runIdPrefix) throws IOException {
-        if (runIdPrefix == null) {
-            throw new IllegalArgumentException("runIdPrefix cannot be null");
-        }
+    public java.util.Optional<StoragePath> findLastBatchFile(String runId) throws IOException {
+        requireRunId(runId);
 
-        String basePrefix = withTrailingSlash(runIdPrefix);
+        String basePrefix = runFolder(runId);
         java.util.Optional<String> candidate = descendToBatchFile(basePrefix, null);
         if (candidate.isEmpty()) {
-            requireFolderStructureReachesRun(basePrefix, null);
+            requireFolderStructureReachesRun(runId, null);
             return java.util.Optional.empty();
         }
 
@@ -1312,7 +1333,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * Descends the folder tree to the batch file with the greatest first tick at or below the
      * given tick, or to the last batch file of the run when no tick is given.
      *
-     * @param basePrefix The run prefix to descend from, ending with a slash
+     * @param basePrefix The folder of the run to descend from, ending with a slash
      * @param tick The tick the file's first tick must not exceed, or null for the last file
      * @return The physical path of the file, empty if the tree holds none
      * @throws IOException If storage access fails
@@ -1563,18 +1584,19 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * configured with.
      * <p>
      * The folder levels come from the configuration of the reading resource, not from the run, so
-     * a run written under different levels is unreachable for the descent. Batch files under the
-     * prefix that the descent does not reach are exactly that case, and reporting the run as empty
+     * a run written under different levels is unreachable for the descent. Batch files of the run
+     * that the descent does not reach are exactly that case, and reporting the run as empty
      * would hide it. A tick before the run's first batch file is not that case: a run that was
      * forked from another begins where its window begins, and nothing precedes it.
      *
-     * @param basePrefix The run prefix that was searched, ending with a slash
+     * @param runId The run that was searched
      * @param tick The tick that was searched for, or null if the search was for the last file
      * @throws IllegalStateException If the run holds batch files the descent does not reach
      * @throws IOException If storage access fails
      */
-    private void requireFolderStructureReachesRun(String basePrefix, Long tick) throws IOException {
-        List<StoragePath> first = listBatchFiles(basePrefix, null, 1).getFilenames();
+    private void requireFolderStructureReachesRun(String runId, Long tick) throws IOException {
+        List<StoragePath> first = listBatchFilesInternal(runFolder(runId), null, 1, null, null,
+            IBatchStorageRead.SortOrder.ASCENDING).getFilenames();
         if (first.isEmpty()) {
             return;
         }
@@ -1585,20 +1607,31 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         throw new IllegalStateException(String.format(
             "Run '%s' holds batch files outside the configured folder levels %s "
                 + "(searched for %s); the run was written with a different folder structure",
-            basePrefix, folderLevels, tick == null ? "its last batch file" : "tick " + tick));
+            runId, folderLevels, tick == null ? "its last batch file" : "tick " + tick));
     }
 
     /**
-     * Returns the prefix with the trailing slash that a folder prefix carries.
+     * Returns the folder of a run, ending with a slash.
      *
-     * @param prefix The prefix to normalize
-     * @return The prefix ending with a slash, or empty if it was empty
+     * @param runId The run id, already checked by {@link #requireRunId}
+     * @return The folder of the run under {@code runs}
      */
-    private static String withTrailingSlash(String prefix) {
-        if (prefix.isEmpty() || prefix.endsWith("/")) {
-            return prefix;
+    private static String runFolder(String runId) {
+        return RUNS_FOLDER + "/" + runId + "/";
+    }
+
+    /**
+     * Rejects anything but a run id: a value that is null, empty or holds a slash would name no
+     * folder of a run, or the folder of another, so a call with it fails instead of finding nothing.
+     *
+     * @param runId The value to check
+     * @throws IllegalArgumentException If the value is null, empty or holds a slash
+     */
+    private static void requireRunId(String runId) {
+        if (runId == null || runId.isEmpty() || runId.indexOf('/') >= 0) {
+            throw new IllegalArgumentException(
+                "Not a run id: '" + runId + "'; a run id is not empty and holds no '/'");
         }
-        return prefix + "/";
     }
 
     // ===== IResource implementation =====
@@ -1815,14 +1848,15 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * Implementation must:
      * <ul>
-     *   <li>Throw IOException if file doesn't exist</li>
+     *   <li>Throw {@link java.nio.file.NoSuchFileException} if no file exists at the path</li>
      *   <li>Return a buffered InputStream (callers should not need to wrap)</li>
      *   <li>Only perform I/O - metrics are tracked by caller</li>
      * </ul>
      *
      * @param physicalPath physical path including compression extension
      * @return InputStream of raw compressed bytes (caller closes)
-     * @throws IOException if file not found or read fails
+     * @throws java.nio.file.NoSuchFileException if no file exists at the path
+     * @throws IOException if the read fails for another reason
      */
     protected abstract InputStream openRawStream(String physicalPath) throws IOException;
 
@@ -1836,7 +1870,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *
      * @param physicalPath physical path including compression extension
      * @return raw bytes (still compressed, caller handles decompression)
-     * @throws IOException if file not found or read fails
+     * @throws java.nio.file.NoSuchFileException if no file exists at the path
+     * @throws IOException if the read fails for another reason
      */
     protected byte[] getRaw(String physicalPath) throws IOException {
         try (InputStream stream = openRawStream(physicalPath)) {
@@ -1849,18 +1884,22 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * This method works for three use cases:
      * <ul>
-     *   <li>Finding file variants: listRaw("runId/raw/metadata.pb", false, null, 1, null, null)</li>
-     *   <li>Listing batches: listRaw("runId/", false, token, 1000, null, null)</li>
-     *   <li>Listing batches from tick: listRaw("runId/", false, token, 1000, 5000L, null)</li>
-     *   <li>Listing batches in range: listRaw("runId/", false, token, 1000, 1000L, 5000L)</li>
-     *   <li>Listing run IDs: listRaw("", true, null, 1000, null, null)</li>
+     *   <li>Finding file variants: listRaw("runs/runId/metadata.pb", false, null, 1, null, null)</li>
+     *   <li>Listing batches: listRaw("runs/runId/", false, token, 1000, null, null)</li>
+     *   <li>Listing batches from tick: listRaw("runs/runId/", false, token, 1000, 5000L, null)</li>
+     *   <li>Listing batches in range: listRaw("runs/runId/", false, token, 1000, 1000L, 5000L)</li>
+     *   <li>Listing run IDs: listRaw("runs/", true, null, 1000, null, null)</li>
      * </ul>
      * <p>
      * Performance: O(1) for directories or single file, O(n) for recursive file listing.
      * <p>
      * Implementation must:
      * <ul>
-     *   <li>If listDirectories=false: Return the files under the prefix at every depth</li>
+     *   <li>If listDirectories=false and the prefix is empty or ends with "/": Return the files
+     *       under the prefix at every depth</li>
+     *   <li>If listDirectories=false and the prefix names a file: Return the files directly in that
+     *       file's folder whose name is the prefix's last segment or begins with it followed by
+     *       ".", reading only that folder</li>
      *   <li>If listDirectories=true: Return the immediate subdirectory prefixes only</li>
      *   <li>Return physical paths with compression extensions (files) or directory prefixes ending with "/"</li>
      *   <li>Filter out .tmp files to avoid race conditions</li>
@@ -1870,7 +1909,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *   <li>Return results in lexicographic order</li>
      * </ul>
      *
-     * @param prefix prefix to match (e.g., "runId/raw/metadata.pb", "runId/", or "")
+     * @param prefix prefix to match (e.g., "runs/runId/metadata.pb", "runs/runId/", or "runs/")
      * @param listDirectories if true, return directory prefixes; if false, return files
      * @param continuationToken pagination token from previous call, or null
      * @param maxResults hard limit on results
@@ -1882,15 +1921,21 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     protected abstract List<String> listRaw(String prefix, boolean listDirectories, String continuationToken, 
                                              int maxResults, Long startTick, Long endTick) throws IOException;
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A run is a folder in {@code runs}; nothing else in the storage is taken for one.
+     */
     @Override
     public List<String> listRunIds(Instant afterTimestamp) throws IOException {
-        // List all run directories (first level directories in storage root)
+        // List the folders of the runs
         // Pass null for startTick/endTick as they are not relevant for directory listing
-        List<String> runDirs = listRaw("", true, null, 10000, null, null);
+        List<String> runDirs = listRaw(RUNS_FOLDER + "/", true, null, 10000, null, null);
         
         // The runs that started after the timestamp; a directory that is no run id states no start
         return runDirs.stream()
             .map(dir -> dir.endsWith("/") ? dir.substring(0, dir.length() - 1) : dir)  // Strip trailing "/"
+            .map(dir -> dir.substring(dir.lastIndexOf('/') + 1))  // The folder's name is the run id
             .filter(runId -> {
                 Optional<Instant> start = RunIds.startTime(runId);
                 if (start.isEmpty()) {

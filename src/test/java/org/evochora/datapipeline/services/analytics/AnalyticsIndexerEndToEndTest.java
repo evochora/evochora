@@ -457,7 +457,7 @@ class AnalyticsIndexerEndToEndTest {
             .setInitialSeed(12345L)
             .setStartTimeMs(System.currentTimeMillis())
             .build();
-        testStorage.writeMessage(runId + "/raw/metadata.pb", metadata);
+        testStorage.writeMetadata(metadata);
         IResource wrapped = testDatabase.getWrappedResource(
             new ResourceContext("test-indexer", "database", "db-meta-write", "test-db", Collections.emptyMap()));
         var writer = (org.evochora.datapipeline.api.resources.database.IMetadataWriter) wrapped;

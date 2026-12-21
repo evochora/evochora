@@ -49,7 +49,7 @@ final class DescentRunFixture {
      */
     DescentRunFixture batch(final long firstTick, final String... ticks) {
         batches.add(List.of(chunk(firstTick, ticks)));
-        paths.add(StoragePath.of("run/raw/batch_" + firstTick + "_" + (firstTick + ticks.length - 1) + ".pb"));
+        paths.add(StoragePath.of("runs/run/batch_" + firstTick + "_" + (firstTick + ticks.length - 1) + ".pb"));
         return this;
     }
 

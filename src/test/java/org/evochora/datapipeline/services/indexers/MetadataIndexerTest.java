@@ -68,7 +68,7 @@ class MetadataIndexerTest {
 
         // All tests use configured runIds — stub storage validation to pass
         lenient().when(mockStorage.findMetadataPath(any(String.class)))
-            .thenReturn(Optional.of(StoragePath.of("dummy/raw/metadata.pb")));
+            .thenReturn(Optional.of(StoragePath.of("runs/dummy/metadata.pb")));
 
         resources = Map.of(
             "storage", List.of((IResource) mockStorage),
@@ -86,7 +86,7 @@ class MetadataIndexerTest {
         // Mock topic message with MetadataInfo
         MetadataInfo info = MetadataInfo.newBuilder()
             .setSimulationRunId(testRunId)
-            .setStoragePath(testRunId + "/raw/metadata.pb")
+            .setStoragePath("runs/" + testRunId + "/metadata.pb")
             .setWrittenAtMs(System.currentTimeMillis())
             .build();
         when(mockMessage.payload()).thenReturn(info);
@@ -127,7 +127,7 @@ class MetadataIndexerTest {
         // Mock topic message with MetadataInfo
         MetadataInfo info = MetadataInfo.newBuilder()
             .setSimulationRunId(testRunId)
-            .setStoragePath(testRunId + "/raw/metadata.pb")
+            .setStoragePath("runs/" + testRunId + "/metadata.pb")
             .setWrittenAtMs(System.currentTimeMillis())
             .build();
         when(mockMessage.payload()).thenReturn(info);

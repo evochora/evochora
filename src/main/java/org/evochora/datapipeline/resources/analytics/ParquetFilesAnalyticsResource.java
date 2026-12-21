@@ -37,17 +37,15 @@ import com.google.gson.JsonParseException;
 import com.typesafe.config.Config;
 
 /**
- * An analytics store kept as Parquet files in the directories of the runs, one file per chunk and
- * table.
+ * An analytics store kept as Parquet files, one directory per run and one file per chunk and table.
  * <p>
  * Key features:
  * <ul>
  *   <li><strong>Layout.</strong> Below {@code rootDirectory}, the directory that holds one
- *       directory per run, a run keeps its analytics in {@value #ANALYTICS_DIRECTORY}, and each
- *       table there in a directory named by its id:
+ *       directory per run, a run keeps each table in a directory named by its id:
  *       <pre>
- * &lt;rootDirectory&gt;/&lt;runId&gt;/analytics/&lt;tableId&gt;/table.json
- * &lt;rootDirectory&gt;/&lt;runId&gt;/analytics/&lt;tableId&gt;/000/000/0000000000000000000-0000000000000000049.parquet
+ * &lt;rootDirectory&gt;/&lt;runId&gt;/&lt;tableId&gt;/table.json
+ * &lt;rootDirectory&gt;/&lt;runId&gt;/&lt;tableId&gt;/000/000/0000000000000000000-0000000000000000049.parquet
  *       </pre>
  *       {@value #TABLE_FILE} holds the {@link TableDescription} of the table and the
  *       {@link ManifestEntry}s of the cards that draw it, as one JSON object with the members
@@ -96,8 +94,10 @@ import com.typesafe.config.Config;
  * {@code maxRetries} and {@code retryBackoffMs} for a move Windows refuses. Every one has to be
  * given; the values stand in {@code reference.conf}, and a missing one fails the store:
  * <ul>
- *   <li>{@code rootDirectory}: the directory that holds one directory per run, the one the
- *       storage resource of the batches is configured with. Created when it is missing.</li>
+ *   <li>{@code rootDirectory}: the directory that holds one directory per run, apart from the
+ *       directory of a storage resource: every directory in it is taken for a run of the store,
+ *       and removing a run removes its directory with everything in it. Created when it is
+ *       missing.</li>
  *   <li>{@code folderStructure.levels}: the ticks per folder on each level below a table,
  *       outermost first, by the rules of {@link FolderLevels}.</li>
  * </ul>
@@ -112,9 +112,6 @@ import com.typesafe.config.Config;
  * directories, may write and read at the same time.
  */
 public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
-
-    /** Name of the directory of a run that holds its analytics tables. */
-    public static final String ANALYTICS_DIRECTORY = "analytics";
 
     /** Name of the file in a table's directory that holds its description and its cards. */
     public static final String TABLE_FILE = "table.json";
@@ -178,12 +175,12 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
 
     // ---------------------------------------------------------------- paths
 
-    private Path analyticsDirectory(String runId) {
-        return rootDirectory.resolve(runId).resolve(ANALYTICS_DIRECTORY);
+    private Path runDirectory(String runId) {
+        return rootDirectory.resolve(runId);
     }
 
     private Path tableDirectory(String runId, String tableId) {
-        return analyticsDirectory(runId).resolve(tableId);
+        return runDirectory(runId).resolve(tableId);
     }
 
     private static String chunkFileName(TickRange chunk) {
@@ -495,10 +492,9 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
     /**
      * {@inheritDoc}
      * <p>
-     * Removes the run's {@value #ANALYTICS_DIRECTORY} directory with everything in it. The
-     * directory of the run stays, since it holds the batches of the storage resource as well. A
-     * run id that differs only in case from the name of a run's directory is a run the store holds
-     * nothing of, whatever the file system does with case.
+     * Removes the run's directory with everything in it. A run id that differs only in case from
+     * the name of a run's directory is a run the store holds nothing of, whatever the file system
+     * does with case.
      */
     @Override
     public void deleteRun(String runId) throws IOException {
@@ -507,11 +503,7 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
             if (!holdsDirectoryNamed(rootDirectory, runId)) {
                 return;
             }
-            Path analytics = analyticsDirectory(runId);
-            if (!Files.isDirectory(analytics)) {
-                return;
-            }
-            Files.walkFileTree(analytics, new SimpleFileVisitor<>() {
+            Files.walkFileTree(runDirectory(runId), new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                     Files.delete(file);
@@ -559,7 +551,7 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         List<String> runs = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(rootDirectory)) {
             for (Path run : entries) {
-                if (holdsDescribedTable(run.resolve(ANALYTICS_DIRECTORY))) {
+                if (holdsDescribedTable(run)) {
                     runs.add(run.getFileName().toString());
                 }
             }
@@ -569,11 +561,11 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         return runs;
     }
 
-    private static boolean holdsDescribedTable(Path analytics) throws IOException {
-        if (!Files.isDirectory(analytics)) {
+    private static boolean holdsDescribedTable(Path run) throws IOException {
+        if (!Files.isDirectory(run)) {
             return false;
         }
-        try (DirectoryStream<Path> tables = Files.newDirectoryStream(analytics)) {
+        try (DirectoryStream<Path> tables = Files.newDirectoryStream(run)) {
             for (Path table : tables) {
                 if (Files.isRegularFile(table.resolve(TABLE_FILE))) {
                     return true;
@@ -588,11 +580,11 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
      */
     private List<Path> describedTableDirectories(String runId) throws IOException {
         List<Path> directories = new ArrayList<>();
-        Path analytics = analyticsDirectory(runId);
-        if (!Files.isDirectory(analytics)) {
+        Path run = runDirectory(runId);
+        if (!Files.isDirectory(run)) {
             return directories;
         }
-        try (DirectoryStream<Path> entries = Files.newDirectoryStream(analytics)) {
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(run)) {
             for (Path tableDirectory : entries) {
                 if (Files.isRegularFile(tableDirectory.resolve(TABLE_FILE))) {
                     directories.add(tableDirectory);
