@@ -95,6 +95,13 @@ one is entered, and return the id that is entered" is one indivisible step of th
 resource. Whoever takes that step first fixes the id, and every later caller receives it. Two
 nodes that start with the same new name at the same moment therefore get the same run.
 
+On a file system the step is the exclusive creation of the entry's file, which every file system
+offers. The file exists a moment before its content does. A start that finds an entry empty waits
+and reads again; an entry that is still empty after the time the storage's setting gives was left
+by a start that died there, so it is removed and the name is entered anew, and the log says so.
+Whoever wrote an entry reads it once more and takes the id it finds, so that a start that was
+suspended at that moment continues the run of the one that entered the name meanwhile.
+
 The storage is the place for this because it is the one resource that every setup shares and that
 the engine reaches anyway, to read the state it continues from. A setup in which every worker has
 a storage of its own stays possible: names are then unique per storage, and a run is continued
@@ -139,9 +146,16 @@ attempt while the first is still alive. Both would compute the same thing. The d
 right, since the simulation is deterministic and the pipeline takes the same chunk twice, and the
 computing time would be wasted.
 
-A lease prevents this. The engine takes the lease for its run at the start and gives it back when
-it ends. An engine that finds the lease taken does not start and names the run. Before it sends a
-chunk, the engine asks whether it still holds the lease, and ends if it does not.
+A lease prevents this. Its key is the identifier of the storage together with the name of the
+run. The engine takes the lease before it has the name entered, so that entering a name happens
+under the lease as well, and gives it back when it ends. An engine that finds the lease taken does
+not start and names the run. The engine asks whether it still holds the lease once the name is
+entered and before it sends a chunk, and ends if it does not.
+
+The lease is an addition to the storage and replaces none of its guarantees: the assignment of a
+name is safe without it. An engine that is bound to no storage enters no name and shares its run
+with nobody, so it takes no lease; a configuration that binds the lease and no storage does not
+start.
 
 The lease is a separate resource, bound by the engine through a port. Its interface for a
 service has three operations: try to take the lease for a key, ask whether it is still held, give
@@ -370,7 +384,7 @@ commandline {
     compile { className = ..., options { environment = ${shared.run.environment} } }
     inspect { className = ..., options { resources = ${pipeline.resources}, storage = ${shared.storage} } }
     video   { className = ..., options { resources = ${pipeline.resources}, storage = ${shared.storage} } }
-    cleanup { className = ..., options { resources = ${pipeline.resources}, data-directory, database } }
+    cleanup { className = ..., options { resources = ${pipeline.resources}, storage = ${shared.storage}, data-directory, database } }
   }
   help-order = [node, compile, inspect, video, cleanup]
 }
@@ -443,22 +457,47 @@ For the blocks it covers, this is a part of
 
 ### Storage
 
-The storage learns the assignment of names and nothing about leases.
+The storage keeps its layout to itself, and it learns the assignment of names and nothing about
+leases.
 
-- `IBatchStorageRead` gets one question: which run id is entered for a name. The indexers and the
-  command line hold this binding already.
-- A third interface, `IBatchStorageRun`, extends `IBatchStorageRead` by one operation: enter a run
-  id for a name unless one is entered, and return the id that is entered. Its usage type is
-  `storage-run`.
+- A storage holds its runs in a folder `runs`, one folder per run id, and beside it the names in a
+  folder `names` and its identifier. Nothing outside the storage knows this layout. A method that
+  concerns a run takes the run id: the lookups of batch files take it in place of the beginning of
+  a key, and `writeMessage` with a key becomes `writeMetadata`, which reads the run id from the
+  metadata as the write of a batch reads it from a chunk. A path that travels in a notification
+  is handed back to the storage as it came.
+- The folder `raw` in the folder of a run goes. It kept the batches apart from the files of the
+  Parquet analytics store, which wrote into the same folder. That store moves to a directory of
+  its own, so that the directory of a storage is the storage's alone.
+- `IBatchStorageRead` gets one question: which run id is entered for a name. The indexers ask it
+  through the binding they have, and the command `node` asks the storage it builds to look a run
+  up before the node starts.
+- A third interface, `IBatchStorageRun`, extends `IBatchStorageRead` by two operations: enter a
+  run id for a name unless one is entered, and return the id that is entered; and name the
+  identifier of the storage. Its usage type is `storage-run`. It extends the read interface
+  because whoever enters a name reads next what the storage holds for the id, and both then come
+  from one storage.
 - `AbstractBatchStorageResource` implements it and creates the wrapper for that usage type. The
   wrapper is general and holds no state of a service, like the two wrappers that exist.
-- The base class gets one abstract method for the technology: create a file unless it exists, in
-  one indivisible step. `FileSystemStorageResource` implements it.
-- Every name has an entry that holds the run id: a file named after the name in the folder
-  `run-names`, beside the folders of the runs. The folder of a run cannot serve for this: it is named after the run id, which begins
-  with the start time, so two starts with the same name at different times would create two
-  folders and both would succeed. The indivisible step has to aim at something that depends on the
-  name alone.
+- The base class fixes where the entries lie, as it fixes the rest of the layout, and gets three
+  abstract methods for the technology: write under a key unless the key exists, after which the
+  key holds a complete content, the caller's or another's; remove one key; remove everything
+  under a folder. A read of a key that does not exist says so, apart from a read that fails.
+  `FileSystemStorageResource` implements the first by creating the file exclusively, and it is
+  the one that waits for and removes an entry left without content, since only a file system has
+  such an entry.
+- Every name has an entry in the folder `names` that holds the run id. The folder of a run cannot
+  serve for this: it is named after the run id, which begins with the start time, so two starts
+  with the same name at different times would create two folders and both would succeed. The
+  indivisible step has to aim at something that depends on the name alone.
+- A storage has an identifier it keeps in itself: a random id, entered with the same step as a
+  name when a service is first given a binding that writes. A storage that is only read gets
+  none and stays as it was found. A copy of a storage carries the identifier of the original.
+- The storage removes a run itself: it offers `IRunCleanup`, as the analytics store does. It lists
+  every run id it knows, one that has only the entry of its name included, and removes the folder
+  of a run and the entry of its name, the entry only if it names that run. The command `cleanup`
+  builds the storage its option `storage` names and asks it, and no longer deletes folders beside
+  it.
 - `RunIds` holds the rule for a name, builds an id from a start time and a name, and reads the name
   of an id. Its two patterns that expect a UUID follow.
 
@@ -475,7 +514,8 @@ recorded run and stores nothing.
 
 - `datapipeline.api.resources.lease` holds the interface for services, `ILeaseResource`. Its three
   operations take the key: try to take the lease, ask whether it is still held, give it back. A
-  service keeps nothing but its key, which for the engine is the run id.
+  service keeps nothing but its key, which for the engine is the identifier of its storage and
+  the name of its run.
 - `AbstractLeaseResource` extends `AbstractResource`, is contextual and closeable, and has one
   usage type, `lease`. Its wrapper is `LeaseWrapper`. It creates the wrapper of a binding in a final method and closes the
   wrappers it created when it is closed. It demands four things of an implementation: take a lease
@@ -490,7 +530,8 @@ recorded run and stores nothing.
   the time after which the lease of a holder that died is free. The shipped configuration defines
   it as the resource `run-lease`.
 
-The engine binds the lease through a port `runLease`, optional like the storage port. A lease is
+The engine binds the lease through a port `runLease`, which is optional and needs the port
+`runStorage` to be bound. A lease is
 given back at three moments: by the engine when its run ends, which is the ordinary way; by the
 service manager, which closes the wrapper when it replaces the instance of the engine on a
 restart; and by the resource, which closes its wrappers when the node shuts down, as the
@@ -701,6 +742,9 @@ which only tests use.
   the node cannot build, of the H2 TCP server whose port is taken, and of a resource the HTTP
   server cannot bind
 - the wait without end for the data directory of an embedded broker that another node holds
+- the part of `cleanup` that deletes the folders of runs beside the storage
+- the folder `raw` in the folder of a run, the place of the Parquet analytics store in the
+  directory of the storage, and `writeMessage` with a key
 
 ## Not part of this proposal
 
@@ -720,6 +764,8 @@ which only tests use.
 - The logging of the tests, and what the demo shows. The configurations of the demo express what
   they express today in the new settings.
 - Kebab-case and options classes for the parts this proposal does not touch.
+- The database and the topics removing a run themselves, as the storage and the analytics store
+  do ([#237](https://github.com/evochora/evochora/issues/237)).
 - Separating, for the database and the brokers, where they are reached from how the embedded ones
   are set up. It belongs to the design of hub and worker.
 
@@ -747,13 +793,16 @@ configurations of the repository it touches.
    - 4c. The processes of the node: the startup sequence, `require` for what is handed over, no
      `enabled`, the resources a node leaves out, and the starts that end with one line. `show`
      starts no brokers.
-5. In two parts.
-   - 5a. The assignment of names in the storage and the name in the run id.
-   - 5b. The lease resource.
+5. In three parts.
+   - 5a. The storage keeps its layout to itself: the runs in a folder `runs` without `raw`, the
+     methods that take a run id, and the Parquet analytics store in a directory of its own.
+   - 5b. The assignment of names in the storage, the identifier of a storage, the name in the
+     run id, and the storage removing a run itself.
+   - 5c. The lease resource.
 6. Complete metadata: the link between organisms and programs, and the initial state built from
    metadata.
 7. The run: the options class of the engine, the four settings, the two storage ports, the states
-   of a name, the lease, the stop at a complete chunk, the indexers finding their run by its name,
+   of a name, the lease taken before the name is entered, the stop at a complete chunk, the indexers finding their run by its name,
    the switches of the run and what the start looks up. The commands `resume` and `fork` go.
 8. Tools and documentation: the trace recorder, the benchmark scripts, the configurations of the
    demo, `docs/CLI_USAGE.md`, `docs/USER_GUIDE.md`, `README.md`, the rule files.
@@ -763,7 +812,8 @@ configurations of the repository it touches.
    written the analytics then are.
 
 Stages 1 to 3 change no behaviour. Stage 4a adds switches, stage 4b ends a start that today
-skips a faulty entry, and stage 4c changes what `node show` starts. Stage 7 changes how a run is
+skips a faulty entry, and stage 4c changes what `node show` starts. Stage 5a changes where a
+storage keeps its runs, so a storage written before it is not read. Stage 7 changes how a run is
 created and continued.
 
 ## Verification
