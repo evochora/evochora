@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -16,12 +17,14 @@ import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.backends.h2.H2ConnectionPool;
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
+import org.evochora.util.ConfigReader;
 import org.h2.api.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.Message;
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * Acknowledgment token for H2-based topics.
@@ -65,6 +68,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
     
     private static final Logger log = LoggerFactory.getLogger(H2TopicResource.class);
     
+    /** The settings of this topic, which its readers read as well; never null. */
+    private final Config settings;
     private final H2ConnectionPool connectionPool;
     private final int claimTimeoutSeconds;  // 0 = disabled, > 0 = timeout for stuck message reassignment
     private final long pollIntervalMs;  // Pause between two read attempts while a reader waits for a message
@@ -107,9 +112,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * @throws RuntimeException if database initialization fails.
      */
     public H2TopicResource(String name, Config settings) {
-        super(name, settings, settings.hasPath("metricsWindowSeconds")
-            ? settings.getInt("metricsWindowSeconds")
-            : 30);
+        super(name, baseSettings(name, Objects.requireNonNull(settings, "Resource settings cannot be null")));
+        this.settings = settings;
         
         // Get JDBC URL with variable expansion (same as H2Database)
         if (!settings.hasPath("jdbcUrl")) {
@@ -151,6 +155,25 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         log.debug("H2 topic resource '{}' initialized (claimTimeout={}s)", name, claimTimeoutSeconds);
     }
     
+    /** Hands the metrics window of this topic, 30 seconds where it names none, to the settings every topic resource has. */
+    private static AbstractTopicResource.Settings baseSettings(String name, Config settings) {
+        int metricsWindowSeconds = settings.hasPath("metricsWindowSeconds")
+            ? settings.getInt("metricsWindowSeconds")
+            : 30;
+        Config base = ConfigFactory.parseMap(Map.of("metrics-window-seconds", metricsWindowSeconds));
+        return new AbstractTopicResource.Settings(
+            new ConfigReader("Topic resource '" + name + "'", base, AbstractTopicResource.Settings.KEYS));
+    }
+
+    /**
+     * Returns the settings of this topic, for the readers that read from them.
+     *
+     * @return the settings; never null
+     */
+    Config getSettings() {
+        return settings;
+    }
+
     /**
      * Gets a connection from the HikariCP pool.
      *

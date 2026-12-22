@@ -46,7 +46,7 @@ class MonitoredAnalyticsDataWriterTest {
         boolean failed;
 
         RecordingWriter() {
-            super("analytics-store", ConfigFactory.empty());
+            super("analytics-store");
         }
 
         @Override

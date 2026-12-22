@@ -68,12 +68,8 @@ class H2DatabaseReaderTest {
             "jdbcUrl = \"" + dbUrl + "\"\n" +
             "username = \"sa\"\n" +
             "password = \"\"\n" +
-            "maxPoolSize = 5\n" +
-            "h2EnvironmentStrategy {\n" +
-            "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  settings { chunkDirectory = \"" + tempChunkDir.toString().replace("\\", "/") + "\" }\n" +
-            "}\n"
-        );
+            "maxPoolSize = 5\n"
+        ).withFallback(H2StrategyConfigs.strategies(tempChunkDir));
         database = new H2Database("test-db", dbConfig);
         provider = database;
         runId = "test-run-" + UUID.randomUUID();
@@ -143,8 +139,8 @@ class H2DatabaseReaderTest {
             conn.createStatement().execute("CREATE SCHEMA IF NOT EXISTS \"" + schemaName() + "\"");
             conn.createStatement().execute("SET SCHEMA \"" + schemaName() + "\"");
 
-            RowPerChunkStrategy strategy = new RowPerChunkStrategy(ConfigFactory.parseString(
-                    "chunkDirectory = \"" + tempChunkDir.toString().replace("\\", "/") + "\""));
+            RowPerChunkStrategy strategy = new RowPerChunkStrategy(
+                    H2StrategyConfigs.strategies(tempChunkDir).getConfig("h2EnvironmentStrategy.settings"));
             strategy.createTables(conn, 2);
 
             for (IndexedChunk c : chunks) {

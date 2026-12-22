@@ -489,6 +489,41 @@ class ConfigReaderTest {
             .hasMessage("Command 'inspect': setting 'absent' is missing");
     }
 
+    @Test
+    void aValueThatBreaksARuleOfItsOwnIsReportedByTheFullPathOfTheSetting() {
+        assertThat(reader.invalid("name", "must be a path, but was queue"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'name' must be a path, but was queue");
+        assertThat(reader.block("block", keys("nested")).invalid("nested", "must be even, but was 7"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'block.nested' must be even, but was 7");
+    }
+
+    @Test
+    void aListThatBeginsWithAnotherKnowsTheKeysOfBothAndLeavesTheOtherAsItIs() {
+        ConfigReader.Keys base = keys("flag");
+        ConfigReader.Keys extended = new ConfigReader.Keys(base);
+        extended.add("count");
+        Config config = ConfigFactory.parseString("flag = true, count = 3");
+
+        ConfigReader strict = new ConfigReader("Broker 'queue'", config, extended);
+
+        assertThat(strict.requiredBoolean("flag")).isTrue();
+        assertThat(strict.requiredInt("count")).isEqualTo(3);
+        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'", config, base))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'count' (");
+    }
+
+    @Test
+    void aKeyOfTheListAnotherBeginsWithCannotBeEnteredAgain() {
+        ConfigReader.Keys extended = new ConfigReader.Keys(keys("flag"));
+
+        assertThatThrownBy(() -> extended.add("flag"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Key 'flag' is entered twice");
+    }
+
     /** The keys a block knows, entered in the order given. */
     private static ConfigReader.Keys keys(String... names) {
         ConfigReader.Keys keys = new ConfigReader.Keys();

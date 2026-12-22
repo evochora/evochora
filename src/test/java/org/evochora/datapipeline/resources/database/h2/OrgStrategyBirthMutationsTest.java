@@ -17,6 +17,7 @@ import org.evochora.datapipeline.api.contracts.StoredMutationEvent;
 import org.evochora.datapipeline.api.contracts.StoredMutationEvents;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
@@ -24,7 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.Config;
 
 /**
  * Tests the birth mutations column of the shared {@code organisms} table against a real H2
@@ -39,12 +40,15 @@ import com.typesafe.config.ConfigFactory;
 @ExtendWith(LogWatchExtension.class)
 class OrgStrategyBirthMutationsTest {
 
+    private static final Config UNCOMPRESSED =
+        H2StrategyConfigs.strategiesWithoutChunks().getConfig("h2OrganismStrategy.settings");
+
     private static final int ORGANISM_ID = 7;
 
     static Stream<Named<AbstractH2OrgStorageStrategy>> strategies() {
         return Stream.of(
-            Named.of("SingleBlobOrgStrategy", new SingleBlobOrgStrategy(ConfigFactory.empty())),
-            Named.of("RowPerOrganismStrategy", new RowPerOrganismStrategy(ConfigFactory.empty())));
+            Named.of("SingleBlobOrgStrategy", new SingleBlobOrgStrategy(UNCOMPRESSED)),
+            Named.of("RowPerOrganismStrategy", new RowPerOrganismStrategy(UNCOMPRESSED)));
     }
 
     @ParameterizedTest(name = "{0}")

@@ -19,16 +19,16 @@ import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
-import org.evochora.datapipeline.utils.compression.NoneCodec;
-import org.evochora.datapipeline.utils.paths.FolderLevels;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import com.typesafe.config.ConfigFactory;
+
 
 /**
  * Tests what {@link AbstractBatchStorageResource} makes of the answers of a technology when it enters
@@ -345,8 +345,13 @@ class AbstractBatchStorageRunNamesTest {
         final TreeMap<String, byte[]> content = new TreeMap<>();
 
         MemoryStorage(int nameEntryTimeoutMs) {
-            super("memory", ConfigFactory.empty(), new NoneCodec(), new FolderLevels("levels", List.of(1000L)), 1,
-                nameEntryTimeoutMs, true);
+            super("memory", new Settings(new ConfigReader("Storage resource 'memory'", ConfigFactory.parseString("""
+                compression { enabled = false }
+                folder-structure { levels = [1000] }
+                metrics-window-seconds = 1
+                name-entry-timeout-ms = %d
+                create-if-missing = true
+                """.formatted(nameEntryTimeoutMs)), Settings.KEYS)));
         }
 
         @Override

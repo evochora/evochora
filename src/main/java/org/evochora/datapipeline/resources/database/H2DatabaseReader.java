@@ -62,8 +62,7 @@ public class H2DatabaseReader implements IDatabaseReader {
      *
      * @param connection  dedicated pooled connection with the run's schema already selected
      * @param database    owning database, told when the connection is released again
-     * @param envStrategy environment storage strategy; may be null, in which case environment reads
-     *                    fail instead of returning empty results
+     * @param envStrategy environment storage strategy
      * @param orgStrategy organism storage strategy
      * @param runId       simulation run this reader reads from
      */
@@ -81,11 +80,6 @@ public class H2DatabaseReader implements IDatabaseReader {
     @Override
     public PendingChunkRead prepareChunkRead(long tickNumber) throws SQLException, TickNotFoundException {
         ensureNotClosed();
-        if (envStrategy == null) {
-            throw new IllegalStateException(
-                "Environment storage strategy not configured. " +
-                "Add h2EnvironmentStrategy to database configuration.");
-        }
         return envStrategy.prepareChunkRead(connection, tickNumber);
     }
     

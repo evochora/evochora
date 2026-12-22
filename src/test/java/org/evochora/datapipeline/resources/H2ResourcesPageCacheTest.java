@@ -14,6 +14,7 @@ import java.sql.Statement;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.AfterEach;
@@ -59,7 +60,8 @@ class H2ResourcesPageCacheTest {
     @DisplayName("A database whose URL names CACHE_SIZE is refused")
     void databaseRefusesTheSizeInItsUrl() {
         assertThatThrownBy(() -> new H2Database("index-database",
-                ConfigFactory.parseString("jdbcUrl = \"" + url("one") + ";CACHE_SIZE=65536\"")))
+                ConfigFactory.parseString("jdbcUrl = \"" + url("one") + ";CACHE_SIZE=65536\"")
+                    .withFallback(H2StrategyConfigs.strategiesWithoutChunks())))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("cacheSizeMb");
     }
@@ -77,7 +79,7 @@ class H2ResourcesPageCacheTest {
     @DisplayName("A topic sets its size without a database, and a database without a topic")
     void eachResourceWorksWithoutTheOther() throws SQLException {
         topic = new H2TopicResource<>("batch-topic", settings("topic-only", "cacheSizeMb = 32"));
-        database = new H2Database("index-database", settings("database-only", "cacheSizeMb = 64"));
+        database = new H2Database("index-database", databaseSettings("database-only", "cacheSizeMb = 64"));
 
         assertThat(megabytesInForce("topic-only")).isEqualTo(32);
         assertThat(megabytesInForce("database-only")).isEqualTo(64);
@@ -88,7 +90,7 @@ class H2ResourcesPageCacheTest {
     @Test
     @DisplayName("A topic on the file of a database with the same size sets nothing, and the cache stays filled")
     void oneFileWithOneSize() throws SQLException {
-        database = new H2Database("index-database", settings("shared", "cacheSizeMb = 64"));
+        database = new H2Database("index-database", databaseSettings("shared", "cacheSizeMb = 64"));
         try (Connection connection = DriverManager.getConnection(url("shared"), "sa", "")) {
             fillAndReadTwice(connection);
             assertThat(cacheHitRatio(connection)).isPositive();
@@ -102,7 +104,7 @@ class H2ResourcesPageCacheTest {
     @Test
     @DisplayName("A topic that names another size for the file of a database is refused until the database is closed")
     void oneFileWithTwoSizes() throws Exception {
-        database = new H2Database("index-database", settings("shared", "cacheSizeMb = 64"));
+        database = new H2Database("index-database", databaseSettings("shared", "cacheSizeMb = 64"));
 
         assertThatThrownBy(() -> new H2TopicResource<BatchInfo>("batch-topic", settings("shared", "cacheSizeMb = 32")))
             .isInstanceOf(IllegalArgumentException.class)
@@ -120,14 +122,14 @@ class H2ResourcesPageCacheTest {
     void oneFileWithTwoSizesTheOtherWayRound() {
         topic = new H2TopicResource<>("batch-topic", settings("shared", "cacheSizeMb = 32"));
 
-        assertThatThrownBy(() -> new H2Database("index-database", settings("shared", "cacheSizeMb = 64")))
+        assertThatThrownBy(() -> new H2Database("index-database", databaseSettings("shared", "cacheSizeMb = 64")))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("A database and a topic in different files keep their own sizes")
     void differentFilesAreIndependent() throws SQLException {
-        database = new H2Database("index-database", settings("one", "cacheSizeMb = 64"));
+        database = new H2Database("index-database", databaseSettings("one", "cacheSizeMb = 64"));
         topic = new H2TopicResource<>("batch-topic", settings("other", "cacheSizeMb = 32"));
 
         assertThat(megabytesInForce("one")).isEqualTo(64);
@@ -138,7 +140,7 @@ class H2ResourcesPageCacheTest {
     @DisplayName("The memory estimate of a database counts the page cache in force in full, also where a topic set it")
     void theEstimateCountsTheSizeInForce() {
         topic = new H2TopicResource<>("batch-topic", settings("shared", "cacheSizeMb = 96"));
-        database = new H2Database("index-database", settings("shared", ""));
+        database = new H2Database("index-database", databaseSettings("shared", ""));
 
         MemoryEstimate estimate = database.estimateWorstCaseMemory(null).getFirst();
         assertThat(estimate.estimatedBytes()).isEqualTo((96L + 64) * 1024 * 1024);
@@ -153,6 +155,11 @@ class H2ResourcesPageCacheTest {
 
     private Config settings(String file, String more) {
         return ConfigFactory.parseString(more).withFallback(ConfigFactory.parseString("jdbcUrl = \"" + url(file) + "\""));
+    }
+
+    /** The settings of a database, which requires the blocks of its strategies besides. */
+    private Config databaseSettings(String file, String more) {
+        return settings(file, more).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
     }
 
     private int megabytesInForce(String file) throws SQLException {

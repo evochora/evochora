@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import jakarta.jms.JMSException;
 
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
@@ -64,6 +65,113 @@ import com.typesafe.config.Config;
  */
 public class ArtemisTopicResource<T extends Message> extends AbstractTopicResource<T, jakarta.jms.Message> 
         implements IMemoryEstimatable {
+
+    /**
+     * The settings of an {@link ArtemisTopicResource}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     */
+    static final class Settings {
+
+        /** The greatest page size: a consumer group reads two pages back, and Artemis counts that in an int. */
+        private static final int MAX_PAGE_SIZE_BYTES = Integer.MAX_VALUE / 2;
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractTopicResource.Settings.KEYS);
+        private static final String BROKER_URL = KEYS.add("broker-url");
+        private static final String USERNAME = KEYS.add("username");
+        private static final String PASSWORD = KEYS.add("password");
+        private static final String TOPIC_NAME = KEYS.add("topic-name");
+        private static final String CLAIM_TIMEOUT = KEYS.add("claim-timeout");
+        private static final String CONSUMER_WINDOW_SIZE = KEYS.add("consumer-window-size");
+        private static final String REDELIVERY_DELAY_MS = KEYS.add("redelivery-delay-ms");
+        private static final String REDELIVERY_MULTIPLIER = KEYS.add("redelivery-multiplier");
+        private static final String MAX_REDELIVERY_DELAY_MS = KEYS.add("max-redelivery-delay-ms");
+        private static final String MAX_SIZE_BYTES = KEYS.add("max-size-bytes");
+        private static final String PAGE_SIZE_BYTES = KEYS.add("page-size-bytes");
+
+        /**
+         * Where the topic's broker is: {@code vm://<serverId>} for a broker in this process,
+         * {@code tcp://<host>:<port>} for the broker of another node.
+         */
+        final String brokerUrl;
+
+        /** The user the resource logs in to the broker as. */
+        final String username;
+
+        /** That user's password. */
+        final String password;
+
+        /** The name of the topic in the broker, to which the run's id is added. */
+        final String topicName;
+
+        /**
+         * The seconds after which a message that was delivered and not acknowledged is delivered again;
+         * 0 for never.
+         */
+        final int claimTimeoutSeconds;
+
+        /** The bytes of messages a consumer fetches ahead of its work; 0 for none. */
+        final int consumerWindowSize;
+
+        /** The milliseconds before a message that was not acknowledged is delivered again; at least 0. */
+        final long redeliveryDelayMs;
+
+        /** The factor the delay grows by with every further delivery; at least 1. */
+        final double redeliveryMultiplier;
+
+        /** The milliseconds the delay grows to at most; not below {@code redeliveryDelayMs}. */
+        final long maxRedeliveryDelayMs;
+
+        /**
+         * The bytes of messages the topic holds in memory before it pages to disk; at least 1, since
+         * without a limit its memory would not be bounded.
+         */
+        final long maxSizeBytes;
+
+        /**
+         * The bytes of one page file; at least 1, not above {@code maxSizeBytes}, and at most
+         * {@value #MAX_PAGE_SIZE_BYTES}.
+         */
+        final int pageSizeBytes;
+
+        /** The settings every topic resource has. */
+        final AbstractTopicResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range, the longest
+         *                                  redelivery delay is smaller than the first, or the page size
+         *                                  is greater than the memory limit; the message names the
+         *                                  setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            brokerUrl = reader.requiredString(BROKER_URL);
+            username = reader.requiredString(USERNAME);
+            password = reader.requiredString(PASSWORD);
+            topicName = reader.requiredString(TOPIC_NAME);
+            claimTimeoutSeconds = reader.requiredInt(CLAIM_TIMEOUT);
+            consumerWindowSize = reader.requiredInt(CONSUMER_WINDOW_SIZE);
+            redeliveryDelayMs = reader.requiredLong(REDELIVERY_DELAY_MS, 0);
+            redeliveryMultiplier = reader.requiredDouble(REDELIVERY_MULTIPLIER, 1);
+            maxRedeliveryDelayMs = reader.requiredLong(MAX_REDELIVERY_DELAY_MS);
+            maxSizeBytes = reader.requiredLong(MAX_SIZE_BYTES, 1);
+            pageSizeBytes = reader.requiredInt(PAGE_SIZE_BYTES, 1, MAX_PAGE_SIZE_BYTES);
+            base = new AbstractTopicResource.Settings(reader);
+
+            if (maxRedeliveryDelayMs < redeliveryDelayMs) {
+                throw reader.invalid(MAX_REDELIVERY_DELAY_MS, "must not be smaller than '" + REDELIVERY_DELAY_MS
+                    + "', but was " + maxRedeliveryDelayMs + " and " + redeliveryDelayMs);
+            }
+            // The broker rejects such a page size only when the topic is set up for its run
+            if (pageSizeBytes > maxSizeBytes) {
+                throw reader.invalid(PAGE_SIZE_BYTES, "must not be greater than '" + MAX_SIZE_BYTES
+                    + "', but was " + pageSizeBytes + " and " + maxSizeBytes);
+            }
+        }
+    }
     
     private static final Logger log = LoggerFactory.getLogger(ArtemisTopicResource.class);
 
@@ -112,29 +220,29 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     /**
      * Creates a new Artemis topic resource.
      *
-     * @param name    the resource's name
-     * @param settings the resource's settings, as {@link ArtemisTopicSettings} reads them
+     * @param name   the resource's name
+     * @param config the resource's settings, as {@link Settings} reads them
      * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
      */
-    public ArtemisTopicResource(String name, Config settings) {
-        this(name, settings, ArtemisTopicSettings.fromConfig(name, settings));
+    public ArtemisTopicResource(String name, Config config) {
+        this(name, new Settings(new ConfigReader("Topic resource '" + name + "'", config, Settings.KEYS)));
     }
 
-    private ArtemisTopicResource(String name, Config settings, ArtemisTopicSettings topicSettings) {
-        super(name, settings, topicSettings.metricsWindowSeconds());
+    private ArtemisTopicResource(String name, Settings settings) {
+        super(name, settings.base);
 
         this.disturbance = new Disturbance(log,
-            "Topic resource '" + name + "' (broker " + topicSettings.brokerUrl() + ")", this::recordError);
-        this.brokerUrl = topicSettings.brokerUrl();
+            "Topic resource '" + name + "' (broker " + settings.brokerUrl + ")", this::recordError);
+        this.brokerUrl = settings.brokerUrl;
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.baseTopicName = topicSettings.topicName();
+        this.baseTopicName = settings.topicName;
         this.effectiveTopicName = this.baseTopicName; // Default to base name until runId is set
-        this.claimTimeoutSeconds = topicSettings.claimTimeoutSeconds();
-        this.redeliveryDelayMs = topicSettings.redeliveryDelayMs();
-        this.redeliveryMultiplier = topicSettings.redeliveryMultiplier();
-        this.maxRedeliveryDelayMs = topicSettings.maxRedeliveryDelayMs();
-        this.maxSizeBytes = topicSettings.maxSizeBytes();
-        this.pageSizeBytes = topicSettings.pageSizeBytes();
+        this.claimTimeoutSeconds = settings.claimTimeoutSeconds;
+        this.redeliveryDelayMs = settings.redeliveryDelayMs;
+        this.redeliveryMultiplier = settings.redeliveryMultiplier;
+        this.maxRedeliveryDelayMs = settings.maxRedeliveryDelayMs;
+        this.maxSizeBytes = settings.maxSizeBytes;
+        this.pageSizeBytes = settings.pageSizeBytes;
         this.readBackLimitBytes = 2 * pageSizeBytes;
 
         // For a vm://N URL the broker runs in this process, so a missing one is always a
@@ -146,8 +254,8 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 + "The broker process must start before the pipeline.");
         }
 
-        this.connections = new BrokerConnections(brokerUrl, topicSettings.username(), topicSettings.password(),
-            topicSettings.consumerWindowSize(), 0);
+        this.connections = new BrokerConnections(brokerUrl, settings.username, settings.password,
+            settings.consumerWindowSize, 0);
 
         try {
             // What the resource asks its broker beyond sending and receiving

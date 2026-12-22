@@ -19,6 +19,7 @@ import org.evochora.datapipeline.resources.database.OrganismStateConverter;
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -63,18 +64,49 @@ import com.typesafe.config.Config;
  */
 public class RowPerOrganismStrategy extends AbstractH2OrgStorageStrategy {
 
+    /**
+     * The settings of a {@link RowPerOrganismStrategy}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractH2OrgStorageStrategy.Settings.KEYS);
+
+        /** The settings every organism strategy has. */
+        final AbstractH2OrgStorageStrategy.Settings base;
+
+        /**
+         * Reads the settings from the block of the strategy.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+         *                                  names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractH2OrgStorageStrategy.Settings(reader);
+        }
+    }
+
     private static final String STATES_MERGE_SQL =
             "MERGE INTO organism_states (" +
                     "tick_number, organism_id, runtime_state_blob" +
                     ") KEY (tick_number, organism_id) VALUES (?, ?, ?)";
 
     /**
-     * Creates a new RowPerOrganismStrategy with the given configuration.
+     * Creates the strategy from its settings.
      *
-     * @param settings Configuration settings (compression settings)
+     * @param config the strategy's settings, as {@link Settings} reads them
+     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public RowPerOrganismStrategy(Config settings) {
-        super(settings);
+    public RowPerOrganismStrategy(Config config) {
+        this(new Settings(new ConfigReader("Organism strategy", config, Settings.KEYS)));
+    }
+
+    private RowPerOrganismStrategy(Settings settings) {
+        super(settings.base);
     }
 
     @Override

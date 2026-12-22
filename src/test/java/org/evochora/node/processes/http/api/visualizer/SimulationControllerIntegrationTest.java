@@ -26,6 +26,7 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
@@ -87,11 +88,8 @@ class SimulationControllerIntegrationTest {
             "username = \"sa\"\n" +
             "password = \"\"\n" +
             "maxPoolSize = 10\n" +
-            "h2EnvironmentStrategy {\n" +
-            "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  settings { chunkDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "/env-chunks\", compression { enabled = true, codec = \"zstd\", level = 3 } }\n" +
-            "}\n"
-        );
+            "h2EnvironmentStrategy.settings.compression { enabled = true, codec = \"zstd\", level = 3 }\n"
+        ).withFallback(H2StrategyConfigs.strategies(tempStorageDir.toAbsolutePath().resolve("env-chunks")));
         testDatabase = new H2Database("test-db", dbConfig);
 
         // Setup H2 topic for batch processing

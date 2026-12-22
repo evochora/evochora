@@ -158,6 +158,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /** Writes and reads the descriptions of tables and cards as JSON. */
     protected final Gson gson = new Gson();
 
+    /** The settings of this store, which the writer of a binding reads as well; never null. */
+    private final Config settings;
     private final String database;
     private final long memoryLimitBytes;
     private final int maxRetries;
@@ -195,7 +197,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
      *                                  open the database
      */
     protected AbstractAnalyticsResource(String name, Config settings, String database) {
-        super(name, settings);
+        super(name);
+        this.settings = Objects.requireNonNull(settings, "Resource settings cannot be null");
         this.memoryLimitBytes = memoryLimit(name, settings);
         int threads = positive(name, settings, "threads");
         int maxConcurrentReads = positive(name, settings, "maxConcurrentReads");

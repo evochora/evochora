@@ -39,7 +39,7 @@ public class NullDeadLetterQueue<T> extends AbstractResource implements IDeadLet
      * @param settings the resource's settings; none is read
      */
     public NullDeadLetterQueue(String name, Config settings) {
-        super(name, settings);
+        super(name);
     }
 
     @Override

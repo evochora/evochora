@@ -3,6 +3,7 @@ package org.evochora.datapipeline.resources.queues;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,7 +13,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link InMemoryBlockingQueueSettings} reads every setting of a queue resource, takes
+ * Tests that {@link InMemoryBlockingQueue.Settings} reads every setting of a queue resource, takes
  * none for granted, rejects a value outside its range and rejects a setting it does not know.
  */
 @Tag("unit")
@@ -28,20 +29,20 @@ class InMemoryBlockingQueueSettingsTest {
 
     @Test
     void readsEverySetting() {
-        InMemoryBlockingQueueSettings settings = InMemoryBlockingQueueSettings.fromConfig("metadata-queue", COMPLETE);
+        InMemoryBlockingQueue.Settings settings = read(COMPLETE);
 
-        assertThat(settings.capacity()).isEqualTo(10);
-        assertThat(settings.metricsWindowSeconds()).isEqualTo(30);
-        assertThat(settings.coalescingDelayMs()).isEqualTo(500);
-        assertThat(settings.disableTimestamps()).isTrue();
-        assertThat(settings.estimatedBytesPerItem()).isEqualTo(1024);
+        assertThat(settings.capacity).isEqualTo(10);
+        assertThat(settings.base.metricsWindowSeconds).isEqualTo(30);
+        assertThat(settings.coalescingDelayMs).isEqualTo(500);
+        assertThat(settings.disableTimestamps).isTrue();
+        assertThat(settings.estimatedBytesPerItem).isEqualTo(1024);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"capacity", "metrics-window-seconds", "coalescing-delay-ms", "disable-timestamps",
         "estimated-bytes-per-item"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> InMemoryBlockingQueueSettings.fromConfig("metadata-queue", COMPLETE.withoutPath(setting)))
+        assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue", COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Queue resource 'metadata-queue': setting '" + setting + "' is missing");
     }
@@ -49,26 +50,31 @@ class InMemoryBlockingQueueSettingsTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void theCapacityHasToBePositive(int capacity) {
-        assertThatThrownBy(() -> InMemoryBlockingQueueSettings.fromConfig("metadata-queue",
+        assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString("capacity = " + capacity).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("capacity must be positive for resource 'metadata-queue'.");
+            .hasMessage("Queue resource 'metadata-queue': setting 'capacity' must be at least 1, but was " + capacity);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"coalescing-delay-ms", "estimated-bytes-per-item"})
     void aNegativeValueIsRejected(String setting) {
-        assertThatThrownBy(() -> InMemoryBlockingQueueSettings.fromConfig("metadata-queue",
+        assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(setting + " cannot be negative for resource 'metadata-queue'.");
+            .hasMessage("Queue resource 'metadata-queue': setting '" + setting + "' must be at least 0, but was -1");
     }
 
     @Test
     void anUnknownSettingIsNamed() {
-        assertThatThrownBy(() -> InMemoryBlockingQueueSettings.fromConfig("metadata-queue",
+        assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString("coalescingDelayMs = 1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Queue resource 'metadata-queue': unknown setting 'coalescingDelayMs' (");
+            .hasMessageStartingWith("Queue resource 'metadata-queue': unknown setting 'coalescingDelayMs' (")
+            .hasMessageContaining("metrics-window-seconds");
+    }
+
+    private static InMemoryBlockingQueue.Settings read(Config config) {
+        return new InMemoryBlockingQueue.Settings(new ConfigReader("Queue resource 'metadata-queue'", config));
     }
 }

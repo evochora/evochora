@@ -32,6 +32,9 @@ import org.evochora.datapipeline.api.resources.database.dto.TickRangeExtension;
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
+import org.evochora.util.ConfigReader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.WireFormat;
@@ -53,9 +56,9 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>File layout:</strong>
  * <pre>
- * {chunkDirectory}/{schema}/.chunk_meta                           (metadata)
- * {chunkDirectory}/{schema}/{bucket}/chunk_{firstTick}.pb         (uncompressed)
- * {chunkDirectory}/{schema}/{bucket}/chunk_{firstTick}.pb.zst     (zstd compressed)
+ * {chunk-directory}/{schema}/.chunk_meta                           (metadata)
+ * {chunk-directory}/{schema}/{bucket}/chunk_{firstTick}.pb         (uncompressed)
+ * {chunk-directory}/{schema}/{bucket}/chunk_{firstTick}.pb.zst     (zstd compressed)
  * </pre>
  * <p>
  * <strong>Schema:</strong>
@@ -78,10 +81,49 @@ import com.typesafe.config.Config;
  * to a missing file.
  *
  * @see IH2EnvStorageStrategy
- * @see AbstractH2EnvStorageStrategy
  * @see org.evochora.datapipeline.utils.delta.DeltaCodec
  */
-public class RowPerChunkStrategy extends AbstractH2EnvStorageStrategy {
+public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
+
+    /**
+     * The settings of a {@link RowPerChunkStrategy}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String CHUNK_DIRECTORY = KEYS.add("chunk-directory");
+        private static final String MAX_FILES_PER_DIRECTORY = KEYS.add("max-files-per-directory");
+        private static final String COMPRESSION = KEYS.add("compression");
+
+        /** The directory below which the chunk files are stored. */
+        final Path chunkDirectory;
+
+        /** The number of chunk files a subdirectory holds at most; at least 1. */
+        final int maxFilesPerDirectory;
+
+        /**
+         * The codec a chunk file is compressed with when it is written; the codec that leaves the bytes
+         * as they are where compression is switched off.
+         */
+        final ICompressionCodec compression;
+
+        /**
+         * Reads the settings from the block of the strategy.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+         *                                  names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            chunkDirectory = Path.of(reader.requiredString(CHUNK_DIRECTORY));
+            maxFilesPerDirectory = reader.requiredInt(MAX_FILES_PER_DIRECTORY, 1);
+            compression = CompressionCodecFactory.read(reader, COMPRESSION);
+        }
+    }
+
+    private static final Logger log = LoggerFactory.getLogger(RowPerChunkStrategy.class);
 
     // Proto field numbers for partial parsing, taken from the generated messages so that a change
     // to tickdata_contracts.proto reaches this parser instead of silently passing it by
@@ -118,7 +160,6 @@ public class RowPerChunkStrategy extends AbstractH2EnvStorageStrategy {
 
     private static final String CHUNK_META_FILENAME = ".chunk_meta";
     private static final String META_KEY_TICKS_PER_SUBDIR = "ticksPerSubdirectory";
-    private static final int DEFAULT_MAX_FILES_PER_DIRECTORY = 10_000;
 
     private final ICompressionCodec codec;
     private final Path chunkDirectory;
@@ -134,30 +175,24 @@ public class RowPerChunkStrategy extends AbstractH2EnvStorageStrategy {
     /**
      * Creates RowPerChunkStrategy with file-based chunk storage.
      * <p>
-     * Requires {@code chunkDirectory} in config to specify where chunk files are stored.
-     * Compression settings control how chunk data is compressed before writing to files.
-     * <p>
-     * {@code maxFilesPerDirectory} controls automatic subdirectory partitioning.
+     * {@code max-files-per-directory} controls automatic subdirectory partitioning.
      * On first write, {@code ticksPerSubdirectory} is computed as
-     * {@code maxFilesPerDirectory × chunkTickStep} (where chunkTickStep accounts for
+     * {@code max-files-per-directory × chunkTickStep} (where chunkTickStep accounts for
      * the sampling interval) and persisted in a {@code .chunk_meta} file per run.
      * Subsequent writes and reads use this persisted value.
      *
-     * @param settings Config with required {@code chunkDirectory} and optional {@code compression} block
-     * @throws IllegalArgumentException if {@code chunkDirectory} is missing from config
+     * @param config the strategy's settings, as {@link Settings} reads them
+     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public RowPerChunkStrategy(Config settings) {
-        super(settings);
-        this.codec = CompressionCodecFactory.create(settings);
+    public RowPerChunkStrategy(Config config) {
+        this(new Settings(new ConfigReader("Environment strategy", config, Settings.KEYS)));
+    }
 
-        if (!settings.hasPath("chunkDirectory")) {
-            throw new IllegalArgumentException(
-                    "RowPerChunkStrategy requires 'chunkDirectory' in config");
-        }
-        this.chunkDirectory = Path.of(settings.getString("chunkDirectory"));
-        this.maxFilesPerDirectory = settings.hasPath("maxFilesPerDirectory")
-                ? settings.getInt("maxFilesPerDirectory")
-                : DEFAULT_MAX_FILES_PER_DIRECTORY;
+    private RowPerChunkStrategy(Settings settings) {
+        this.codec = settings.compression;
+        this.chunkDirectory = settings.chunkDirectory;
+        this.maxFilesPerDirectory = settings.maxFilesPerDirectory;
 
         log.debug("RowPerChunkStrategy initialized: chunkDirectory={}, maxFilesPerDir={}, compression={}",
                 chunkDirectory, maxFilesPerDirectory, codec.getName());
@@ -588,7 +623,7 @@ public class RowPerChunkStrategy extends AbstractH2EnvStorageStrategy {
      * Resolves the schema-specific subdirectory for chunk files.
      *
      * @param conn Database connection with schema already set
-     * @return Path to the schema directory (e.g., {chunkDirectory}/SIM_20260216_...)
+     * @return Path to the schema directory (e.g., {chunk-directory}/SIM_20260216_...)
      * @throws SQLException if schema name cannot be determined
      */
     private Path resolveSchemaDirectory(Connection conn) throws SQLException {

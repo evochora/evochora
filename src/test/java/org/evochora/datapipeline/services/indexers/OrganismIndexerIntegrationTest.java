@@ -31,6 +31,7 @@ import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
@@ -93,8 +94,8 @@ class OrganismIndexerIntegrationTest {
                 "username = \"sa\"\n" +
                 "password = \"\"\n" +
                 "maxPoolSize = 10\n" +
-                "organismRuntimeStateCompression { compression { enabled = true, codec = \"zstd\", level = 3 } }\n"
-        );
+                "h2OrganismStrategy.settings.compression { enabled = true, codec = \"zstd\", level = 3 }\n"
+        ).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         testDatabase = new H2Database("test-db", dbConfig);
 
         String topicJdbcUrl = "jdbc:h2:mem:test-batch-topic-org-" + UUID.randomUUID();

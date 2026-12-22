@@ -75,11 +75,11 @@ public class MonitoredAnalyticsDataWriter extends AbstractResource implements IA
      */
     public MonitoredAnalyticsDataWriter(IAnalyticsDataWriter delegate, Config storeSettings, ResourceContext context) {
         super(Objects.requireNonNull(delegate, "delegate").getResourceName() + "-"
-            + Objects.requireNonNull(context, "context").usageType(), storeSettings);
+            + Objects.requireNonNull(context, "context").usageType());
         this.delegate = delegate;
         this.context = context;
 
-        int windowSeconds = metricsWindowSeconds(storeSettings, context);
+        int windowSeconds = metricsWindowSeconds(Objects.requireNonNull(storeSettings, "storeSettings"), context);
         this.rowsCounter = new SlidingWindowCounter(windowSeconds);
         this.writeLatency = new SlidingWindowPercentiles(windowSeconds);
     }

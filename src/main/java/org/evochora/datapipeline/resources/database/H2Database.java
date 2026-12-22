@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.database;
 
+import java.lang.reflect.InvocationTargetException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -29,13 +30,13 @@ import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.protobuf.ProtobufConverter;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.h2.api.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * H2 database implementation using HikariCP for connection pooling.
@@ -52,8 +53,8 @@ public class H2Database extends AbstractDatabaseResource
     private final AtomicLong diskWrites = new AtomicLong(0);
     private final SlidingWindowCounter diskWritesCounter;
     
-    // Environment storage strategy: eager when explicitly configured, lazy otherwise
-    private volatile IH2EnvStorageStrategy envStorageStrategy;
+    // Environment storage strategy (loaded via reflection)
+    private final IH2EnvStorageStrategy envStorageStrategy;
     
     // Organism storage strategy (loaded via reflection)
     private final IH2OrgStorageStrategy orgStorageStrategy;
@@ -74,8 +75,7 @@ public class H2Database extends AbstractDatabaseResource
      * credentials fail construction with a message naming the cause rather than surfacing at the
      * first query. The size of H2's page cache is set from {@code cacheSizeMb}, as
      * {@link H2ConnectionPool#open} describes it; without that setting the page cache is left as it
-     * is. The organism storage strategy is loaded here; the environment strategy only when
-     * {@code h2EnvironmentStrategy} is configured, and lazily on first use otherwise.
+     * is. Both storage strategies are loaded here, before the pool is created.
      *
      * @param name    resource name from the configuration; also used as the connection pool name in
      *                log output
@@ -85,9 +85,13 @@ public class H2Database extends AbstractDatabaseResource
      *                {@code minIdle} (default 2), {@code cacheSizeMb} (optional),
      *                {@code metricsWindowSeconds} (default 30),
      *                {@code readerConnectionWarningThresholdMs} (default 30000),
-     *                {@code metadataCacheSize} (default 100) and the storage strategy sections
+     *                {@code metadataCacheSize} (default 100) and the blocks
+     *                {@code h2EnvironmentStrategy} and {@code h2OrganismStrategy}, both required with
+     *                the {@code className} and the {@code settings} of the strategy
      * @throws IllegalArgumentException if the JDBC URL names {@code CACHE_SIZE}, or {@code cacheSizeMb}
-     *                                  is refused as {@link H2ConnectionPool#open} describes
+     *                                  is refused as {@link H2ConnectionPool#open} describes, or if the
+     *                                  block of a strategy or its {@code settings} are missing, or a
+     *                                  strategy cannot be built, as with a setting it refuses
      * @throws RuntimeException if the database cannot be reached or the connection pool cannot be
      *                          created
      */
@@ -115,15 +119,9 @@ public class H2Database extends AbstractDatabaseResource
             ? settings.getLong("readerConnectionWarningThresholdMs")
             : 30_000L;
 
-        // Load organism storage strategy via reflection
-        this.orgStorageStrategy = loadOrganismStorageStrategy(settings);
-
-        // Load environment storage strategy eagerly when explicitly configured
-        // (validates className/settings immediately), lazy when absent (default strategy
-        // requires chunkDirectory which may not be available in all contexts)
-        if (settings.hasPath("h2EnvironmentStrategy")) {
-            this.envStorageStrategy = loadEnvironmentStorageStrategy(settings);
-        }
+        ConfigReader reader = new ConfigReader("Database '" + name + "'", settings);
+        this.orgStorageStrategy = loadOrganismStorageStrategy(reader);
+        this.envStorageStrategy = loadEnvironmentStorageStrategy(reader);
 
         // Initialize metadata cache
         this.maxCacheSize = settings.hasPath("metadataCacheSize") 
@@ -151,7 +149,10 @@ public class H2Database extends AbstractDatabaseResource
      * h2EnvironmentStrategy {
      *   className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
      *   settings {
+     *     chunk-directory = "/data/env-chunks"
+     *     max-files-per-directory = 10000
      *     compression {
+     *       enabled = true
      *       codec = "zstd"
      *       level = 3
      *     }
@@ -159,44 +160,16 @@ public class H2Database extends AbstractDatabaseResource
      * }
      * </pre>
      * 
-     * @param settings Database configuration
+     * @param reader The reader of the database configuration
      * @return Loaded strategy instance
      */
-    private IH2EnvStorageStrategy loadEnvironmentStorageStrategy(Config settings) {
-        Config strategyConfig = settings.getConfig("h2EnvironmentStrategy");
-        String strategyClassName = strategyConfig.getString("className");
-
-        // Extract settings for strategy (defaults to empty config if missing)
-        Config strategySettings = strategyConfig.hasPath("settings")
-            ? strategyConfig.getConfig("settings")
-            : ConfigFactory.empty();
+    private IH2EnvStorageStrategy loadEnvironmentStorageStrategy(ConfigReader reader) {
+        String strategyClassName = reader.freeBlock("h2EnvironmentStrategy").getString("className");
+        Config strategySettings = reader.freeBlock("h2EnvironmentStrategy.settings");
 
         IH2EnvStorageStrategy strategy = createStorageStrategy(strategyClassName, strategySettings);
-        log.debug("Loaded environment storage strategy: {} with settings: {}",
-                 strategyClassName, strategySettings.hasPath("compression.codec")
-                     ? strategySettings.getString("compression.codec")
-                     : "none");
+        log.debug("Loaded environment storage strategy: {}", strategyClassName);
         return strategy;
-    }
-    
-    /**
-     * Returns the environment storage strategy.
-     * <p>
-     * The strategy is loaded eagerly when {@code h2EnvironmentStrategy} is explicitly
-     * configured. When absent, this method throws because the default strategy requires
-     * configuration (e.g., {@code chunkDirectory}) that cannot be inferred.
-     *
-     * @return the environment storage strategy, never null
-     * @throws IllegalStateException if no environment strategy is configured
-     */
-    private IH2EnvStorageStrategy getEnvStrategy() {
-        IH2EnvStorageStrategy s = envStorageStrategy;
-        if (s == null) {
-            throw new IllegalStateException(
-                "Environment storage strategy not configured. " +
-                "Add h2EnvironmentStrategy to database configuration.");
-        }
-        return s;
     }
 
     /**
@@ -208,6 +181,7 @@ public class H2Database extends AbstractDatabaseResource
      *   className = "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy"
      *   settings {
      *     compression {
+     *       enabled = true
      *       codec = "zstd"
      *       level = 3
      *     }
@@ -215,43 +189,27 @@ public class H2Database extends AbstractDatabaseResource
      * }
      * </pre>
      * 
-     * @param settings Database configuration
+     * @param reader The reader of the database configuration
      * @return Loaded strategy instance
      */
-    private IH2OrgStorageStrategy loadOrganismStorageStrategy(Config settings) {
-        if (settings.hasPath("h2OrganismStrategy")) {
-            Config strategyConfig = settings.getConfig("h2OrganismStrategy");
-            String strategyClassName = strategyConfig.getString("className");
-            
-            // Extract settings for strategy (defaults to empty config if missing)
-            Config strategySettings = strategyConfig.hasPath("settings")
-                ? strategyConfig.getConfig("settings")
-                : ConfigFactory.empty();
-            
-            IH2OrgStorageStrategy strategy = createOrgStorageStrategy(strategyClassName, strategySettings);
-            log.debug("Loaded organism storage strategy: {} with settings: {}", 
-                     strategyClassName, strategySettings.hasPath("compression.codec") 
-                         ? strategySettings.getString("compression.codec") 
-                         : "none");
-            return strategy;
-        } else {
-            // Default: SingleBlobOrgStrategy without compression
-            Config emptyConfig = ConfigFactory.empty();
-            IH2OrgStorageStrategy strategy = createOrgStorageStrategy(
-                "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy",
-                emptyConfig
-            );
-            log.debug("Using default SingleBlobOrgStrategy (no compression)");
-            return strategy;
-        }
+    private IH2OrgStorageStrategy loadOrganismStorageStrategy(ConfigReader reader) {
+        String strategyClassName = reader.freeBlock("h2OrganismStrategy").getString("className");
+        Config strategySettings = reader.freeBlock("h2OrganismStrategy.settings");
+
+        IH2OrgStorageStrategy strategy = createOrgStorageStrategy(strategyClassName, strategySettings);
+        log.debug("Loaded organism storage strategy: {}", strategyClassName);
+        return strategy;
     }
-    
+
     /**
      * Creates organism storage strategy instance via reflection.
      * 
      * @param className Fully qualified strategy class name
      * @param strategyConfig Configuration for strategy
      * @return Strategy instance
+     * @throws IllegalArgumentException if class not found, wrong type, or missing constructor, or if
+     *                                  the constructor fails; the message is then that of the
+     *                                  constructor's failure
      */
     private IH2OrgStorageStrategy createOrgStorageStrategy(String className, Config strategyConfig) {
         try {
@@ -268,6 +226,8 @@ public class H2Database extends AbstractDatabaseResource
         } catch (NoSuchMethodException e) {
             throw new IllegalArgumentException(
                 "Organism storage strategy must have public constructor(Config): " + className, e);
+        } catch (InvocationTargetException e) {
+            throw new IllegalArgumentException(CauseChain.messages(e.getCause()), e.getCause());
         } catch (Exception e) {
             throw new IllegalArgumentException(
                 "Failed to instantiate organism storage strategy: " + className, e);
@@ -278,18 +238,18 @@ public class H2Database extends AbstractDatabaseResource
      * Creates storage strategy instance via reflection.
      * <p>
      * Enforces constructor contract: Strategy MUST have public constructor(Config).
-     * This is guaranteed by AbstractH2EnvStorageStrategy base class.
      * 
      * @param className Fully qualified strategy class name
      * @param strategyConfig Configuration for strategy
      * @return Strategy instance
-     * @throws IllegalArgumentException if class not found, wrong type, or missing constructor
+     * @throws IllegalArgumentException if class not found, wrong type, or missing constructor, or if
+     *                                  the constructor fails; the message is then that of the
+     *                                  constructor's failure
      */
     private IH2EnvStorageStrategy createStorageStrategy(String className, Config strategyConfig) {
         try {
             Class<?> strategyClass = Class.forName(className);
             
-            // Try constructor with Config parameter (enforced by AbstractH2EnvStorageStrategy)
             return (IH2EnvStorageStrategy) strategyClass
                 .getDeclaredConstructor(Config.class)
                 .newInstance(strategyConfig);
@@ -303,8 +263,9 @@ public class H2Database extends AbstractDatabaseResource
                 "Storage strategy class must implement IH2EnvStorageStrategy: " + className, e);
         } catch (NoSuchMethodException e) {
             throw new IllegalArgumentException(
-                "Storage strategy must have public constructor(Config): " + className + 
-                ". Extend AbstractH2EnvStorageStrategy to satisfy this contract.", e);
+                "Storage strategy must have public constructor(Config): " + className, e);
+        } catch (InvocationTargetException e) {
+            throw new IllegalArgumentException(CauseChain.messages(e.getCause()), e.getCause());
         } catch (Exception e) {
             throw new IllegalArgumentException(
                 "Failed to instantiate storage strategy: " + className + 
@@ -437,7 +398,7 @@ public class H2Database extends AbstractDatabaseResource
         Connection conn = (Connection) connection;
         
         // Delegate to storage strategy
-        getEnvStrategy().createTables(conn, dimensions);
+        envStorageStrategy.createTables(conn, dimensions);
         
         // Commit transaction
         conn.commit();
@@ -464,7 +425,7 @@ public class H2Database extends AbstractDatabaseResource
                                               int tickCount, int samplingInterval,
                                               byte[] rawProtobufData) throws SQLException {
         Connection conn = (Connection) connection;
-        getEnvStrategy().writeRawChunk(conn, firstTick, lastTick, tickCount, samplingInterval, rawProtobufData);
+        envStorageStrategy.writeRawChunk(conn, firstTick, lastTick, tickCount, samplingInterval, rawProtobufData);
     }
 
     /**
@@ -481,11 +442,11 @@ public class H2Database extends AbstractDatabaseResource
         boolean wasInterrupted = Thread.interrupted();
 
         try {
-            getEnvStrategy().commitRawChunks(conn);
+            envStorageStrategy.commitRawChunks(conn);
             conn.commit();
         } catch (SQLException e) {
             // Reset strategy session state to prevent reuse of stale batch buffers
-            getEnvStrategy().resetStreamingState(conn);
+            envStorageStrategy.resetStreamingState(conn);
             try {
                 conn.rollback();
             } catch (SQLException rollbackEx) {
@@ -1065,7 +1026,7 @@ public class H2Database extends AbstractDatabaseResource
             Connection conn) throws SQLException {
         try {
             queriesExecuted.incrementAndGet();
-            return getEnvStrategy().readChunkIndexSummary(conn);
+            return envStorageStrategy.readChunkIndexSummary(conn);
         } catch (SQLException e) {
             if (isMissingTable(e)) {
                 return new org.evochora.datapipeline.api.resources.database.dto.ChunkIndexSummary(0L, 0L, 0L);
@@ -1090,7 +1051,7 @@ public class H2Database extends AbstractDatabaseResource
             Connection conn, String runId) throws SQLException {
         try {
             queriesExecuted.incrementAndGet();
-            return getEnvStrategy().readTickRanges(conn, runId);
+            return envStorageStrategy.readTickRanges(conn, runId);
         } catch (SQLException e) {
             if (isMissingTable(e)) {
                 return emptyTickRanges();
@@ -1120,7 +1081,7 @@ public class H2Database extends AbstractDatabaseResource
             long afterFirstTick) throws SQLException {
         try {
             queriesExecuted.incrementAndGet();
-            return getEnvStrategy().extendTickRanges(conn, runId, known, afterFirstTick);
+            return envStorageStrategy.extendTickRanges(conn, runId, known, afterFirstTick);
         } catch (SQLException e) {
             if (isMissingTable(e)) {
                 return java.util.Optional.empty();

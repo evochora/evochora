@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
 
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,11 +17,11 @@ import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
 
 /**
- * Tests that {@link FileSystemStorageSettings} reads every setting of a storage resource, takes
+ * Tests that {@link FileSystemStorageResource.Settings} reads every setting of a storage resource, takes
  * none for granted, rejects a value outside its range and rejects a setting it does not know.
  */
 @Tag("unit")
-class FileSystemStorageSettingsTest {
+class FileSystemStorageResourceSettingsTest {
 
     private static final String ROOT = new File(System.getProperty("java.io.tmpdir"), "storage").getAbsolutePath();
 
@@ -38,15 +39,15 @@ class FileSystemStorageSettingsTest {
 
     @Test
     void readsEverySetting() {
-        FileSystemStorageSettings settings = FileSystemStorageSettings.fromConfig("tick-storage", COMPLETE);
+        FileSystemStorageResource.Settings settings = read(COMPLETE);
 
-        assertThat(settings.rootDirectory()).isEqualTo(new File(ROOT));
-        assertThat(settings.folderLevels().levels()).containsExactly(1_000_000L, 1000L);
-        assertThat(settings.metricsWindowSeconds()).isEqualTo(15);
-        assertThat(settings.compression().getName()).isEqualTo("zstd");
-        assertThat(settings.compression().getLevel()).isEqualTo(5);
-        assertThat(settings.nameEntryTimeoutMs()).isEqualTo(250);
-        assertThat(settings.createIfMissing()).isFalse();
+        assertThat(settings.rootDirectory).isEqualTo(new File(ROOT));
+        assertThat(settings.base.folderLevels.levels()).containsExactly(1_000_000L, 1000L);
+        assertThat(settings.base.metricsWindowSeconds).isEqualTo(15);
+        assertThat(settings.base.compression.getName()).isEqualTo("zstd");
+        assertThat(settings.base.compression.getLevel()).isEqualTo(5);
+        assertThat(settings.base.nameEntryTimeoutMs).isEqualTo(250);
+        assertThat(settings.base.createIfMissing).isFalse();
     }
 
     @ParameterizedTest
@@ -54,22 +55,22 @@ class FileSystemStorageSettingsTest {
         "metrics-window-seconds", "compression", "compression.enabled", "compression.codec", "compression.level",
         "name-entry-timeout-ms", "create-if-missing"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage", COMPLETE.withoutPath(setting)))
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage", COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Storage resource 'tick-storage': setting '" + setting + "' is missing");
     }
 
     @Test
     void aStorageWithoutCompressionNeedsNeitherCodecNorLevel() {
-        FileSystemStorageSettings settings = FileSystemStorageSettings.fromConfig("tick-storage",
+        FileSystemStorageResource.Settings settings = read(
             ConfigFactory.parseString("compression { enabled = false }").withFallback(COMPLETE.withoutPath("compression")));
 
-        assertThat(settings.compression().getName()).isEqualTo("none");
+        assertThat(settings.base.compression.getName()).isEqualTo("none");
     }
 
     @Test
     void anUnknownCodecIsRejected() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("compression.codec = lzma").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("lzma");
@@ -77,7 +78,7 @@ class FileSystemStorageSettingsTest {
 
     @Test
     void aLevelOutsideTheRangeOfTheCodecIsRejected() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("compression.level = 99").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("99");
@@ -85,15 +86,15 @@ class FileSystemStorageSettingsTest {
 
     @Test
     void aRelativeRootDirectoryIsRejected() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("root-directory = \"relative/data\"").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("root-directory must be an absolute path for resource 'tick-storage': relative/data");
+            .hasMessage("Storage resource 'tick-storage': setting 'root-directory' must be an absolute path, but was relative/data");
     }
 
     @Test
     void emptyFolderLevelsAreRejected() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.levels = []").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("folder-structure.levels cannot be empty");
@@ -101,7 +102,7 @@ class FileSystemStorageSettingsTest {
 
     @Test
     void aFolderLevelThatIsNotPositiveIsRejected() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.levels = [1000, 0]").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("folder-structure.levels [1000, 0]: all folder levels must be positive");
@@ -109,7 +110,7 @@ class FileSystemStorageSettingsTest {
 
     @Test
     void aFolderLevelThatHoldsTooManyFoldersIsRejected() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.levels = [1000, 300]").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("folder-structure.levels [1000, 300]: level 300 must divide level 1000");
@@ -118,7 +119,7 @@ class FileSystemStorageSettingsTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void aMetricsWindowHasToBePositive(int seconds) {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("metrics-window-seconds = " + seconds).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Storage resource 'tick-storage': setting 'metrics-window-seconds' must be at least 1, but was "
@@ -128,7 +129,7 @@ class FileSystemStorageSettingsTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void theWaitForAnEntryHasToBePositive(int milliseconds) {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("name-entry-timeout-ms = " + milliseconds).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Storage resource 'tick-storage': setting 'name-entry-timeout-ms' must be at least 1, but was "
@@ -141,22 +142,23 @@ class FileSystemStorageSettingsTest {
         "compression.codec = [zstd]", "compression.level = high", "name-entry-timeout-ms = soon",
         "create-if-missing = perhaps"})
     void aSettingOfTheWrongTypeIsRejected(String setting) {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString(setting).withFallback(COMPLETE)))
             .isInstanceOf(ConfigException.WrongType.class);
     }
 
     @Test
     void anUnknownSettingIsNamed() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("rootDirectory = \"/data\"").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Storage resource 'tick-storage': unknown setting 'rootDirectory' (");
+            .hasMessageStartingWith("Storage resource 'tick-storage': unknown setting 'rootDirectory' (")
+            .hasMessageContaining("name-entry-timeout-ms");
     }
 
     @Test
     void anUnknownSettingOfTheFolderStructureIsNamedByItsPath() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.depth = 2").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Storage resource 'tick-storage': unknown setting 'folder-structure.depth' (");
@@ -164,9 +166,13 @@ class FileSystemStorageSettingsTest {
 
     @Test
     void anUnknownSettingOfTheCompressionIsNamedByItsPath() {
-        assertThatThrownBy(() -> FileSystemStorageSettings.fromConfig("tick-storage",
+        assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("compression.algorithm = zstd").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Storage resource 'tick-storage': unknown setting 'compression.algorithm' (");
+    }
+
+    private static FileSystemStorageResource.Settings read(Config config) {
+        return new FileSystemStorageResource.Settings(new ConfigReader("Storage resource 'tick-storage'", config));
     }
 }

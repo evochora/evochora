@@ -3,7 +3,6 @@ package org.evochora.datapipeline.utils.compression;
 import com.github.luben.zstd.Zstd;
 import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
-import com.typesafe.config.Config;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -37,7 +36,7 @@ import java.io.OutputStream;
  * compression {
  *   enabled = true
  *   codec = "zstd"
- *   level = 3  # Optional, default: 3
+ *   level = 3
  * }
  * </pre>
  *
@@ -57,18 +56,6 @@ public class ZstdCodec implements ICompressionCodec {
      */
     public ZstdCodec() {
         this.level = DEFAULT_LEVEL;
-    }
-
-    /**
-     * Creates a ZstdCodec with configuration from Typesafe Config.
-     * <p>
-     * Reads compression level from {@code level} key, defaults to 3 if not specified.
-     *
-     * @param config configuration containing optional {@code level} parameter
-     * @throws IllegalArgumentException if the configured level lies outside the valid range [1, 22]
-     */
-    public ZstdCodec(Config config) {
-        this(config.hasPath("level") ? config.getInt("level") : DEFAULT_LEVEL);
     }
 
     /**

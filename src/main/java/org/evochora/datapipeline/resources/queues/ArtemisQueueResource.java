@@ -30,6 +30,7 @@ import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.CompressionException;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.compression.NoneCodec;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -95,6 +96,104 @@ import com.typesafe.config.Config;
 public class ArtemisQueueResource<T extends Message> extends AbstractQueueResource<T>
         implements IMemoryEstimatable, AutoCloseable {
 
+    /**
+     * The settings of an {@link ArtemisQueueResource}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractQueueResource.Settings.KEYS);
+        private static final String BROKER_URL = KEYS.add("broker-url");
+        private static final String USERNAME = KEYS.add("username");
+        private static final String PASSWORD = KEYS.add("password");
+        private static final String QUEUE_NAME = KEYS.add("queue-name");
+        private static final String MAX_SIZE_BYTES = KEYS.add("max-size-bytes");
+        private static final String PRODUCER_WINDOW_SIZE = KEYS.add("producer-window-size");
+        private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
+        private static final String METRICS_REFRESH_INTERVAL_MS = KEYS.add("metrics-refresh-interval-ms");
+        private static final String ESTIMATED_BYTES_PER_ITEM = KEYS.add("estimated-bytes-per-item");
+        private static final String EMPTY_ON_START = KEYS.add("empty-on-start");
+        private static final String COMPRESSION = KEYS.add("compression");
+
+        /**
+         * Where the queue's broker is: {@code vm://<serverId>} for a broker in this process,
+         * {@code tcp://<host>:<port>} for the broker of another node.
+         */
+        final String brokerUrl;
+
+        /** The user the resource logs in to the broker as. */
+        final String username;
+
+        /** That user's password. */
+        final String password;
+
+        /** The name of the queue in the broker. */
+        final String queueName;
+
+        /** The bytes of messages the queue holds before the broker makes producers wait. */
+        final long maxSizeBytes;
+
+        /**
+         * The bytes a producer may send before it asks the broker for further credit; 0 leaves the size
+         * to Artemis.
+         */
+        final int producerWindowSize;
+
+        /**
+         * The milliseconds a consumer waits for further messages after the first one of a batch, when
+         * no other message waits; 0 for no wait.
+         */
+        final int coalescingDelayMs;
+
+        /**
+         * The milliseconds between two requests in which the resource asks its broker how many bytes
+         * and messages the queue holds.
+         */
+        final int metricsRefreshIntervalMs;
+
+        /**
+         * The bytes of one message the memory estimate assumes; 0 takes the size of a chunk as the
+         * simulation's parameters give it.
+         */
+        final long estimatedBytesPerItem;
+
+        /**
+         * The codec a message is compressed with before it is sent; the codec that leaves the bytes as
+         * they are where compression is switched off.
+         */
+        final ICompressionCodec compression;
+
+        /** Whether the queue is emptied when the node starts that this resource belongs to. */
+        final boolean emptyOnStart;
+
+        /** The settings every queue resource has. */
+        final AbstractQueueResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+         *                                  names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            brokerUrl = reader.requiredString(BROKER_URL);
+            username = reader.requiredString(USERNAME);
+            password = reader.requiredString(PASSWORD);
+            queueName = reader.requiredString(QUEUE_NAME);
+            maxSizeBytes = reader.requiredLong(MAX_SIZE_BYTES, 1);
+            producerWindowSize = reader.requiredInt(PRODUCER_WINDOW_SIZE, 0);
+            coalescingDelayMs = reader.requiredInt(COALESCING_DELAY_MS, 0);
+            metricsRefreshIntervalMs = reader.requiredInt(METRICS_REFRESH_INTERVAL_MS, 1);
+            estimatedBytesPerItem = reader.requiredLong(ESTIMATED_BYTES_PER_ITEM, 0);
+            compression = CompressionCodecFactory.read(reader, COMPRESSION);
+            emptyOnStart = reader.requiredBoolean(EMPTY_ON_START);
+            base = new AbstractQueueResource.Settings(reader);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(ArtemisQueueResource.class);
 
     private final String brokerUrl;
@@ -128,26 +227,26 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     /**
      * Creates a new Artemis-backed queue resource.
      *
-     * @param name    the resource's name
-     * @param settings the resource's settings, as {@link ArtemisQueueSettings} reads them
+     * @param name   the resource's name
+     * @param config the resource's settings, as {@link Settings} reads them
      * @throws IllegalArgumentException if a setting is missing or out of its range
      */
-    public ArtemisQueueResource(String name, Config settings) {
-        this(name, settings, ArtemisQueueSettings.fromConfig(name, settings));
+    public ArtemisQueueResource(String name, Config config) {
+        this(name, new Settings(new ConfigReader("Queue resource '" + name + "'", config, Settings.KEYS)));
     }
 
-    private ArtemisQueueResource(String name, Config settings, ArtemisQueueSettings queueSettings) {
-        super(name, settings, queueSettings.metricsWindowSeconds());
-        this.brokerUrl = queueSettings.brokerUrl();
+    private ArtemisQueueResource(String name, Settings settings) {
+        super(name, settings.base);
+        this.brokerUrl = settings.brokerUrl;
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.queueName = queueSettings.queueName();
-        this.maxSizeBytes = queueSettings.maxSizeBytes();
-        this.producerWindowSize = queueSettings.producerWindowSize();
-        this.coalescingDelayMs = queueSettings.coalescingDelayMs();
-        this.estimatedBytesPerItem = queueSettings.estimatedBytesPerItem();
+        this.queueName = settings.queueName;
+        this.maxSizeBytes = settings.maxSizeBytes;
+        this.producerWindowSize = settings.producerWindowSize;
+        this.coalescingDelayMs = settings.coalescingDelayMs;
+        this.estimatedBytesPerItem = settings.estimatedBytesPerItem;
         this.disturbance = new Disturbance(log,
             "Queue resource '" + name + "' (broker " + brokerUrl + ")", this::recordError);
-        this.compression = queueSettings.compression();
+        this.compression = settings.compression;
         this.compresses = !(compression instanceof NoneCodec);
         try {
             // Fails here, at startup, where the codec's native library cannot be loaded
@@ -161,7 +260,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         // No consumer buffers messages ahead of its receive: a consumer is open only while it
         // takes one batch, and what it had buffered beyond that would go back to the queue when
         // it closes.
-        this.connections = new BrokerConnections(brokerUrl, queueSettings.username(), queueSettings.password(),
+        this.connections = new BrokerConnections(brokerUrl, settings.username, settings.password,
             0, producerWindowSize);
 
         try {
@@ -173,7 +272,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             configureQueueAddressSettings();
 
             // Before any service of this node reads from the queue
-            if (queueSettings.emptyOnStart()) {
+            if (settings.emptyOnStart) {
                 purgeStaleMessages();
             }
 
@@ -183,7 +282,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
                 return thread;
             });
             figuresRefresh.scheduleWithFixedDelay(this::refreshFigures,
-                0, queueSettings.metricsRefreshIntervalMs(), TimeUnit.MILLISECONDS);
+                0, settings.metricsRefreshIntervalMs, TimeUnit.MILLISECONDS);
 
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, max-size-bytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);

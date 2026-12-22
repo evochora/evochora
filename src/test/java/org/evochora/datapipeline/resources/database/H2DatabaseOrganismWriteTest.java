@@ -54,7 +54,8 @@ class H2DatabaseOrganismWriteTest {
     @BeforeEach
     void setUp() {
         jdbcUrl = "jdbc:h2:mem:test-organism-write-" + UUID.randomUUID() + ";MODE=PostgreSQL";
-        database = new H2Database("test-db", ConfigFactory.parseString("jdbcUrl = \"" + jdbcUrl + "\""));
+        database = new H2Database("test-db", ConfigFactory.parseString("jdbcUrl = \"" + jdbcUrl + "\"")
+            .withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
     }
 
     @AfterEach
@@ -166,8 +167,8 @@ class H2DatabaseOrganismWriteTest {
         String deathUrl = "jdbc:h2:mem:test-death-" + UUID.randomUUID() + ";MODE=PostgreSQL";
         try (H2Database db = new H2Database("death-db", ConfigFactory.parseString("""
                 jdbcUrl = "%s"
-                h2OrganismStrategy { className = "%s" }
-                """.formatted(deathUrl, strategyClass)))) {
+                h2OrganismStrategy.className = "%s"
+                """.formatted(deathUrl, strategyClass)).withFallback(H2StrategyConfigs.strategiesWithoutChunks()))) {
             String runId = "death-run";
             try (Connection conn = getConnectionWithSchema(deathUrl, runId)) {
                 db.doCreateOrganismTables(conn);

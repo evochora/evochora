@@ -2,8 +2,10 @@ package org.evochora.cli.commands.cleanup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -27,7 +30,7 @@ import com.typesafe.config.ConfigFactory;
 /**
  * A cleanup that is pointed at data that does not exist finds no runs and leaves the filesystem
  * as it found it: neither an empty database nor a broker journal appears. A database that exists
- * is read as before.
+ * is read as before, and a run deleted from it takes its chunk files with it.
  */
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
@@ -89,6 +92,36 @@ class MissingDataCleanupTest {
             "password", ""));
 
         assertThat(new DatabaseCleaner(database, ConfigFactory.empty()).listRunIds()).containsExactly(runId);
+    }
+
+    @Test
+    void databaseCleaner_deletesTheChunksOfARunWhereTheEnvironmentStrategyKeepsThem() throws Exception {
+        String runId = "20260117-22042059-my-run-2";
+        Path chunks = tempDir.resolve("env-chunks");
+        String jdbcUrl = "jdbc:h2:" + tempDir.resolve("database").resolve("indexdb").toAbsolutePath();
+        try (Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "")) {
+            H2SchemaUtil.setupRunSchema(connection, runId, (schemaConnection, schemaName) ->
+                createChunkFile(chunks.resolve(schemaName)));
+        }
+        Config database = ConfigFactory.parseMap(Map.of(
+            "jdbcUrl", jdbcUrl,
+            "username", "sa",
+            "password", ""));
+        Config resources = H2StrategyConfigs.strategies(chunks).atPath("index-database.settings");
+
+        CleanupService.AreaStats stats = new DatabaseCleaner(database, resources)
+            .cleanup(List.of(), List.of(runId), true, new PrintWriter(new StringWriter()));
+
+        assertThat(stats.deleted()).isEqualTo(1);
+        assertThat(chunks).isEmptyDirectory();
+    }
+
+    private static void createChunkFile(Path runDirectory) {
+        try {
+            Files.write(Files.createDirectories(runDirectory.resolve("0000")).resolve("chunk_0.pb"), new byte[] {1});
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

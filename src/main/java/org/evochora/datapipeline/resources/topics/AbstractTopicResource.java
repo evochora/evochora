@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.resources.topics;
 
 import com.google.protobuf.Message;
-import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
@@ -10,6 +9,7 @@ import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,13 +54,43 @@ import java.util.concurrent.locks.ReentrantLock;
  * <p>
  * <strong>Subclass Responsibilities:</strong>
  * Implement {@link #createReaderDelegate(ResourceContext)} and {@link #createWriterDelegate(ResourceContext)}
- * to provide the readers and writers of the implementation.
+ * to provide the readers and writers of the implementation, and hand the {@link Settings} every topic
+ * resource has to the constructor.
  *
  * @param <T> The message type (must be a Protobuf {@link Message}).
  * @param <ACK> The acknowledgment token type, chosen by the implementation.
  */
-public abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractResource implements IContextualResource, ISimulationRunAwareTopic, AutoCloseable {
+abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractResource implements IContextualResource, ISimulationRunAwareTopic, AutoCloseable {
     
+    /**
+     * The settings every topic resource has. They are required; the shipped values stand in
+     * {@code reference.conf}.
+     */
+    static final class Settings {
+
+        /** The keys of these settings, with which the keys of an implementation begin. */
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+
+        /**
+         * The seconds over which the throughput metrics are averaged, where a binding names no window
+         * of its own; at least 1.
+         */
+        final int metricsWindowSeconds;
+
+        /**
+         * Reads these settings from the block of an implementation.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+         *                                  names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(AbstractTopicResource.class);
     
     // Delegate lifecycle management
@@ -97,17 +127,14 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     private final int metricsWindowSeconds;
     
     /**
-     * Creates a new AbstractTopicResource. The base class reads no setting; the implementation
-     * reads its settings and passes the metrics window.
+     * Creates the part every topic resource shares.
      *
      * @param name The resource name.
-     * @param settings The configuration settings.
-     * @param metricsWindowSeconds the seconds over which the throughput metrics are averaged, as
-     *                             the implementation has read it from its settings
+     * @param settings The settings every topic resource has.
      */
-    protected AbstractTopicResource(String name, Config settings, int metricsWindowSeconds) {
-        super(name, settings);
-        this.metricsWindowSeconds = metricsWindowSeconds;
+    protected AbstractTopicResource(String name, Settings settings) {
+        super(name);
+        this.metricsWindowSeconds = settings.metricsWindowSeconds;
         this.writeThroughput = new SlidingWindowCounter(metricsWindowSeconds);
         this.readThroughput = new SlidingWindowCounter(metricsWindowSeconds);
     }

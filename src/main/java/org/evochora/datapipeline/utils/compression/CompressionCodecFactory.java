@@ -1,29 +1,23 @@
 package org.evochora.datapipeline.utils.compression;
 
-import com.typesafe.config.Config;
 import java.util.Locale;
 
+import org.evochora.util.ConfigReader;
+
 /**
- * Factory for creating compression codecs: by name and level, from the {@code compression} block
- * of a configuration, and from the extension or the first bytes of a file.
+ * Factory for creating compression codecs: from the {@code compression} block of a
+ * configuration, and from the extension or the first bytes of a file.
  * <p>
- * {@link #create(Config)} reads the {@code compression} block of the configuration it is given:
- * <ol>
- *   <li><strong>No compression block:</strong> {@link NoneCodec}</li>
- *   <li><strong>Disabled:</strong> {@code compression.enabled = false}, or no {@code enabled} key → {@link NoneCodec}</li>
- *   <li><strong>Enabled with codec:</strong> {@code compression.enabled = true, codec = "zstd"} → {@link ZstdCodec}</li>
- * </ol>
- * <p>
- * <strong>Configuration Example:</strong>
+ * {@link #read(ConfigReader, String)} reads the block:
  * <pre>
  * compression {
  *   enabled = true
  *   codec = "zstd"
- *   level = 3  # Optional for create(Config): without it the codec's own level applies
+ *   level = 3
  * }
  * </pre>
- * A component that reads its settings strictly reads the block itself and creates the codec with
- * {@link #create(String, int)}.
+ * {@code enabled} is required. Where it is true, {@code codec} and {@code level} are required as well;
+ * where it is false, nothing is compressed and the two are not read.
  * <p>
  * <strong>Thread Safety:</strong> This factory is stateless and thread-safe.
  * Returned codec instances are also thread-safe for concurrent stream creation.
@@ -34,75 +28,34 @@ import java.util.Locale;
  */
 public class CompressionCodecFactory {
 
-    /**
-     * Creates a compression codec from configuration.
-     * <p>
-     * Configuration resolution logic:
-     * <ol>
-     *   <li>If {@code compression} section is missing → {@link NoneCodec}</li>
-     *   <li>If {@code compression.enabled} is false or missing → {@link NoneCodec}</li>
-     *   <li>If {@code compression.enabled} is true → create codec specified by {@code compression.codec}</li>
-     * </ol>
-     * <p>
-     * When compression is enabled, the {@code codec} parameter is required and must be one of:
-     * <ul>
-     *   <li>"zstd" → {@link ZstdCodec} (recommended)</li>
-     *   <li>"none" → {@link NoneCodec} (explicit no-op)</li>
-     * </ul>
-     *
-     * @param config the configuration object (typically a resource's settings config)
-     * @return a compression codec instance (never null due to Null Object Pattern)
-     * @throws IllegalArgumentException if compression is enabled but codec is invalid or missing
-     */
-    public static ICompressionCodec create(Config config) {
-        // Scenario 1: No compression section → backward compatible default (NoneCodec)
-        if (!config.hasPath("compression")) {
-            return new NoneCodec();
-        }
-
-        Config compressionConfig = config.getConfig("compression");
-
-        // Scenario 2: Explicitly disabled (compression.enabled = false or missing)
-        // Note: If 'enabled' key is missing, we treat it as disabled (conservative default)
-        boolean enabled = compressionConfig.hasPath("enabled")
-            ? compressionConfig.getBoolean("enabled")
-            : false;
-
-        if (!enabled) {
-            return new NoneCodec();
-        }
-
-        // Scenario 3: Compression is enabled - codec parameter is required
-        if (!compressionConfig.hasPath("codec")) {
-            throw new IllegalArgumentException(
-                "Compression is enabled but 'codec' parameter is missing. " +
-                "Specify a codec: compression { enabled = true, codec = \"zstd\" }"
-            );
-        }
-
-        String codecName = compressionConfig.getString("codec");
-        // "none" has no level: the setting is not read for it
-        return !"none".equalsIgnoreCase(codecName) && compressionConfig.hasPath("level")
-            ? create(codecName, compressionConfig.getInt("level"))
-            : byName(codecName, null);
-    }
+    private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+    private static final String ENABLED = KEYS.add("enabled");
+    private static final String CODEC = KEYS.add("codec");
+    private static final String LEVEL = KEYS.add("level");
 
     /**
-     * Creates the codec of the given name with the given compression level.
+     * Reads the block that sets how a component compresses what it writes, and creates its codec.
      *
-     * @param codecName the codec's name: "zstd" or "none", in any case
-     * @param level the compression level, for a codec that has one
-     * @return the codec
-     * @throws IllegalArgumentException if the name is not a codec's, or the level is outside the
-     *                                  codec's range
+     * @param reader the reader of the settings that hold the block
+     * @param key the key of the block in those settings
+     * @return the codec the block names, or a {@link NoneCodec} where {@code enabled} is false
+     * @throws IllegalArgumentException if the block or {@code enabled} is missing, if {@code codec} or
+     *                                  {@code level} is missing where {@code enabled} is true, if the
+     *                                  block holds a key it does not know, or if the codec or its level
+     *                                  is not one a codec has
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public static ICompressionCodec create(String codecName, int level) {
-        return byName(codecName, level);
+    public static ICompressionCodec read(ConfigReader reader, String key) {
+        ConfigReader compression = reader.block(key, KEYS);
+        if (!compression.requiredBoolean(ENABLED)) {
+            return new NoneCodec();
+        }
+        return create(compression.requiredString(CODEC), compression.requiredInt(LEVEL));
     }
 
-    private static ICompressionCodec byName(String codecName, Integer level) {
+    private static ICompressionCodec create(String codecName, int level) {
         return switch (codecName.toLowerCase(Locale.ROOT)) {
-            case "zstd" -> level == null ? new ZstdCodec() : new ZstdCodec(level);
+            case "zstd" -> new ZstdCodec(level);
             case "none" -> new NoneCodec();
             default -> throw new IllegalArgumentException(
                 "Unknown compression codec: '" + codecName + "'. Supported codecs: 'zstd', 'none'");

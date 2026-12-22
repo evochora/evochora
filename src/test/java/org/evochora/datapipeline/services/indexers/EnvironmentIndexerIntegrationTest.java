@@ -25,6 +25,7 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
@@ -68,16 +69,11 @@ class EnvironmentIndexerIntegrationTest {
         
         // Setup in-memory H2 database with unique name for parallel testing
         dbUrl = "jdbc:h2:mem:test-env-indexer-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
-        String chunkDir = tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "/env-chunks";
         Config dbConfig = ConfigFactory.parseString(
             "jdbcUrl = \"" + dbUrl + "\"\n" +
             "username = \"sa\"\n" +
-            "password = \"\"\n" +
-            "h2EnvironmentStrategy {\n" +
-            "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  settings { chunkDirectory = \"" + chunkDir + "\" }\n" +
-            "}\n"
-        );
+            "password = \"\"\n"
+        ).withFallback(H2StrategyConfigs.strategies(tempStorageDir.toAbsolutePath().resolve("env-chunks")));
         testDatabase = new H2Database("test-db", dbConfig);
         
         // Setup H2 topic for batch processing tests

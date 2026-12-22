@@ -23,6 +23,7 @@ import java.util.UUID;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.paths.FileTrees;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,6 +50,47 @@ import com.typesafe.config.Config;
  */
 public class FileSystemStorageResource extends AbstractBatchStorageResource {
 
+    /**
+     * The settings of a {@link FileSystemStorageResource}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractBatchStorageResource.Settings.KEYS);
+        private static final String ROOT_DIRECTORY = KEYS.add("root-directory");
+
+        /** The absolute directory below which the storage keeps its files. */
+        final File rootDirectory;
+
+        /** The settings every batch storage resource has. */
+        final AbstractBatchStorageResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing, the root directory is not absolute,
+         *                                  or a setting every batch storage has is refused as
+         *                                  {@link AbstractBatchStorageResource.Settings} describes; the
+         *                                  message names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            rootDirectory = readRootDirectory(reader);
+            base = new AbstractBatchStorageResource.Settings(reader);
+        }
+
+        private static File readRootDirectory(ConfigReader reader) {
+            String path = reader.requiredString(ROOT_DIRECTORY);
+            File rootDirectory = new File(path);
+            if (!rootDirectory.isAbsolute()) {
+                throw reader.invalid(ROOT_DIRECTORY, "must be an absolute path, but was " + path);
+            }
+            return rootDirectory;
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(FileSystemStorageResource.class);
     private final File rootDirectory;
 
@@ -57,20 +99,18 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * nor required to exist: a storage that is only read leaves the filesystem as it found it,
      * and the directory is set up when the storage is opened for writing.
      *
-     * @param name    resource name from the configuration
-     * @param settings resource configuration, as {@link FileSystemStorageSettings} reads it
+     * @param name   resource name from the configuration
+     * @param config resource configuration, as {@link Settings} reads it
      * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException    if the compression codec cannot run in this environment
      */
-    public FileSystemStorageResource(String name, Config settings) {
-        this(name, settings, FileSystemStorageSettings.fromConfig(name, settings));
+    public FileSystemStorageResource(String name, Config config) {
+        this(name, new Settings(new ConfigReader("Storage resource '" + name + "'", config, Settings.KEYS)));
     }
 
-    private FileSystemStorageResource(String name, Config settings, FileSystemStorageSettings storageSettings) {
-        super(name, settings, storageSettings.compression(), storageSettings.folderLevels(),
-            storageSettings.metricsWindowSeconds(), storageSettings.nameEntryTimeoutMs(),
-            storageSettings.createIfMissing());
-        this.rootDirectory = storageSettings.rootDirectory();
+    private FileSystemStorageResource(String name, Settings settings) {
+        super(name, settings.base);
+        this.rootDirectory = settings.rootDirectory;
     }
 
     /**

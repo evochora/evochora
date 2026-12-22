@@ -1,6 +1,5 @@
 package org.evochora.datapipeline.resources;
 
-import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.resources.IMonitorable;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
@@ -14,7 +13,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * Abstract base class for all IResource implementations, providing common
- * functionality for name and configuration handling, and monitoring infrastructure.
+ * functionality for the name and the monitoring infrastructure.
  * <p>
  * This class implements {@link IMonitorable} to provide consistent error tracking
  * and metrics across all resources, following the same patterns as {@link org.evochora.datapipeline.services.AbstractService}.
@@ -22,8 +21,6 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 public abstract class AbstractResource implements IResource, IMonitorable {
     /** Name under which this resource is declared in the configuration; never null and fixed for the life of the instance. */
     protected final String resourceName;
-    /** Configuration section of this resource instance; never null. Subclasses read their own settings from it. */
-    protected final Config settings;
     
     /**
      * Collection of operational errors that occurred during resource operations.
@@ -50,12 +47,10 @@ public abstract class AbstractResource implements IResource, IMonitorable {
     /**
      * Constructor for AbstractResource.
      *
-     * @param name    The unique name of the resource instance from the configuration.
-     * @param settings The configuration object for this resource instance.
+     * @param name The unique name of the resource instance from the configuration; must not be null.
      */
-    protected AbstractResource(String name, Config settings) {
+    protected AbstractResource(String name) {
         this.resourceName = Objects.requireNonNull(name, "Resource name cannot be null");
-        this.settings = Objects.requireNonNull(settings, "Resource settings cannot be null");
     }
 
     @Override
@@ -63,15 +58,6 @@ public abstract class AbstractResource implements IResource, IMonitorable {
         return resourceName;
     }
 
-    /**
-     * Returns the configuration object for this resource.
-     *
-     * @return The configuration object.
-     */
-    public Config getSettings() {
-        return settings;
-    }
-    
     /**
      * Records an operational error for tracking and monitoring.
      * <p>

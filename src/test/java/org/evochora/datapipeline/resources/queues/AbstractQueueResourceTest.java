@@ -11,6 +11,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -83,7 +84,8 @@ class AbstractQueueResourceTest {
 
         assertThatThrownBy(() -> new NullQueue<String>("test-queue", settings))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("metrics-window-seconds must be positive for resource 'test-queue'.");
+            .hasMessage("Queue resource 'test-queue': setting 'metrics-window-seconds' must be at least 1, but was "
+                + seconds);
     }
 
     @Test
@@ -128,7 +130,7 @@ class AbstractQueueResourceTest {
     /** A queue that hands out counting bindings; a binding for writing fails to release. */
     private static final class BindingQueue extends AbstractQueueResource<String> {
         BindingQueue() {
-            super("binding-queue", SETTINGS, 30);
+            super("binding-queue", new Settings(new ConfigReader("Queue resource 'binding-queue'", SETTINGS, Settings.KEYS)));
         }
 
         @Override

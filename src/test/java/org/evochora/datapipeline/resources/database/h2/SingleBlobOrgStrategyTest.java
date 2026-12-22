@@ -23,6 +23,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.OrganismStateList;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.utils.compression.NoneCodec;
 import org.evochora.test.utils.ProtoTestUtils;
 import org.evochora.datapipeline.utils.compression.ZstdCodec;
@@ -46,6 +47,9 @@ import com.typesafe.config.ConfigFactory;
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)
 class SingleBlobOrgStrategyTest {
+
+    private static final Config UNCOMPRESSED =
+        H2StrategyConfigs.strategiesWithoutChunks().getConfig("h2OrganismStrategy.settings");
     
     private SingleBlobOrgStrategy strategy;
     private Connection mockConnection;
@@ -64,8 +68,8 @@ class SingleBlobOrgStrategyTest {
     
     @Test
     void testConstructor_NoCompression() {
-        // Given: Config without compression section
-        Config config = ConfigFactory.empty();
+        // Given: Config with compression switched off
+        Config config = UNCOMPRESSED;
         
         // When: Create strategy
         strategy = new SingleBlobOrgStrategy(config);
@@ -95,7 +99,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testCreateTables_CreatesBothTables() throws SQLException {
         // Given: Strategy with no compression
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         
         // When: Create tables
         strategy.createTables(mockConnection);
@@ -131,7 +135,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testAddOrganismTick_SingleTick() throws SQLException {
         // Given: Strategy with one tick containing 3 organisms
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         TickData tick = createTickWithOrganisms(1000L, 3);
@@ -149,7 +153,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testAddOrganismTick_MultipleTicks() throws SQLException {
         // Given: Strategy with multiple ticks (organism IDs overlap: {0,1}, {0,1,2}, {0})
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         TickData tick1 = createTickWithOrganisms(1000L, 2);
@@ -171,7 +175,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testAddOrganismTick_SerializesWithoutCompression() throws SQLException {
         // Given: Strategy with no compression
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         TickData tick = createTickWithOrganisms(1000L, 2);
@@ -232,7 +236,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testAddOrganismTick_SkipsTickWithoutOrganisms() throws SQLException {
         // Given: Strategy with tick that has no organisms
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         TickData emptyTick = TickData.newBuilder()
@@ -253,7 +257,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testCommitOrganismWrites_PropagatesSqlException() throws SQLException {
         // Given: Strategy where executeBatch will fail
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         when(mockPreparedStatement.executeBatch()).thenThrow(new SQLException("Database error"));
@@ -270,7 +274,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testAddOrganismTick_DeduplicatesOrganismMetadata() throws SQLException {
         // Given: Strategy with same organism appearing in multiple ticks
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         OrganismState org1 = createOrganism(1, 100);
@@ -290,7 +294,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testReadSingleOrganismState_NotFound() throws SQLException {
         // Given: Strategy with mock that returns empty result
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         
         ResultSet mockResultSet = mock(ResultSet.class);
         when(mockResultSet.next()).thenReturn(false);
@@ -307,7 +311,7 @@ class SingleBlobOrgStrategyTest {
     @Test
     void testGetAvailableTickRange_EmptyTable() throws SQLException {
         // Given: Strategy with mock that returns null for min/max
-        strategy = new SingleBlobOrgStrategy(ConfigFactory.empty());
+        strategy = new SingleBlobOrgStrategy(UNCOMPRESSED);
         
         ResultSet mockResultSet = mock(ResultSet.class);
         when(mockResultSet.next()).thenReturn(true);

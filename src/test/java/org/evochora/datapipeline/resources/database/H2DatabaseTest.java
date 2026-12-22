@@ -46,7 +46,8 @@ class H2DatabaseTest {
     void setUp() {
         // Use in-memory database for testing
         String dbUrl = "jdbc:h2:mem:test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
-        Config config = ConfigFactory.parseString("jdbcUrl = \"" + dbUrl + "\"");
+        Config config = ConfigFactory.parseString("jdbcUrl = \"" + dbUrl + "\"")
+            .withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         database = new H2Database("test-db", config);
     }
 
@@ -108,7 +109,8 @@ class H2DatabaseTest {
             H2SchemaUtil.setupRunSchema(setup, runId, (connection, schemaName) -> { });
         }
         H2Database pool = new H2Database("interrupt-db",
-                ConfigFactory.parseString("jdbcUrl = \"" + dbUrl + "\"\nmaxPoolSize = 1"));
+                ConfigFactory.parseString("jdbcUrl = \"" + dbUrl + "\"\nmaxPoolSize = 1")
+                    .withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
         try (IDatabaseReader _ = pool.createReader(runId)) {
             // The waiting caller is being stopped, as a service is when its node shuts down
             Thread.currentThread().interrupt();

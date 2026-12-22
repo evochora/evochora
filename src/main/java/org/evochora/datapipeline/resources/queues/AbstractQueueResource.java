@@ -11,10 +11,10 @@ import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.typesafe.config.Config;
 
 /**
  * Base class of every queue resource that services bind to with the usage types {@code queue-in}
@@ -29,25 +29,55 @@ import com.typesafe.config.Config;
  * It also checks the usage type a usage state is asked for and answers with the implementation's
  * {@link #getReadUsageState()} or {@link #getWriteUsageState()}, and it reports the queue's
  * throughput as {@code throughput_per_sec}: the messages an implementation counts with
- * {@link #recordThroughput()}, averaged over the metrics window the implementation passes in.
+ * {@link #recordThroughput()}, averaged over the metrics window of its settings.
  * <p>
- * The base class reads no setting; an implementation reads its settings and passes the window.
+ * What it needs from the settings is its {@link Settings}, which an implementation reads as a part of
+ * its own.
  * <p>
  * <strong>Thread Safety:</strong> bindings may be created, closed and reported closed, and the
  * throughput counted and read, by several threads at once.
  *
  * @param <T> the type of the elements the queue holds
  */
-public abstract class AbstractQueueResource<T> extends AbstractResource implements IContextualResource {
+abstract class AbstractQueueResource<T> extends AbstractResource implements IContextualResource {
+
+    /**
+     * The settings every queue resource has. They are required; the shipped values stand in
+     * {@code reference.conf}.
+     */
+    static final class Settings {
+
+        /** The keys of these settings, with which the keys of an implementation begin. */
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+
+        /**
+         * The seconds over which the throughput metric is averaged, where a binding names no window of
+         * its own; at least 1.
+         */
+        final int metricsWindowSeconds;
+
+        /**
+         * Reads these settings from the block of an implementation.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+         *                                  names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+        }
+    }
 
     private static final Logger log = LoggerFactory.getLogger(AbstractQueueResource.class);
 
     private static final String QUEUE_IN = "queue-in";
     private static final String QUEUE_OUT = "queue-out";
 
+    private final int metricsWindowSeconds;
 
     /** Messages the implementation counts, reported as {@code throughput_per_sec}. */
-    private final int metricsWindowSeconds;
     private final SlidingWindowCounter throughput;
 
     /** The bindings this queue has handed out and that are not closed yet. */
@@ -56,19 +86,12 @@ public abstract class AbstractQueueResource<T> extends AbstractResource implemen
     /**
      * Creates the part every queue resource shares.
      *
-     * @param name                 the resource's name
-     * @param settings             the resource's settings
-     * @param metricsWindowSeconds the seconds over which {@code throughput_per_sec} is averaged, as
-     *                             the implementation has read it from its settings
-     * @throws IllegalArgumentException if {@code metricsWindowSeconds} is not positive
+     * @param name     the resource's name
+     * @param settings the settings every queue resource has
      */
-    protected AbstractQueueResource(String name, Config settings, int metricsWindowSeconds) {
-        super(name, settings);
-        if (metricsWindowSeconds <= 0) {
-            throw new IllegalArgumentException(
-                "metrics-window-seconds must be positive for resource '" + name + "'.");
-        }
-        this.metricsWindowSeconds = metricsWindowSeconds;
+    protected AbstractQueueResource(String name, Settings settings) {
+        super(name);
+        this.metricsWindowSeconds = settings.metricsWindowSeconds;
         this.throughput = new SlidingWindowCounter(metricsWindowSeconds);
     }
 

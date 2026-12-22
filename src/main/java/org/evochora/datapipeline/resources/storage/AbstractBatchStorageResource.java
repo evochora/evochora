@@ -53,9 +53,11 @@ import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageReader;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageRun;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageWriter;
+import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -63,7 +65,6 @@ import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.MessageLite;
 import com.google.protobuf.Parser;
 import com.google.protobuf.WireFormat;
-import com.typesafe.config.Config;
 
 /**
  * Abstract base class for batch storage resources with hierarchical folder organization.
@@ -120,8 +121,76 @@ import com.typesafe.config.Config;
  * from {@link AbstractResource}, with a hook method {@link #addCustomMetrics(Map)}
  * for implementation-specific metrics.
  */
-public abstract class AbstractBatchStorageResource extends AbstractResource
+abstract class AbstractBatchStorageResource extends AbstractResource
     implements IBatchStorageWrite, IResourceBatchStorageRead, IBatchStorageRun, IRunCleanup, IContextualResource {
+
+    /**
+     * The settings every batch storage has. They are required; the shipped values stand in
+     * {@code reference.conf}.
+     */
+    static final class Settings {
+
+        /** The keys of these settings, with which the keys of an implementation begin. */
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String COMPRESSION = KEYS.add("compression");
+        private static final String FOLDER_STRUCTURE = KEYS.add("folder-structure");
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String NAME_ENTRY_TIMEOUT_MS = KEYS.add("name-entry-timeout-ms");
+        private static final String CREATE_IF_MISSING = KEYS.add("create-if-missing");
+
+        private static final ConfigReader.Keys FOLDER_STRUCTURE_KEYS = new ConfigReader.Keys();
+        private static final String FOLDER_STRUCTURE_LEVELS = FOLDER_STRUCTURE_KEYS.add("levels");
+
+        /**
+         * The codec a file is compressed with when it is written; the codec that leaves the bytes as
+         * they are where compression is switched off.
+         */
+        final ICompressionCodec compression;
+
+        /** The ticks per folder on each level below a run, outermost first. */
+        final FolderLevels folderLevels;
+
+        /**
+         * The seconds over which the throughput and latency metrics are averaged, where a binding names
+         * no window of its own; at least 1.
+         */
+        final int metricsWindowSeconds;
+
+        /**
+         * The milliseconds an entry found without content is waited for before it counts as abandoned,
+         * and the milliseconds for which the entry of a name that is gone or without content when it is
+         * read back is entered again; at least 1.
+         */
+        final int nameEntryTimeoutMs;
+
+        /** Whether a binding for writing creates the storage where the root directory does not hold one. */
+        final boolean createIfMissing;
+
+        /**
+         * Reads these settings from the block of an implementation.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing, the folder levels break a rule of
+         *                                  {@link FolderLevels#FolderLevels(String, java.util.List)}, the
+         *                                  metrics window or the wait for an entry is below 1, or the
+         *                                  codec or its level is not one a codec has; the message names
+         *                                  the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            compression = CompressionCodecFactory.read(reader, COMPRESSION);
+            folderLevels = readFolderLevels(reader);
+            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            nameEntryTimeoutMs = reader.requiredInt(NAME_ENTRY_TIMEOUT_MS, 1);
+            createIfMissing = reader.requiredBoolean(CREATE_IF_MISSING);
+        }
+
+        private static FolderLevels readFolderLevels(ConfigReader reader) {
+            ConfigReader folderStructure = reader.block(FOLDER_STRUCTURE, FOLDER_STRUCTURE_KEYS);
+            return new FolderLevels(FOLDER_STRUCTURE + "." + FOLDER_STRUCTURE_LEVELS,
+                folderStructure.requiredLongList(FOLDER_STRUCTURE_LEVELS));
+        }
+    }
 
     private static final Logger log = LoggerFactory.getLogger(AbstractBatchStorageResource.class);
 
@@ -224,37 +293,23 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     private final SlidingWindowPercentiles readLatencyTracker;
 
     /**
-     * Creates the part every batch storage backend shares from what the implementation has read
-     * from its settings, and prepares the metric trackers.
+     * Creates the part every batch storage backend shares, and prepares the metric trackers.
      * <p>
      * The compression codec is validated here, so a codec that cannot run in this environment
      * fails construction instead of the first write. No storage is opened or touched; that is
      * left to the subclass.
      *
-     * @param name                 resource name from the configuration
-     * @param settings             resource configuration
-     * @param codec                the codec every file is written with, as the implementation has
-     *                             read it from its settings
-     * @param folderStructure      the folder hierarchy below a run, as the implementation has read
-     *                             it from its settings
-     * @param metricsWindowSeconds the seconds over which the throughput and latency metrics are
-     *                             averaged, as the implementation has read it from its settings
-     * @param nameEntryTimeoutMs   the milliseconds for which the run id of a name is entered again
-     *                             where its entry is gone or without content when it is read back,
-     *                             as the implementation has read it from its settings
-     * @param createIfMissing      whether a binding for writing creates the storage where none lies
-     *                             at its location, as the implementation has read it from its settings
+     * @param name     resource name from the configuration
+     * @param settings the settings every batch storage has
      * @throws IllegalStateException if the compression codec cannot run in this environment
      */
-    protected AbstractBatchStorageResource(String name, Config settings, ICompressionCodec codec,
-                                           FolderLevels folderStructure, int metricsWindowSeconds,
-                                           int nameEntryTimeoutMs, boolean createIfMissing) {
-        super(name, settings);
+    protected AbstractBatchStorageResource(String name, Settings settings) {
+        super(name);
 
         // Fail-fast if the codec cannot run in this environment
+        this.codec = settings.compression;
         try {
             codec.validateEnvironment();
-            this.codec = codec;
             if (!"none".equals(codec.getName())) {
                 log.debug("Storage '{}' using compression: codec={}, level={}",
                     name, codec.getName(), codec.getLevel());
@@ -263,11 +318,11 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
             throw new IllegalStateException("Failed to initialize compression codec for storage '" + name + "'", e);
         }
 
-        this.folderStructure = folderStructure;
+        this.folderStructure = settings.folderLevels;
         this.folderLevels = folderStructure.levels();
-        this.metricsWindowSeconds = metricsWindowSeconds;
-        this.nameEntryTimeoutMs = nameEntryTimeoutMs;
-        this.createIfMissing = createIfMissing;
+        this.metricsWindowSeconds = settings.metricsWindowSeconds;
+        this.nameEntryTimeoutMs = settings.nameEntryTimeoutMs;
+        this.createIfMissing = settings.createIfMissing;
 
         // Initialize performance metrics trackers
         this.writeOpsCounter = new SlidingWindowCounter(metricsWindowSeconds);

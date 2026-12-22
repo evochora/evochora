@@ -92,7 +92,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      *                                  or smaller than 1
      */
     public InMemoryRetryTracker(String name, Config settings) {
-        super(name, settings);
+        super(name);
 
         ConfigReader reader = new ConfigReader("Retry tracker '" + name + "'", settings);
         this.maxKeys = reader.requiredInt("maxKeys", 1);

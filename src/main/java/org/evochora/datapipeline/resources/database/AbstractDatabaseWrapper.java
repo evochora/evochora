@@ -48,7 +48,7 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
     /**
      * Length in seconds of the sliding windows subclasses size their latency and throughput metrics
      * with. Taken from the binding's {@code metricsWindowSeconds} URI parameter, otherwise from the
-     * database resource setting of that name, otherwise 60.
+     * database resource setting of that name, otherwise the value this constructor falls back to.
      */
     protected final int metricsWindowSeconds;
     
@@ -62,7 +62,7 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
      * @param context Resource context (service name, usage type)
      */
     protected AbstractDatabaseWrapper(AbstractDatabaseResource db, ResourceContext context) {
-        super(db.getResourceName() + "-" + context.usageType(), db.getSettings());
+        super(db.getResourceName() + "-" + context.usageType());
         this.database = db;
         this.context = context;
         

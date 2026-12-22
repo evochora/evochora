@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -41,48 +43,53 @@ class H2DatabaseEnvIntegrationTest {
         }
     }
     
-    @Test
-    void testStrategyLoading_NoStrategyConfigured() throws Exception {
-        // Given: H2Database without h2EnvironmentStrategy config
-        Config config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:test-no-strategy-%s"
-            """.formatted(UUID.randomUUID()));
+    @ParameterizedTest
+    @ValueSource(strings = {"h2EnvironmentStrategy", "h2EnvironmentStrategy.settings", "h2OrganismStrategy",
+        "h2OrganismStrategy.settings"})
+    void testStrategyLoading_MissingBlockIsNamed(String block) {
+        Config config = inMemory().withFallback(H2StrategyConfigs.strategiesWithoutChunks().withoutPath(block));
 
-        // When: Create database (succeeds — strategy is not loaded eagerly)
-        database = new H2Database("test-db", config);
-        assertThat(database).isNotNull();
-
-        // Then: Environment operations should fail with clear error
-        Object conn = database.acquireDedicatedConnection();
-        try {
-            assertThatThrownBy(() -> database.doCreateEnvironmentDataTable(conn, 2))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Environment storage strategy not configured");
-        } finally {
-            if (conn instanceof java.sql.Connection) {
-                ((java.sql.Connection) conn).close();
-            }
-        }
+        assertThatThrownBy(() -> new H2Database("test-db", config))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Database 'test-db': setting '" + block + "' is missing");
     }
-    
+
+    @Test
+    void testStrategyLoading_EnvironmentStrategyRefusingItsSettingsIsReportedWithItsReason() {
+        Config config = inMemory().withFallback(H2StrategyConfigs.strategiesWithoutChunks()
+            .withoutPath("h2EnvironmentStrategy.settings.chunk-directory"));
+
+        assertThatThrownBy(() -> new H2Database("test-db", config))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Environment strategy: setting 'chunk-directory' is missing");
+    }
+
+    @Test
+    void testStrategyLoading_OrganismStrategyRefusingItsSettingsIsReportedWithItsReason() {
+        Config config = inMemory().withFallback(H2StrategyConfigs.strategiesWithoutChunks()
+            .withoutPath("h2OrganismStrategy.settings.compression.enabled"));
+
+        assertThatThrownBy(() -> new H2Database("test-db", config))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Organism strategy: setting 'compression.enabled' is missing");
+    }
+
+    private static Config inMemory() {
+        return ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:test-strategies-" + UUID.randomUUID() + "\"");
+    }
+
     @Test
     void testStrategyLoading_WithCustomStrategy() throws Exception {
         // Given: H2Database with explicit RowPerChunkStrategy and compression
-        // Use forward slashes in path (works on all platforms, avoids Config parsing issues with backslashes)
-        String dbPath = tempDir.toString().replace("\\", "/");
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-custom-strategy-%s"
-            h2EnvironmentStrategy {
-                className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
-                settings {
-                    chunkDirectory = "%s/env-chunks"
-                    compression {
-                        codec = "zstd"
-                        level = 3
-                    }
-                }
+            h2EnvironmentStrategy.settings.compression {
+                enabled = true
+                codec = "zstd"
+                level = 3
             }
-            """.formatted(UUID.randomUUID(), dbPath));
+            """.formatted(UUID.randomUUID()))
+            .withFallback(H2StrategyConfigs.strategies(tempDir.resolve("env-chunks")));
         
         // When: Create database
         database = new H2Database("test-db", config);
@@ -119,10 +126,8 @@ class H2DatabaseEnvIntegrationTest {
         // Given: H2Database with non-existent strategy class
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-invalid-class"
-            h2EnvironmentStrategy {
-                className = "org.evochora.NonExistentStrategy"
-            }
-            """);
+            h2EnvironmentStrategy.className = "org.evochora.NonExistentStrategy"
+            """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
         // When/Then: Should throw IllegalArgumentException with clear message
         assertThatThrownBy(() -> new H2Database("test-db", config))
@@ -136,10 +141,8 @@ class H2DatabaseEnvIntegrationTest {
         // Given: H2Database with class that doesn't implement IH2EnvStorageStrategy
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-wrong-interface"
-            h2EnvironmentStrategy {
-                className = "java.lang.String"
-            }
-            """);
+            h2EnvironmentStrategy.className = "java.lang.String"
+            """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
         // When/Then: Should throw IllegalArgumentException
         assertThatThrownBy(() -> new H2Database("test-db", config))
@@ -154,10 +157,8 @@ class H2DatabaseEnvIntegrationTest {
         // (This would require a custom test class, but we test the error path)
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-no-constructor"
-            h2EnvironmentStrategy {
-                className = "org.evochora.datapipeline.resources.database.H2DatabaseEnvIntegrationTest"
-            }
-            """);
+            h2EnvironmentStrategy.className = "org.evochora.datapipeline.resources.database.H2DatabaseEnvIntegrationTest"
+            """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
         // When/Then: Should throw IllegalArgumentException
         assertThatThrownBy(() -> new H2Database("test-db", config))

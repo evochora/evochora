@@ -483,6 +483,20 @@ public final class ConfigReader {
         return config.hasPath(key) ? Optional.of(config.getValue(key)) : Optional.empty();
     }
 
+    /**
+     * Returns the exception for a setting whose value breaks a rule that only the class that holds the
+     * settings knows, such as a comparison with another setting. The caller throws it.
+     *
+     * @param key the key of the setting
+     * @param fault what is wrong with the value, as the end of a sentence that begins with the
+     *              setting, for example {@code must be an absolute path, but was data}
+     * @return the exception; its message names the component and the setting, followed by
+     *         {@code fault}
+     */
+    public IllegalArgumentException invalid(String key, String fault) {
+        return new IllegalArgumentException(owner + ": setting '" + pathOf(key) + "' " + fault);
+    }
+
     private void checkKeys(Keys knownKeys) {
         for (String key : new TreeSet<>(config.root().keySet())) {
             if (!knownKeys.keys.contains(key) && !key.startsWith(WRITER_KEY_PREFIX)) {
@@ -524,7 +538,8 @@ public final class ConfigReader {
      * private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
      * private static final String BROKER_URL = KEYS.add("broker-url");
      * }</pre>
-     * so that every key is written once.
+     * so that every key is written once. The list of a class whose base class reads settings from the
+     * same block begins with the keys of the base class.
      * <p>
      * <strong>Thread Safety:</strong> not thread-safe while keys are entered. A list that is filled
      * during the static initialisation of the class that declares it, and only read afterwards, may
@@ -533,6 +548,22 @@ public final class ConfigReader {
     public static final class Keys {
 
         private final SortedSet<String> keys = new TreeSet<>();
+
+        /**
+         * Creates a list without keys.
+         */
+        public Keys() {
+        }
+
+        /**
+         * Creates a list that begins with the keys of another one, which stays as it is. A key of
+         * the other list counts as entered.
+         *
+         * @param base the list to begin with; must not be null
+         */
+        public Keys(Keys base) {
+            keys.addAll(base.keys);
+        }
 
         /**
          * Enters a key the block knows.

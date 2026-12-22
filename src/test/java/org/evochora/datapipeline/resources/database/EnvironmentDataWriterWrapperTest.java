@@ -39,15 +39,10 @@ class EnvironmentDataWriterWrapperTest {
     @BeforeEach
     void setUp() throws Exception {
         // Create H2Database with an in-memory database; the environment chunks go to the temp directory
-        // Use forward slashes in path (works on all platforms, avoids Config parsing issues with backslashes)
-        String dbPath = tempDir.toString().replace("\\", "/");
         var config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-wrapper-%s"
-            h2EnvironmentStrategy {
-              className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
-              settings { chunkDirectory = "%s/env-chunks" }
-            }
-            """.formatted(UUID.randomUUID(), dbPath));
+            """.formatted(UUID.randomUUID()))
+            .withFallback(H2StrategyConfigs.strategies(tempDir.resolve("env-chunks")));
         
         database = new H2Database("test-db", config);
         

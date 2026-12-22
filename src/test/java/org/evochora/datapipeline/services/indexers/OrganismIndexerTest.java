@@ -31,6 +31,7 @@ import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.database.OrganismDataWriterWrapper;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.runtime.label.HammingLabelMatchingStrategy;
@@ -64,7 +65,7 @@ class OrganismIndexerTest {
     void setUp() throws Exception {
         var config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-organism-indexer-%s;MODE=PostgreSQL"
-            """.formatted(UUID.randomUUID()));
+            """.formatted(UUID.randomUUID())).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
 
         database = new H2Database("test-db", config);
 

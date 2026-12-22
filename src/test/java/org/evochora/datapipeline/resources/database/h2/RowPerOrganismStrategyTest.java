@@ -19,6 +19,7 @@ import java.util.Map;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.utils.compression.NoneCodec;
 import org.evochora.test.utils.ProtoTestUtils;
 import org.evochora.datapipeline.utils.compression.ZstdCodec;
@@ -45,6 +46,9 @@ import com.typesafe.config.ConfigFactory;
 @ExtendWith(LogWatchExtension.class)
 class RowPerOrganismStrategyTest {
 
+    private static final Config UNCOMPRESSED =
+        H2StrategyConfigs.strategiesWithoutChunks().getConfig("h2OrganismStrategy.settings");
+
     private RowPerOrganismStrategy strategy;
     private Connection mockConnection;
     private Statement mockStatement;
@@ -62,8 +66,8 @@ class RowPerOrganismStrategyTest {
 
     @Test
     void testConstructor_NoCompression() {
-        // Given: Config without compression section
-        Config config = ConfigFactory.empty();
+        // Given: Config with compression switched off
+        Config config = UNCOMPRESSED;
 
         // When: Create strategy
         strategy = new RowPerOrganismStrategy(config);
@@ -93,7 +97,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testCreateTables_CreatesTheTables() throws SQLException {
         // Given: Strategy with no compression
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
 
         // When: Create tables
         strategy.createTables(mockConnection);
@@ -133,7 +137,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testAddOrganismTick_SingleTickWithMultipleOrganisms() throws SQLException {
         // Given: Strategy with one tick containing 3 organisms
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         TickData tick = createTickWithOrganisms(1000L, 3);
@@ -150,7 +154,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testAddOrganismTick_MultipleTicks() throws SQLException {
         // Given: Strategy with multiple ticks (organism IDs overlap: {0,1}, {0,1,2}, {0})
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         TickData tick1 = createTickWithOrganisms(1000L, 2);
@@ -172,7 +176,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testCommitOrganismWrites_PropagatesSqlException() throws SQLException {
         // Given: Strategy where executeBatch will fail
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         when(mockPreparedStatement.executeBatch()).thenThrow(new SQLException("Database error"));
@@ -189,7 +193,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testAddOrganismTick_DeduplicatesOrganismMetadata() throws SQLException {
         // Given: Strategy with same organism appearing in multiple ticks
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         OrganismState org1 = createOrganism(1, 100);
@@ -209,7 +213,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testAddOrganismTick_MultipleUniqueOrganisms() throws SQLException {
         // Given: Strategy with ticks containing different organisms
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
         strategy.createTables(mockConnection);
 
         OrganismState org1 = createOrganism(1, 100);
@@ -234,7 +238,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testReadSingleOrganismState_NotFound() throws SQLException {
         // Given: Strategy with mock that returns empty result
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
 
         ResultSet mockResultSet = mock(ResultSet.class);
         when(mockResultSet.next()).thenReturn(false);
@@ -251,7 +255,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testGetAvailableTickRange_EmptyTable() throws SQLException {
         // Given: Strategy with mock that returns null for min/max
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
 
         ResultSet mockResultSet = mock(ResultSet.class);
         when(mockResultSet.next()).thenReturn(true);
@@ -270,7 +274,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testGetAvailableTickRange_TableNotFound() throws SQLException {
         // Given: Strategy where table doesn't exist
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
 
         // H2 error code 42102 = Table not found
         SQLException tableNotFound = new SQLException("Table ORGANISM_STATES not found", "42S02", 42102);
@@ -287,7 +291,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testGetAvailableTickRange_WithData() throws SQLException {
         // Given: Strategy with tick data
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
 
         ResultSet mockResultSet = mock(ResultSet.class);
         when(mockResultSet.next()).thenReturn(true);
@@ -309,7 +313,7 @@ class RowPerOrganismStrategyTest {
     @Test
     void testReadOrganismsAtTick_QueryFormat() throws SQLException {
         // Given: Strategy
-        strategy = new RowPerOrganismStrategy(ConfigFactory.empty());
+        strategy = new RowPerOrganismStrategy(UNCOMPRESSED);
 
         ResultSet mockResultSet = mock(ResultSet.class);
         when(mockResultSet.next()).thenReturn(false);

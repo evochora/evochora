@@ -9,6 +9,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.datapipeline.api.resources.IResourceInitializer;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
@@ -878,7 +879,9 @@ public class ServiceManagerTest {
               className = "org.evochora.datapipeline.resources.database.H2Database"
               settings.jdbcUrl = "jdbc:h2:mem:refused-%s;CACHE_SIZE=1024"
             }
-        """.formatted(UUID.randomUUID())).withFallback(createTestConfig(false));
+        """.formatted(UUID.randomUUID()))
+            .withFallback(H2StrategyConfigs.strategiesWithoutChunks().atPath("resources.index-database.settings"))
+            .withFallback(createTestConfig(false));
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 

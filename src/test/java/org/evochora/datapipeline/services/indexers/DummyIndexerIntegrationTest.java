@@ -32,6 +32,7 @@ import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
@@ -92,7 +93,7 @@ class DummyIndexerIntegrationTest {
             "jdbcUrl = \"" + dbUrl + "\"\n" +
             "username = \"" + dbUsername + "\"\n" +
             "password = \"" + dbPassword + "\""
-        );
+        ).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         testDatabase = new H2Database("test-db", dbConfig);
         
         // Setup H2 topic for batch processing tests

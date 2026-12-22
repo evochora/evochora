@@ -46,6 +46,7 @@ import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.analytics.AnalyticsStoreSettings;
 import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
@@ -104,7 +105,7 @@ class AnalyticsIndexerEndToEndTest {
 
         testDatabase = new H2Database("test-db", ConfigFactory.parseString(
             "jdbcUrl = \"jdbc:h2:mem:test-analytics-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n"
-                + "username = \"sa\"\npassword = \"\""));
+                + "username = \"sa\"\npassword = \"\"").withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
 
         testBatchTopic = new H2TopicResource<>("batch-topic", ConfigFactory.parseString(
             "jdbcUrl = \"jdbc:h2:mem:test-analytics-topic-" + UUID.randomUUID() + "\"\n"

@@ -3,6 +3,7 @@ package org.evochora.datapipeline.resources.topics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,11 +14,11 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link ArtemisTopicSettings} reads every setting of a topic resource, takes none
+ * Tests that {@link ArtemisTopicResource.Settings} reads every setting of a topic resource, takes none
  * for granted, rejects a value outside its range and rejects a setting it does not know.
  */
 @Tag("unit")
-class ArtemisTopicSettingsTest {
+class ArtemisTopicResourceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         broker-url = "vm://0"
@@ -36,9 +37,20 @@ class ArtemisTopicSettingsTest {
 
     @Test
     void readsEverySetting() {
-        assertThat(ArtemisTopicSettings.fromConfig("batch-topic", COMPLETE)).isEqualTo(
-            new ArtemisTopicSettings("vm://0", "tester", "secret", "batches", 300, 0, 30,
-                5000, 2.0, 300000, 20971520, 10485760));
+        ArtemisTopicResource.Settings settings = read(COMPLETE);
+
+        assertThat(settings.brokerUrl).isEqualTo("vm://0");
+        assertThat(settings.username).isEqualTo("tester");
+        assertThat(settings.password).isEqualTo("secret");
+        assertThat(settings.topicName).isEqualTo("batches");
+        assertThat(settings.claimTimeoutSeconds).isEqualTo(300);
+        assertThat(settings.consumerWindowSize).isZero();
+        assertThat(settings.redeliveryDelayMs).isEqualTo(5000);
+        assertThat(settings.redeliveryMultiplier).isEqualTo(2.0);
+        assertThat(settings.maxRedeliveryDelayMs).isEqualTo(300000);
+        assertThat(settings.maxSizeBytes).isEqualTo(20971520);
+        assertThat(settings.pageSizeBytes).isEqualTo(10485760);
+        assertThat(settings.base.metricsWindowSeconds).isEqualTo(30);
     }
 
     @ParameterizedTest
@@ -46,17 +58,18 @@ class ArtemisTopicSettingsTest {
         "consumer-window-size", "metrics-window-seconds", "redelivery-delay-ms", "redelivery-multiplier",
         "max-redelivery-delay-ms", "max-size-bytes", "page-size-bytes"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> ArtemisTopicSettings.fromConfig("batch-topic", COMPLETE.withoutPath(setting)))
+        assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic", COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Topic resource 'batch-topic': setting '" + setting + "' is missing");
     }
 
     @Test
     void anUnknownSettingIsNamed() {
-        assertThatThrownBy(() -> ArtemisTopicSettings.fromConfig("batch-topic",
+        assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("claimTimeout = 1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Topic resource 'batch-topic': unknown setting 'claimTimeout' (");
+            .hasMessageStartingWith("Topic resource 'batch-topic': unknown setting 'claimTimeout' (")
+            .hasMessageContaining("metrics-window-seconds");
     }
 
     /** A limit below 1 is rejected too, as Artemis takes -1 for an address without one, whose memory nothing bounds. */
@@ -69,7 +82,7 @@ class ArtemisTopicSettingsTest {
         "page-size-bytes, 0, at least 1, 0",
         "page-size-bytes, 1073741824, at most 1073741823, 1073741824"})
     void aValueOutOfItsRangeIsRejected(String setting, String value, String bound, String shown) {
-        assertThatThrownBy(() -> ArtemisTopicSettings.fromConfig("batch-topic",
+        assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Topic resource 'batch-topic': setting '" + setting + "' must be " + bound + ", but was " + shown);
@@ -77,7 +90,7 @@ class ArtemisTopicSettingsTest {
 
     @Test
     void theValuesAtTheEdgeOfTheirRangeAreTaken() {
-        ArtemisTopicSettings settings = ArtemisTopicSettings.fromConfig("batch-topic", ConfigFactory.parseString("""
+        ArtemisTopicResource.Settings settings = read(ConfigFactory.parseString("""
             redelivery-delay-ms = 0
             redelivery-multiplier = 1
             max-redelivery-delay-ms = 0
@@ -85,15 +98,15 @@ class ArtemisTopicSettingsTest {
             page-size-bytes = 1073741823
             """).withFallback(COMPLETE));
 
-        assertThat(settings.redeliveryDelayMs()).isZero();
-        assertThat(settings.redeliveryMultiplier()).isEqualTo(1.0);
-        assertThat(settings.maxRedeliveryDelayMs()).isZero();
-        assertThat(settings.pageSizeBytes()).isEqualTo(1073741823);
+        assertThat(settings.redeliveryDelayMs).isZero();
+        assertThat(settings.redeliveryMultiplier).isEqualTo(1.0);
+        assertThat(settings.maxRedeliveryDelayMs).isZero();
+        assertThat(settings.pageSizeBytes).isEqualTo(1073741823);
     }
 
     @Test
     void aPageGreaterThanTheMemoryLimitIsRejected() {
-        assertThatThrownBy(() -> ArtemisTopicSettings.fromConfig("batch-topic",
+        assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("max-size-bytes = 1000, page-size-bytes = 1001").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Topic resource 'batch-topic': setting 'page-size-bytes' must not be greater than "
@@ -102,7 +115,7 @@ class ArtemisTopicSettingsTest {
 
     @Test
     void aLongestRedeliveryDelayBelowTheFirstIsRejected() {
-        assertThatThrownBy(() -> ArtemisTopicSettings.fromConfig("batch-topic",
+        assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("redelivery-delay-ms = 100, max-redelivery-delay-ms = 99").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Topic resource 'batch-topic': setting 'max-redelivery-delay-ms' must not be smaller than "
@@ -112,10 +125,14 @@ class ArtemisTopicSettingsTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void theMetricsWindowHasToBeAtLeastOneSecond(int seconds) {
-        assertThatThrownBy(() -> ArtemisTopicSettings.fromConfig("batch-topic",
+        assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("metrics-window-seconds = " + seconds).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Topic resource 'batch-topic': setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
+    }
+
+    private static ArtemisTopicResource.Settings read(Config config) {
+        return new ArtemisTopicResource.Settings(new ConfigReader("Topic resource 'batch-topic'", config));
     }
 }

@@ -1,7 +1,5 @@
 package org.evochora.datapipeline.utils.compression;
 
-import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -56,40 +54,6 @@ class ZstdCodecTest {
             assertThatThrownBy(() -> new ZstdCodec(25))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("level 25");
-        }
-
-        @Test
-        @DisplayName("Config constructor rejects a configured level outside the valid range")
-        void configConstructorRejectsLevelOutsideRange() {
-            assertThatThrownBy(() -> new ZstdCodec(ConfigFactory.parseString("level = 30")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("level 30");
-        }
-
-        @Test
-        @DisplayName("Config constructor reads level from config")
-        void configConstructor_readsLevel() {
-            // Arrange
-            Config config = ConfigFactory.parseString("level = 7");
-
-            // Act
-            ZstdCodec codec = new ZstdCodec(config);
-
-            // Assert
-            assertThat(codec.getLevel()).isEqualTo(7);
-        }
-
-        @Test
-        @DisplayName("Config constructor uses default level 3 when not specified")
-        void configConstructor_usesDefaultLevel() {
-            // Arrange
-            Config config = ConfigFactory.empty();
-
-            // Act
-            ZstdCodec codec = new ZstdCodec(config);
-
-            // Assert
-            assertThat(codec.getLevel()).isEqualTo(3);
         }
     }
 

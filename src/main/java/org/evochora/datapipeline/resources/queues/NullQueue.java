@@ -1,11 +1,11 @@
 package org.evochora.datapipeline.resources.queues;
 
-import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
+import org.evochora.util.ConfigReader;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -13,6 +13,8 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+
+import com.typesafe.config.Config;
 
 /**
  * A /dev/null style queue resource that discards all data immediately without any storage or synchronization.
@@ -24,6 +26,33 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueueResource<T>, IOutputQueueResource<T> {
 
+    /**
+     * The settings of a {@link NullQueue}, read from its {@code settings} block. Every setting is
+     * required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractQueueResource.Settings.KEYS);
+
+        /** The settings every queue resource has. */
+        final AbstractQueueResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+         *                                  names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractQueueResource.Settings(reader);
+        }
+    }
+
     private final AtomicLong messageCount = new AtomicLong(0);
 
     /**
@@ -31,13 +60,17 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
      * <p>
      * No buffer and no synchronisation are allocated; the instance only counts what it discarded.
      *
-     * @param name    resource name from the configuration
-     * @param settings the resource's settings, as {@link NullQueueSettings} reads them
+     * @param name   resource name from the configuration
+     * @param config the resource's settings, as {@link Settings} reads them
      * @throws IllegalArgumentException if a setting is missing or out of its range
      * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public NullQueue(String name, Config settings) {
-        super(name, settings, NullQueueSettings.fromConfig(name, settings).metricsWindowSeconds());
+    public NullQueue(String name, Config config) {
+        this(name, new Settings(new ConfigReader("Queue resource '" + name + "'", config, Settings.KEYS)));
+    }
+
+    private NullQueue(String name, Settings settings) {
+        super(name, settings.base);
     }
 
     /**

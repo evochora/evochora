@@ -89,12 +89,8 @@ class H2DatabaseReaderProcedureNameResolutionTest {
             "username = \"sa\"\n" +
             "password = \"\"\n" +
             "maxPoolSize = 5\n" +
-            "h2EnvironmentStrategy {\n" +
-            "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  settings { chunkDirectory = \"" + tempChunkDir.toString().replace("\\", "/") + "\" }\n" +
-            "}\n" +
-            "h2OrganismStrategy { className = \"" + organismStrategy + "\" }\n"
-        );
+            "h2OrganismStrategy.className = \"" + organismStrategy + "\"\n"
+        ).withFallback(H2StrategyConfigs.strategies(tempChunkDir));
         database = new H2Database("test-db", dbConfig);
         provider = database;
         runId = "test-run-" + UUID.randomUUID();

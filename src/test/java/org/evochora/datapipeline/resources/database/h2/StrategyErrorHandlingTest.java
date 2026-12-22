@@ -12,6 +12,7 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -50,16 +51,11 @@ class StrategyErrorHandlingTest {
 
     @BeforeEach
     void setUp() throws SQLException {
-        String chunkDir = tempChunkDir.toString().replace("\\", "\\\\");
         jdbcUrl = "jdbc:h2:mem:test-strategy-errors-" + System.nanoTime() + ";MODE=PostgreSQL";
         Config config = ConfigFactory.parseString(
             "jdbcUrl = \"" + jdbcUrl + "\"\n" +
-            "maxPoolSize = 2\n" +
-            "h2EnvironmentStrategy {\n" +
-            "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  settings { chunkDirectory = \"" + chunkDir + "\" }\n" +
-            "}\n"
-        );
+            "maxPoolSize = 2\n"
+        ).withFallback(H2StrategyConfigs.strategies(tempChunkDir));
         database = new H2Database("test-db", config);
         testRunId = "20251021_140000_TEST";
         setupTestMetadata(testRunId);
@@ -298,7 +294,7 @@ class StrategyErrorHandlingTest {
         Path schemaDir = tempChunkDir.resolve(schemaName);
         Files.createDirectories(schemaDir);
 
-        // Write .chunk_meta (ticksPerSubdirectory = 10000 for default maxFilesPerDirectory × tickCount=1)
+        // Write .chunk_meta (ticksPerSubdirectory = 10000 for max-files-per-directory = 10000 × tickCount=1)
         long ticksPerSubdir = 10_000L;
         Path metaFile = schemaDir.resolve(".chunk_meta");
         if (!Files.exists(metaFile)) {

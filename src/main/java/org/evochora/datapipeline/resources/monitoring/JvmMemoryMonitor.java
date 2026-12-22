@@ -101,7 +101,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * @throws IllegalArgumentException if a setting is missing or out of range.
      */
     public JvmMemoryMonitor(String name, Config settings) {
-        super(name, settings);
+        super(name);
 
         JvmMemoryMonitorSettings monitorSettings = JvmMemoryMonitorSettings.fromConfig(name, settings);
         this.windowSeconds = monitorSettings.windowSeconds();

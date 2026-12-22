@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.evochora.datapipeline.api.analytics.AnalyticsPluginEntry;
 
+import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
@@ -100,6 +102,22 @@ class ShippedConfigurationTest {
             }
         }
         assertThat(built).as("insertion and substitution are configured").isEqualTo(2);
+    }
+
+    /**
+     * Builds the index database from the settings it is shipped with, kept in memory. The database
+     * and its storage strategies require their blocks and refuse a key they do not know, so a block
+     * that is missing, misspelled or in the wrong place fails here rather than when somebody starts a
+     * node.
+     */
+    @Test
+    void theShippedConfigurationBuildsItsIndexDatabase() throws Exception {
+        Config settings = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:shipped-" + UUID.randomUUID() + "\"")
+                .withFallback(shippedConfig().getConfig("pipeline.resources.index-database.settings"));
+
+        try (H2Database database = new H2Database("index-database", settings)) {
+            assertThat(database.isHealthy()).isTrue();
+        }
     }
 
     /**

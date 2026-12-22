@@ -20,6 +20,7 @@ import org.evochora.datapipeline.api.contracts.ProcedureRegisterSnapshot;
 import org.evochora.datapipeline.api.contracts.RegisterValue;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
@@ -29,7 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import com.google.protobuf.Descriptors.FieldDescriptor;
-import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.Config;
 
 /**
  * Tests that every organism storage strategy gives back the whole per-tick state it was given.
@@ -48,6 +49,9 @@ import com.typesafe.config.ConfigFactory;
 @ExtendWith(LogWatchExtension.class)
 class OrgStorageStrategyRoundTripTest {
 
+    private static final Config UNCOMPRESSED =
+        H2StrategyConfigs.strategiesWithoutChunks().getConfig("h2OrganismStrategy.settings");
+
     private static final long TICK = 1000L;
 
     /** The fields of the {@code organisms} table, which the round trip does not compare. */
@@ -57,8 +61,8 @@ class OrgStorageStrategyRoundTripTest {
 
     static Stream<Named<AbstractH2OrgStorageStrategy>> strategies() {
         return Stream.of(
-            Named.of("SingleBlobOrgStrategy", new SingleBlobOrgStrategy(ConfigFactory.empty())),
-            Named.of("RowPerOrganismStrategy", new RowPerOrganismStrategy(ConfigFactory.empty())));
+            Named.of("SingleBlobOrgStrategy", new SingleBlobOrgStrategy(UNCOMPRESSED)),
+            Named.of("RowPerOrganismStrategy", new RowPerOrganismStrategy(UNCOMPRESSED)));
     }
 
     @Test

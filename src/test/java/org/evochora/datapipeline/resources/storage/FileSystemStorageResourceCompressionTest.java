@@ -103,7 +103,7 @@ class FileSystemStorageResourceCompressionTest {
             
             // Determine compression extension dynamically from config (future-proof for gzip, lz4, etc.)
             compressionExtension = org.evochora.datapipeline.utils.compression.CompressionCodecFactory
-                .create(config).getFileExtension();
+                .read(new org.evochora.util.ConfigReader("Storage", config), "compression").getFileExtension();
         }
 
         @Test

@@ -7,7 +7,6 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -17,48 +16,67 @@ import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.typesafe.config.Config;
 
 /**
  * Abstract base class for H2 organism storage strategies.
  * <p>
- * Enforces constructor contract: All strategies MUST accept Config parameter.
- * <p>
  * Provides common infrastructure:
  * <ul>
- *   <li>Config settings access (protected final)</li>
  *   <li>Logger instance (protected final)</li>
  *   <li>Compression codec (protected final)</li>
  * </ul>
  * <p>
- * <strong>Rationale:</strong> Ensures all strategies can be instantiated via reflection
- * with consistent constructor signature. The compiler enforces that subclasses call
- * super(settings), preventing runtime errors from missing constructors.
+ * A strategy needs a public constructor with a {@code Config}, its {@code settings} block, through
+ * which the database builds it. It reads the {@link Settings} of this class as a part of its own and
+ * hands them to the constructor here.
  */
-public abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
-    
+abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
+
+    /**
+     * The settings every organism strategy has. They are required; the shipped values stand in
+     * {@code reference.conf}.
+     */
+    static final class Settings {
+
+        /** The keys of these settings, with which the keys of a strategy begin. */
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String COMPRESSION = KEYS.add("compression");
+
+        /**
+         * The codec the BLOB columns are compressed with; the codec that leaves the bytes as they are
+         * where compression is switched off.
+         */
+        final ICompressionCodec compression;
+
+        /**
+         * Reads these settings from the block of a strategy.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing, or the codec or its level is not
+         *                                  one a codec has; the message names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            compression = CompressionCodecFactory.read(reader, COMPRESSION);
+        }
+    }
+
     /** Logger bound to the concrete strategy class, so log output carries the subclass name rather than this base class. */
     protected final Logger log = LoggerFactory.getLogger(getClass());
-    /** Strategy configuration handed in at construction; never null, may be empty. */
-    protected final Config settings;
-    /** Compression subclasses apply to the BLOB columns they write and read; derived from the strategy configuration. */
+    /** Compression subclasses apply to the BLOB columns they write, as the settings name it. */
     protected final ICompressionCodec codec;
     private volatile boolean tablesCreated;
     
     /**
-     * Creates storage strategy with configuration.
-     * <p>
-     * <strong>Subclass Requirement:</strong> All subclasses MUST call super(settings).
-     * The compiler enforces this.
-     * 
-     * @param settings Strategy configuration (may be empty, never null)
+     * Creates the part every organism strategy shares.
+     *
+     * @param settings the settings every organism strategy has
      */
-    protected AbstractH2OrgStorageStrategy(Config settings) {
-        this.settings = Objects.requireNonNull(settings, "settings cannot be null");
-        this.codec = CompressionCodecFactory.create(settings);
+    protected AbstractH2OrgStorageStrategy(Settings settings) {
+        this.codec = settings.compression;
         log.debug("{} initialized with compression: {}", getClass().getSimpleName(), codec.getName());
     }
     
@@ -151,7 +169,7 @@ public abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrat
      * <p>
      * Like {@link #BIRTH_MUTATIONS_MERGE_SQL} it names only {@code organism_id} and one column and
      * therefore depends on the row already existing. It is a statement of its own rather than a
-     * column of {@link #ORGANISMS_MERGE_SQL} because the static data of an organism is written at
+     * column of {@code ORGANISMS_MERGE_SQL} because the static data of an organism is written at
      * its first appearance in a commit window, while its death becomes known at its last.
      */
     private static final String DEATH_TICK_MERGE_SQL =
@@ -320,7 +338,7 @@ public abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrat
      * <p>
      * One row per organism of the run, holding what does not change over its life. The per-tick
      * data is what a strategy lays out differently; this table is the same for all of them, so it
-     * is defined here together with {@link #ORGANISMS_MERGE_SQL}, which writes it.
+     * is defined here together with {@code ORGANISMS_MERGE_SQL}, which writes it.
      * <p>
      * {@code birth_mutations} holds a serialized {@code StoredMutationEvents} message and is null
      * for every organism no mutation plugin touched, which is the common case.

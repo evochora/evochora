@@ -11,6 +11,7 @@ import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.ConfigFactory;
+
 
 /**
  * Tests what {@link AbstractTopicResource} does for every topic when it is told its run: the
@@ -34,7 +36,8 @@ class AbstractTopicResourceTest {
         private WriterWithFailingSetup writer;
 
         TopicWithFailingSetup(int failures) {
-            super("topic-under-test", ConfigFactory.empty(), 30);
+            super("topic-under-test", new Settings(new ConfigReader("Topic resource 'topic-under-test'",
+                ConfigFactory.parseString("metrics-window-seconds = 30"), Settings.KEYS)));
             this.failuresLeft = failures;
         }
 

@@ -18,6 +18,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -30,6 +31,59 @@ import com.typesafe.config.Config;
  * @param <T> The type of elements held in this queue.
  */
 public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implements IInputQueueResource<T>, IOutputQueueResource<T>, IMemoryEstimatable {
+
+    /**
+     * The settings of an {@link InMemoryBlockingQueue}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractQueueResource.Settings.KEYS);
+        private static final String CAPACITY = KEYS.add("capacity");
+        private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
+        private static final String DISABLE_TIMESTAMPS = KEYS.add("disable-timestamps");
+        private static final String ESTIMATED_BYTES_PER_ITEM = KEYS.add("estimated-bytes-per-item");
+
+        /** The number of elements the queue holds before a producer has to wait. */
+        final int capacity;
+
+        /**
+         * The milliseconds a consumer waits for further elements after the first one of a batch, when
+         * no other element waits; 0 for no wait.
+         */
+        final int coalescingDelayMs;
+
+        /** Whether the queue leaves its throughput uncounted. */
+        final boolean disableTimestamps;
+
+        /**
+         * The bytes of one element the memory estimate assumes; 0 takes the size of a chunk as the
+         * simulation's parameters give it.
+         */
+        final long estimatedBytesPerItem;
+
+        /** The settings every queue resource has. */
+        final AbstractQueueResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+         *                                  names the setting
+         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         */
+        Settings(ConfigReader reader) {
+            capacity = reader.requiredInt(CAPACITY, 1);
+            coalescingDelayMs = reader.requiredInt(COALESCING_DELAY_MS, 0);
+            disableTimestamps = reader.requiredBoolean(DISABLE_TIMESTAMPS);
+            estimatedBytesPerItem = reader.requiredLong(ESTIMATED_BYTES_PER_ITEM, 0);
+            base = new AbstractQueueResource.Settings(reader);
+        }
+    }
 
     private final ArrayBlockingQueue<TimestampedObject<T>> queue;
     private final int capacity;
@@ -47,21 +101,21 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
     /**
      * Constructs an InMemoryBlockingQueue with the specified name and configuration.
      *
-     * @param name    The name of the resource.
-     * @param settings the resource's settings, as {@link InMemoryBlockingQueueSettings} reads them
+     * @param name   The name of the resource.
+     * @param config the resource's settings, as {@link Settings} reads them
      * @throws IllegalArgumentException if a setting is missing or out of its range
      * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public InMemoryBlockingQueue(String name, Config settings) {
-        this(name, settings, InMemoryBlockingQueueSettings.fromConfig(name, settings));
+    public InMemoryBlockingQueue(String name, Config config) {
+        this(name, new Settings(new ConfigReader("Queue resource '" + name + "'", config, Settings.KEYS)));
     }
 
-    private InMemoryBlockingQueue(String name, Config settings, InMemoryBlockingQueueSettings queueSettings) {
-        super(name, settings, queueSettings.metricsWindowSeconds());
-        this.capacity = queueSettings.capacity();
-        this.coalescingDelayMs = queueSettings.coalescingDelayMs();
-        this.disableTimestamps = queueSettings.disableTimestamps();
-        this.estimatedBytesPerItem = queueSettings.estimatedBytesPerItem();
+    private InMemoryBlockingQueue(String name, Settings settings) {
+        super(name, settings.base);
+        this.capacity = settings.capacity;
+        this.coalescingDelayMs = settings.coalescingDelayMs;
+        this.disableTimestamps = settings.disableTimestamps;
+        this.estimatedBytesPerItem = settings.estimatedBytesPerItem;
         this.queue = new ArrayBlockingQueue<>(capacity);
     }
 

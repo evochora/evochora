@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -38,6 +39,9 @@ public abstract class AbstractDatabaseResource extends AbstractResource
 
     private static final Logger log = LoggerFactory.getLogger(AbstractDatabaseResource.class);
 
+    /** The settings of this database, which its wrappers read as well; never null. */
+    private final Config settings;
+
     /** Statements executed against this database, reported as the {@code queries_executed} metric; subclasses increment it. */
     protected final AtomicLong queriesExecuted = new AtomicLong(0);
     /** Rows written to this database, reported as the {@code rows_inserted} metric; subclasses increment it. */
@@ -57,10 +61,20 @@ public abstract class AbstractDatabaseResource extends AbstractResource
      * constructor.
      *
      * @param name    resource name from the configuration
-     * @param settings resource configuration
+     * @param settings resource configuration; must not be null
      */
     protected AbstractDatabaseResource(String name, Config settings) {
-        super(name, settings);
+        super(name);
+        this.settings = Objects.requireNonNull(settings, "Resource settings cannot be null");
+    }
+
+    /**
+     * Returns the settings of this database, for the wrappers that read from them.
+     *
+     * @return the settings; never null
+     */
+    Config getSettings() {
+        return settings;
     }
 
     @Override

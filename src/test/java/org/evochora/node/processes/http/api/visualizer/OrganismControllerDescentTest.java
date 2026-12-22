@@ -31,6 +31,7 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
 import org.evochora.datapipeline.resources.database.H2Database;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -71,7 +72,7 @@ class OrganismControllerDescentTest {
     void setUp() throws Exception {
         database = new H2Database("test-db", ConfigFactory.parseString(
             "jdbcUrl = \"jdbc:h2:mem:test-descent-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n"
-            + "username = \"sa\"\npassword = \"\"\nmaxPoolSize = 5\n"));
+            + "username = \"sa\"\npassword = \"\"\nmaxPoolSize = 5\n").withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
         runId = "run-descent-" + UUID.randomUUID();
 
         final var metaWriter = (IResourceSchemaAwareMetadataWriter) database.getWrappedResource(

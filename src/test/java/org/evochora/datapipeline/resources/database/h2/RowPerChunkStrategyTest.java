@@ -41,6 +41,7 @@ import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
 import org.evochora.datapipeline.api.resources.database.dto.ChunkIndexSummary;
 import org.evochora.datapipeline.api.resources.database.dto.SampledTickRange;
 import org.evochora.datapipeline.api.resources.database.dto.TickRangeExtension;
+import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
@@ -88,14 +89,12 @@ class RowPerChunkStrategyTest {
     }
 
     private Config configWithChunkDir() {
-        return ConfigFactory.parseString(
-                "chunkDirectory = \"" + tempDir.toString().replace("\\", "\\\\") + "\"");
+        return H2StrategyConfigs.strategies(tempDir).getConfig("h2EnvironmentStrategy.settings");
     }
 
     private Config configWithChunkDirAndZstd() {
-        return ConfigFactory.parseString(
-                "chunkDirectory = \"" + tempDir.toString().replace("\\", "\\\\") + "\"\n" +
-                "compression { enabled = true, codec = \"zstd\", level = 3 }");
+        return ConfigFactory.parseString("compression { enabled = true, codec = \"zstd\", level = 3 }")
+                .withFallback(configWithChunkDir());
     }
 
     // ========================================================================
@@ -104,9 +103,9 @@ class RowPerChunkStrategyTest {
 
     @Test
     void testConstructor_RequiresChunkDirectory() {
-        assertThatThrownBy(() -> new RowPerChunkStrategy(ConfigFactory.empty()))
+        assertThatThrownBy(() -> new RowPerChunkStrategy(configWithChunkDir().withoutPath("chunk-directory")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("chunkDirectory");
+                .hasMessage("Environment strategy: setting 'chunk-directory' is missing");
     }
 
     @Test
@@ -793,7 +792,7 @@ class RowPerChunkStrategyTest {
         Path schemaDir = tempDir.resolve(TEST_SCHEMA);
         Files.createDirectories(schemaDir);
 
-        // Write .chunk_meta (ticksPerSubdirectory = 10000 × 1 for default maxFilesPerDirectory)
+        // Write .chunk_meta (ticksPerSubdirectory = 10000 × 1 for max-files-per-directory = 10000)
         long ticksPerSubdir = 10_000L;
         Path metaFile = schemaDir.resolve(".chunk_meta");
         if (!Files.exists(metaFile)) {
