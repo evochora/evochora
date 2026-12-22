@@ -93,14 +93,23 @@ differ would otherwise become one, and the second start would continue the run o
 A name occurs once in a storage. The storage assigns it: "enter this run id for this name unless
 one is entered, and return the id that is entered" is one indivisible step of the storage
 resource. Whoever takes that step first fixes the id, and every later caller receives it. Two
-nodes that start with the same new name at the same moment therefore get the same run.
+nodes that start with the same new name at the same moment therefore get the same run. With the
+same configuration they also build the same run: where the configuration names no seed, the
+engine derives it from the run id and no longer from the clock.
 
 On a file system the step is the exclusive creation of the entry's file, which every file system
 offers. The file exists a moment before its content does. A start that finds an entry empty waits
 and reads again; an entry that is still empty after the time the storage's setting gives was left
 by a start that died there, so it is removed and the name is entered anew, and the log says so.
 Whoever wrote an entry reads it once more and takes the id it finds, so that a start that was
-suspended at that moment continues the run of the one that entered the name meanwhile.
+suspended at that moment continues the run of the one that entered the name meanwhile. An entry
+that is gone at that read is entered again, for as long as the same setting gives.
+
+The storage warns where it knows that something is wrong: another process enters the same name at
+the same moment, or an entry was missing for a moment, the one the start wrote or one that
+existed. An entry that is complete when a start first looks at it is not reported. A run that is
+continued looks exactly like that, and whether another engine still works on it is what the lease
+answers.
 
 The storage is the place for this because it is the one resource that every setup shares and that
 the engine reaches anyway, to read the state it continues from. A setup in which every worker has
@@ -294,11 +303,11 @@ the shipped configuration checks the keys.
 
 A run that is continued keeps its recording: the engine takes the intervals from the metadata of
 the run, whatever profile the configuration names by then. `insertBatchSize` and
-`analysis-interval` are options of the indexers and follow the current configuration. The analytics
+`analysis-interval` are settings of the indexers and follow the current configuration. The analytics
 of a continued run may therefore be written at another density from there on; the recorded data
 are not affected.
 
-An entry of the plugin list has a part for each of its two readers: `options` is what the plugin
+An entry of the plugin list has a part for each of its two readers: `settings` is what the plugin
 reads, `card` is where its card stands in the analyzer, which the HTTP server reads, and
 `metric-id` stands at the entry because both need it. Each reader checks its part and knows no key
 of the other. A plugin that does not fix its analysis interval must be given one, and the name of
@@ -319,10 +328,10 @@ Every part of Evochora reads only its own block. The blocks that are read:
 
 | Block | Read by |
 |---|---|
-| `commandline` | the command line, which builds its commands from it and hands each command its options |
+| `commandline` | the command line, which builds its commands from it and hands each command its settings |
 | `logging` | the set-up of the logging |
-| `node` | the node, which starts the processes of its startup sequence and hands each its options |
-| `pipeline` | the service manager, which hands each service and resource its options |
+| `node` | the node, which starts the processes of its startup sequence and hands each its settings |
+| `pipeline` | the service manager, which hands each service and resource its settings |
 
 The block `shared` holds what several of them refer to. No code reads it.
 
@@ -331,13 +340,13 @@ Two rules follow, and each is enforced by a test.
 A reference in `reference.conf` points into `shared`, or it stays inside the service, resource,
 process or command it stands in, or an entry is as a whole the copy of the entry beside it, as a
 second indexer is the copy of the first. Nothing else is allowed, so that no service, resource,
-process or command depends on the options of another one. Three references hand a block as a whole
+process or command depends on the settings of another one. Three references hand a block as a whole
 to the part that reads it, and the test names exactly these: `pipeline` to the pipeline process of
-the node, the resources of the pipeline to a command that uses resources, in its option
-`resources`, and the block `node` to the command `node`, in its option `node`.
+the node, the resources of the pipeline to a command that uses resources, in its setting
+`resources`, and the block `node` to the command `node`, in its setting `node`.
 
 No code reads outside the block it is given. `CommandLineInterface` loads the configuration and
-keeps it to itself. A command receives its options and nothing else; the command `node` hands the
+keeps it to itself. A command receives its settings and nothing else; the command `node` hands the
 block `node` it finds there to the node. Whoever holds a block cannot read beside or above it. The
 test checks that nothing else loads the configuration.
 
@@ -372,7 +381,7 @@ commandline {
   commands {
     node {
       className = ...
-      options {
+      settings {
         resources = ${pipeline.resources}
         node      = ${node}
         storage   = ${shared.storage}
@@ -381,10 +390,10 @@ commandline {
         lookup   { name, latest, from-run, and the two settings its results are written to }
       }
     }
-    compile { className = ..., options { environment = ${shared.run.environment} } }
-    inspect { className = ..., options { resources = ${pipeline.resources}, storage = ${shared.storage} } }
-    video   { className = ..., options { resources = ${pipeline.resources}, storage = ${shared.storage} } }
-    cleanup { className = ..., options { resources = ${pipeline.resources}, storage = ${shared.storage}, data-directory, database } }
+    compile { className = ..., settings { environment = ${shared.run.environment} } }
+    inspect { className = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage} } }
+    video   { className = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage} } }
+    cleanup { className = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage}, data-directory, database } }
   }
   help-order = [node, compile, inspect, video, cleanup]
 }
@@ -413,21 +422,21 @@ in one place. `pipeline` stays at the top level: it is the largest block, and ev
 configuration uses its paths.
 
 `config/evochora.conf` sets the project directory, the data directory and the environment under
-`shared`, and below them the options of the simulation engine as today, without the `compiler`
+`shared`, and below them the settings of the simulation engine as today, without the `compiler`
 block, whose values are defaults of `reference.conf`. The comments that exist in both files are
 kept; a comment changes only where it becomes wrong.
 
-### Options classes
+### Settings classes
 
-A service, a resource or another part that gets an options class has its keys in kebab-case, and
+A service, a resource or another part that gets a settings class has its keys in kebab-case, and
 the class rejects a key it does not know. The check stands once in `ConfigReader`: a class names
 the keys of its block, and every other key is reported by name. It holds for one level. A block
-with freely chosen names, such as the flags of an organism or the settings of a command, is read as
+with freely chosen names, such as the flags of an organism or the overrides of a command, is read as
 it stands and is not checked against a list.
 
 A block of entries under freely chosen names, such as the services of the pipeline or the switches
 of a command, is read through `ConfigReader` as well: it hands out each entry with its name and a
-reader that knows the keys of an entry. Every part that has an options class reads such a block
+reader that knows the keys of an entry. Every part that has a settings class reads such a block
 this way, the service manager and the command line included.
 
 A setting is optional only where its absence has a meaning of its own, as a card without an upper
@@ -438,16 +447,27 @@ A key that begins with `x-` is the writer's: no code reads it, and the check let
 block. It is the place for a value that several entries of one block refer to, such as the weights
 the mutation plugins of the engine share. Docker Compose does the same with its extension fields.
 
-A block that an options class reads refers to single values in `shared` and does not inherit a
+A block that a settings class reads refers to single values in `shared` and does not inherit a
 whole block from there: the block of a broker, for example, holds values for the broker process
 and for the resources that connect to it, and each of the two would otherwise receive the keys of
 the other.
 
-Options classes are new for the simulation engine, the service manager, the base class of the
-analytics plugins, the file system storage, the lease resource and the block `commandline`. The six that exist adopt the
-check and kebab-case: `EmbeddedBrokerOptions`, `ArtemisQueueOptions`, `ArtemisTopicOptions`,
-`InMemoryBlockingQueueOptions`, `NullQueueOptions`, `JvmMemoryMonitorOptions`. The engine reads
-all its options before it compiles anything and has no default left in its code. `className`
+A class does not read its block itself: it receives its settings as a checked object. That object
+is a type named `Settings` inside the class that reads it, a base class and a class derived from
+it alike. The `Settings` of a derived class hold its own settings and, as one part, those of its
+base class; it starts its keys from the keys of its base class, lets the base class read its part
+and hands that part on in its constructor. A level therefore knows only the level directly above
+it. The constructor the service manager calls for every resource and service stays as it is and
+only builds the `Settings`; behind it no class holds the unread block. The classes of a broker
+share their settings, which therefore stand in a file beside them. The stages of this proposal
+bring the storage, the queue and the topic to this form, and then every other settings class; the
+services follow with the engine.
+
+Settings classes are new for the simulation engine, the service manager, the base class of the
+analytics plugins, the file system storage, the lease resource and the block `commandline`. The
+six that exist adopt the check and kebab-case: those of the embedded broker, the Artemis queue,
+the Artemis topic, the in-memory queue, the null queue and the memory monitor. The engine reads
+all its settings before it compiles anything and has no default left in its code. `className`
 stays as it is everywhere.
 
 For the blocks it covers, this is a part of
@@ -491,12 +511,22 @@ leases.
   with the same name at different times would create two folders and both would succeed. The
   indivisible step has to aim at something that depends on the name alone.
 - A storage has an identifier it keeps in itself: a random id, entered with the same step as a
-  name when a service is first given a binding that writes. A storage that is only read gets
-  none and stays as it was found. A copy of a storage carries the identifier of the original.
+  name when the storage is opened for writing, which the first binding that writes does. A
+  storage that is only read gets none and stays as it was found. A copy of a storage carries the
+  identifier of the original.
+- A storage is created at most once, when it is opened, and only where its setting
+  `create-if-missing` allows it. With `false` a location without an identifier holds no storage,
+  and the start ends there. That is the setting for a location on a drive or a volume: where it
+  is not mounted, an empty directory stands in its place, and a new storage in it would look like
+  the real one.
+- The folders `runs` and `names` are created when the storage is opened, and a write creates
+  folders only below them. A write to a location that is lost while the node runs therefore fails
+  by itself and leaves the place empty, and it succeeds again once the storage is back. Nothing
+  is checked before the write: between a check and the write the location could still be lost.
 - The storage removes a run itself: it offers `IRunCleanup`, as the analytics store does. It lists
   every run id it knows, one that has only the entry of its name included, and removes the folder
   of a run and the entry of its name, the entry only if it names that run. The command `cleanup`
-  builds the storage its option `storage` names and asks it, and no longer deletes folders beside
+  builds the storage its setting `storage` names and asks it, and no longer deletes folders beside
   it.
 - `RunIds` holds the rule for a name, builds an id from a start time and a name, and reads the name
   of an id. Its two patterns that expect a UUID follow.
@@ -524,9 +554,9 @@ recorded run and stores nothing.
 - The wrapper is general. It holds the leases its service took, with the handle of each as an
   untyped object, renews them from a thread of its own, and gives them back when it is closed. It
   extends `AbstractResource`, so that a lost lease is recorded as an error of the binding.
-- `ArtemisLeaseResource` with `ArtemisLeaseOptions` is the first implementation, in
+- `ArtemisLeaseResource` with its `Settings` is the first implementation, in
   `datapipeline.resources.lease`. It uses the classes of `datapipeline.backends.artemis`. Its
-  options are `broker-url`, `username`, `password`, `renew-interval-ms` and `holder-timeout-ms`,
+  settings are `broker-url`, `username`, `password`, `renew-interval-ms` and `holder-timeout-ms`,
   the time after which the lease of a holder that died is free. The shipped configuration defines
   it as the resource `run-lease`.
 
@@ -541,7 +571,7 @@ stopped.
 ### Reading the configuration
 
 - `ConfigReader` takes the keys a block may hold and reports every other key by name. Every
-  options class reads through it.
+  settings class reads through it.
 - `CommandLineInterface` loads the configuration, sets up the logging and reports errors. A
   class beside it builds the commands from the block `commandline` and takes nothing else, as the
   service manager takes `pipeline`. `Node` takes the block `node`.
@@ -555,8 +585,8 @@ stopped.
   operation nothing changes: a resource waits through a disturbance, a service that ends leaves
   the others running, and a service started through the API that cannot start is reported while
   the node goes on.
-- An entry of a resource holds `className`, `options` and, where the resource has something to set
-  before its class is loaded, `init`; an entry of a service holds `className`, `options` and
+- An entry of a resource holds `className`, `settings` and, where the resource has something to set
+  before its class is loaded, `init`; an entry of a service holds `className`, `settings` and
   `resources`. One class reads the entry of a resource and builds the resource, for the service
   manager and for the commands alike. A command reads and builds only the resource it names.
 - An architecture test checks that only `CommandLineInterface` uses `ConfigLoader`. A test of the
@@ -573,14 +603,14 @@ stopped.
   does not.
 - The requirement of the pipeline process on the brokers, which only fixed the order, goes, and the
   node no longer orders the processes itself.
-- The option `enabled` of the brokers and of the two H2 processes goes: whether a process runs is
+- The setting `enabled` of the brokers and of the two H2 processes goes: whether a process runs is
   said in one place.
 - The two H2 processes stand before the pipeline process in the shipped sequence: the database
   of the pipeline loads H2, and H2 reads where it listens when it is loaded.
 - A start ends with one line where it waited, was skipped or came with a stack trace before: a
   port that cannot be opened, of the HTTP server, the H2 console or the H2 TCP server, with the
   reason the library gives; the data directory of an embedded broker that another node holds,
-  after the time its option `data-directory-lock-timeout-ms` says; a fault in the options of a
+  after the time its setting `data-directory-lock-timeout-ms` says; a fault in the settings of a
   process; a resource the HTTP server cannot bind.
 
 ### The resources a node builds
@@ -594,10 +624,26 @@ stopped.
   resource is the way on which a service, the web server or a command reaches something. A node
   that hosts only brokers therefore starts the broker processes and builds no resource.
 
+### Queue, topic and the order of the chunks
+
+- The rules of an address on a broker belong to the resource that owns the address, and a broker
+  holds none of its own beyond never giving a message up. What is part of a resource's contract
+  stands in its code: a queue makes its sender wait when it is full, admits one consumer at a
+  time and hands a message back without a delay. What tunes a resource is a setting of it: a
+  topic sets after which time it delivers a message again and how much memory an address takes.
+- The queue hands a message back without a delay because the order of the chunks depends on it.
+  With a delay, the chunks after one that could not be written overtake it; a node that is
+  stopped in that time loses them, since the next start empties the queue and a resumed run
+  continues after the last chunk in the storage. A topic keeps its delay: an indexer needs no
+  order, and a topic is never emptied.
+- The persistence service waits after a batch it could not write, with a time that doubles up to
+  a limit and starts anew after a batch that was written. Without the queue's delay it would
+  otherwise try again at once and fill the log.
+
 ### Engine, indexers and metadata
 
-- `SimulationEngineOptions` stands beside the engine and is visible in its package only. The four
-  settings of the run form a block `run` in the engine's options, each referring to `shared.run`.
+- The engine reads its settings through its type `Settings`. The four
+  settings of the run form a block `run` in the engine's settings, each referring to `shared.run`.
 - `AbstractIndexer.discoverRunId` asks the storage with the name.
 - `SimulationMetadata` gets the field `organism_program_ids`: the id of the program of every
   entry of the list of organisms, in the order of the list. `ForkOrigin.last_tick` is removed. A run is read with the build that wrote it.
@@ -608,14 +654,14 @@ stopped.
 
 The command line builds its commands from the configuration, as the service manager builds services
 and the node its processes. An entry under `commandline.commands` names the class of a command and
-its options; the name of the entry is the name the command is called by. A jar in `plugins/` can
+its settings; the name of the entry is the name the command is called by. A jar in `plugins/` can
 bring a command in the same way.
 
 | Type | Package | What it is |
 |---|---|---|
 | `ICommand` | `cli.spi` | the contract of a command: carry it out and return the exit code. Its class has a public constructor that takes an `ICommandContext`, and describes its switches and its help with the annotations of PicoCLI |
-| `ICommandContext` | `cli.spi` | what a command receives: the name of its entry, its options, its options once more with settings it lays over the configuration, and whether the console is read by people or by a machine |
-| `AbstractCommand` | `cli.commands` | reads the options with the options class the command names, when the command is built, and gives the command its output for results and for errors |
+| `ICommandContext` | `cli.spi` | what a command receives: the name of its entry, its settings, its settings once more with overrides laid over the configuration, and whether the console is read by people or by a machine |
+| `AbstractCommand` | `cli.commands` | reads the settings with the settings class the command names, when the command is built, and gives the command its output for results and for errors |
 | `AbstractCommandGroup` | `cli.commands` | a command that has only subcommands; called without one it answers with the help and exit code 2 |
 | `AbstractSubcommand` | `cli.commands` | a part of a command that PicoCLI builds with it, such as `inspect storage`; it gets its command and the output, and reads no configuration |
 
@@ -624,7 +670,7 @@ hold between the packages, each enforced by a test: `cli.spi` uses nothing else 
 uses `cli.spi` and `cli.commands`, and neither the start nor the package of another command; the
 start names no class of a command.
 
-The options of every command are read when the command line starts, whichever command is called:
+The settings of every command are read when the command line starts, whichever command is called:
 the keys, the values, and that a named resource exists. A fault is one line that names the command
 and the setting, without a stack trace, and ends the call with exit code 1; this holds for
 `--help` too, and `--version` alone answers without a configuration. A faulty entry of a resource
@@ -636,10 +682,10 @@ The help of a command that has a class stands in the class. `evochora --help` li
 in the order of `commandline.help-order`; a command the list does not name follows the named ones
 in alphabetical order.
 
-The welcome message is the command `node`'s: its setting stands in that command's options, and it
+The welcome message is the command `node`'s: its setting stands in that command's settings, and it
 is shown only when the console is read by people.
 
-A test builds what it tests itself: an options class from a text, a command through its constructor
+A test builds what it tests itself: a settings class from a text, a command through its constructor
 with a context of the test, the building of commands from a block `commandline` of the test. Only
 the tests of the start load a file, which is theirs and replaces the shipped commands, and only the
 tests whose subject is the shipped configuration read `reference.conf`.
@@ -648,15 +694,15 @@ tests whose subject is the shipped configuration read `reference.conf`.
 
 A command names a role of the node: what it hosts. `run` hosts everything, `show` the web server
 and what it needs to show the recorded runs. The switches describe the run. Both stand in the
-options of the command `node`.
+settings of the command `node`.
 
 A command is an entry with a `description`, the list of the `switches` it takes and a block
-`settings`: configuration that is laid over the rest, written as in a configuration file. A role
+`overrides`: configuration that is laid over the rest, written as in a configuration file. A role
 says three things there: which processes the node starts, in `shared.run.processes`, which
 services the pipeline starts, in `shared.run.pipeline`, and which of the defined resources the
 node does not build, in `shared.run.excluded-resources`. `show` starts no brokers and leaves out
-the resources that connect to them. A command without `settings` sets nothing.
-The settings of a command are resolved together with everything else of the call, so a setting that
+the resources that connect to them. A command without `overrides` sets nothing.
+The overrides of a command are resolved together with everything else of the call, so an override that
 refers to the environment takes the environment the call chooses.
 
 A switch is `--set` with a name and a help text: an entry with a `description` and `sets`, the
@@ -685,7 +731,7 @@ from.
 
 `--set key=value` belongs to `evochora`, before the command, and sets any value of the configuration for one
 call. It ranks above everything else. The sources of the configuration rank in this order, the
-strongest first: `--set`; what the start looks up; the switches; the settings of the command; the
+strongest first: `--set`; what the start looks up; the switches; the overrides of the command; the
 Java system properties; the configuration file; `reference.conf`.
 
 The ordinary command sets nothing: what holds for a normal run are defaults of `reference.conf`,
@@ -703,7 +749,7 @@ run for `--latest`, and the environment for a run made from another run. The las
 in the storage. The configuration is therefore resolved three times: as it stands, to know the
 commands; with the call laid over it; and with what the start filled in.
 
-The start reads only the block `lookup` of the command's options and the option `storage`, the
+The start reads only the block `lookup` of the command's settings and the setting `storage`, the
 storage it looks in. The block refers to `name`, `latest` and `from-run` of the run, so the start
 reads these settings wherever they were set: by a switch, by `--set` or in a file. That `--latest`
 and a name exclude each other is a rule over these two settings. Two further entries say where the
@@ -728,14 +774,14 @@ which only tests use.
 ## What goes
 
 - `node resume`, `node fork` and their switches
-- the engine's options `resume` and `pauseTicks`, and `pipeline.runId`
+- the engine's settings `resume` and `pauseTicks`, and `pipeline.runId`
 - the indexers' search for a run by its start time, and local time in the run id
 - the tuning profiles and `pipeline.tuning`
 - the defaults of the recording in the code, and the fallback to a sampling interval of 1 where the
   metadata state none
 - the rule that the chunks of a fork divide those of its source run, and `ForkOrigin.last_tick`
-- the place in the service manager that reads the shape of the environment from the engine's options
-- the option `enabled` of the broker processes and of the two H2 processes, the requirement of the
+- the place in the service manager that reads the shape of the environment from the engine's settings
+- the setting `enabled` of the broker processes and of the two H2 processes, the requirement of the
   pipeline process on the brokers, and the ordering of the processes by the node
 - the default of `insertBatchSize` beside its reference to the recording
 - the skipping of a resource or a service that cannot be built when the node starts, of a process
@@ -763,7 +809,7 @@ which only tests use.
   ([#123](https://github.com/evochora/evochora/issues/123)).
 - The logging of the tests, and what the demo shows. The configurations of the demo express what
   they express today in the new settings.
-- Kebab-case and options classes for the parts this proposal does not touch.
+- Kebab-case and settings classes for the parts this proposal does not touch.
 - The database and the topics removing a run themselves, as the storage and the analytics store
   do ([#237](https://github.com/evochora/evochora/issues/237)).
 - Separating, for the database and the brokers, where they are reached from how the embedded ones
@@ -774,17 +820,17 @@ which only tests use.
 After each stage the system compiles, every test is green and a node starts. Each stage adapts the
 configurations of the repository it touches.
 
-1. The check for unknown keys in `ConfigReader`; the six existing options classes adopt it and
+1. The check for unknown keys in `ConfigReader`; the six existing settings classes adopt it and
    kebab-case.
 2. The structure of the configuration: `shared`, `pipeline` as the part of the service manager
-   with its options class, the named pipelines, the two tests; the commands of the command line as
+   with its settings class, the named pipelines, the two tests; the commands of the command line as
    entries of the configuration with their contract, their base classes and their packages; the
    environment under `shared.run`.
 3. Recording profiles and environments in place of the tuning profiles; the defaults of the other
-   services; the options class of the analytics plugins.
+   services; the settings class of the analytics plugins.
 4. In three parts.
    - 4a. The command line from the configuration: the commands `run` and `show` of `node` and their
-     switches as entries, the settings of a command, `--set`, the help, the logging, and
+     switches as entries, the overrides of a command, `--set`, the help, the logging, and
      `shared.storage`. The switches of this stage are `--recording` and `--pipeline`, whose
      settings exist. `resume` and `fork` stay the classes they are.
    - 4b. The entries of the service manager: resources and services read through `ConfigReader`,
@@ -796,14 +842,21 @@ configurations of the repository it touches.
 5. In three parts.
    - 5a. The storage keeps its layout to itself: the runs in a folder `runs` without `raw`, the
      methods that take a run id, and the Parquet analytics store in a directory of its own. The
-     file system storage reads its options through an options class.
+     file system storage reads its settings through a settings class.
    - 5b. The assignment of names in the storage, the identifier of a storage, the name in the
      run id, and the storage removing a run itself.
    - 5c. The lease resource.
+
+   Between 5b and 5c: the queue and the topic take over the rules of their addresses, and the
+   persistence service waits after a batch it could not write; the block of an entry is renamed
+   to `settings` and that of a command to `overrides`; the settings classes of the storage, the
+   queue and the topic take the form described under "Settings classes", and then every other
+   one.
 6. Complete metadata: the link between organisms and programs, and the initial state built from
    metadata.
-7. The run: the options class of the engine, the four settings, the two storage ports, the states
-   of a name, the lease taken before the name is entered, the stop at a complete chunk, the indexers finding their run by its name,
+7. The run: the `Settings` of the engine and of every other service, the four settings, the seed
+   derived from the run id, the two storage ports, the states of a name, the lease taken before
+   the name is entered, the stop at a complete chunk, the indexers finding their run by its name,
    the switches of the run and what the start looks up. The commands `resume` and `fork` go.
 8. Tools and documentation: the trace recorder, the benchmark scripts, the configurations of the
    demo, `docs/CLI_USAGE.md`, `docs/USER_GUIDE.md`, `README.md`, the rule files.
@@ -814,13 +867,14 @@ configurations of the repository it touches.
 
 Stages 1 to 3 change no behaviour. Stage 4a adds switches, stage 4b ends a start that today
 skips a faulty entry, and stage 4c changes what `node show` starts. Stage 5a changes where a
-storage keeps its runs, so a storage written before it is not read. Stage 7 changes how a run is
-created and continued.
+storage keeps its runs, so a storage written before it is not read. The renaming to `settings`
+changes a key in every entry of a configuration file. Stage 7 changes how a run is created and
+continued.
 
 ## Verification
 
 - Stage 4a: every shipped switch sets what `--set` with the same setting and value sets, and a
-  command's setting that refers to the environment takes the environment the call chooses.
+  command's override that refers to the environment takes the environment the call chooses.
 - Stage 6: a run built from the configuration and one built from the metadata of that run give
   the same first tick.
 - Stage 7: a run interrupted at any point and started again with the same configuration records
