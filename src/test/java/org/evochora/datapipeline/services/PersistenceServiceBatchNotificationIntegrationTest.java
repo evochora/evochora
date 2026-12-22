@@ -287,6 +287,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                 options {
                   maxBatchSize = 100
                   batchTimeoutSeconds = 2
+                  retryBackoffMs = 100
+                  maxRetryBackoffMs = 1000
                 }
               }
             }
@@ -313,7 +315,9 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                 ),
                 "options", Map.of(
                     "maxBatchSize", 50,
-                    "batchTimeoutSeconds", 2
+                    "batchTimeoutSeconds", 2,
+                    "retryBackoffMs", 100,
+                    "maxRetryBackoffMs", 1000
                 )
             )).root()
         ).withValue("startup.sequence",

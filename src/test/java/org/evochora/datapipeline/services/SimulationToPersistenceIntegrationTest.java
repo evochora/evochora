@@ -263,7 +263,8 @@ class SimulationToPersistenceIntegrationTest {
                             "maxBatchSize", 50,
                             "batchTimeoutSeconds", 2,
                             "maxRetries", 2,
-                            "retryBackoffMs", 100
+                            "retryBackoffMs", 100,
+                            "maxRetryBackoffMs", 1000
                         )
                     )
                 )
@@ -295,7 +296,8 @@ class SimulationToPersistenceIntegrationTest {
                     "maxBatchSize", 50,
                     "batchTimeoutSeconds", 2,
                     "maxRetries", 2,
-                    "retryBackoffMs", 100
+                    "retryBackoffMs", 100,
+                    "maxRetryBackoffMs", 1000
                 )
             )).root()
         ).withValue("startup.sequence",

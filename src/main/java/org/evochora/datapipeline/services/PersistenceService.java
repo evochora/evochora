@@ -44,6 +44,11 @@ import com.typesafe.config.Config;
  * then written and announced anew. The Artemis queue never gives a message up: a batch that
  * cannot be persisted stays in it, the queue fills, and the producer waits.
  * <p>
+ * <strong>Pause after a failure:</strong> After a batch that could not be persisted the service
+ * waits before it takes the next one, {@code retryBackoffMs} at first and twice as long after every
+ * further failure, up to {@code maxRetryBackoffMs}. The first batch that is committed again ends
+ * that: the wait after a later failure starts over.
+ * <p>
  * Multiple instances can run concurrently as competing consumers on the same queue.
  * <p>
  * <strong>Thread Safety:</strong> Each instance runs in its own thread. No synchronization
@@ -62,6 +67,9 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
     // Configuration
     private final int maxBatchSize;
     private final int batchTimeoutSeconds;
+    private final int retryBackoffMs;
+    /** The longest wait after a failed batch, in milliseconds; the doubling does not exceed it. */
+    private final int maxRetryBackoffMs;
 
     // Metrics
     private final AtomicLong batchesWritten = new AtomicLong(0);
@@ -91,11 +99,13 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * </ul>
      *
      * @param name      the service name
-     * @param options   HOCON config with {@code maxBatchSize} and {@code batchTimeoutSeconds}, both
-     *                  required
+     * @param options   HOCON config with {@code maxBatchSize}, {@code batchTimeoutSeconds},
+     *                  {@code retryBackoffMs} and {@code maxRetryBackoffMs}, all required
      * @param resources the resource map
      * @throws IllegalArgumentException if {@code maxBatchSize} or {@code batchTimeoutSeconds} is
-     *                                  missing or not positive
+     *                                  missing or not positive, {@code retryBackoffMs} or
+     *                                  {@code maxRetryBackoffMs} is missing or below 1, or the
+     *                                  second is smaller than the first
      * @throws IllegalStateException    if required resources are missing
      */
     public PersistenceService(String name, Config options, Map<String, List<IResource>> resources) {
@@ -120,6 +130,8 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         ConfigReader reader = new ConfigReader("Persistence service '" + name + "'", options);
         this.maxBatchSize = reader.requiredInt("maxBatchSize");
         this.batchTimeoutSeconds = reader.requiredInt("batchTimeoutSeconds");
+        this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);
+        this.maxRetryBackoffMs = reader.requiredInt("maxRetryBackoffMs", 1);
 
         // Validation
         if (maxBatchSize <= 0) {
@@ -127,6 +139,9 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         }
         if (batchTimeoutSeconds <= 0) {
             throw new IllegalArgumentException("batchTimeoutSeconds must be positive");
+        }
+        if (maxRetryBackoffMs < retryBackoffMs) {
+            throw new IllegalArgumentException("maxRetryBackoffMs cannot be smaller than retryBackoffMs");
         }
 
         log.debug("PersistenceService initialized: maxBatchSize={}, batchTimeout={}s, idempotency={}",
@@ -146,14 +161,18 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * then lazily deserializes one chunk at a time during the streaming write.
      * Peak heap: N × serialized chunk + 1 × deserialized chunk. On write failure,
      * the batch is not committed and the broker redelivers messages on the next
-     * {@code receiveBatch()}.
+     * {@code receiveBatch()}, before which the service waits. The wait begins once the batch is
+     * handed back, so that another consumer can take it meanwhile.
      *
      * @throws InterruptedException if the thread is interrupted (triggers graceful shutdown)
      */
     @Override
     protected void run() throws InterruptedException {
+        int backoffMs = retryBackoffMs;
         while (!isStopRequested() && !Thread.currentThread().isInterrupted()) {
             checkPause();
+
+            boolean failed = false;
 
             try (var batch = inputQueue.receiveBatch(maxBatchSize, batchTimeoutSeconds, TimeUnit.SECONDS)) {
                 if (batch.size() == 0) {
@@ -177,6 +196,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
                         log.debug("All chunks in batch were duplicates, skipping");
                         currentBatchSize.set(0);
                         batch.commit();
+                        backoffMs = retryBackoffMs;
                         continue;
                     }
 
@@ -197,6 +217,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
 
                     // ACK: broker deletes messages
                     batch.commit();
+                    backoffMs = retryBackoffMs;
 
                     setShutdownPhase(ShutdownPhase.WAITING);
 
@@ -222,7 +243,14 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
                         serviceName, e.getMessage());
                     recordError("BATCH_WRITE_FAILED", "Streaming write failed", e.getMessage());
                     batchesFailed.incrementAndGet();
+                    failed = true;
                 }
+            }
+
+            if (failed) {
+                // In phase WAITING, so that a stop interrupts it
+                Thread.sleep(backoffMs);
+                backoffMs = (int) Math.min(2L * backoffMs, maxRetryBackoffMs);
             }
 
             Thread.yield();

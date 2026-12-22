@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.services;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,7 +24,9 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -47,11 +50,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigValueFactory;
 
 /**
  * Unit tests for PersistenceService with streaming write architecture.
@@ -89,7 +95,9 @@ class PersistenceServiceTest {
 
         config = ConfigFactory.parseMap(Map.of(
             "maxBatchSize", 100,
-            "batchTimeoutSeconds", 2
+            "batchTimeoutSeconds", 2,
+            "retryBackoffMs", 1,
+            "maxRetryBackoffMs", 1
         ));
     }
 
@@ -126,7 +134,7 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithInvalidMaxBatchSize() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxBatchSize", 0, "batchTimeoutSeconds", 2));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxBatchSize", 0)).withFallback(config);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
             new PersistenceService("test-persistence", invalidConfig, resources);
@@ -137,7 +145,7 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithInvalidBatchTimeout() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxBatchSize", 100, "batchTimeoutSeconds", -1));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("batchTimeoutSeconds", -1)).withFallback(config);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
             new PersistenceService("test-persistence", invalidConfig, resources);
@@ -148,7 +156,7 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithoutMaxBatchSize() {
-        Config incomplete = ConfigFactory.parseMap(Map.of("batchTimeoutSeconds", 2));
+        Config incomplete = config.withoutPath("maxBatchSize");
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
@@ -158,13 +166,33 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithoutBatchTimeout() {
-        Config incomplete = ConfigFactory.parseMap(Map.of("maxBatchSize", 100));
+        Config incomplete = config.withoutPath("batchTimeoutSeconds");
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
 
         assertEquals("Persistence service 'test-persistence': setting 'batchTimeoutSeconds' is missing",
             exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"retryBackoffMs", "maxRetryBackoffMs"})
+    void testConstructorNeedsBothSettingsOfTheWaitAndRejectsAValueBelowOne(String setting) {
+        assertThatThrownBy(() -> new PersistenceService("test-persistence", config.withoutPath(setting), resources))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Persistence service 'test-persistence': setting '" + setting + "' is missing");
+        assertThatThrownBy(() -> new PersistenceService("test-persistence", waiting(setting, 0), resources))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Persistence service 'test-persistence': setting '" + setting + "' must be at least 1, but was 0");
+    }
+
+    @Test
+    void testConstructorRejectsALongestWaitBelowTheFirst() {
+        Config invalid = ConfigFactory.parseMap(Map.of("retryBackoffMs", 100, "maxRetryBackoffMs", 99)).withFallback(config);
+
+        assertThatThrownBy(() -> new PersistenceService("test-persistence", invalid, resources))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("maxRetryBackoffMs cannot be smaller than retryBackoffMs");
     }
 
     @Test
@@ -597,6 +625,154 @@ class PersistenceServiceTest {
         assertEquals(0, spyBatch.commitCount);
         assertEquals(0, service.getMetrics().get("batches_written").longValue());
         assertEquals("BATCH_WRITE_FAILED", service.getErrors().get(0).errorType());
+    }
+
+    // ========== Wait After a Failed Batch ==========
+
+    /** What a step of {@link #serve} hands the service, or what the service does with it. */
+    private enum Step { FAILS, IS_WRITTEN, HOLDS_DUPLICATES, IS_EMPTY }
+
+    private static final long DUPLICATE_TICK = 1_000_000L;
+
+    /** The options of the service with one of them set to another value. */
+    private Config waiting(String setting, int milliseconds) {
+        return ConfigFactory.parseMap(Map.of(setting, milliseconds)).withFallback(config);
+    }
+
+    private Config waiting(int retryBackoffMs, int maxRetryBackoffMs) {
+        return waiting("retryBackoffMs", retryBackoffMs)
+            .withValue("maxRetryBackoffMs", ConfigValueFactory.fromAnyRef(maxRetryBackoffMs));
+    }
+
+    /**
+     * Has the queue hand out one batch per step and the storage fail or write it as the step says;
+     * after the last step the service ends.
+     *
+     * @param handedBack takes the time at which each batch was closed, in nanoseconds
+     * @param asked      takes the time of each request for a batch, in nanoseconds
+     */
+    private void serve(List<Step> steps, List<Long> asked, List<Long> handedBack) throws Exception {
+        Iterator<Step> next = steps.iterator();
+        AtomicReference<Step> current = new AtomicReference<>();
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class))).thenAnswer(call -> {
+            asked.add(System.nanoTime());
+            if (!next.hasNext()) {
+                throw new InterruptedException("Test shutdown");
+            }
+            Step step = next.next();
+            current.set(step);
+            List<TickDataChunk> chunks = switch (step) {
+                case IS_EMPTY -> List.of();
+                case HOLDS_DUPLICATES -> List.of(createChunk("sim-123", DUPLICATE_TICK));
+                case FAILS, IS_WRITTEN -> List.of(createChunk("sim-123", 1));
+            };
+            return new SpyStreamingBatch<>(chunks) {
+                @Override
+                public void close() {
+                    handedBack.add(System.nanoTime());
+                }
+            };
+        });
+        when(mockStorage.writeChunkBatchStreaming(any())).thenAnswer(call -> {
+            if (current.get() == Step.FAILS) {
+                throw new IOException("Storage unavailable");
+            }
+            return new StreamingWriteResult(StoragePath.of("batch.pb"), "sim-123", 1L, 1L, 1, 1, 1024L);
+        });
+    }
+
+    private void runToTheEnd() {
+        service.start();
+        await().atMost(10, TimeUnit.SECONDS).until(() -> service.getCurrentState() == State.STOPPED);
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 3,
+               messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
+    void afterAFailedBatchTheServiceWaitsTwiceAsLongWithEveryFurtherFailure() throws Exception {
+        service = new PersistenceService("test-persistence", waiting(10, 1000), resources);
+        List<Long> asked = new CopyOnWriteArrayList<>();
+        List<Long> handedBack = new CopyOnWriteArrayList<>();
+        // An empty batch is no success and leaves the wait as long as it was
+        serve(List.of(Step.FAILS, Step.FAILS, Step.IS_EMPTY, Step.FAILS), asked, handedBack);
+
+        runToTheEnd();
+
+        assertThat(handedBack).hasSize(4);
+        assertThat(asked).hasSize(5);
+        assertWaited(handedBack.get(0), asked.get(1), 10);
+        assertWaited(handedBack.get(1), asked.get(2), 20);
+        assertWaited(handedBack.get(3), asked.get(4), 40);
+    }
+
+    /** The wait begins once the batch is handed back; how much longer it takes is up to the machine. */
+    private static void assertWaited(long handedBack, long askedAgain, long milliseconds) {
+        assertThat(askedAgain - handedBack).isGreaterThanOrEqualTo(TimeUnit.MILLISECONDS.toNanos(milliseconds));
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
+               messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
+    void theWaitDoesNotGrowBeyondItsLongest() throws Exception {
+        service = new PersistenceService("test-persistence", waiting(1, 2), resources);
+
+        // Doubled without a limit, the waits would add up to more than a quarter of an hour
+        serve(Collections.nCopies(20, Step.FAILS), new ArrayList<>(), new ArrayList<>());
+        runToTheEnd();
+
+        assertEquals(20, service.getMetrics().get("batches_failed").longValue());
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
+               messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
+    void aBatchThatIsWrittenLetsTheWaitStartOver() throws Exception {
+        service = new PersistenceService("test-persistence", waiting(1, Integer.MAX_VALUE), resources);
+
+        // Doubled with every failure, the waits would add up to more than a quarter of an hour
+        serve(repeated(20, Step.FAILS, Step.IS_WRITTEN), new ArrayList<>(), new ArrayList<>());
+        runToTheEnd();
+
+        assertEquals(20, service.getMetrics().get("batches_failed").longValue());
+        assertEquals(20, service.getMetrics().get("batches_written").longValue());
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
+               messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
+               messagePattern = "Duplicate chunk detected: firstTick=1000000")
+    void aBatchOfDuplicatesThatIsCommittedLetsTheWaitStartOver() throws Exception {
+        resources.put("idempotencyTracker", Collections.singletonList(mockIdempotencyTracker));
+        when(mockIdempotencyTracker.isProcessed(any())).thenAnswer(call -> call.getArgument(0).equals(DUPLICATE_TICK));
+        service = new PersistenceService("test-persistence", waiting(1, Integer.MAX_VALUE), resources);
+
+        serve(repeated(20, Step.FAILS, Step.HOLDS_DUPLICATES), new ArrayList<>(), new ArrayList<>());
+        runToTheEnd();
+
+        assertEquals(20, service.getMetrics().get("batches_failed").longValue());
+    }
+
+    private static List<Step> repeated(int times, Step... steps) {
+        return Collections.nCopies(times, List.of(steps)).stream().flatMap(List::stream).toList();
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
+               messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
+    void aStopEndsTheWait() throws Exception {
+        service = new PersistenceService("test-persistence", waiting(Integer.MAX_VALUE, Integer.MAX_VALUE), resources);
+        List<Long> asked = new CopyOnWriteArrayList<>();
+        List<Long> handedBack = new CopyOnWriteArrayList<>();
+        serve(List.of(Step.FAILS, Step.IS_WRITTEN), asked, handedBack);
+        service.start();
+        await().atMost(5, TimeUnit.SECONDS).until(() -> handedBack.size() == 1);
+
+        // A stop that has to force the thread logs a warning, which would fail this test
+        service.stop();
+
+        assertEquals(State.STOPPED, service.getCurrentState());
+        assertThat(asked).as("no further batch is taken").hasSize(1);
     }
 
     // ========== Error Tracking Tests ==========

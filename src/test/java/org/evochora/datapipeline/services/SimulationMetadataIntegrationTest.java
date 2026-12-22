@@ -388,6 +388,8 @@ class SimulationMetadataIntegrationTest {
                 options {
                   maxBatchSize = 100
                   batchTimeoutSeconds = 2
+                  retryBackoffMs = 100
+                  maxRetryBackoffMs = 1000
                 }
               }
             }
