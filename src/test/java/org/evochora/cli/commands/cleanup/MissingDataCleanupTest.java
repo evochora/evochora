@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -73,6 +74,21 @@ class MissingDataCleanupTest {
 
         assertThat(new DatabaseCleaner(database, ConfigFactory.empty()).listRunIds())
             .containsExactly("20260117-22042059-d59177fc-1eba-4ce8-85a6-36bd2032e3cb");
+    }
+
+    @Test
+    void databaseCleaner_findsANamedRunByTheSchemaItsRunIdIsKeptIn() throws Exception {
+        String runId = "20260117-22042059-my-run-2";
+        String jdbcUrl = "jdbc:h2:" + tempDir.resolve("database").resolve("indexdb").toAbsolutePath();
+        try (Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "")) {
+            H2SchemaUtil.setupRunSchema(connection, runId, (schemaConnection, schemaName) -> { });
+        }
+        Config database = ConfigFactory.parseMap(Map.of(
+            "jdbcUrl", jdbcUrl,
+            "username", "sa",
+            "password", ""));
+
+        assertThat(new DatabaseCleaner(database, ConfigFactory.empty()).listRunIds()).containsExactly(runId);
     }
 
     @Test

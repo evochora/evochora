@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.evochora.datapipeline.api.resources.IRunCleanup;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 
 import com.typesafe.config.Config;
@@ -16,11 +17,16 @@ import com.typesafe.config.Config;
 /**
  * Orchestrates cleanup of simulation runs across storage, database, topics and analytics.
  * <p>
- * Uses glob patterns to determine which runs to keep or delete.
+ * Uses glob patterns to determine which runs to keep or delete. The storage and the analytics
+ * resources are built from their definitions, and only when their area is cleaned; each removes a
+ * run itself ({@link IRunCleanup}).
  */
 public class CleanupService {
 
-    private final StorageCleaner storageCleaner;
+    /** The area of the output the storage belongs to. */
+    private static final String STORAGE_AREA = "Storage";
+
+    private final ResourceDefinition storage;
     private final DatabaseCleaner databaseCleaner;
     private final TopicCleaner topicCleaner;
     private final List<ResourceDefinition> definitions;
@@ -36,7 +42,7 @@ public class CleanupService {
     /**
      * Result of a cleanup operation with per-area statistics.
      *
-     * @param storage storage directory statistics (null if not processed)
+     * @param storage storage statistics (null if not processed)
      * @param database database schema statistics (null if not processed)
      * @param topics topic queue statistics (null if not processed)
      * @param analytics statistics of each analytics resource, by its name, in the order of the
@@ -56,13 +62,15 @@ public class CleanupService {
      *                  stand; the database cleaner finds the directory of the chunks of the index
      *                  database there
      * @param definitions the same definitions, read; the analytics resources among them are cleaned
-     * @param dataDirectory the directory in which the storage and the topics of the runs lie
+     * @param storage the definition of the storage whose runs are listed and deleted; it is built
+     *                only when the storage is cleaned
+     * @param dataDirectory the directory in which the topics of the runs lie
      * @param database the block of the database whose runs are listed and deleted, with
      *                 {@code jdbcUrl}, {@code username} and {@code password}
      */
-    public CleanupService(Config resources, List<ResourceDefinition> definitions, String dataDirectory,
-                          Config database) {
-        this.storageCleaner = new StorageCleaner(dataDirectory);
+    public CleanupService(Config resources, List<ResourceDefinition> definitions, ResourceDefinition storage,
+                          String dataDirectory, Config database) {
+        this.storage = storage;
         this.databaseCleaner = new DatabaseCleaner(database, resources);
         this.topicCleaner = new TopicCleaner(dataDirectory);
         this.definitions = definitions;
@@ -80,6 +88,8 @@ public class CleanupService {
      * @param force if true, execute deletion; if false, dry-run only
      * @param out output writer for progress information
      * @return cleanup result with statistics
+     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if the storage or an
+     *         analytics resource cannot be built; the message names it
      * @throws Exception if cleanup fails
      */
     public CleanupResult cleanup(
@@ -91,16 +101,23 @@ public class CleanupService {
             boolean doAnalytics,
             boolean force,
             PrintWriter out) throws Exception {
+        ResourceCleaner storageCleaner = doStorage
+            ? new ResourceCleaner(STORAGE_AREA, storage.name(), storage.initializeAndBuild(IRunCleanup.class))
+            : null;
         try (AnalyticsCleaner analyticsCleaner = new AnalyticsCleaner(definitions)) {
-            return cleanup(pattern, keepMode, doStorage, doDatabase, doTopics, doAnalytics ? analyticsCleaner : null,
-                force, out);
+            return cleanup(pattern, keepMode, storageCleaner, doDatabase, doTopics,
+                doAnalytics ? analyticsCleaner : null, force, out);
+        } finally {
+            if (storageCleaner != null) {
+                storageCleaner.close();
+            }
         }
     }
 
     private CleanupResult cleanup(
             String pattern,
             boolean keepMode,
-            boolean doStorage,
+            ResourceCleaner storageCleaner,
             boolean doDatabase,
             boolean doTopics,
             AnalyticsCleaner analyticsCleaner,
@@ -113,7 +130,7 @@ public class CleanupService {
         // Collect all known run IDs from all sources
         Set<String> allRunIds = new HashSet<>();
 
-        if (doStorage) {
+        if (storageCleaner != null) {
             allRunIds.addAll(storageCleaner.listRunIds());
         }
         if (doDatabase) {
@@ -159,7 +176,7 @@ public class CleanupService {
         AreaStats topicsStats = null;
 
         // Process storage
-        if (doStorage) {
+        if (storageCleaner != null) {
             storageStats = storageCleaner.cleanup(toKeep, toDelete, force, out);
         }
 

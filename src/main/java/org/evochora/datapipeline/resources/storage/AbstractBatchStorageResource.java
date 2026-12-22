@@ -5,14 +5,20 @@ import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.NoSuchFileException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.evochora.datapipeline.api.resources.storage.CheckedConsumer;
@@ -24,6 +30,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.datapipeline.api.resources.IContextualResource;
+import org.evochora.datapipeline.api.resources.IRunCleanup;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
@@ -36,6 +43,7 @@ import org.evochora.datapipeline.utils.paths.FolderLevels;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.storage.ITickRelevance;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRun;
 import org.evochora.datapipeline.api.resources.storage.RawChunk;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
@@ -43,6 +51,7 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageReader;
+import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageRun;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageWriter;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
@@ -64,6 +73,8 @@ import com.typesafe.config.Config;
  *   <li>The layout of the storage: where a run and its files lie</li>
  *   <li>Hierarchical folder path calculation based on tick ranges</li>
  *   <li>Atomic batch file writing with compression</li>
+ *   <li>The run id entered for a name, and the identifier of the storage</li>
+ *   <li>The removal of a run</li>
  *   <li>Base monitoring and metrics tracking</li>
  * </ul>
  * <p>
@@ -80,13 +91,37 @@ import com.typesafe.config.Config;
  * {@link StoragePath} it received back unchanged. A run id is a name that is not empty and holds no
  * {@code /}; every method that takes a run id as an argument rejects any other value.
  * <p>
+ * Beside the runs, the storage keeps the run id entered for a name of a run in an entry of the
+ * folder {@code names}, and its identifier in the entry {@code storage-id} at its root:
+ * <pre>
+ * names/name-&lt;name&gt;
+ * storage-id
+ * </pre>
+ * An entry holds its text in UTF-8, without codec and without extension; the prefix {@code name-}
+ * keeps a name such as {@code con} or {@code nul} from naming a device on Windows. An entry is
+ * written by {@link #putRawIfAbsent}, which writes it only where it does not exist, and is read by
+ * {@link #getRaw}; an entry without content counts as no entry. The identifier is entered when the
+ * storage is opened for writing; a storage that is only read gets none and is left as it was found.
+ * <p>
+ * <strong>Opening.</strong> The first binding for writing ({@code storage-write},
+ * {@code storage-run}), or the first write where there is no such binding, opens the storage, once
+ * for this resource. Only then are its location, its identifier and the folders {@code runs} and
+ * {@code names} created. A storage that is configured not to be created where it is missing gets
+ * neither location nor identifier: a location without an identifier holds no storage, and opening it
+ * fails.
+ * <p>
+ * <strong>A location that is lost.</strong> A write creates only what lies below {@code runs} and
+ * {@code names}, never one of these folders themselves. Where the drive that holds the storage is gone
+ * and an empty directory stands in its place, a write therefore fails and leaves that directory
+ * empty, and it succeeds again once the drive is back.
+ * <p>
  * Subclasses only need to implement low-level I/O primitives for their specific
  * storage backend. Inherits IMonitorable infrastructure
  * from {@link AbstractResource}, with a hook method {@link #addCustomMetrics(Map)}
  * for implementation-specific metrics.
  */
 public abstract class AbstractBatchStorageResource extends AbstractResource
-    implements IBatchStorageWrite, IResourceBatchStorageRead, IContextualResource {
+    implements IBatchStorageWrite, IResourceBatchStorageRead, IBatchStorageRun, IRunCleanup, IContextualResource {
 
     private static final Logger log = LoggerFactory.getLogger(AbstractBatchStorageResource.class);
 
@@ -95,6 +130,15 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
 
     /** Name of the file in the folder of a run that holds its metadata, before the codec extension. */
     private static final String METADATA_FILE = "metadata.pb";
+
+    /** The folder of the storage that holds the entry of each name of a run. */
+    private static final String NAMES_FOLDER = "names";
+
+    /** What the key of the entry of a name begins with, before the name, in {@link #NAMES_FOLDER}. */
+    private static final String NAME_ENTRY_PREFIX = "name-";
+
+    /** The key of the entry that holds the identifier of the storage. */
+    private static final String STORAGE_ID_KEY = "storage-id";
 
     /** Digits of a folder name; why the width is fixed, {@link FolderLevels} says. */
     private static final int FOLDER_NAME_DIGITS = FolderLevels.FOLDER_NAME_DIGITS;
@@ -129,6 +173,21 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * binding takes where it names no window of its own.
      */
     protected final int metricsWindowSeconds;
+    /**
+     * Milliseconds for which {@link #enterRunId} enters the run id of a name again, from the first
+     * time it reads the entry back gone or without content. A technology that waits for the content
+     * of an entry another caller has created waits as long.
+     */
+    protected final int nameEntryTimeoutMs;
+    /**
+     * Whether a binding for writing creates the storage where none lies at its location; if not,
+     * handing out such a binding fails there and creates nothing.
+     */
+    private final boolean createIfMissing;
+    /** Held while the storage is opened, so that one caller opens it. */
+    private final Object openLock = new Object();
+    /** Whether the storage has been opened for writing. */
+    private volatile boolean open;
 
     // Base metrics tracking (all storage implementations)
     /** Completed write operations since construction, reported as the {@code write_operations} metric. */
@@ -180,10 +239,16 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *                             it from its options
      * @param metricsWindowSeconds the seconds over which the throughput and latency metrics are
      *                             averaged, as the implementation has read it from its options
+     * @param nameEntryTimeoutMs   the milliseconds for which the run id of a name is entered again
+     *                             where its entry is gone or without content when it is read back,
+     *                             as the implementation has read it from its options
+     * @param createIfMissing      whether a binding for writing creates the storage where none lies
+     *                             at its location, as the implementation has read it from its options
      * @throws IllegalStateException if the compression codec cannot run in this environment
      */
     protected AbstractBatchStorageResource(String name, Config options, ICompressionCodec codec,
-                                           FolderLevels folderStructure, int metricsWindowSeconds) {
+                                           FolderLevels folderStructure, int metricsWindowSeconds,
+                                           int nameEntryTimeoutMs, boolean createIfMissing) {
         super(name, options);
 
         // Fail-fast if the codec cannot run in this environment
@@ -201,6 +266,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         this.folderStructure = folderStructure;
         this.folderLevels = folderStructure.levels();
         this.metricsWindowSeconds = metricsWindowSeconds;
+        this.nameEntryTimeoutMs = nameEntryTimeoutMs;
+        this.createIfMissing = createIfMissing;
 
         // Initialize performance metrics trackers
         this.writeOpsCounter = new SlidingWindowCounter(metricsWindowSeconds);
@@ -224,7 +291,8 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      *
      * @param chunks iterator of chunks to write (must contain at least one element)
      * @return streaming write result with path, tick range, chunk count, and byte count
-     * @throws IOException              if the streaming write or finalization fails
+     * @throws IOException              if the streaming write or finalization fails, or the storage is
+     *                                  not at its location or cannot be opened
      * @throws IllegalArgumentException if the iterator is null or empty, or the run id the first
      *                                  chunk names is empty or holds a {@code /}
      * @throws IllegalStateException    if chunks have mismatched simulationRunIds
@@ -245,6 +313,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         String folderPath = runFolder(simulationId) + calculateFolderPath(firstTick);
 
         // 3. Write to temp file, tracking lastTick as we go
+        openForWrite();
         TrackingIterable trackingIterable = new TrackingIterable(firstChunk, chunks);
         long writeStart = System.nanoTime();
         TempWriteResult tempResult = writeChunksToTempFile(folderPath, trackingIterable, codec);
@@ -889,6 +958,9 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * The metadata is written to {@code metadata.pb} in the folder of the run, with the
      * extension of the configured codec.
+     *
+     * @throws IOException if the write fails, or the storage is not at its location or cannot be
+     *                     opened
      */
     @Override
     public StoragePath writeMetadata(SimulationMetadata metadata) throws IOException {
@@ -910,6 +982,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         byte[] compressed = compressBatch(data);
 
         // Write directly to physical path (atomic write with temp file)
+        openForWrite();
         long writeStart = System.nanoTime();
         putRaw(physicalPath, compressed);
         long writeLatency = System.nanoTime() - writeStart;
@@ -1631,18 +1704,319 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         }
     }
 
+    // ===== Names of runs and the identifier of the storage =====
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Reads the entry of the name; an entry without content is no entry.
+     */
+    @Override
+    public Optional<String> findRunId(String name) throws IOException {
+        RunIds.requireValidName(name);
+        return readEntry(nameEntry(name));
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Writes the entry of the name unless it exists, then reads it and returns what stands there.
+     * Where the entry is gone or without content at that read, it is entered again, at least once
+     * and until {@code nameEntryTimeoutMs} has passed since the first such read, with a pause before
+     * each new attempt.
+     * <p>
+     * Three events are reported with one warning and a recorded error, each once per call and only
+     * when the call returns a run id; a call that fails reports none of them:
+     * <ul>
+     *   <li>another start entered the name at the same moment: it completed the entry while this
+     *       call waited, or its run id stands in the entry this call wrote</li>
+     *   <li>the entry this call wrote is gone or without content when it is read back</li>
+     *   <li>an entry another caller wrote is gone or without content when it is read back</li>
+     * </ul>
+     * An entry that was complete when this call first looked at it and still is when it is read back
+     * is not reported.
+     *
+     * @throws InterruptedIOException if the thread is interrupted during a pause; the interrupt flag
+     *                     is set again
+     * @throws IOException if storage access fails, if the storage is not at its location or cannot
+     *                     be opened, or if the entry is still gone or without content
+     *                     when the time is over; the message then names the storage and the name
+     */
+    @Override
+    public String enterRunId(String name, String runId) throws IOException {
+        RunIds.requireValidName(name);
+        if (runId == null) {
+            throw new IllegalArgumentException("Not a run id: 'null'");
+        }
+        Optional<String> nameOfRun = RunIds.nameOf(runId);
+        if (nameOfRun.isEmpty()) {
+            throw new IllegalArgumentException("Not a run id: '" + runId + "'");
+        }
+        if (!nameOfRun.get().equals(name)) {
+            throw new IllegalArgumentException(
+                "Run id '" + runId + "' states the name '" + nameOfRun.get() + "', not '" + name + "'");
+        }
+
+        String key = nameEntry(name);
+        byte[] content = runId.getBytes(StandardCharsets.UTF_8);
+        openForWrite();
+        boolean ownEntryMissing = false;
+        boolean existingEntryMissing = false;
+        long missingSince = 0;
+        while (true) {
+            PutOutcome outcome = putRawIfAbsent(key, content);
+            Optional<String> entered = readEntry(key);
+            if (entered.isPresent()) {
+                if (ownEntryMissing) {
+                    reportOwnEntryMissing(name);
+                }
+                if (existingEntryMissing) {
+                    reportExistingEntryMissing(name);
+                }
+                if (outcome == PutOutcome.APPEARED || outcome == PutOutcome.WROTE && !entered.get().equals(runId)) {
+                    reportEnteredTwice(name, entered.get());
+                }
+                return entered.get();
+            }
+            log.debug("Storage '{}': the entry of name '{}' was gone or without content when read back",
+                getResourceName(), name);
+            long now = System.nanoTime();
+            if (!ownEntryMissing && !existingEntryMissing) {
+                missingSince = now;
+            } else if (now - missingSince >= nameEntryTimeoutMs * 1_000_000L) {
+                throw new IOException("Storage '" + getResourceName() + "' could not enter the run id of name '" + name
+                    + "': its entry was gone or without content each time it was read back");
+            }
+            if (outcome == PutOutcome.WROTE) {
+                ownEntryMissing = true;
+            } else {
+                existingEntryMissing = true;
+            }
+            waitForEntry(key);
+        }
+    }
+
+    /**
+     * Reports that another start entered the same name while the caller entered it. An entry that
+     * was complete when the caller first looked at it is not such a case: a run that is continued
+     * looks exactly like that.
+     *
+     * @param name  The name
+     * @param runId The run id read back, with which both starts continue
+     */
+    private void reportEnteredTwice(String name, String runId) {
+        log.warn("Another process is starting run '{}' in storage '{}' at the same time; continuing with run '{}'",
+            name, getResourceName(), runId);
+        recordError("NAME_ENTERED_TWICE", "Another process is starting the same run at the same time",
+            "Storage: " + getResourceName() + ", name: " + name + ", continuing with run: " + runId);
+    }
+
+    /**
+     * Reports that the entry the caller wrote for a name was gone or without content when it was
+     * read back, and that the name has an entry again.
+     *
+     * @param name The name
+     */
+    private void reportOwnEntryMissing(String name) {
+        log.warn("Name entry of run '{}' was temporarily missing in storage '{}'", name, getResourceName());
+        recordError("NAME_ENTRY_DISAPPEARED", "The name entry of a run was temporarily missing",
+            "Storage: " + getResourceName() + ", name: " + name);
+    }
+
+    /**
+     * Reports that an entry of a name the caller did not write was gone or without content when it
+     * was read back, and that the name has an entry again.
+     *
+     * @param name The name
+     */
+    private void reportExistingEntryMissing(String name) {
+        log.warn("Name entry of run '{}' was temporarily missing in storage '{}'; the name may now refer to a new run",
+            name, getResourceName());
+        recordError("EXISTING_NAME_ENTRY_DISAPPEARED", "The name entry of a run was temporarily missing",
+            "Storage: " + getResourceName() + ", name: " + name + ", the name may now refer to a new run");
+    }
+
+    /**
+     * Waits before an entry that is gone or without content is looked at or entered again: a
+     * twentieth of {@code nameEntryTimeoutMs}, at least a millisecond.
+     *
+     * @param key The key of the entry
+     * @throws InterruptedIOException If the thread is interrupted while it waits; the interrupt flag
+     *                                is set again
+     */
+    protected final void waitForEntry(String key) throws InterruptedIOException {
+        try {
+            Thread.sleep(Math.max(1, nameEntryTimeoutMs / 20));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.debug("Storage '{}' interrupted while waiting for the entry '{}'", getResourceName(), key);
+            throw new InterruptedIOException(
+                "Storage '" + getResourceName() + "' was interrupted while waiting for the entry '" + key + "'");
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Reads the entry {@code storage-id}.
+     */
+    @Override
+    public String identifier() throws IOException {
+        return readEntry(STORAGE_ID_KEY).orElseThrow(() -> new IllegalStateException("Storage '"
+            + getResourceName() + "' has no identifier"));
+    }
+
+    /**
+     * Makes the storage ready for a binding for writing: opens it where nothing has opened it yet,
+     * and otherwise makes sure that it is still there and can be written, without creating anything.
+     *
+     * @throws IllegalArgumentException if the storage cannot be opened, is no longer at its location
+     *                                  or cannot be written
+     */
+    private void prepareBindingForWriting() {
+        if (openUnlessOpen()) {
+            return;
+        }
+        if (readIdentifier().isEmpty()) {
+            throw new IllegalArgumentException(notFoundMessage());
+        }
+        requireWritable();
+    }
+
+    /**
+     * Opens the storage before a write where no binding has opened it yet.
+     *
+     * @throws IOException if the storage cannot be opened; it carries the message of the failure a
+     *                     binding has, and that failure as its cause
+     */
+    private void openForWrite() throws IOException {
+        if (open) {
+            return;
+        }
+        try {
+            openUnlessOpen();
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Opens the storage for writing unless it is open: creates it where it is missing, or, where it
+     * may not be created, makes sure that it is there, and then creates its folders. Of several
+     * callers at the same moment one opens it, and the others wait for that. An opening that fails
+     * does not count: the next caller opens the storage.
+     *
+     * @return whether this call opened the storage
+     * @throws IllegalArgumentException if the storage cannot be written, cannot take its identifier
+     *                                  or its folders, or is missing and may not be created
+     */
+    private boolean openUnlessOpen() {
+        synchronized (openLock) {
+            if (open) {
+                return false;
+            }
+            if (createIfMissing) {
+                createLocation();
+                requireWritable();
+                enterIdentifier();
+            } else {
+                if (readIdentifier().isEmpty()) {
+                    throw new IllegalArgumentException(notFoundMessage()
+                        + "; not created because create-if-missing is false");
+                }
+                requireWritable();
+            }
+            createTopFolder(RUNS_FOLDER);
+            createTopFolder(NAMES_FOLDER);
+            open = true;
+            return true;
+        }
+    }
+
+    /**
+     * Reads the identifier of the storage for a binding.
+     *
+     * @return the identifier; empty where the location holds none
+     * @throws IllegalArgumentException if it cannot be read
+     */
+    private Optional<String> readIdentifier() {
+        try {
+            return readEntry(STORAGE_ID_KEY);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(
+                "Storage '" + getResourceName() + "' cannot read its identifier: " + e.getMessage());
+        }
+    }
+
+    /**
+     * States that the storage is not at its location any more, as when the drive that holds it is
+     * gone.
+     *
+     * @return the message of the failure
+     */
+    protected final String notFoundMessage() {
+        return "Storage '" + getResourceName() + "' not found at " + getLocation();
+    }
+
+    /**
+     * Enters the identifier of the storage unless it has one: a random UUID, entered with
+     * {@link #putRawIfAbsent} and read back.
+     *
+     * @throws IllegalArgumentException if the identifier cannot be entered or read back, as for a
+     *                                  storage that cannot be written
+     */
+    private void enterIdentifier() {
+        try {
+            putRawIfAbsent(STORAGE_ID_KEY, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+            if (readEntry(STORAGE_ID_KEY).isEmpty()) {
+                throw new IllegalArgumentException(
+                    "Storage '" + getResourceName() + "' cannot enter its identifier: its entry is gone or without content");
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException(
+                "Storage '" + getResourceName() + "' cannot enter its identifier: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Reads an entry.
+     *
+     * @param key The key of the entry
+     * @return Its content as text; empty where the key does not exist or holds no content
+     * @throws IOException If storage access fails
+     */
+    private Optional<String> readEntry(String key) throws IOException {
+        byte[] content;
+        try {
+            content = getRaw(key);
+        } catch (NoSuchFileException e) {
+            return Optional.empty();
+        }
+        return content.length == 0 ? Optional.empty() : Optional.of(new String(content, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Returns the key of the entry of a name.
+     *
+     * @param name The name, already checked by {@link RunIds#requireValidName}
+     * @return The key in the folder {@code names}
+     */
+    private static String nameEntry(String name) {
+        return NAMES_FOLDER + "/" + NAME_ENTRY_PREFIX + name;
+    }
+
     // ===== IResource implementation =====
 
 
     /**
      * Returns the current operational state for the specified usage type.
      * <p>
-     * All batch storage implementations return ACTIVE for "storage-read" and "storage-write" usage types,
-     * as batch storage is stateless and always available.
+     * All batch storage implementations return ACTIVE for the usage types "storage-read",
+     * "storage-write" and "storage-run", as batch storage is stateless and always available.
      * <p>
      * This method is final to ensure consistent behavior across all storage implementations.
      *
-     * @param usageType The usage type (must be "storage-read" or "storage-write")
+     * @param usageType The usage type (must be "storage-read", "storage-write" or "storage-run")
      * @return UsageState.ACTIVE for valid usage types
      * @throws IllegalArgumentException if usageType is null or not recognized
      */
@@ -1653,7 +2027,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         }
 
         return switch (usageType) {
-            case "storage-read", "storage-write" -> UsageState.ACTIVE;
+            case "storage-read", "storage-write", "storage-run" -> UsageState.ACTIVE;
             default -> throw new IllegalArgumentException("Unknown usageType: " + usageType);
         };
     }
@@ -1734,13 +2108,23 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <ul>
      *   <li>storage-write - Returns a {@link MonitoredBatchStorageWriter} that tracks write metrics</li>
      *   <li>storage-read - Returns a {@link MonitoredBatchStorageReader} that tracks read metrics</li>
+     *   <li>storage-run - Returns a {@link MonitoredBatchStorageRun} that tracks read metrics and
+     *       enters the run id of a name</li>
      * </ul>
+     * <p>
+     * The first binding for writing, {@code storage-write} or {@code storage-run}, opens the storage,
+     * as the class describes. A further one creates nothing: it makes sure that the storage is still
+     * at its location, which its identifier shows, and can be written. The window of the binding's
+     * metrics is resolved before.
      *
      * @param context The resource context containing usage type and service information
      * @return The wrapped resource with monitoring capabilities
-     * @throws IllegalArgumentException if usageType is null or not supported, or if the binding's
+     * @throws IllegalArgumentException if usageType is null or not supported, if the binding's
      *                                  URI parameter {@code metricsWindowSeconds} is no positive
-     *                                  whole number
+     *                                  whole number, or if a binding for writing finds a storage
+     *                                  that cannot be written or cannot take its identifier or its
+     *                                  folders, no storage where none may be created, or a storage
+     *                                  that was opened and is no longer at its location
      */
     @Override
     public final IWrappedResource getWrappedResource(ResourceContext context) {
@@ -1748,7 +2132,7 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
             throw new IllegalArgumentException(String.format(
                 "Storage resource '%s' requires a usageType in the binding URI. " +
                 "Expected format: 'usageType:%s' where usageType is one of: " +
-                "storage-write, storage-read",
+                "storage-write, storage-read, storage-run",
                 getResourceName(), getResourceName()
             ));
         }
@@ -1756,13 +2140,18 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         return switch (context.usageType()) {
             case "storage-write" -> {
                 int windowSeconds = bindingWindowSeconds(context);
-                prepareForWriting();
+                prepareBindingForWriting();
                 yield new MonitoredBatchStorageWriter(this, context, windowSeconds);
             }
             case "storage-read" -> new MonitoredBatchStorageReader(this, context, bindingWindowSeconds(context));
+            case "storage-run" -> {
+                int windowSeconds = bindingWindowSeconds(context);
+                prepareBindingForWriting();
+                yield new MonitoredBatchStorageRun(this, context, windowSeconds);
+            }
             default -> throw new IllegalArgumentException(String.format(
                 "Unsupported usage type '%s' for storage resource '%s'. " +
-                "Supported types: storage-write, storage-read",
+                "Supported types: storage-write, storage-read, storage-run",
                 context.usageType(), getResourceName()
             ));
         };
@@ -1781,14 +2170,36 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
     }
 
     /**
-     * Sets the storage up for a service that is about to write to it. Called whenever a writer
-     * is handed out, and therefore when a service is built rather than at its first write; a
-     * storage that is only read is never prepared. The default does nothing.
+     * Creates the location of the storage where it is missing. Called when the storage is opened
+     * for writing and may be created; a storage that is only read, or that is open already, never
+     * creates it. The default does nothing.
      *
-     * @throws IllegalArgumentException if the storage cannot be written
+     * @throws IllegalArgumentException if the location cannot be created
      */
-    protected void prepareForWriting() {
-        // nothing to set up by default
+    protected void createLocation() {
+        // nothing to create by default
+    }
+
+    /**
+     * Makes sure that the location of the storage can be written, and changes nothing. Called for
+     * every binding for writing. The default does nothing.
+     *
+     * @throws IllegalArgumentException if the location cannot be written
+     */
+    protected void requireWritable() {
+        // nothing to check by default
+    }
+
+    /**
+     * Creates a folder directly at the root of the storage where it is missing. Called when the
+     * storage is opened for writing, for every folder its keys begin with, and never at a write. An
+     * implementation without folders does nothing, as the default does.
+     *
+     * @param folder the name of the folder, without a slash
+     * @throws IllegalArgumentException if the folder cannot be created
+     */
+    protected void createTopFolder(String folder) {
+        // nothing to create by default
     }
 
     // ===== Abstract I/O primitives (subclasses implement) =====
@@ -1810,7 +2221,9 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * Implementation must:
      * <ul>
-     *   <li>Create parent directories if needed</li>
+     *   <li>Create the folders of the path that are missing, except the first, which exists since the
+     *       storage was opened; where that one is missing, create nothing and fail with
+     *       {@link #notFoundMessage()}</li>
      *   <li>Ensure atomic writes (temp-then-move pattern or backend-native atomics)</li>
      *   <li>Only perform I/O - metrics are tracked by caller (put() method)</li>
      * </ul>
@@ -1826,7 +2239,9 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * <p>
      * Implementations must:
      * <ul>
-     *   <li>Create the folder if it does not exist</li>
+     *   <li>Create the folder and those above it where they are missing, except the first, which
+     *       exists since the storage was opened; where that one is missing, create nothing and fail
+     *       with {@link #notFoundMessage()}</li>
      *   <li>Write each chunk using {@code chunk.writeDelimitedTo(compressedStream)}</li>
      *   <li>Clean up the temp file on failure</li>
      * </ul>
@@ -1844,7 +2259,9 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
      * Atomically moves a temp file to its final path.
      * <p>
      * Implementations must ensure the move is atomic (e.g., {@code Files.move(ATOMIC_MOVE)})
-     * so that concurrent readers never see partial data.
+     * so that concurrent readers never see partial data. The folder of the final path exists: it is
+     * the one the temp file lies in. No folder is created; where the first folder of the path is
+     * missing, the move fails with {@link #notFoundMessage()}.
      *
      * @param tempHandle        backend-specific handle to the temp file
      * @param finalPhysicalPath relative physical path within the storage root
@@ -1934,20 +2351,58 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
                                              int maxResults, Long startTick, Long endTick) throws IOException;
 
     /**
+     * Writes bytes under a key unless the key exists.
+     * <p>
+     * <strong>Contract:</strong> when the method returns, the key holds a complete content, the
+     * caller's or another's: a reader of the key never takes a content that is still being written
+     * for one that is complete. Where the key exists without content, the implementation decides
+     * when the entry counts as abandoned and replaces it. The bytes are written as they are, without
+     * codec and without extension.
+     * <p>
+     * The answer tells a content that was there when this call first looked at the key from one that
+     * came there while the call was under way, see {@link PutOutcome}. An implementation whose step
+     * is indivisible never answers with {@link PutOutcome#APPEARED}.
+     * <p>
+     * The key lies at the root of the storage or directly in a folder there, which exists since the
+     * storage was opened. No folder is created; where that one is missing, the write fails with
+     * {@link #notFoundMessage()}.
+     * <p>
+     * <strong>Thread Safety:</strong> Of all callers that write the same key at the same moment, in
+     * this process or another, one writes.
+     *
+     * @param key  the key, relative to the root of the storage
+     * @param data the bytes to write
+     * @return whether this call wrote the bytes, and if not, when the key came to hold its content
+     * @throws IOException if the storage cannot be read or written
+     */
+    protected abstract PutOutcome putRawIfAbsent(String key, byte[] data) throws IOException;
+
+    /**
+     * Removes one key. A key that does not exist is no error.
+     *
+     * @param key the key, relative to the root of the storage
+     * @throws IOException if the key exists and cannot be removed
+     */
+    protected abstract void deleteRaw(String key) throws IOException;
+
+    /**
+     * Removes everything under a folder, the folder included. A folder that does not exist is no
+     * error; one whose name is spelled otherwise, if only in case, is another folder and stays.
+     *
+     * @param prefix the folder, relative to the root of the storage, ending with {@code /}
+     * @throws IOException if something under the folder cannot be removed
+     */
+    protected abstract void deleteRawFolder(String prefix) throws IOException;
+
+    /**
      * {@inheritDoc}
      * <p>
      * A run is a folder in {@code runs}; nothing else in the storage is taken for one.
      */
     @Override
     public List<String> listRunIds(Instant afterTimestamp) throws IOException {
-        // List the folders of the runs
-        // Pass null for startTick/endTick as they are not relevant for directory listing
-        List<String> runDirs = listRaw(RUNS_FOLDER + "/", true, null, 10000, null, null);
-        
         // The runs that started after the timestamp; a directory that is no run id states no start
-        return runDirs.stream()
-            .map(dir -> dir.endsWith("/") ? dir.substring(0, dir.length() - 1) : dir)  // Strip trailing "/"
-            .map(dir -> dir.substring(dir.lastIndexOf('/') + 1))  // The folder's name is the run id
+        return listRunFolders().stream()
             .filter(runId -> {
                 Optional<Instant> start = RunIds.startTime(runId);
                 if (start.isEmpty()) {
@@ -1958,6 +2413,69 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
             })
             .sorted()
             .toList();
+    }
+
+    // ===== IRunCleanup implementation =====
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A run is a folder in {@code runs}, or a run id that stands in the entry of a name and has no
+     * folder; each is listed once.
+     */
+    @Override
+    public List<String> listRunIds() throws IOException {
+        Set<String> runIds = new LinkedHashSet<>(listRunFolders());
+        for (String key : listAllRaw(NAMES_FOLDER + "/", null, null)) {
+            if (key.substring(key.lastIndexOf('/') + 1).startsWith(NAME_ENTRY_PREFIX)) {
+                readEntry(key).ifPresent(runIds::add);
+            }
+        }
+        return new ArrayList<>(runIds);
+    }
+
+    /**
+     * Lists the names of the folders in {@code runs}, read page by page to the end.
+     *
+     * @return The names of all folders of runs, in the order of the listing
+     * @throws IOException If storage access fails
+     */
+    private List<String> listRunFolders() throws IOException {
+        List<String> names = new ArrayList<>();
+        String continuationToken = null;
+        while (true) {
+            List<String> page = listRaw(RUNS_FOLDER + "/", true, continuationToken, LISTING_PAGE_SIZE, null, null);
+            for (String entry : page) {
+                String path = entry.endsWith("/") ? entry.substring(0, entry.length() - 1) : entry;
+                names.add(path.substring(path.lastIndexOf('/') + 1));
+            }
+            if (page.size() < LISTING_PAGE_SIZE) {
+                return names;
+            }
+            continuationToken = page.get(page.size() - 1);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * First the entry of the run's name, and only where that entry holds exactly this run id, so
+     * that the entry of another run of the same name stays; then the folder of the run.
+     *
+     * @throws IllegalArgumentException if the run id is null, empty or holds a {@code /}
+     */
+    @Override
+    public void deleteRun(String runId) throws IOException {
+        requireRunId(runId);
+        Optional<String> name = RunIds.nameOf(runId);
+        if (name.isPresent()) {
+            String key = nameEntry(name.get());
+            if (readEntry(key).filter(runId::equals).isPresent()) {
+                deleteRaw(key);
+            }
+        }
+        deleteRawFolder(runFolder(runId));
+        log.debug("Storage '{}' removed run '{}'", getResourceName(), runId);
     }
 
     // ===== Performance tracking helpers =====
@@ -2199,6 +2717,25 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
         int getTotalTickCount() {
             return totalTickCount;
         }
+    }
+
+    /**
+     * What {@link #putRawIfAbsent} did, and where it did not write, when the key came to hold the
+     * content it holds.
+     */
+    protected enum PutOutcome {
+
+        /** This call wrote the bytes. */
+        WROTE,
+
+        /** The key held its content when this call first looked at it. */
+        HELD,
+
+        /**
+         * The key came to hold a content this call did not write only while the call waited for one,
+         * or after the call had found the key gone.
+         */
+        APPEARED
     }
 
     /**

@@ -35,7 +35,7 @@ import java.util.Optional;
  * "storage-read:resourceName" to ensure type safety and proper metric isolation.
  *
  * <h2>Implementor contract</h2>
- * Implementations must provide these 7 abstract methods:
+ * Implementations must provide these 8 abstract methods:
  * <ol>
  *   <li>{@link #forEachRawChunk} — streaming raw-byte read (the primary read primitive)</li>
  *   <li>{@link #readMessage} — single protobuf message read (metadata, configs)</li>
@@ -44,6 +44,7 @@ import java.util.Optional;
  *   <li>{@link #findMetadataPath} — metadata file lookup</li>
  *   <li>{@link #findLastBatchFile} — last batch file lookup for resume</li>
  *   <li>{@link #findBatchFileContaining} — lookup of the batch file covering one tick</li>
+ *   <li>{@link #findRunId} — lookup of the run a name was entered for</li>
  * </ol>
  * All other methods are default convenience overloads that delegate to these primitives.
  * <p>
@@ -94,6 +95,21 @@ public interface IBatchStorageRead extends IResource {
      * @throws IOException if storage access fails
      */
     List<String> listRunIds(Instant afterTimestamp) throws IOException;
+
+    /**
+     * Finds the run id entered for a name of a run.
+     * <p>
+     * A name has at most one run id, entered through
+     * {@link IBatchStorageRun#enterRunId(String, String)}; once entered, it is the answer for that
+     * name to every caller.
+     *
+     * @param name The name of the run, by the rule of
+     *             {@link org.evochora.datapipeline.utils.RunIds#requireValidName(String)}
+     * @return The run id entered for the name, or empty if none is entered
+     * @throws IOException If storage access fails
+     * @throws IllegalArgumentException If the name breaks the rule of a name
+     */
+    Optional<String> findRunId(String name) throws IOException;
 
     /**
      * Reads a single protobuf message from storage at the specified physical path.

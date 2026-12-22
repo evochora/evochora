@@ -5,12 +5,9 @@ import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryStream;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -503,43 +500,14 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
     public void deleteRun(String runId) throws IOException {
         validateName("run id", runId);
         try {
-            if (!holdsDirectoryNamed(rootDirectory, runId)) {
+            if (!FileTrees.holdsDirectoryNamed(rootDirectory, runId)) {
                 return;
             }
-            Files.walkFileTree(runDirectory(runId), new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                    Files.delete(file);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult postVisitDirectory(Path directory, IOException failure) throws IOException {
-                    if (failure != null) {
-                        throw failure;
-                    }
-                    Files.delete(directory);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
+            FileTrees.deleteTree(runDirectory(runId));
         } catch (IOException e) {
             throw writeFailure("DELETE_FAILED", "delete", runId, null, e);
         }
         log.debug("Analytics store '{}' removed run '{}'", resourceName, runId);
-    }
-
-    private static boolean holdsDirectoryNamed(Path directory, String name) throws IOException {
-        if (!Files.isDirectory(directory)) {
-            return false;
-        }
-        try (DirectoryStream<Path> entries = Files.newDirectoryStream(directory)) {
-            for (Path entry : entries) {
-                if (entry.getFileName().toString().equals(name) && Files.isDirectory(entry)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- reading

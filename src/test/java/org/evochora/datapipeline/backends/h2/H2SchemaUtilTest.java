@@ -27,6 +27,13 @@ class H2SchemaUtilTest {
     }
 
     @Test
+    void testToSchemaName_NamedRunId() {
+        String schemaName = H2SchemaUtil.toSchemaName("20251006-14302555-my-run-2");
+
+        assertEquals("SIM_20251006_14302555_MY_RUN_2", schemaName);
+    }
+
+    @Test
     void testToSchemaName_ShortRunId() {
         String runId = "test-run-123";
         String schemaName = H2SchemaUtil.toSchemaName(runId);

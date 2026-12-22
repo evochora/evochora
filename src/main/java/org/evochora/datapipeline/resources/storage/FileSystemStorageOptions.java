@@ -20,15 +20,23 @@ import com.typesafe.config.Config;
  *                             averaged, where a binding names no window of its own; at least 1
  * @param compression the codec a file is compressed with when it is written; the codec that
  *                    leaves the bytes as they are where compression is switched off
+ * @param nameEntryTimeoutMs the milliseconds an entry found without content is waited for before it
+ *                           counts as abandoned, and the milliseconds for which the entry of a name
+ *                           that is gone or without content when it is read back is entered again;
+ *                           at least 1
+ * @param createIfMissing whether a binding for writing creates the storage where the root directory
+ *                        does not hold one
  */
 record FileSystemStorageOptions(File rootDirectory, FolderLevels folderLevels, int metricsWindowSeconds,
-                                ICompressionCodec compression) {
+                                ICompressionCodec compression, int nameEntryTimeoutMs, boolean createIfMissing) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String ROOT_DIRECTORY = KEYS.add("root-directory");
     private static final String FOLDER_STRUCTURE = KEYS.add("folder-structure");
     private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
     private static final String COMPRESSION = KEYS.add("compression");
+    private static final String NAME_ENTRY_TIMEOUT_MS = KEYS.add("name-entry-timeout-ms");
+    private static final String CREATE_IF_MISSING = KEYS.add("create-if-missing");
 
     private static final ConfigReader.Keys FOLDER_STRUCTURE_KEYS = new ConfigReader.Keys();
     private static final String FOLDER_STRUCTURE_LEVELS = FOLDER_STRUCTURE_KEYS.add("levels");
@@ -47,14 +55,16 @@ record FileSystemStorageOptions(File rootDirectory, FolderLevels folderLevels, i
      * @throws IllegalArgumentException if an option is missing or unknown, the root directory is not
      *                                  absolute, the folder levels break a rule of
      *                                  {@link FolderLevels#FolderLevels(String, java.util.List)}, the
-     *                                  metrics window is below 1, or the codec or its level is not
-     *                                  one a codec has; the message names the option
+     *                                  metrics window or the wait for an entry is below 1, or the
+     *                                  codec or its level is not one a codec has; the message names
+     *                                  the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static FileSystemStorageOptions fromConfig(String resourceName, Config config) {
         ConfigReader reader = new ConfigReader("Storage resource '" + resourceName + "'", config, KEYS);
         return new FileSystemStorageOptions(readRootDirectory(reader, resourceName), readFolderLevels(reader),
-            reader.requiredInt(METRICS_WINDOW_SECONDS, 1), readCompression(reader));
+            reader.requiredInt(METRICS_WINDOW_SECONDS, 1), readCompression(reader),
+            reader.requiredInt(NAME_ENTRY_TIMEOUT_MS, 1), reader.requiredBoolean(CREATE_IF_MISSING));
     }
 
     private static File readRootDirectory(ConfigReader reader, String resourceName) {

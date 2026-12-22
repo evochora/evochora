@@ -92,7 +92,8 @@ class AnalyticsControllerTest {
             JsonArray runs = JsonParser.parseString(client.get("/api/runs").body().string()).getAsJsonArray();
             assertThat(runs).hasSize(2);
             assertThat(runs.get(0).getAsJsonObject().get("runId").getAsString()).isEqualTo(RUN);
-            assertThat(runs.get(0).getAsJsonObject().get("label").getAsString()).isEqualTo(RunIds.label(RUN));
+            assertThat(runs.get(0).getAsJsonObject().get("label").getAsString()).isEqualTo(RunIds.label(RUN))
+                .isEqualTo("run");
             assertThat(runs.get(1).getAsJsonObject().get("runId").getAsString()).isEqualTo("20250101-12000000-older");
         });
     }

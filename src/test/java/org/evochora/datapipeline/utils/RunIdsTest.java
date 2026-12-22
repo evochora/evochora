@@ -1,16 +1,19 @@
 package org.evochora.datapipeline.utils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class RunIdsTest {
@@ -28,11 +31,62 @@ class RunIdsTest {
     }
 
     @Test
-    void theStartIsReadInTheDefaultTimeZoneToTheHundredthOfASecond() {
-        Instant expected = LocalDateTime.of(2025, 12, 1, 14, 30, 25, 550_000_000)
-            .atZone(ZoneId.systemDefault()).toInstant();
+    void theStartIsReadInUtcToTheHundredthOfASecond() {
+        Instant expected = LocalDateTime.of(2025, 12, 1, 14, 30, 25, 550_000_000).toInstant(ZoneOffset.UTC);
 
         assertThat(RunIds.startTime("20251201-14302555-550e8400-e29b-41d4-a716-446655440000")).hasValue(expected);
+    }
+
+    @Test
+    void anIdIsBuiltFromTheStartInUtcAndTheName() {
+        Instant start = LocalDateTime.of(2025, 12, 1, 14, 30, 25, 559_000_000).toInstant(ZoneOffset.UTC);
+
+        String runId = RunIds.of(start, "my-run");
+
+        assertThat(runId).isEqualTo("20251201-14302555-my-run");
+        assertThat(RunIds.startTime(runId)).hasValue(start.minusMillis(9));
+        assertThat(RunIds.nameOf(runId)).hasValue("my-run");
+    }
+
+    @Test
+    void theNameOfACreatedIdIsAUuid() {
+        assertThat(RunIds.nameOf(RunIds.create())).hasValueSatisfying(name -> assertThat(name)
+            .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a", "0", "-", "run-7", "abcdefghijklmnopqrstuvwxyz-0123456789-ab"})
+    void aNameOfLowerCaseLettersDigitsAndHyphensUpToTheLongestIsValid(String name) {
+        assertThat(RunIds.isValidName(name)).isTrue();
+        assertThat(RunIds.nameOf(RunIds.of(Instant.EPOCH, name))).hasValue(name);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "abcdefghijklmnopqrstuvwxyz-0123456789-abc", "Run", "my_run", "my run", "a/b", "ä"})
+    void aNameThatBreaksTheRuleIsRejectedWithTheRuleAndTheName(String name) {
+        assertThat(RunIds.isValidName(name)).isFalse();
+        assertThatThrownBy(() -> RunIds.requireValidName(name))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Not a valid name of a run: '" + name
+                + "'; a name consists of the lower-case letters a-z, digits and hyphens, 1 to 40 characters");
+        assertThatThrownBy(() -> RunIds.of(Instant.EPOCH, name)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void noNameIsAValidName() {
+        assertThat(RunIds.isValidName(null)).isFalse();
+        assertThatThrownBy(() -> RunIds.requireValidName(null)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("'null'");
+    }
+
+    @Test
+    void aTextThatIsNoRunIdHasNoName() {
+        assertThat(RunIds.nameOf("run1")).isEmpty();
+        assertThat(RunIds.nameOf("20251201-14302555")).isEmpty();
+        assertThat(RunIds.nameOf("20251201-14302555-")).isEmpty();
+        assertThat(RunIds.nameOf("20251201-14302555-My-Run")).isEmpty();
+        assertThat(RunIds.nameOf("2025120x-14302555-my-run")).isEmpty();
+        assertThat(RunIds.nameOf("20251201_14302555-my-run")).isEmpty();
     }
 
     @Test
@@ -64,6 +118,20 @@ class RunIdsTest {
     }
 
     @Test
+    void theLabelOfAGivenNameIsTheName() {
+        assertThat(RunIds.label("20261130-10360455-my-run")).isEqualTo("my-run");
+        assertThat(RunIds.label("20261130-10360455-abcdefghijklmnopqrstuvwx")).isEqualTo("abcdefghijklmnopqrstuvwx");
+    }
+
+    @Test
+    void aGivenNameLongerThanTheLabelOfAGeneratedNameIsShortenedInItsMiddle() {
+        String label = RunIds.label("20261130-10360455-abcdefghijklmnopqrstuvwxyz-0123456789");
+
+        assertThat(label).isEqualTo("abcdefghijk...0123456789");
+        assertThat(label).hasSameSizeAs(RunIds.label("20261130-10360455-550e8400-e29b-41d4-a716-4466554427cc"));
+    }
+
+    @Test
     void anIdWithoutTheFormatIsItsOwnLabel() {
         assertThat(RunIds.label("run1")).isEqualTo("run1");
         assertThat(RunIds.label("20261130-1036-uuid")).isEqualTo("20261130-1036-uuid");
@@ -76,5 +144,13 @@ class RunIdsTest {
         assertThat(RunIds.atEndOf("batch-topic_" + runId)).hasValue(runId);
         assertThat(RunIds.atEndOf("batch-topic")).isEmpty();
         assertThat(RunIds.atEndOf(runId)).as("without an underscore before it").isEmpty();
+    }
+
+    @Test
+    void aNamedRunIdAtTheEndOfATopicNameIsFound() {
+        String runId = "20260117-22042059-my-run";
+
+        assertThat(RunIds.atEndOf("batch-topic_" + runId)).hasValue(runId);
+        assertThat(RunIds.atEndOf("batch-topic_20260117-22042059-My-Run")).as("a name that breaks the rule").isEmpty();
     }
 }

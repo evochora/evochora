@@ -32,6 +32,8 @@ class FileSystemStorageOptionsTest {
             codec = "zstd"
             level = 5
         }
+        name-entry-timeout-ms = 250
+        create-if-missing = false
         """).withValue("root-directory", ConfigValueFactory.fromAnyRef(ROOT));
 
     @Test
@@ -43,11 +45,14 @@ class FileSystemStorageOptionsTest {
         assertThat(options.metricsWindowSeconds()).isEqualTo(15);
         assertThat(options.compression().getName()).isEqualTo("zstd");
         assertThat(options.compression().getLevel()).isEqualTo(5);
+        assertThat(options.nameEntryTimeoutMs()).isEqualTo(250);
+        assertThat(options.createIfMissing()).isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"root-directory", "folder-structure", "folder-structure.levels",
-        "metrics-window-seconds", "compression", "compression.enabled", "compression.codec", "compression.level"})
+        "metrics-window-seconds", "compression", "compression.enabled", "compression.codec", "compression.level",
+        "name-entry-timeout-ms", "create-if-missing"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> FileSystemStorageOptions.fromConfig("tick-storage", COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)
@@ -121,9 +126,20 @@ class FileSystemStorageOptionsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void theWaitForAnEntryHasToBePositive(int milliseconds) {
+        assertThatThrownBy(() -> FileSystemStorageOptions.fromConfig("tick-storage",
+                ConfigFactory.parseString("name-entry-timeout-ms = " + milliseconds).withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Storage resource 'tick-storage': setting 'name-entry-timeout-ms' must be at least 1, but was "
+                + milliseconds);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"root-directory = [a]", "folder-structure = 1", "folder-structure.levels = [a]",
         "metrics-window-seconds = many", "compression = true", "compression.enabled = maybe",
-        "compression.codec = [zstd]", "compression.level = high"})
+        "compression.codec = [zstd]", "compression.level = high", "name-entry-timeout-ms = soon",
+        "create-if-missing = perhaps"})
     void anOptionOfTheWrongTypeIsRejected(String setting) {
         assertThatThrownBy(() -> FileSystemStorageOptions.fromConfig("tick-storage",
                 ConfigFactory.parseString(setting).withFallback(COMPLETE)))

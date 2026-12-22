@@ -220,6 +220,11 @@ public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, I
     }
 
     @Override
+    public Optional<String> findRunId(String name) throws IOException {
+        return delegate.findRunId(name);
+    }
+
+    @Override
     public String getResourceName() {
         return delegate.getResourceName() + ":" + context.serviceName();
     }

@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.storage;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -105,6 +107,14 @@ class FileSystemStorageResourceTest {
     void testReadMessage_NotFound() {
         StoragePath nonExistentPath = StoragePath.of("not_found.pb");
         assertThrows(NoSuchFileException.class, () -> storage.readMessage(nonExistentPath, TickData.parser()));
+    }
+
+    @Test
+    void testReadMessage_NotFound_IsTheFailureOfOpeningTheFile() {
+        NoSuchFileException thrown = assertThrows(NoSuchFileException.class,
+            () -> storage.readMessage(StoragePath.of("not_found.pb"), TickData.parser()));
+
+        assertEquals(tempDir.toAbsolutePath().resolve("not_found.pb").toString(), thrown.getFile());
     }
 
     @Test
@@ -1094,6 +1104,103 @@ class FileSystemStorageResourceTest {
             () -> storage.findLastBatchFile("wide-run"),
             "A level of 1001 folders should be rejected");
         assertTrue(thrown.getMessage().contains("runs/wide-run/"), "Message should name the folder");
+    }
+
+    private void moveContent(Path from, Path to) throws IOException {
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(from)) {
+            for (Path entry : entries) {
+                Files.move(entry, to.resolve(entry.getFileName()));
+            }
+        }
+    }
+
+    /**
+     * The drive of a storage that is lost leaves an empty directory in its place: a write fails there
+     * and leaves it empty, and the same resource writes again once the content is back.
+     */
+    @Test
+    void testWriting_LocationLost_FailsCreatesNothingAndSucceedsOnceItIsBack() throws IOException {
+        Path root = Files.createDirectory(tempDir.resolve("root"));
+        Path drive = Files.createDirectory(tempDir.resolve("drive"));
+        FileSystemStorageResource lost = new FileSystemStorageResource("test-storage",
+            FileSystemStorageConfigs.options(root));
+        requestWriter(lost);
+        lost.writeMetadata(createMetadata("test-sim"));
+
+        moveContent(root, drive);
+        IOException batch = assertThrows(IOException.class,
+            () -> lost.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator()));
+        IOException metadata = assertThrows(IOException.class, () -> lost.writeMetadata(createMetadata("test-sim")));
+        for (IOException thrown : List.of(batch, metadata)) {
+            assertEquals("Storage 'test-storage' not found at " + root, thrown.getMessage());
+            assertTrue(thrown.getCause() instanceof NoSuchFileException, "The cause should be kept: " + thrown.getCause());
+        }
+        assertEquals(0, root.toFile().list().length, "Nothing may be created where the storage was");
+
+        moveContent(drive, root);
+        StoragePath path = lost.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator()).path();
+        lost.writeMetadata(createMetadata("other-sim"));
+        assertTrue(Files.exists(root.resolve(path.asString())), "The batch should be written after the return");
+        assertTrue(lost.findMetadataPath("other-sim").isPresent(), "The metadata should be written after the return");
+    }
+
+    /** The location is lost while a batch is written: its last step creates no folder either. */
+    @Test
+    void testWriteChunkBatch_LocationLostWhileWriting_CreatesNothing() throws IOException {
+        Path root = Files.createDirectory(tempDir.resolve("root"));
+        Path drive = Files.createDirectory(tempDir.resolve("drive"));
+        FileSystemStorageResource lost = new FileSystemStorageResource("test-storage",
+            FileSystemStorageConfigs.options(root)) {
+            @Override
+            protected void finalizeStreamingWrite(String tempHandle, String finalPhysicalPath) throws IOException {
+                moveContent(root, drive);
+                super.finalizeStreamingWrite(tempHandle, finalPhysicalPath);
+            }
+        };
+
+        IOException thrown = assertThrows(IOException.class,
+            () -> lost.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator()));
+
+        assertEquals("Storage 'test-storage' not found at " + root, thrown.getMessage());
+        assertEquals(0, root.toFile().list().length, "Nothing may be created where the storage was");
+    }
+
+    /** A folder that cannot be created for another reason than a lost location keeps its own message. */
+    @Test
+    void testWriting_FolderCannotBeCreated_KeepsItsMessage() throws IOException {
+        requestWriter(storage);
+        Path inTheWay = Files.createFile(tempDir.resolve("runs/test-sim"));
+
+        IOException metadata = assertThrows(IOException.class, () -> storage.writeMetadata(createMetadata("test-sim")));
+        assertEquals("Failed to create parent directories for: " + inTheWay.resolve("metadata.pb"), metadata.getMessage());
+        assertNotNull(metadata.getCause());
+
+        IOException batch = assertThrows(IOException.class,
+            () -> storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator()));
+        assertEquals("Failed to create directory: " + inTheWay.resolve("000").resolve("000"), batch.getMessage());
+        assertNotNull(batch.getCause());
+    }
+
+    @Test
+    void testWriting_WithoutABinding_OpensTheStorage() throws IOException {
+        storage.writeChunkBatchStreaming(List.of(createChunk(0, 9, 10)).iterator());
+        assertFalse(storage.identifier().isEmpty(), "Writing a batch should open the storage");
+
+        Path other = tempDir.resolve("other");
+        FileSystemStorageResource unbound = new FileSystemStorageResource("test-storage",
+            FileSystemStorageConfigs.options(other));
+        unbound.writeMetadata(createMetadata("test-sim"));
+        assertFalse(unbound.identifier().isEmpty(), "Writing metadata should open the storage");
+        assertTrue(Files.isDirectory(other.resolve("names")), "Opening creates every folder of the storage");
+    }
+
+    @Test
+    void testPutRaw_KeyAtTheRoot_IsWrittenWithoutAFolder() throws IOException {
+        requestWriter(storage);
+
+        storage.putRaw("root-key", new byte[] {1, 2, 3});
+
+        assertArrayEquals(new byte[] {1, 2, 3}, storage.getRaw("root-key"));
     }
 
     /**

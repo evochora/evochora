@@ -35,6 +35,7 @@ import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
+import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.ExpectLogs;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -263,10 +264,7 @@ class DummyIndexerIntegrationTest {
         
         // Generate runId with timestamp in the future (avoid race condition)
         Instant runInstant = Instant.now().plusSeconds(1);
-        String timestamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmssSS")
-            .withZone(java.time.ZoneId.systemDefault())
-            .format(runInstant);
-        String runId = timestamp + "-" + UUID.randomUUID();
+        String runId = RunIds.of(runInstant, UUID.randomUUID().toString());
         
         // Create metadata
         SimulationMetadata metadata = createTestMetadata(runId, 10);

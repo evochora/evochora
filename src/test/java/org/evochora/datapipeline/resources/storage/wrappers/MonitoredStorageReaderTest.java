@@ -58,6 +58,14 @@ class MonitoredStorageReaderTest {
     }
 
     @Test
+    void testFindRunIdPassthrough() throws IOException {
+        when(mockDelegate.findRunId("my-run")).thenReturn(java.util.Optional.of("20260101-00000000-my-run"));
+
+        assertEquals(java.util.Optional.of("20260101-00000000-my-run"), monitoredReader.findRunId("my-run"));
+        verify(mockDelegate).findRunId("my-run");
+    }
+
+    @Test
     void testReadMetricsTracked() throws Exception {
         TickDataChunk chunk1 = TickDataChunk.newBuilder()
             .setSimulationRunId("test-sim")

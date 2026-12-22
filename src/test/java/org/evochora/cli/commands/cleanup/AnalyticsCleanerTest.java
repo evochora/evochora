@@ -14,6 +14,8 @@ import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.resources.analytics.AnalyticsStoreOptions;
 import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
+import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.junit.jupiter.api.Tag;
@@ -54,17 +56,18 @@ class AnalyticsCleanerTest {
     }
 
     /**
-     * The resources of the pipeline the command is given: the analytics store, and a resource that
-     * holds no analytics data, configured so that building it would fail.
+     * The resources of the pipeline the command is given: the analytics store, and the storage, a
+     * resource that holds no analytics data, under {@code storage} in the directory of the test.
      */
     private Config resources() {
         return ConfigFactory.parseMap(Map.of(
             "analytics-store", Map.of(
                 "className", DuckDbAnalyticsResource.class.getName(),
-                "options", AnalyticsStoreOptions.duckDb(database().toString(), dir.resolve("tmp"))),
-            "tick-storage", Map.of(
-                "className", "org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
-                "options", Map.of())));
+                "options", AnalyticsStoreOptions.duckDb(database().toString(), dir.resolve("tmp")))))
+            .withValue("tick-storage", ConfigFactory.empty()
+                .withValue("className", ConfigValueFactory.fromAnyRef(FileSystemStorageResource.class.getName()))
+                .withValue("options", FileSystemStorageConfigs.options(dir.resolve("storage")).root())
+                .root());
     }
 
     /** The database the command is pointed at; it is not asked to clean it. */
@@ -79,9 +82,11 @@ class AnalyticsCleanerTest {
     private CleanupService service(Config resources) {
         CleanupCommandOptions options = CleanupCommandOptions.fromConfig("Command 'cleanup'", ConfigFactory.empty()
             .withValue("resources", resources.root())
+            .withValue("storage", ConfigValueFactory.fromAnyRef("tick-storage"))
             .withValue("data-directory", ConfigValueFactory.fromAnyRef(dir.toString()))
             .withValue("database", databaseBlock().root()));
-        return new CleanupService(options.resources(), options.definitions(), options.dataDirectory(), options.database());
+        return new CleanupService(options.resources(), options.definitions(), options.storage(), options.dataDirectory(),
+            options.database());
     }
 
     private CleanupService.CleanupResult cleanup(boolean force, StringWriter output) throws Exception {

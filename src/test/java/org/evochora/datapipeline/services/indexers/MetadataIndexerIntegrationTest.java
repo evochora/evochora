@@ -30,6 +30,7 @@ import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
+import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -170,10 +171,7 @@ class MetadataIndexerIntegrationTest {
 
         // Generate a runId with a timestamp slightly in the future to guarantee it's discovered
         Instant runInstant = java.time.Instant.now().plusSeconds(1);
-        String timestamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmssSS")
-                .withZone(java.time.ZoneId.systemDefault())
-                .format(runInstant);
-        String runId = timestamp + "-" + UUID.randomUUID();
+        String runId = RunIds.of(runInstant, UUID.randomUUID().toString());
         SimulationMetadata metadata = createTestMetadata(runId);
 
         // Write metadata to storage (simulates MetadataPersistenceService)

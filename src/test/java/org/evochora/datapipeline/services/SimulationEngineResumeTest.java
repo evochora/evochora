@@ -523,5 +523,10 @@ class SimulationEngineResumeTest {
         public List<String> listRunIds(java.time.Instant afterTimestamp) {
             return List.of(TEST_RUN_ID);
         }
+
+        @Override
+        public Optional<String> findRunId(String name) {
+            return Optional.empty();
+        }
     }
 }

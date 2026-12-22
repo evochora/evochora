@@ -62,4 +62,35 @@ class FileTreesTest {
     void aDirectoryThatIsGoneHoldsNoFile() throws Exception {
         assertThat(FileTrees.regularFilesUnder(dir.resolve("gone"))).isEmpty();
     }
+
+    @Test
+    void aTreeIsDeletedWithEverythingInItAndNothingBesideIt() throws Exception {
+        Path tree = dir.resolve("tree");
+        Files.writeString(Files.createDirectories(tree.resolve("x").resolve("y")).resolve("b.txt"), "b");
+        Files.writeString(tree.resolve("a.txt"), "a");
+        Files.createDirectories(tree.resolve("empty"));
+        Path beside = Files.writeString(dir.resolve("beside.txt"), "c");
+
+        FileTrees.deleteTree(tree);
+
+        assertThat(dir).isDirectoryContaining(beside::equals);
+        assertThat(tree).doesNotExist();
+    }
+
+    @Test
+    void deletingATreeThatDoesNotExistFails() {
+        assertThatThrownBy(() -> FileTrees.deleteTree(dir.resolve("gone"))).isInstanceOf(NoSuchFileException.class);
+    }
+
+    @Test
+    void aDirectoryIsHeldOnlyUnderItsExactName() throws Exception {
+        Files.createDirectories(dir.resolve("abc").resolve("deep"));
+        Files.writeString(dir.resolve("file"), "a");
+
+        assertThat(FileTrees.holdsDirectoryNamed(dir, "abc")).isTrue();
+        assertThat(FileTrees.holdsDirectoryNamed(dir, "ABC")).as("spelled otherwise, on every file system").isFalse();
+        assertThat(FileTrees.holdsDirectoryNamed(dir, "deep")).as("not directly in the directory").isFalse();
+        assertThat(FileTrees.holdsDirectoryNamed(dir, "file")).as("no directory").isFalse();
+        assertThat(FileTrees.holdsDirectoryNamed(dir.resolve("gone"), "abc")).as("nothing to look in").isFalse();
+    }
 }

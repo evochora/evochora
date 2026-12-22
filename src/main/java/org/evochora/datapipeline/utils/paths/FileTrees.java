@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.utils.paths;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -13,11 +14,12 @@ import java.util.EnumSet;
 import java.util.List;
 
 /**
- * Walks of directory trees that other writers change while they are walked.
+ * Walks of directory trees that other writers change while they are walked, the question whether a
+ * directory holds another of a given name, and the deletion of a directory tree.
  * <p>
  * A writer stores a file under a temporary name and renames it once complete, or deletes a file
  * it no longer needs, so an entry seen in a directory can be gone by the time the walk reads its
- * attributes. {@link Files#walk} throws then; the walks here skip such an entry.
+ * attributes. {@link Files#walk} throws then; the walks here that list files skip such an entry.
  * <p>
  * <strong>Thread Safety:</strong> Stateless; all methods are static.
  */
@@ -62,6 +64,58 @@ public final class FileTrees {
         RegularFiles visitor = new RegularFiles();
         Files.walkFileTree(dir, EnumSet.of(FileVisitOption.FOLLOW_LINKS), 1, visitor);
         return visitor.files;
+    }
+
+    /**
+     * Tells whether a directory holds a directory of exactly the given name, spelled as given.
+     * <p>
+     * The names the directory lists are compared, so that the answer is the same on a file system
+     * that ignores case: there, a path spelled otherwise leads to the directory too.
+     *
+     * @param directory the directory to look in; one that does not exist holds nothing
+     * @param name      the name of the directory to look for, without a path
+     * @return whether a directory of this name lies directly in the directory
+     * @throws IOException if the directory cannot be read
+     */
+    public static boolean holdsDirectoryNamed(Path directory, String name) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return false;
+        }
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(directory)) {
+            for (Path entry : entries) {
+                if (entry.getFileName().toString().equals(name) && Files.isDirectory(entry)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Deletes a directory with everything in it. A symbolic link in it is deleted, not what it leads
+     * to.
+     *
+     * @param dir the directory to delete; it has to exist
+     * @throws IOException if the directory or an entry in it cannot be read or deleted, also because
+     *                     it is gone; what was deleted before stays deleted
+     */
+    public static void deleteTree(Path dir) throws IOException {
+        Files.walkFileTree(dir, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path directory, IOException failure) throws IOException {
+                if (failure != null) {
+                    throw failure;
+                }
+                Files.delete(directory);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     /**

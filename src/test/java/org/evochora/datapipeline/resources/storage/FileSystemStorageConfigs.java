@@ -9,8 +9,8 @@ import com.typesafe.config.ConfigValueFactory;
 
 /**
  * Builds the options of a {@link FileSystemStorageResource} for a test, which requires every one of
- * them: the given root directory, the folder levels and the metrics window the project ships, and
- * no compression. A test that needs another value lays it over these options with
+ * them: the given root directory, the folder levels, the metrics window and the wait for an entry
+ * the project ships, creation of a missing storage, and no compression. A test that needs another value lays it over these options with
  * {@link Config#withFallback}.
  */
 public final class FileSystemStorageConfigs {
@@ -19,6 +19,8 @@ public final class FileSystemStorageConfigs {
         folder-structure { levels = [100000000, 100000] }
         metrics-window-seconds = 30
         compression { enabled = false }
+        name-entry-timeout-ms = 5000
+        create-if-missing = true
         """);
 
     private FileSystemStorageConfigs() {

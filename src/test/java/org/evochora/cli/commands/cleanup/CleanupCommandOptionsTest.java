@@ -14,7 +14,8 @@ import com.typesafe.config.ConfigFactory;
 /**
  * Tests that {@link CleanupCommandOptions} reads every option of the command {@code cleanup}, takes
  * none for granted, rejects an option it does not know, reads every entry of {@code resources} as a
- * definition of a resource, and takes {@code resources} and {@code database} as a whole.
+ * definition of a resource, takes the entry {@code storage} names as the storage, and takes
+ * {@code resources} and {@code database} as a whole.
  */
 @Tag("unit")
 class CleanupCommandOptionsTest {
@@ -23,6 +24,7 @@ class CleanupCommandOptionsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         resources { any-storage { className = "a.Storage", options { rootDirectory = "/x" } } }
+        storage = "any-storage"
         data-directory = "/data"
         database { jdbcUrl = "jdbc:h2:/data/db", username = "sa", password = "", maxPoolSize = 3 }
         """);
@@ -37,6 +39,8 @@ class CleanupCommandOptionsTest {
             assertThat(definition.className()).isEqualTo("a.Storage");
             assertThat(definition.options().getString("rootDirectory")).isEqualTo("/x");
         });
+        assertThat(options.storage().name()).isEqualTo("any-storage");
+        assertThat(options.storage().className()).isEqualTo("a.Storage");
         assertThat(options.dataDirectory()).isEqualTo("/data");
         assertThat(options.database().getString("jdbcUrl")).isEqualTo("jdbc:h2:/data/db");
         assertThat(options.database().getInt("maxPoolSize")).isEqualTo(3);
@@ -50,7 +54,7 @@ class CleanupCommandOptionsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"resources", "data-directory", "database"})
+    @ValueSource(strings = {"resources", "storage", "data-directory", "database"})
     void aMissingOptionIsNamed(String option) {
         assertThatThrownBy(() -> CleanupCommandOptions.fromConfig(OWNER, COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)
@@ -60,8 +64,16 @@ class CleanupCommandOptionsTest {
     @Test
     void anUnknownOptionIsNamed() {
         assertThatThrownBy(() -> CleanupCommandOptions.fromConfig(OWNER,
-                ConfigFactory.parseString("storage = x").withFallback(COMPLETE)))
+                ConfigFactory.parseString("storage-directory = x").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ": unknown setting 'storage' (");
+            .hasMessageStartingWith(OWNER + ": unknown setting 'storage-directory' (");
+    }
+
+    @Test
+    void aStorageThatIsNoEntryOfTheResourcesIsNamed() {
+        assertThatThrownBy(() -> CleanupCommandOptions.fromConfig(OWNER,
+                ConfigFactory.parseString("storage = other-storage").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage(OWNER + ": setting 'storage' names 'other-storage', which is no entry of 'resources'");
     }
 }
