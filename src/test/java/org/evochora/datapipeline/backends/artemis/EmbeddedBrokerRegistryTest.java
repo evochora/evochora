@@ -67,12 +67,4 @@ class EmbeddedBrokerRegistryTest {
         assertThat(EmbeddedBrokerRegistry.parseInVmServerId("vm://0?connectionsAllowed=2")).isEqualTo(0);
         assertThat(EmbeddedBrokerRegistry.parseInVmServerId("vm://1?connectionsAllowed=10")).isEqualTo(1);
     }
-
-    @Test
-    @DisplayName("A broker that does not run in this JVM has no address limits to read")
-    void aBrokerThatDoesNotRunHasNoLimitsToRead() {
-        assertThatThrownBy(() -> EmbeddedBrokerRegistry.addressMemoryLimits(4711, "any-topic"))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("No embedded broker with server-id=4711 runs in this JVM");
-    }
 }

@@ -74,6 +74,39 @@ class ConfigReaderTest {
     }
 
     @Test
+    void anIntAboveItsUpperBoundFailsNamingTheComponentTheSettingAndTheValue() {
+        assertThat(reader.requiredInt("count", 1, 3)).isEqualTo(3);
+        assertThatThrownBy(() -> reader.requiredInt("count", 1, 2))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'count' must be at most 2, but was 3");
+        assertThatThrownBy(() -> reader.requiredInt("count", 4, 9))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'count' must be at least 4, but was 3");
+    }
+
+    @Test
+    void aLongBelowItsLowerBoundFailsNamingTheComponentTheSettingAndTheValue() {
+        assertThat(reader.requiredLong("bytes", 5_000_000_000L)).isEqualTo(5_000_000_000L);
+        assertThatThrownBy(() -> reader.requiredLong("bytes", 5_000_000_001L))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'bytes' must be at least 5000000001, but was 5000000000");
+        assertThatThrownBy(() -> reader.requiredLong("absent", 1))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'absent' is missing");
+    }
+
+    @Test
+    void aDoubleBelowItsLowerBoundFailsNamingTheComponentTheSettingAndTheValue() {
+        assertThat(reader.requiredDouble("factor", 2)).isEqualTo(2.5);
+        assertThatThrownBy(() -> reader.requiredDouble("factor", 3))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'factor' must be at least 3, but was 2.5");
+        assertThatThrownBy(() -> reader.requiredDouble("absent", 1))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'absent' is missing");
+    }
+
+    @Test
     void aSettingSetToNullCountsAsMissing() {
         assertThatThrownBy(() -> reader.requiredString("unset"))
             .isInstanceOf(IllegalArgumentException.class)

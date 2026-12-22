@@ -206,10 +206,7 @@ class EmbeddedBrokerProcessTest {
     @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.utils\\.actors\\.OrderedExecutor",
         messagePattern = ".*PostOffice\\.getBinding.*\"this\\.postOffice\" is null.*")
     void shouldNeverGiveAMessageUp() throws Exception {
-        Config withoutRedeliveryDelay = ConfigFactory.parseString("""
-            address-settings { redelivery-delay-ms = 0, max-redelivery-delay-ms = 0 }
-            """).withFallback(brokerOptions(0, "broker", false));
-        EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), withoutRedeliveryDelay);
+        EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), brokerOptions(0, "broker", false));
         process.start();
 
         try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0");
@@ -260,13 +257,6 @@ class EmbeddedBrokerProcessTest {
                 directory = "%s/history"
                 period-days = 0
                 max-bytes = 0
-            }
-            address-settings {
-                redelivery-delay-ms = 5000
-                redelivery-multiplier = 2.0
-                max-redelivery-delay-ms = 300000
-                max-size-bytes = 20971520
-                page-size-bytes = 104857600
             }
             """.formatted(serverId, dataDirectory, journalRetention, journalRetention, dataDirectory));
     }

@@ -28,6 +28,8 @@ import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
 import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
+import org.apache.activemq.artemis.api.core.management.ResourceNames;
+import org.apache.activemq.artemis.api.jms.management.JMSManagementHelper;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
@@ -47,7 +49,9 @@ import com.typesafe.config.ConfigFactory;
 
 import jakarta.jms.BytesMessage;
 import jakarta.jms.Connection;
+import jakarta.jms.Message;
 import jakarta.jms.Session;
+import jakarta.jms.TemporaryQueue;
 
 /**
  * Integration tests for ArtemisTopicResource.
@@ -124,13 +128,6 @@ class ArtemisTopicIntegrationTest {
                 max-bytes = 0
             }
             max-disk-usage = -1
-            address-settings {
-                redelivery-delay-ms = 100
-                redelivery-multiplier = 1.0
-                max-redelivery-delay-ms = 100
-                max-size-bytes = 20971520
-                page-size-bytes = 104857600
-            }
             """.formatted(networkPort, configPath, configPath));
         EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
@@ -142,6 +139,11 @@ class ArtemisTopicIntegrationTest {
             password = "secret"
             claim-timeout = 300
             consumer-window-size = 1048576
+            redelivery-delay-ms = 100
+            redelivery-multiplier = 1.0
+            max-redelivery-delay-ms = 100
+            max-size-bytes = 20971520
+            page-size-bytes = 10485760
             metrics-window-seconds = 30
             """);
     }
@@ -173,11 +175,10 @@ class ArtemisTopicIntegrationTest {
 
     /**
      * The broker holds a topic's messages in memory up to the address limit and reads paged ones
-     * back up to the read-back limit per consumer group, both as the running broker has them in
-     * force: the test broker sets no read-back limit, so it is Artemis' own, two pages.
+     * back up to the read-back limit per consumer group, which is two pages; the topic sets both.
      */
     @Test
-    @DisplayName("The memory estimate counts the limits in force at the broker, the read-back limit once per consumer group")
+    @DisplayName("The memory estimate counts the limits the topic sets at the broker, the read-back limit once per consumer group")
     void theEstimateCountsTheLimitsInForceOncePerConsumerGroup() {
         this.topic = newTopic("estimated-topic", sharedConfig);
         topic.getWrappedResource(readerOf("estimated-topic", "environment-indexer-1", "environment"));
@@ -186,7 +187,7 @@ class ArtemisTopicIntegrationTest {
 
         MemoryEstimate estimate = topic.estimateWorstCaseMemory(null).getFirst();
 
-        assertThat(estimate.estimatedBytes()).isEqualTo(20971520L + 2 * (2 * 104857600L));
+        assertThat(estimate.estimatedBytes()).isEqualTo(20971520L + 2 * (2 * 10485760L));
         assertThat(estimate.category()).isEqualTo(MemoryEstimate.Category.TOPIC);
         assertThat(estimate.explanation()).contains(" + 2 consumer groups x ");
     }
@@ -209,6 +210,47 @@ class ArtemisTopicIntegrationTest {
         topic.getWrappedResource(readerOf("remote-estimated-topic", "environment-indexer-1", "environment"));
 
         assertThat(topic.estimateWorstCaseMemory(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("The address of a run has the rules the topic's options give it")
+    void theAddressOfARunHasTheRulesOfTheTopicsOptions() throws Exception {
+        this.topic = newTopic("ruled-topic", ConfigFactory.parseString("""
+            redelivery-delay-ms = 70
+            redelivery-multiplier = 1.5
+            max-redelivery-delay-ms = 900
+            max-size-bytes = 5000000
+            page-size-bytes = 200000
+            """).withFallback(sharedConfig));
+
+        this.topic.setSimulationRun("RUN");
+
+        Config rules = addressSettingsAt("ruled-topic_RUN");
+        assertThat(rules.getLong("redeliveryDelay")).isEqualTo(70);
+        assertThat(rules.getDouble("redeliveryMultiplier")).isEqualTo(1.5);
+        assertThat(rules.getLong("maxRedeliveryDelay")).isEqualTo(900);
+        assertThat(rules.getLong("maxSizeBytes")).isEqualTo(5_000_000);
+        assertThat(rules.getInt("pageSizeBytes")).isEqualTo(200_000);
+        assertThat(rules.getInt("maxReadPageBytes")).describedAs("two pages").isEqualTo(400_000);
+        assertThat(rules.getString("addressFullMessagePolicy")).describedAs("the sender never waits").isEqualTo("PAGE");
+        assertThat(rules.getInt("maxDeliveryAttempts")).describedAs("the broker's own rule: never give up").isZero();
+    }
+
+    /** Asks the test broker for the rules in force at an address. */
+    private static Config addressSettingsAt(String address) throws Exception {
+        try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0");
+             Connection connection = factory.createConnection("tester", "secret");
+             Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE)) {
+            connection.start();
+            TemporaryQueue replies = session.createTemporaryQueue();
+            Message request = session.createMessage();
+            JMSManagementHelper.putOperationInvocation(request, ResourceNames.BROKER, "getAddressSettingsAsJSON", address);
+            request.setJMSReplyTo(replies);
+            session.createProducer(session.createQueue("activemq.management")).send(request);
+            Message answer = session.createConsumer(replies).receive(5000);
+            assertThat(answer).describedAs("the broker's answer").isNotNull();
+            return ConfigFactory.parseString((String) JMSManagementHelper.getResult(answer));
+        }
     }
 
     /** The binding of a reader of the given service to a topic, for the given consumer group. */
@@ -743,13 +785,6 @@ class ArtemisTopicIntegrationTest {
             force-writes-to-disk = false
             journal-retention { enabled = false }
             max-disk-usage = -1
-            address-settings {
-                redelivery-delay-ms = 100
-                redelivery-multiplier = 1.0
-                max-redelivery-delay-ms = 100
-                max-size-bytes = 20971520
-                page-size-bytes = 104857600
-            }
             """.formatted(dataDirectory))));
         this.topic = newTopic("no-retention-test",
             ConfigFactory.parseString("broker-url = \"vm://5\"").withFallback(sharedConfig));

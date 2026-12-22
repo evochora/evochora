@@ -33,12 +33,11 @@ import com.typesafe.config.Config;
  *                     messages; -1 for no limit
  * @param journalRetention how the broker keeps messages after they were acknowledged; null when it
  *                         keeps none
- * @param addressSettings the settings every address of the broker starts with
  */
 record EmbeddedBrokerOptions(int serverId, String username, String password, Network network,
                              boolean persistenceEnabled, String dataDirectory,
                              int dataDirectoryLockTimeoutMs, boolean forceWritesToDisk, int maxDiskUsage,
-                             JournalRetention journalRetention, AddressSettings addressSettings) {
+                             JournalRetention journalRetention) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String SERVER_ID = KEYS.add("server-id");
@@ -51,7 +50,6 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
     private static final String MAX_DISK_USAGE = KEYS.add("max-disk-usage");
     private static final String NETWORK = KEYS.add("network");
     private static final String JOURNAL_RETENTION = KEYS.add("journal-retention");
-    private static final String ADDRESS_SETTINGS = KEYS.add("address-settings");
 
     /**
      * Reads and checks the options of a broker.
@@ -62,9 +60,8 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
      * @throws IllegalArgumentException if an option is missing or unknown, if journal retention or the
      *                                  network is enabled for a broker without persistence or
      *                                  for one that does not force its writes to disk, or if
-     *                                  the wait for the lock on the data directory or the memory
-     *                                  limit of an address is below 1; the message names the
-     *                                  owner and the option
+     *                                  the wait for the lock on the data directory is below 1;
+     *                                  the message names the owner and the option
      * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
      */
     static EmbeddedBrokerOptions fromConfig(String owner, Config config) {
@@ -108,18 +105,9 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
                 + "written would be missing, and nobody sends it again.");
         }
 
-        AddressSettings addressSettings = AddressSettings.read(reader);
-        if (addressSettings.maxSizeBytes() < 1) {
-            // Artemis takes -1 for an address without a limit, whose memory nothing bounds
-            throw new IllegalArgumentException(owner + ": "
-                + AddressSettings.MAX_SIZE_BYTES_PATH + " must be at least 1, but was " + addressSettings.maxSizeBytes()
-                + " (broker " + SERVER_ID + "=" + serverId + "). An address holds messages in memory up to this limit "
-                + "and pages the rest to disk; without a limit its memory is not bounded.");
-        }
-
         return new EmbeddedBrokerOptions(serverId, reader.requiredString(USERNAME), reader.requiredString(PASSWORD),
             network, persistenceEnabled, dataDirectory, dataDirectoryLockTimeoutMs, forceWritesToDisk,
-            reader.requiredInt(MAX_DISK_USAGE), journalRetention, addressSettings);
+            reader.requiredInt(MAX_DISK_USAGE), journalRetention);
     }
 
     /**
@@ -170,40 +158,6 @@ record EmbeddedBrokerOptions(int serverId, String username, String password, Net
             }
             return new JournalRetention(block.requiredString(DIRECTORY), block.requiredInt(PERIOD_DAYS),
                 block.requiredLong(MAX_BYTES));
-        }
-    }
-
-    /**
-     * The settings every address of a broker starts with: the {@code address-settings} block. A
-     * queue or topic may replace them for its own address.
-     *
-     * @param redeliveryDelayMs the milliseconds before a message that was not acknowledged is
-     *                          delivered again
-     * @param redeliveryMultiplier the factor the delay grows by with every further delivery
-     * @param maxRedeliveryDelayMs the milliseconds the delay grows to at most
-     * @param maxSizeBytes the bytes of messages an address holds in memory before it pages to
-     *                     disk; at least 1, since an address without a limit is rejected
-     * @param pageSizeBytes the bytes of one page file
-     */
-    record AddressSettings(long redeliveryDelayMs, double redeliveryMultiplier, long maxRedeliveryDelayMs,
-                           long maxSizeBytes, int pageSizeBytes) {
-
-        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String REDELIVERY_DELAY_MS = KEYS.add("redelivery-delay-ms");
-        private static final String REDELIVERY_MULTIPLIER = KEYS.add("redelivery-multiplier");
-        private static final String MAX_REDELIVERY_DELAY_MS = KEYS.add("max-redelivery-delay-ms");
-        private static final String MAX_SIZE_BYTES = KEYS.add("max-size-bytes");
-        private static final String PAGE_SIZE_BYTES = KEYS.add("page-size-bytes");
-        private static final String MAX_SIZE_BYTES_PATH = ADDRESS_SETTINGS + "." + MAX_SIZE_BYTES;
-
-        private static AddressSettings read(ConfigReader reader) {
-            ConfigReader block = reader.block(ADDRESS_SETTINGS, KEYS);
-            return new AddressSettings(
-                block.requiredLong(REDELIVERY_DELAY_MS),
-                block.requiredDouble(REDELIVERY_MULTIPLIER),
-                block.requiredLong(MAX_REDELIVERY_DELAY_MS),
-                block.requiredLong(MAX_SIZE_BYTES),
-                block.requiredInt(PAGE_SIZE_BYTES));
         }
     }
 }

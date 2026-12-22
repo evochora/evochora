@@ -41,6 +41,12 @@ import com.typesafe.config.Config;
  * Messages are sent as persistent. A broker that keeps a journal holds each of them across a
  * restart until every consumer group has acknowledged it.
  * <p>
+ * <strong>Rules of the topic's address:</strong> the resource sets them at the broker for the address
+ * of each run, before the first message is sent there. The address holds messages in memory up to
+ * {@code max-size-bytes} and pages the rest to disk, so that a writer never waits for the consumers.
+ * A message that is not acknowledged is delivered again after a delay, which lets later messages
+ * pass it: a topic keeps no order.
+ * <p>
  * <strong>Connections:</strong> every writer and every reader has a connection of its own with
  * a session it keeps: a writer for sending, a reader with {@code INDIVIDUAL_ACKNOWLEDGE} for its
  * durable subscription. What the resource asks its broker goes over the connection of its
@@ -72,6 +78,16 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private final int serverId;
     private final String baseTopicName;
     private final int claimTimeoutSeconds;
+
+    /** The rules of the topic's address at the broker, as the options give them. */
+    private final long redeliveryDelayMs;
+    private final double redeliveryMultiplier;
+    private final long maxRedeliveryDelayMs;
+    private final long maxSizeBytes;
+    private final int pageSizeBytes;
+
+    /** The bytes of paged messages the queue of one consumer group reads back into memory at a time. */
+    private final int readBackLimitBytes;
 
     // The connections to the broker, of which every writer, reader and the management access opens its own
     private final BrokerConnections connections;
@@ -114,6 +130,12 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         this.baseTopicName = topicOptions.topicName();
         this.effectiveTopicName = this.baseTopicName; // Default to base name until runId is set
         this.claimTimeoutSeconds = topicOptions.claimTimeoutSeconds();
+        this.redeliveryDelayMs = topicOptions.redeliveryDelayMs();
+        this.redeliveryMultiplier = topicOptions.redeliveryMultiplier();
+        this.maxRedeliveryDelayMs = topicOptions.maxRedeliveryDelayMs();
+        this.maxSizeBytes = topicOptions.maxSizeBytes();
+        this.pageSizeBytes = topicOptions.pageSizeBytes();
+        this.readBackLimitBytes = 2 * pageSizeBytes;
 
         // For a vm://N URL the broker runs in this process, so a missing one is always a
         // misconfiguration or a wrong startup order: the broker process has to start before the
@@ -309,6 +331,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             String runTopicName = this.baseTopicName + "_" + simulationRunId.trim();
             while (true) {
                 try {
+                    configureTopicAddressSettings(runTopicName);
                     storeMessagesSentBeforeTheFirstConsumerGroup(runTopicName);
                     disturbance.attemptSucceeded();
                     break;
@@ -336,32 +359,50 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * broker runs in this JVM; a topic on the broker of another node reports nothing. The broker
      * holds messages of the topic's address in memory up to the address's limit, and pages the
      * rest to disk; each consumer group's queue reads paged messages back up to the read-back
-     * limit. Both limits are the ones the running broker has in force for the address, and the
-     * consumer groups are those of this node's readers of the topic.
+     * limit. Both limits are the ones this resource sets for the address, and the consumer groups
+     * are those of this node's readers of the topic.
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
         if (serverId < 0) {
             return List.of();
         }
-        EmbeddedBrokerRegistry.AddressMemoryLimits limits =
-            EmbeddedBrokerRegistry.addressMemoryLimits(serverId, effectiveTopicName);
         long consumerGroups = readerDelegates.stream()
             .map(ArtemisTopicReaderDelegate::getConsumerGroup)
             .distinct()
             .count();
-        long estimatedBytes = Math.addExact(limits.maxSizeBytes(),
-            Math.multiplyExact(consumerGroups, limits.maxReadPageBytes()));
+        long estimatedBytes = Math.addExact(maxSizeBytes,
+            Math.multiplyExact(consumerGroups, readBackLimitBytes));
 
         return List.of(new MemoryEstimate(
             getResourceName(),
             estimatedBytes,
             String.format("address limit %s + %d consumer %s x read-back limit %s",
-                SimulationParameters.formatBytes(limits.maxSizeBytes()), consumerGroups,
+                SimulationParameters.formatBytes(maxSizeBytes), consumerGroups,
                 consumerGroups == 1 ? "group" : "groups",
-                SimulationParameters.formatBytes(limits.maxReadPageBytes())),
+                SimulationParameters.formatBytes(readBackLimitBytes)),
             MemoryEstimate.Category.TOPIC
         ));
+    }
+
+    /**
+     * Sets the rules the broker applies to the topic's address, before anything creates the address.
+     *
+     * @param topicName the name of the topic at the broker
+     * @throws BrokerManagementException if the broker rejects the rules or cannot be asked
+     */
+    private void configureTopicAddressSettings(String topicName) {
+        broker.setAddressSettings(topicName, "{\"addressFullMessagePolicy\":\"PAGE\"" // a writer never waits
+            + ",\"maxSizeBytes\":" + maxSizeBytes
+            + ",\"pageSizeBytes\":" + pageSizeBytes
+            + ",\"maxReadPageBytes\":" + readBackLimitBytes
+            + ",\"redeliveryDelay\":" + redeliveryDelayMs
+            + ",\"redeliveryMultiplier\":" + redeliveryMultiplier
+            + ",\"maxRedeliveryDelay\":" + maxRedeliveryDelayMs + "}");
+
+        log.debug("Address settings configured: topic '{}' (PAGE, max-size-bytes={}, page-size-bytes={}, "
+            + "redelivery=[delay={}ms, multiplier={}, maxDelay={}ms])", topicName, maxSizeBytes, pageSizeBytes,
+            redeliveryDelayMs, redeliveryMultiplier, maxRedeliveryDelayMs);
     }
 
     // =========================================================================

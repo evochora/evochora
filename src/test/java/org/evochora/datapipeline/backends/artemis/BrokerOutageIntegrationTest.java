@@ -124,13 +124,6 @@ class BrokerOutageIntegrationTest {
                 max-bytes = 0
             }
             max-disk-usage = -1
-            address-settings {
-                redelivery-delay-ms = 0
-                redelivery-multiplier = 1.0
-                max-redelivery-delay-ms = 0
-                max-size-bytes = 20971520
-                page-size-bytes = 1048576
-            }
             """.formatted(SERVER_ID, port, directory, directory));
         EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
         brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=20";
@@ -749,6 +742,11 @@ class BrokerOutageIntegrationTest {
             password = "secret"
             claim-timeout = 300
             consumer-window-size = 0
+            redelivery-delay-ms = 0
+            redelivery-multiplier = 1.0
+            max-redelivery-delay-ms = 0
+            max-size-bytes = 20971520
+            page-size-bytes = 1048576
             metrics-window-seconds = 30
             """).withFallback(ConfigFactory.parseMap(Map.of("broker-url", brokerUrl, "topic-name", name))));
         resources.add(topic);

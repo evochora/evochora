@@ -82,13 +82,6 @@ class BrokerConnectionsTest {
                 enabled = false
             }
             max-disk-usage = -1
-            address-settings {
-                redelivery-delay-ms = 0
-                redelivery-multiplier = 1.0
-                max-redelivery-delay-ms = 0
-                max-size-bytes = 20971520
-                page-size-bytes = 1048576
-            }
             """.formatted(SERVER_ID, port, dataDirectory.toString().replace("\\", "/")));
         EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
         brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=20";

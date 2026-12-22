@@ -13,7 +13,6 @@ import org.apache.activemq.artemis.core.config.impl.SecurityConfiguration;
 import org.apache.activemq.artemis.core.remoting.impl.invm.InVMAcceptorFactory;
 import org.apache.activemq.artemis.core.remoting.impl.invm.TransportConstants;
 import org.apache.activemq.artemis.core.security.Role;
-import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.apache.activemq.artemis.spi.core.security.ActiveMQJAASSecurityManager;
 import org.apache.activemq.artemis.spi.core.security.jaas.InVMLoginModule;
@@ -54,7 +53,7 @@ final class EmbeddedBrokerConfiguration {
         configureSecurity(artemisConfig);
         configureDiskUsage(options, artemisConfig);
         configureJournalRetention(options, artemisConfig);
-        configureAddressSettings(options.addressSettings(), artemisConfig);
+        configureAddressSettings(artemisConfig);
         return artemisConfig;
     }
 
@@ -192,28 +191,17 @@ final class EmbeddedBrokerConfiguration {
             retention.maxBytes() == 0 ? "unlimited" : retention.maxBytes());
     }
 
-    private static void configureAddressSettings(EmbeddedBrokerOptions.AddressSettings options,
-                                                 Configuration artemisConfig) {
-        AddressSettings addressSettings = new AddressSettings();
-
-        addressSettings.setRedeliveryDelay(options.redeliveryDelayMs());
-        addressSettings.setRedeliveryMultiplier(options.redeliveryMultiplier());
-        addressSettings.setMaxRedeliveryDelay(options.maxRedeliveryDelayMs());
+    /**
+     * Sets the one rule that holds for every address of a broker. A queue or a topic sets the others
+     * for its own address.
+     *
+     * @param artemisConfig the Artemis configuration to modify
+     */
+    private static void configureAddressSettings(Configuration artemisConfig) {
         // A message leaves the broker only when a consumer acknowledges it. Artemis would by
         // itself give a message up after some deliveries and, with no queue bound to a dead
         // letter address, delete it; a queue or topic of the pipeline promises its consumers
         // redelivery until they acknowledge. Whether to give a message up is theirs to decide.
-        addressSettings.setMaxDeliveryAttempts(NEVER_GIVE_UP);
-
-        // PAGE policy for topics (queues override per-address)
-        addressSettings.setAddressFullMessagePolicy(AddressFullMessagePolicy.PAGE);
-
-        addressSettings.setMaxSizeBytes(options.maxSizeBytes());
-        addressSettings.setPageSizeBytes(options.pageSizeBytes());
-
-        artemisConfig.addAddressSetting("#", addressSettings);
-
-        log.debug("Artemis address settings: redelivery=[delay={}ms, multiplier={}, maxDelay={}ms]",
-            options.redeliveryDelayMs(), options.redeliveryMultiplier(), options.maxRedeliveryDelayMs());
+        artemisConfig.addAddressSetting("#", new AddressSettings().setMaxDeliveryAttempts(NEVER_GIVE_UP));
     }
 }

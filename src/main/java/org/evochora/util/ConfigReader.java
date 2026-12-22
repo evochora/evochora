@@ -163,6 +163,27 @@ public final class ConfigReader {
     }
 
     /**
+     * Reads a required int setting that has a lower and an upper bound.
+     *
+     * @param key the key of the setting
+     * @param min the smallest value the setting may have
+     * @param max the greatest value the setting may have
+     * @return the value of the setting
+     * @throws IllegalArgumentException if the setting is missing, smaller than {@code min} or greater
+     *                                  than {@code max}; the message names the component, the setting
+     *                                  and, for a value out of bounds, the bound and the value
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not an int
+     */
+    public int requiredInt(String key, int min, int max) {
+        int value = requiredInt(key, min);
+        if (value > max) {
+            throw new IllegalArgumentException(
+                owner + ": setting '" + pathOf(key) + "' must be at most " + max + ", but was " + value);
+        }
+        return value;
+    }
+
+    /**
      * Reads a required long setting.
      *
      * @param key the key of the setting
@@ -177,6 +198,26 @@ public final class ConfigReader {
     }
 
     /**
+     * Reads a required long setting that has a lower bound.
+     *
+     * @param key the key of the setting
+     * @param min the smallest value the setting may have
+     * @return the value of the setting
+     * @throws IllegalArgumentException if the setting is missing or smaller than {@code min}; the
+     *                                  message names the component, the setting and, for a value
+     *                                  that is too small, the bound and the value
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a long
+     */
+    public long requiredLong(String key, long min) {
+        long value = requiredLong(key);
+        if (value < min) {
+            throw new IllegalArgumentException(
+                owner + ": setting '" + pathOf(key) + "' must be at least " + min + ", but was " + value);
+        }
+        return value;
+    }
+
+    /**
      * Reads a required double setting.
      *
      * @param key the key of the setting
@@ -188,6 +229,26 @@ public final class ConfigReader {
     public double requiredDouble(String key) {
         require(key);
         return config.getDouble(key);
+    }
+
+    /**
+     * Reads a required double setting that has a lower bound, which is a whole number.
+     *
+     * @param key the key of the setting
+     * @param min the smallest value the setting may have
+     * @return the value of the setting
+     * @throws IllegalArgumentException if the setting is missing or smaller than {@code min}; the
+     *                                  message names the component, the setting and, for a value
+     *                                  that is too small, the bound and the value
+     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a number
+     */
+    public double requiredDouble(String key, int min) {
+        double value = requiredDouble(key);
+        if (value < min) {
+            throw new IllegalArgumentException(
+                owner + ": setting '" + pathOf(key) + "' must be at least " + min + ", but was " + value);
+        }
+        return value;
     }
 
     /**

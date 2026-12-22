@@ -147,13 +147,6 @@ class ArtemisQueueResourceTest {
                 enabled = false
             }
             max-disk-usage = -1
-            address-settings {
-                redelivery-delay-ms = 100
-                redelivery-multiplier = 1.0
-                max-redelivery-delay-ms = 100
-                max-size-bytes = 20971520
-                page-size-bytes = 104857600
-            }
             """.formatted(networkPort, configPath));
         EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
@@ -271,6 +264,26 @@ class ArtemisQueueResourceTest {
             try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
                 assertThat(batch.size()).isEqualTo(1);
                 assertThat(batch.iterator().next().getTickStart()).isEqualTo(i * 1000);
+                batch.commit();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A batch that is handed back comes again before the messages sent after it")
+    void aBatchHandedBackComesAgainBeforeTheMessagesSentAfterIt() throws Exception {
+        queue = newQueue("test-order-after-rollback", baseConfig);
+        producerOf(queue).put(BatchInfo.newBuilder().setTickStart(1).build());
+        producerOf(queue).put(BatchInfo.newBuilder().setTickStart(2).build());
+
+        try (StreamingBatch<BatchInfo> failing = reader().receiveBatch(2, 5, TimeUnit.SECONDS)) {
+            assertThat(failing.size()).isEqualTo(2);
+            producerOf(queue).put(BatchInfo.newBuilder().setTickStart(3).build());
+        }
+
+        for (long expected = 1; expected <= 3; expected++) {
+            try (StreamingBatch<BatchInfo> batch = reader().receiveBatch(1, 5, TimeUnit.SECONDS)) {
+                assertThat(ticksOf(batch)).containsExactly(expected);
                 batch.commit();
             }
         }

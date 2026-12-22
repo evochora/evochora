@@ -128,6 +128,8 @@ public class TopicCleaner {
                             }
                             // Then delete the address itself via management control
                             server.getActiveMQServerControl().deleteAddress(addressName);
+                            // The rules of the address are kept apart from it and outlast it
+                            server.getActiveMQServerControl().removeAddressSettings(addressName);
                             out.printf("  %s DELETE %s (deleted)%n", "\u2717", addressName);
                             deleteCount++;
                         } catch (Exception e) {

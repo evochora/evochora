@@ -66,6 +66,9 @@ import com.typesafe.config.Config;
  * breaks ends its turn with it. The consumers process their batches after they have left, in
  * parallel.
  * <p>
+ * <strong>Order:</strong> a batch that is closed without a commit goes back to its place in the
+ * queue at once, and is therefore delivered again before the messages sent after it.
+ * <p>
  * <strong>Dual-Mode Deployment:</strong> The broker is reached either in the same process,
  * over the in-VM transport ({@code vm://<serverId>}), or on another machine over TCP
  * ({@code tcp://host:port}).
@@ -225,6 +228,9 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      * ({@code max-size-bytes}), enforced natively via Artemis producer credits.
      * <p>
      * The queue is exclusive, so that only one consumer takes messages at a time.
+     * <p>
+     * A batch that is handed back is not held back for a while: the broker puts it in its place
+     * again, before the messages sent after it, so that the queue keeps its order.
      */
     private void configureQueueAddressSettings() {
         // Artemis rejects settings whose page size is not below the size limit, and assumes its
@@ -235,6 +241,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             + ",\"maxSizeMessages\":-1"       // no limit by message count, the byte size alone counts
             + ",\"defaultMaxConsumers\":-1"   // any number of consumers
             + ",\"defaultExclusiveQueue\":true" // the broker gives messages to one consumer at a time
+            + ",\"redeliveryDelay\":0"         // a message handed back comes before those sent after it
             + ",\"pageSizeBytes\":" + pageSizeBytes + "}");
 
         log.debug("Address settings configured: data queue '{}' (BLOCK, max-size-bytes={})",

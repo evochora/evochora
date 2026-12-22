@@ -3,7 +3,6 @@ package org.evochora.datapipeline.backends.artemis;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.apache.activemq.artemis.core.config.Configuration;
-import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -34,13 +33,6 @@ class EmbeddedBrokerConfigurationTest {
             enabled = false
         }
         max-disk-usage = -1
-        address-settings {
-            redelivery-delay-ms = 100
-            redelivery-multiplier = 2.0
-            max-redelivery-delay-ms = 5000
-            max-size-bytes = 20971520
-            page-size-bytes = 1048576
-        }
         """);
 
     private static Configuration configurationWith(String overrides) throws Exception {
@@ -94,15 +86,13 @@ class EmbeddedBrokerConfigurationTest {
     }
 
     @Test
-    @DisplayName("Every address starts with the options' redelivery settings, and no message is ever given up")
+    @DisplayName("The broker gives no message up at any address, and leaves the other rules to whoever owns the address")
     void everyAddressNeverGivesAMessageUp() throws Exception {
         AddressSettings settings = configurationWith("").getAddressSettings().get("#");
 
         assertThat(settings.getMaxDeliveryAttempts()).describedAs("0 stands for no limit").isZero();
-        assertThat(settings.getRedeliveryDelay()).isEqualTo(100);
-        assertThat(settings.getRedeliveryMultiplier()).isEqualTo(2.0);
-        assertThat(settings.getMaxRedeliveryDelay()).isEqualTo(5000);
-        assertThat(settings.getAddressFullMessagePolicy()).isEqualTo(AddressFullMessagePolicy.PAGE);
+        assertThat(settings).describedAs("nothing else is set")
+            .isEqualTo(new AddressSettings().setMaxDeliveryAttempts(0));
     }
 
     @Test

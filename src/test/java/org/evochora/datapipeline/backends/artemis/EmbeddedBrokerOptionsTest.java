@@ -45,13 +45,6 @@ class EmbeddedBrokerOptionsTest {
             period-days = 7
             max-bytes = 5000000000
         }
-        address-settings {
-            redelivery-delay-ms = 5000
-            redelivery-multiplier = 2.0
-            max-redelivery-delay-ms = 300000
-            max-size-bytes = 20971520
-            page-size-bytes = 104857600
-        }
         """);
 
     @Test
@@ -66,8 +59,6 @@ class EmbeddedBrokerOptionsTest {
         assertThat(options.maxDiskUsage()).isEqualTo(90);
         assertThat(options.journalRetention())
             .isEqualTo(new EmbeddedBrokerOptions.JournalRetention("/data/topic/history", 7, 5_000_000_000L));
-        assertThat(options.addressSettings())
-            .isEqualTo(new EmbeddedBrokerOptions.AddressSettings(5000, 2.0, 300000, 20971520, 104857600));
     }
 
     @ParameterizedTest
@@ -76,10 +67,7 @@ class EmbeddedBrokerOptionsTest {
         "persistence-enabled", "data-directory", "data-directory-lock-timeout-ms", "force-writes-to-disk",
         "max-disk-usage",
         "journal-retention.enabled", "journal-retention.directory", "journal-retention.period-days",
-        "journal-retention.max-bytes",
-        "address-settings.redelivery-delay-ms", "address-settings.redelivery-multiplier",
-        "address-settings.max-redelivery-delay-ms",
-        "address-settings.max-size-bytes", "address-settings.page-size-bytes"})
+        "journal-retention.max-bytes"})
     void aMissingOptionFailsNamingTheBrokerAndTheOption(String option) {
         assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(OWNER, COMPLETE.withoutPath(option)))
             .isInstanceOf(IllegalArgumentException.class)
@@ -145,18 +133,6 @@ class EmbeddedBrokerOptionsTest {
             .withValue("force-writes-to-disk", ConfigFactory.parseString("v = false").getValue("v"));
 
         assertThat(EmbeddedBrokerOptions.fromConfig(OWNER, notForcing).forceWritesToDisk()).isFalse();
-    }
-
-    /** An address without a limit, which Artemis takes -1 for, could hold any amount of memory. */
-    @Test
-    void anAddressWithoutALimitIsRejected() {
-        Config unlimited = COMPLETE
-            .withValue("address-settings.max-size-bytes", ConfigFactory.parseString("v = -1").getValue("v"));
-
-        assertThatThrownBy(() -> EmbeddedBrokerOptions.fromConfig(OWNER, unlimited))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("address-settings.max-size-bytes must be at least 1")
-            .hasMessageContaining("server-id=4");
     }
 
     @Test
