@@ -129,7 +129,7 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
     /** The highest stage the foreign search examines: the neighbour masks reach this far. */
     private static final int MAX_FOREIGN_STAGE = 3;
 
-    private static final Set<String> OPTION_KEYS = Set.of("tolerance", "selectionSpread",
+    private static final Set<String> SETTING_KEYS = Set.of("tolerance", "selectionSpread",
             "foreignReach", "foreignReachDeductionPerBit", "namespaceFlipRate", "namespaceBits");
 
     private static final int VALUE_BITS = Config.VALUE_BITS;
@@ -168,20 +168,20 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
     }
 
     /**
-     * Creates a strategy from its configuration block. Every option is optional; a key the strategy
-     * does not know is rejected, so that a setting never goes unnoticed.
+     * Creates a strategy from its configuration block. Every setting is optional; a key the
+     * strategy does not know is rejected, so that a setting never goes unnoticed.
      *
-     * @param options The {@code options} of the {@code label-matching} block
-     * @throws IllegalArgumentException if an option is unknown or outside its range
+     * @param settings The {@code settings} of the {@code label-matching} block
+     * @throws IllegalArgumentException if a setting is unknown or outside its range
      */
-    public HammingLabelMatchingStrategy(com.typesafe.config.Config options) {
+    public HammingLabelMatchingStrategy(com.typesafe.config.Config settings) {
         this(
-            intOption(requireKnownKeys(options), "tolerance", DEFAULT_TOLERANCE),
-            intOption(options, "selectionSpread", DEFAULT_SELECTION_SPREAD),
-            intOption(options, "foreignReach", DEFAULT_FOREIGN_REACH),
-            intOption(options, "foreignReachDeductionPerBit", DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT),
-            options.hasPath("namespaceFlipRate") ? options.getDouble("namespaceFlipRate") : DEFAULT_NAMESPACE_FLIP_RATE,
-            intOption(options, "namespaceBits", DEFAULT_NAMESPACE_BITS)
+            intSetting(requireKnownKeys(settings), "tolerance", DEFAULT_TOLERANCE),
+            intSetting(settings, "selectionSpread", DEFAULT_SELECTION_SPREAD),
+            intSetting(settings, "foreignReach", DEFAULT_FOREIGN_REACH),
+            intSetting(settings, "foreignReachDeductionPerBit", DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT),
+            settings.hasPath("namespaceFlipRate") ? settings.getDouble("namespaceFlipRate") : DEFAULT_NAMESPACE_FLIP_RATE,
+            intSetting(settings, "namespaceBits", DEFAULT_NAMESPACE_BITS)
         );
     }
 
@@ -225,25 +225,25 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
         return deductionPerBit == 0 ? last : Math.min(last, foreignReach / deductionPerBit);
     }
 
-    private static com.typesafe.config.Config requireKnownKeys(com.typesafe.config.Config options) {
-        for (String key : options.root().keySet()) {
-            if (!OPTION_KEYS.contains(key)) {
-                throw new IllegalArgumentException("Unknown label-matching option '" + key + "'. Known options: "
-                        + String.join(", ", OPTION_KEYS.stream().sorted().toList())
+    private static com.typesafe.config.Config requireKnownKeys(com.typesafe.config.Config settings) {
+        for (String key : settings.root().keySet()) {
+            if (!SETTING_KEYS.contains(key)) {
+                throw new IllegalArgumentException("Unknown label-matching setting '" + key + "'. Known settings: "
+                        + String.join(", ", SETTING_KEYS.stream().sorted().toList())
                         + ". 'foreignPenalty' and 'hammingWeight' are replaced by 'foreignReach' and"
                         + " 'foreignReachDeductionPerBit'.");
             }
         }
-        return options;
+        return settings;
     }
 
-    private static int intOption(com.typesafe.config.Config options, String key, int defaultValue) {
-        return options.hasPath(key) ? options.getInt(key) : defaultValue;
+    private static int intSetting(com.typesafe.config.Config settings, String key, int defaultValue) {
+        return settings.hasPath(key) ? settings.getInt(key) : defaultValue;
     }
 
-    private static void require(boolean holds, String option, Object value, String range) {
+    private static void require(boolean holds, String setting, Object value, String range) {
         if (!holds) {
-            throw new IllegalArgumentException("label-matching option '" + option + "' is " + value
+            throw new IllegalArgumentException("label-matching setting '" + setting + "' is " + value
                     + " but must be " + range);
         }
     }

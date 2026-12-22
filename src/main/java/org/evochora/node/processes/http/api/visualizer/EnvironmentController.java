@@ -131,7 +131,7 @@ public class EnvironmentController extends VisualizerBaseController {
     /**
      * Constructs a new EnvironmentController with chunk caching.
      * <p>
-     * Cache configuration is read from options:
+     * Cache configuration is read from settings:
      * <ul>
      *   <li>{@code chunk-cache.expire-after-access} - Expiration time in seconds (default: 300)</li>
      * </ul>
@@ -143,13 +143,13 @@ public class EnvironmentController extends VisualizerBaseController {
      * cost another chunk of heap, which is one of the largest objects this process handles.
      *
      * @param registry The central service registry for accessing shared services.
-     * @param options  The HOCON configuration specific to this controller instance.
+     * @param settings The HOCON configuration specific to this controller instance.
      */
-    public EnvironmentController(final org.evochora.node.spi.ServiceRegistry registry, final Config options) {
-        super(registry, options);
+    public EnvironmentController(final org.evochora.node.spi.ServiceRegistry registry, final Config settings) {
+        super(registry, settings);
 
-        int expireAfterAccessSeconds = options.hasPath("chunk-cache.expire-after-access") 
-            ? options.getInt("chunk-cache.expire-after-access") 
+        int expireAfterAccessSeconds = settings.hasPath("chunk-cache.expire-after-access") 
+            ? settings.getInt("chunk-cache.expire-after-access") 
             : 300;
 
         // Statistics are not recorded: nothing reads them, and Caffeine keeps counters for them.
@@ -278,7 +278,7 @@ public class EnvironmentController extends VisualizerBaseController {
             tickNumber, runId, region, minimapSize);
         
         // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "environment");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "environment");
         
         // Generate ETag from everything that selects the response body
         final String etag = "\"" + runId + "_" + tickNumber
@@ -434,7 +434,7 @@ public class EnvironmentController extends VisualizerBaseController {
         LOGGER.debug("Retrieving organism body: tick={}, organismId={}, runId={}",
             tickNumber, organismId, runId);
 
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "environment");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "environment");
         final String etag = "\"" + runId + "_" + tickNumber + "_" + organismId + "\"";
         if (applyCacheHeaders(ctx, cacheConfig, etag)) {
             return;
@@ -899,7 +899,7 @@ public class EnvironmentController extends VisualizerBaseController {
         LOGGER.debug("Retrieving recorded ticks: runId={}", runId);
 
         // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "ticks");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "ticks");
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             // How far the index has come, from one aggregate query: it carries the ETag and it

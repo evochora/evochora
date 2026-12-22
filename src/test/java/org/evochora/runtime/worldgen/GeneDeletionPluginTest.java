@@ -60,7 +60,7 @@ class GeneDeletionPluginTest {
         String thermoConfigStr = """
             default {
               className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-              options {
+              settings {
                 base-energy = 1
                 base-entropy = 1
               }
@@ -819,20 +819,20 @@ class GeneDeletionPluginTest {
     @Test
     void aConfigurationWithoutTheMinimumIsRejected() {
         IRandomProvider rng = new SeededRandomProvider(42L);
-        com.typesafe.config.Config options = ConfigFactory.parseMap(
+        com.typesafe.config.Config settings = ConfigFactory.parseMap(
                 Map.of("deletionRate", 0.01, "countExponent", 2.0));
 
-        assertThatThrownBy(() -> new GeneDeletionPlugin(rng, options))
+        assertThatThrownBy(() -> new GeneDeletionPlugin(rng, settings))
                 .hasMessageContaining("minLabelCount");
     }
 
     @Test
     void aMinimumBelowOneIsRejected() {
         IRandomProvider rng = new SeededRandomProvider(42L);
-        com.typesafe.config.Config options = ConfigFactory.parseMap(
+        com.typesafe.config.Config settings = ConfigFactory.parseMap(
                 Map.of("deletionRate", 0.01, "countExponent", 2.0, "minLabelCount", 0));
 
-        assertThatThrownBy(() -> new GeneDeletionPlugin(rng, options))
+        assertThatThrownBy(() -> new GeneDeletionPlugin(rng, settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("minLabelCount");
     }

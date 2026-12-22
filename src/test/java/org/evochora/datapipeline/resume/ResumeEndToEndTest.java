@@ -87,7 +87,7 @@ class ResumeEndToEndTest {
         Files.copy(sourceProgram, programFile, StandardCopyOption.REPLACE_EXISTING);
 
         // Create storage resource
-        Config storageConfig = FileSystemStorageConfigs.options(storageDir);
+        Config storageConfig = FileSystemStorageConfigs.settings(storageDir);
         storage = new FileSystemStorageResource("test-storage", storageConfig);
     }
 
@@ -257,8 +257,8 @@ class ResumeEndToEndTest {
         resources.put("tickData", List.of(tickQueue));
         resources.put("metadataOutput", List.of(metadataQueue));
 
-        Config options = createEngineConfig(false, null);
-        return new SimulationEngine("test-engine", options, resources);
+        Config settings = createEngineConfig(false, null);
+        return new SimulationEngine("test-engine", settings, resources);
     }
 
     private SimulationEngine createResumeEngine(
@@ -271,8 +271,8 @@ class ResumeEndToEndTest {
         resources.put("metadataOutput", List.of(metadataQueue));
         resources.put("resumeStorage", List.of(storage));
 
-        Config options = createEngineConfig(true, runId);
-        return new SimulationEngine("resume-engine", options, resources);
+        Config settings = createEngineConfig(true, runId);
+        return new SimulationEngine("resume-engine", settings, resources);
     }
 
     private Config createEngineConfig(boolean isResume, String runId) {
@@ -314,7 +314,7 @@ class ResumeEndToEndTest {
                 thermodynamics {
                     default {
                         className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-                        options {
+                        settings {
                             base-energy = 1
                             base-entropy = 1
                         }

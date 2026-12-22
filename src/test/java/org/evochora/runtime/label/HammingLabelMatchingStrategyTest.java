@@ -427,7 +427,7 @@ class HammingLabelMatchingStrategyTest {
     // ==================== Configuration ====================
 
     @Test
-    void readsEveryOptionFromItsConfiguration() {
+    void readsEverySettingFromItsConfiguration() {
         HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy(ConfigFactory.parseString(
                 "tolerance = 3, selectionSpread = 7, foreignReach = -1, foreignReachDeductionPerBit = 9,"
                         + " namespaceFlipRate = 0.25, namespaceBits = 12"));
@@ -451,7 +451,7 @@ class HammingLabelMatchingStrategyTest {
     }
 
     @Test
-    void rejectsAnOptionItDoesNotKnowAndNamesTheReplacements() {
+    void rejectsAnSettingItDoesNotKnowAndNamesTheReplacements() {
         assertThatThrownBy(() -> new HammingLabelMatchingStrategy(ConfigFactory.parseString("foreignPenalty = 100")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("foreignPenalty")

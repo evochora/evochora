@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Makes the H2 servers of a node listen where the option {@code database.reachable-from-network}
+ * Makes the H2 servers of a node listen where the setting {@code database.reachable-from-network}
  * of each of them says.
  * <p>
  * Left to itself, H2 opens the port of a server on every network address of the computer and
@@ -45,7 +45,7 @@ final class H2ServerNetwork {
      * @param server               the name of the server, for the messages
      * @param reachableFromNetwork whether the database of the server may be reached from other
      *                             computers
-     * @param allowsOthers         whether the server's own option lets other computers connect
+     * @param allowsOthers         whether the server's own setting lets other computers connect
      */
     static void apply(final String server, final boolean reachableFromNetwork, final boolean allowsOthers) {
         if (reachableFromNetwork) {

@@ -19,21 +19,21 @@ public abstract class AbstractController implements IController {
      */
     protected final ServiceRegistry registry;
     /**
-     * The {@code options} block of this controller's route entry, holding the settings that belong
+     * The {@code settings} block of this controller's route entry, holding the settings that belong
      * to this controller alone. A route declared without such a block gives an empty configuration,
      * so subclasses must treat every setting as absent unless they check for it or supply a
      * default.
      */
-    protected final Config options;
+    protected final Config settings;
 
     /**
      * Constructs a new AbstractController.
      *
      * @param registry The central service registry for accessing shared services.
-     * @param options  The HOCON configuration specific to this controller instance.
+     * @param settings The HOCON configuration specific to this controller instance.
      */
-    public AbstractController(final ServiceRegistry registry, final Config options) {
+    public AbstractController(final ServiceRegistry registry, final Config settings) {
         this.registry = registry;
-        this.options = options;
+        this.settings = settings;
     }
 }

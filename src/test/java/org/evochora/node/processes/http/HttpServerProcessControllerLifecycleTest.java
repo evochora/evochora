@@ -48,9 +48,9 @@ class HttpServerProcessControllerLifecycleTest {
          * Constructor the server calls for every controller route.
          *
          * @param registry Not used
-         * @param options  Not used
+         * @param settings Not used
          */
-        public RecordingController(final ServiceRegistry registry, final Config options) {
+        public RecordingController(final ServiceRegistry registry, final Config settings) {
             // Nothing to set up
         }
 
@@ -72,9 +72,9 @@ class HttpServerProcessControllerLifecycleTest {
          * Constructor the server calls; it always fails.
          *
          * @param registry Not used
-         * @param options  Not used
+         * @param settings Not used
          */
-        public FailingController(final ServiceRegistry registry, final Config options) {
+        public FailingController(final ServiceRegistry registry, final Config settings) {
             throw new IllegalStateException("cannot build the controller",
                 new IOException("test-induced root cause"));
         }
@@ -107,14 +107,14 @@ class HttpServerProcessControllerLifecycleTest {
         RecordingController.closed = 0;
         RecordingController.serverRunningAtClose = true;
         RecordingController.port = freePort();
-        final Config options = ConfigFactory.parseString(
+        final Config settings = ConfigFactory.parseString(
             "network { host = \"127.0.0.1\", port = " + RecordingController.port + " }\n"
             + "routes {\n"
             + "  test { \"$controller\" { className = \"" + RecordingController.class.getName() + "\" } }\n"
             + "  failing { \"$controller\" { className = \"" + FailingController.class.getName() + "\" } }\n"
             + "}");
         final HttpServerProcess process = new HttpServerProcess("http-test",
-            Map.of("serviceManager", mock(ServiceManager.class)), options);
+            Map.of("serviceManager", mock(ServiceManager.class)), settings);
 
         process.start();
         assertThat(RecordingController.closed).isZero();

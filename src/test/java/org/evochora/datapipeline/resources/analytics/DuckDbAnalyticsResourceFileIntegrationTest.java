@@ -45,9 +45,9 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     Path dir;
 
     private DuckDbAnalyticsResource open(Path file, Map<String, Object> more) {
-        Map<String, Object> options = AnalyticsStoreOptions.duckDb(file.toString(), dir.resolve("tmp"));
-        options.putAll(more);
-        return new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options));
+        Map<String, Object> settings = AnalyticsStoreSettings.duckDb(file.toString(), dir.resolve("tmp"));
+        settings.putAll(more);
+        return new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings));
     }
 
     private static TableDescription vitals() {
@@ -137,26 +137,26 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     }
 
     @Test
-    void aMissingOptionIsRefusedWithItsName() {
-        for (String option : List.of("database", "tempDirectory", "memoryLimit", "maxConcurrentReads", "threads",
+    void aMissingSettingIsRefusedWithItsName() {
+        for (String setting : List.of("database", "tempDirectory", "memoryLimit", "maxConcurrentReads", "threads",
                 "metricsWindowSeconds", "maxRetries", "retryBackoffMs")) {
-            Map<String, Object> options = AnalyticsStoreOptions.duckDb(dir.resolve("analytics.duckdb").toString(),
+            Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
                 dir.resolve("tmp"));
-            options.remove(option);
+            settings.remove(setting);
 
-            assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options)))
-                .as(option).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("analytics-store").hasMessageContaining(option);
+            assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
+                .as(setting).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("analytics-store").hasMessageContaining(setting);
         }
     }
 
     @Test
     void aRetryBackoffAboveTheLongestPauseIsRefused() {
-        Map<String, Object> options = AnalyticsStoreOptions.duckDb(dir.resolve("analytics.duckdb").toString(),
+        Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
             dir.resolve("tmp"));
-        options.put("retryBackoffMs", DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1);
+        settings.put("retryBackoffMs", DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1);
 
-        assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options)))
+        assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("analytics-store").hasMessageContaining("retryBackoffMs")
             .hasMessageContaining(String.valueOf(DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1))

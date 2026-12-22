@@ -33,7 +33,7 @@ import com.typesafe.config.Config;
  * <pre>
  * h2-tcp-server {
  *   className = "org.evochora.node.processes.h2.H2TcpServerProcess"
- *   options {
+ *   settings {
  *     tcp-port = 9092
  *     tcp-allow-others = false
  *     database {
@@ -58,8 +58,8 @@ import com.typesafe.config.Config;
 public class H2TcpServerProcess extends AbstractProcess {
     private static final Logger log = LoggerFactory.getLogger(H2TcpServerProcess.class);
 
-    /** The options of this process, read when it is built. */
-    private final H2TcpServerOptions serverOptions;
+    /** The settings of this process, read when it is built. */
+    private final H2TcpServerSettings serverSettings;
     private Server tcpServer;
 
     /**
@@ -67,14 +67,14 @@ public class H2TcpServerProcess extends AbstractProcess {
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param options The configuration for this process, as {@link H2TcpServerOptions} reads it.
-     * @throws ProcessStartException if an option is missing, unknown or of the wrong type, or
+     * @param settings The configuration for this process, as {@link H2TcpServerSettings} reads it.
+     * @throws ProcessStartException if a setting is missing, unknown or of the wrong type, or
      *                               {@code database.jdbc-url} is not the URL of an H2 database
-     *                               file; the message names the process and the option
+     *                               file; the message names the process and the setting
      */
-    public H2TcpServerProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
-        super(processName, dependencies, options);
-        this.serverOptions = readOptions(H2TcpServerOptions::fromConfig);
+    public H2TcpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
+        super(processName, dependencies, settings);
+        this.serverSettings = readSettings(H2TcpServerSettings::fromConfig);
     }
 
     /**
@@ -93,8 +93,8 @@ public class H2TcpServerProcess extends AbstractProcess {
             return;
         }
 
-        final int tcpPort = serverOptions.tcpPort();
-        final boolean tcpAllowOthers = serverOptions.tcpAllowOthers();
+        final int tcpPort = serverSettings.tcpPort();
+        final boolean tcpAllowOthers = serverSettings.tcpAllowOthers();
 
         // Build H2 TCP server arguments
         final List<String> args = new ArrayList<>();
@@ -104,13 +104,13 @@ public class H2TcpServerProcess extends AbstractProcess {
         if (tcpAllowOthers) {
             args.add("-tcpAllowOthers");
         }
-        H2ServerNetwork.apply("H2 TCP server", serverOptions.reachableFromNetwork(), tcpAllowOthers);
+        H2ServerNetwork.apply("H2 TCP server", serverSettings.reachableFromNetwork(), tcpAllowOthers);
 
         try {
             tcpServer = Server.createTcpServer(args.toArray(new String[0]));
             tcpServer.start();
 
-            String jdbcUrl = H2TcpServerOptions.H2_PREFIX + "tcp://localhost:" + tcpPort + "/" + serverOptions.databasePath();
+            String jdbcUrl = H2TcpServerSettings.H2_PREFIX + "tcp://localhost:" + tcpPort + "/" + serverSettings.databasePath();
             String accessInfo = tcpAllowOthers ? "remote allowed" : "localhost only";
             
             log.info("H2 TCP server: {} ({})", jdbcUrl, accessInfo);

@@ -36,7 +36,7 @@ import java.util.Map;
  * Key features:
  * <ul>
  *   <li>Loads generated OpenAPI specification from classpath</li>
- *   <li>Receives controller basePaths from HttpServerProcess via options</li>
+ *   <li>Receives controller basePaths from HttpServerProcess via settings</li>
  *   <li>Scans controller classes for @OpenApi annotations</li>
  *   <li>Combines relative paths with basePaths to create full paths</li>
  *   <li>Returns modified OpenAPI specification with correct paths</li>
@@ -59,10 +59,10 @@ public class OpenApiController extends AbstractController {
      * Constructs a new OpenApiController.
      *
      * @param registry The central service registry.
-     * @param options  The configuration for this controller (should include the routes config).
+     * @param settings The configuration for this controller (should include the routes config).
      */
-    public OpenApiController(final ServiceRegistry registry, final Config options) {
-        super(registry, options);
+    public OpenApiController(final ServiceRegistry registry, final Config settings) {
+        super(registry, settings);
     }
 
     @Override
@@ -368,9 +368,9 @@ public class OpenApiController extends AbstractController {
     }
 
     /**
-     * Extracts controller basePaths from the options.
+     * Extracts controller basePaths from the settings.
      * <p>
-     * HttpServerProcess injects basePaths under the "basePaths" key in options,
+     * HttpServerProcess injects basePaths under the "basePaths" key in settings,
      * where each controller class name maps to its basePath.
      *
      * @return Map from controller class name to basePath
@@ -379,20 +379,20 @@ public class OpenApiController extends AbstractController {
         final Map<String, String> controllerBasePaths = new HashMap<>();
 
         // HttpServerProcess injects basePaths under "basePaths" key
-        if (options.hasPath("basePaths")) {
+        if (settings.hasPath("basePaths")) {
             try {
-                final Config basePathsConfig = options.getConfig("basePaths");
+                final Config basePathsConfig = settings.getConfig("basePaths");
                 // ConfigFactory.parseMap() with dots in keys creates nested structure
                 // We need to recursively extract all string values
                 extractBasePathsRecursive(basePathsConfig.root(), "", controllerBasePaths);
             } catch (final Exception e) {
-                LOGGER.warn("OpenAPI: Failed to read basePaths from options: {}", e.getMessage());
+                LOGGER.warn("OpenAPI: Failed to read basePaths from settings: {}", e.getMessage());
             }
         } else {
-            LOGGER.warn("OpenAPI: No 'basePaths' key found in options! Available keys: {}", options.root().keySet());
+            LOGGER.warn("OpenAPI: No 'basePaths' key found in settings! Available keys: {}", settings.root().keySet());
         }
 
-        LOGGER.debug("OpenAPI: Extracted {} controller basePaths from options", controllerBasePaths.size());
+        LOGGER.debug("OpenAPI: Extracted {} controller basePaths from settings", controllerBasePaths.size());
         return controllerBasePaths;
     }
 

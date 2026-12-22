@@ -3,36 +3,36 @@ package org.evochora.datapipeline.backends.artemis;
 import com.typesafe.config.Config;
 
 /**
- * The read and checked options of one embedded broker, which carry them from
- * {@link EmbeddedBrokerRegistry#readOptions(String, Config)} to
+ * The read and checked settings of one embedded broker, which carry them from
+ * {@link EmbeddedBrokerRegistry#readSettings(String, Config)} to
  * {@link EmbeddedBrokerRegistry#ensureStarted(EmbeddedBrokerDefinition)}.
  * <p>
- * Reading and starting are two steps, so that whoever starts a broker finds a fault of its options
+ * Reading and starting are two steps, so that whoever starts a broker finds a fault of its settings
  * when it reads them, before anything is started. The definition offers its holder nothing but
- * that hand-over: what the options hold is the business of the registry.
+ * that hand-over: what the settings hold is the business of the registry.
  * <p>
  * <strong>Thread Safety:</strong> immutable.
  */
 public final class EmbeddedBrokerDefinition {
 
-    /** The options of the broker, as they were read. */
-    private final EmbeddedBrokerOptions options;
+    /** The settings of the broker, as they were read. */
+    private final EmbeddedBrokerSettings settings;
 
     /**
-     * Creates the definition of a broker from its read options.
+     * Creates the definition of a broker from its read settings.
      *
-     * @param options the options of the broker, as they were read
+     * @param settings the settings of the broker, as they were read
      */
-    EmbeddedBrokerDefinition(EmbeddedBrokerOptions options) {
-        this.options = options;
+    EmbeddedBrokerDefinition(EmbeddedBrokerSettings settings) {
+        this.settings = settings;
     }
 
     /**
-     * Returns the options of the broker.
+     * Returns the settings of the broker.
      *
-     * @return the options, as they were read
+     * @return the settings, as they were read
      */
-    EmbeddedBrokerOptions options() {
-        return options;
+    EmbeddedBrokerSettings settings() {
+        return settings;
     }
 }

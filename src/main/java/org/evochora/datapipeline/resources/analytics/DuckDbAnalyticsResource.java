@@ -77,7 +77,7 @@ import com.typesafe.config.Config;
  * differ only in case. The reading methods find a
  * run and a table by their exact names only.
  * <p>
- * <strong>Options.</strong> Every option has to be given; its value and its explanation stand
+ * <strong>Settings.</strong> Every setting has to be given; its value and its explanation stand
  * in {@code reference.conf}, and a missing one fails the store.
  * <ul>
  *   <li>{@code database}: the database as DuckDB names it, a file path or {@value #IN_MEMORY}.
@@ -178,26 +178,26 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
      * Opens the database and applies its settings.
      *
      * @param name    The name of the resource in the configuration
-     * @param options The options of the resource, as the class describes them
-     * @throws IllegalArgumentException if an option is missing or has a value the store cannot use
+     * @param settings The settings of the resource, as the class describes them
+     * @throws IllegalArgumentException if a setting is missing or has a value the store cannot use
      * @throws IllegalStateException    if a directory cannot be created, the answer files left in
      *                                  the temporary directory cannot be deleted, or DuckDB cannot
      *                                  open the database
      */
-    public DuckDbAnalyticsResource(String name, Config options) {
-        super(name, options, databaseOption(name, options));
-        String target = options.getString("database");
+    public DuckDbAnalyticsResource(String name, Config settings) {
+        super(name, settings, databaseSetting(name, settings));
+        String target = settings.getString("database");
         this.databaseFile = IN_MEMORY.equals(target) ? null : Path.of(target).toAbsolutePath().normalize();
     }
 
     /**
-     * Reads the option {@code database} and, for a file, creates its directory when it is
+     * Reads the setting {@code database} and, for a file, creates its directory when it is
      * missing.
      *
      * @return {@value #IN_MEMORY} or the absolute path of the file
      */
-    private static String databaseOption(String name, Config options) {
-        String target = requiredString(name, options, "database");
+    private static String databaseSetting(String name, Config settings) {
+        String target = requiredString(name, settings, "database");
         if (target.contains(";")) {
             throw new IllegalArgumentException("Analytics store '" + name + "': database '" + target
                 + "' contains ';', which DuckDB's driver reads as the start of connection options");

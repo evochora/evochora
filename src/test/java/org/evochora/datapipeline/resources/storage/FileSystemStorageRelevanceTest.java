@@ -41,7 +41,7 @@ class FileSystemStorageRelevanceTest {
 
     @BeforeEach
     void setUp() {
-        Config config = FileSystemStorageConfigs.options(tempDir.toAbsolutePath());
+        Config config = FileSystemStorageConfigs.settings(tempDir.toAbsolutePath());
         storage = new FileSystemStorageResource("test-storage", config);
     }
 

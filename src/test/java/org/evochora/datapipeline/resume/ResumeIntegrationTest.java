@@ -214,7 +214,7 @@ class ResumeIntegrationTest {
     // ==================== Helper Methods ====================
 
     private FileSystemStorageResource createStorageResource() {
-        Config storageConfig = FileSystemStorageConfigs.options(storageDir);
+        Config storageConfig = FileSystemStorageConfigs.settings(storageDir);
         return new FileSystemStorageResource("test-storage", storageConfig);
     }
 
@@ -230,7 +230,7 @@ class ResumeIntegrationTest {
                 "thermodynamics": {
                   "default": {
                     "className": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                    "options": {
+                    "settings": {
                       "base-energy": 1,
                       "base-entropy": 1
                     }

@@ -36,7 +36,7 @@ public class DatabaseCleaner {
 
     /** Where the index database's resource names the directory of its chunks, within the resources. */
     private static final String CHUNK_DIR_CONFIG_PATH =
-            "index-database.options.h2EnvironmentStrategy.options.chunkDirectory";
+            "index-database.settings.h2EnvironmentStrategy.settings.chunkDirectory";
 
     private final String jdbcUrl;
     private final String username;

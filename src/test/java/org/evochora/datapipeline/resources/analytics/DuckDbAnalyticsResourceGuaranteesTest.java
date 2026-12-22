@@ -61,9 +61,9 @@ class DuckDbAnalyticsResourceGuaranteesTest {
     private DuckDbAnalyticsResource store;
 
     private DuckDbAnalyticsResource open(Map<String, Object> more) {
-        Map<String, Object> options = AnalyticsStoreOptions.duckDb(DuckDbAnalyticsResource.IN_MEMORY, dir.resolve("tmp"));
-        options.putAll(more);
-        store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(options));
+        Map<String, Object> settings = AnalyticsStoreSettings.duckDb(DuckDbAnalyticsResource.IN_MEMORY, dir.resolve("tmp"));
+        settings.putAll(more);
+        store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings));
         return store;
     }
 

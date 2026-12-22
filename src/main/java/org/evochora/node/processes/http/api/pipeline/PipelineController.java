@@ -41,10 +41,10 @@ public class PipelineController extends AbstractController {
      * Constructs a new PipelineController.
      *
      * @param registry The central service registry.
-     * @param options  The configuration for this controller.
+     * @param settings The configuration for this controller.
      */
-    public PipelineController(final ServiceRegistry registry, final Config options) {
-        super(registry, options);
+    public PipelineController(final ServiceRegistry registry, final Config settings) {
+        super(registry, settings);
         this.serviceManager = registry.get(ServiceManager.class);
         this.nodeId = determineNodeId();
     }

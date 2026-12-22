@@ -225,31 +225,31 @@ public abstract class AbstractBatchStorageResource extends AbstractResource
 
     /**
      * Creates the part every batch storage backend shares from what the implementation has read
-     * from its options, and prepares the metric trackers.
+     * from its settings, and prepares the metric trackers.
      * <p>
      * The compression codec is validated here, so a codec that cannot run in this environment
      * fails construction instead of the first write. No storage is opened or touched; that is
      * left to the subclass.
      *
      * @param name                 resource name from the configuration
-     * @param options              resource configuration
+     * @param settings             resource configuration
      * @param codec                the codec every file is written with, as the implementation has
-     *                             read it from its options
+     *                             read it from its settings
      * @param folderStructure      the folder hierarchy below a run, as the implementation has read
-     *                             it from its options
+     *                             it from its settings
      * @param metricsWindowSeconds the seconds over which the throughput and latency metrics are
-     *                             averaged, as the implementation has read it from its options
+     *                             averaged, as the implementation has read it from its settings
      * @param nameEntryTimeoutMs   the milliseconds for which the run id of a name is entered again
      *                             where its entry is gone or without content when it is read back,
-     *                             as the implementation has read it from its options
+     *                             as the implementation has read it from its settings
      * @param createIfMissing      whether a binding for writing creates the storage where none lies
-     *                             at its location, as the implementation has read it from its options
+     *                             at its location, as the implementation has read it from its settings
      * @throws IllegalStateException if the compression codec cannot run in this environment
      */
-    protected AbstractBatchStorageResource(String name, Config options, ICompressionCodec codec,
+    protected AbstractBatchStorageResource(String name, Config settings, ICompressionCodec codec,
                                            FolderLevels folderStructure, int metricsWindowSeconds,
                                            int nameEntryTimeoutMs, boolean createIfMissing) {
-        super(name, options);
+        super(name, settings);
 
         // Fail-fast if the codec cannot run in this environment
         try {

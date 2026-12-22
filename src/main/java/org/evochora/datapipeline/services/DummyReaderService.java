@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Test service that reads and validates TickDataChunk batches from storage using the chunk batch API.
  * Used for integration testing of storage resources.
  * 
- * <h2>Configuration Options:</h2>
+ * <h2>Configuration Settings:</h2>
  * <ul>
  *   <li><b>runIdPrefix</b>: The run read is the one named by this prefix followed by "_run"
  *       (default: "test").</li>
@@ -48,20 +48,20 @@ public class DummyReaderService extends AbstractService {
      * Constructs the reader, resolves the storage resource and reads its configuration.
      *
      * @param name      The name of the service instance.
-     * @param options   The configuration for this service; the supported keys and their defaults
+     * @param settings  The configuration for this service; the supported keys and their defaults
      *                  are listed in the class documentation.
      * @param resources A map of resource ports to lists of resources; the {@code storage} port is
      *                  required.
      * @throws IllegalStateException if the {@code storage} port is missing, carries more than one
      *                               resource, or carries a resource of the wrong type.
      */
-    public DummyReaderService(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public DummyReaderService(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.storage = getRequiredResource("storage", IBatchStorageRead.class);
-        this.runIdPrefix = options.hasPath("runIdPrefix") ? options.getString("runIdPrefix") : "test";
-        this.intervalMs = options.hasPath("intervalMs") ? options.getInt("intervalMs") : 1000;
-        this.validateData = options.hasPath("validateData") ? options.getBoolean("validateData") : true;
-        this.maxFiles = options.hasPath("maxFiles") ? options.getInt("maxFiles") : -1;
+        this.runIdPrefix = settings.hasPath("runIdPrefix") ? settings.getString("runIdPrefix") : "test";
+        this.intervalMs = settings.hasPath("intervalMs") ? settings.getInt("intervalMs") : 1000;
+        this.validateData = settings.hasPath("validateData") ? settings.getBoolean("validateData") : true;
+        this.maxFiles = settings.hasPath("maxFiles") ? settings.getInt("maxFiles") : -1;
     }
 
     @Override

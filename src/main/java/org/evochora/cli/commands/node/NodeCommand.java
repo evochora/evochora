@@ -13,14 +13,14 @@ import picocli.CommandLine.Model.CommandSpec;
 
 /**
  * The {@code node} command: a group of the subcommands that start the Evochora node server. It
- * carries out no work of its own; its subcommands read its options (see
- * {@link NodeCommandOptions}), and it prints the welcome message before they start a node.
+ * carries out no work of its own; its subcommands read its settings (see
+ * {@link NodeCommandSettings}), and it prints the welcome message before they start a node.
  * <p>
- * Its subcommands are, in the order its help lists them, one per entry of its option
+ * Its subcommands are, in the order its help lists them, one per entry of its setting
  * {@code commands}, in the order of {@code help-order}, each built by {@link NodeEntryCommand},
  * then {@code resume} and {@code fork}, which are classes of their own. A subcommand of an entry
- * is carried out by laying the layer of the call, which {@link CallLayer} builds from the settings
- * of the command and the switches given, over the configuration, reading the options again from
+ * is carried out by laying the layer of the call, which {@link CallLayer} builds from the overrides
+ * of the command and the switches given, over the configuration, reading the settings again from
  * it, and starting the node from their block {@code node}.
  * <p>
  * Invoked without a subcommand it reports the missing subcommand, prints the usage text listing
@@ -32,28 +32,28 @@ import picocli.CommandLine.Model.CommandSpec;
     description = "Runs a simulation, continues one, or shows the recorded runs",
     mixinStandardHelpOptions = true
 )
-public class NodeCommand extends AbstractCommandGroup<NodeCommandOptions> {
+public class NodeCommand extends AbstractCommandGroup<NodeCommandSettings> {
 
     /**
-     * Creates the command and reads its options.
+     * Creates the command and reads its settings.
      *
-     * @param context the context of the command, from which its options are read
-     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     * @param context the context of the command, from which its settings are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the settings cannot be read
      */
     public NodeCommand(ICommandContext context) {
-        super(context, NodeCommandOptions::fromConfig);
+        super(context, NodeCommandSettings::fromConfig);
     }
 
     /**
-     * Adds a subcommand per entry of the option {@code commands}, in the order of the help, then
+     * Adds a subcommand per entry of the setting {@code commands}, in the order of the help, then
      * {@code resume} and {@code fork}.
      *
      * @param spec the command as PicoCLI built it from its annotation
      */
     @Override
     protected void completeSpec(CommandSpec spec) {
-        for (NodeCommandOptions.CommandEntry entry : options().commands()) {
-            spec.addSubcommand(entry.name(), new NodeEntryCommand(this, entry, options().switches()).spec());
+        for (NodeCommandSettings.CommandEntry entry : settings().commands()) {
+            spec.addSubcommand(entry.name(), new NodeEntryCommand(this, entry, settings().switches()).spec());
         }
         addSubcommand(spec, new CommandLine(new NodeResumeCommand()));
         addSubcommand(spec, new CommandLine(new NodeForkCommand()));
@@ -65,7 +65,7 @@ public class NodeCommand extends AbstractCommandGroup<NodeCommandOptions> {
 
     /**
      * Carries out a command of an entry: lays the layer of the call over the configuration, reads
-     * the options again from it, starts the node from their block {@code node} and waits for its
+     * the settings again from it, starts the node from their block {@code node} and waits for its
      * end.
      *
      * @param entry the entry of the command
@@ -73,20 +73,20 @@ public class NodeCommand extends AbstractCommandGroup<NodeCommandOptions> {
      * @return the exit code, 0 once the node has stopped, 1 if it did not start for a known cause
      * @throws org.evochora.cli.spi.CommandConfigurationException if the configuration with the
      *                                                            layer cannot be loaded or the
-     *                                                            options cannot be read from it
+     *                                                            settings cannot be read from it
      */
-    int carryOut(NodeCommandOptions.CommandEntry entry, List<CallLayer.GivenSwitch> given) {
-        Config layer = CallLayer.build(optionsPath(), entry, given);
-        return NodeLauncher.run(this, optionsWith(layer).node());
+    int carryOut(NodeCommandSettings.CommandEntry entry, List<CallLayer.GivenSwitch> given) {
+        Config layer = CallLayer.build(settingsPath(), entry, given);
+        return NodeLauncher.run(this, settingsWith(layer).node());
     }
 
     /**
-     * Prints the ASCII art banner to the output of the command, when the option
+     * Prints the ASCII art banner to the output of the command, when the setting
      * {@code show-welcome-message} is {@code true} and people read the console; otherwise it does
      * nothing.
      */
     void showWelcomeMessage() {
-        if (!options().showWelcomeMessage() || !consoleReadByPeople()) {
+        if (!settings().showWelcomeMessage() || !consoleReadByPeople()) {
             return;
         }
         out().println("\nWelcome to...\n" +

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link CommandResources} reads the one entry of the option {@code resources} a command
+ * Tests that {@link CommandResources} reads the one entry of the setting {@code resources} a command
  * names and no other, reports an entry that cannot be read as a fault of the command's configuration,
  * and describes a name it does not define with the names it does define.
  */
@@ -23,10 +23,10 @@ class CommandResourcesTest {
     private static final CommandResources RESOURCES = CommandResources.read(new ConfigReader(OWNER,
         ConfigFactory.parseString("""
             resources {
-              "a.storage" { className = "a.Storage", options { rootDirectory = "/x" } }
-              other { className = "b.Storage", options {} }
+              "a.storage" { className = "a.Storage", settings { rootDirectory = "/x" } }
+              other { className = "b.Storage", settings {} }
               faulty { colour = red }
-              wrong-type { className = "a.Storage", options = 3 }
+              wrong-type { className = "a.Storage", settings = 3 }
             }
             """)), OWNER, "resources");
 
@@ -35,7 +35,7 @@ class CommandResourcesTest {
         assertThat(RESOURCES.definition("a.storage")).hasValueSatisfying(definition -> {
             assertThat(definition.name()).isEqualTo("a.storage");
             assertThat(definition.className()).isEqualTo("a.Storage");
-            assertThat(definition.options().getString("rootDirectory")).isEqualTo("/x");
+            assertThat(definition.settings().getString("rootDirectory")).isEqualTo("/x");
         });
         assertThat(RESOURCES.definition("absent")).isEmpty();
     }
@@ -48,11 +48,11 @@ class CommandResourcesTest {
         assertThatThrownBy(() -> RESOURCES.definition("wrong-type"))
             .isInstanceOf(CommandConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": ")
-            .hasMessageContaining("options");
+            .hasMessageContaining("settings");
     }
 
     @Test
-    void anOptionThatNamesNoEntryIsNamed() {
+    void aSettingThatNamesNoEntryIsNamed() {
         assertThat(RESOURCES.required("storage", "other").className()).isEqualTo("b.Storage");
         assertThatThrownBy(() -> RESOURCES.required("storage", "absent"))
             .isInstanceOf(IllegalArgumentException.class)
@@ -62,10 +62,10 @@ class CommandResourcesTest {
     @Test
     void anUnknownNameIsDescribedWithTheNamesThatAreConfigured() {
         assertThat(RESOURCES.unknown("c"))
-            .isEqualTo("Resource 'c' is not configured in the option resources of the command; configured: "
+            .isEqualTo("Resource 'c' is not configured in the setting resources of the command; configured: "
                 + "a.storage, faulty, other, wrong-type.");
         assertThat(CommandResources.read(new ConfigReader(OWNER, ConfigFactory.parseString("resources {}")), OWNER,
                 "resources").unknown("c"))
-            .isEqualTo("Resource 'c' is not configured in the option resources of the command; configured: none.");
+            .isEqualTo("Resource 'c' is not configured in the setting resources of the command; configured: none.");
     }
 }

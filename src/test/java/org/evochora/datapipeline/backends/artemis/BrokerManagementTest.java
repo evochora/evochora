@@ -50,7 +50,7 @@ class BrokerManagementTest {
 
     @BeforeAll
     static void startBroker(@TempDir Path dataDirectory) {
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", ConfigFactory.parseString("""
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", ConfigFactory.parseString("""
             server-id = 7
             username = "tester"
             password = "secret"

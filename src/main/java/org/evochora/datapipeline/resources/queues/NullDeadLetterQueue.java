@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <ul>
  *   <li>Every {@code put}, {@code offer}, {@code putAll} and {@code offerAll} accepts at once and
  *       succeeds.</li>
- *   <li>It takes no options.</li>
+ *   <li>It takes no settings.</li>
  *   <li>It is always usable, and healthy as long as it has recorded no error, which it never
  *       does.</li>
  * </ul>
@@ -36,10 +36,10 @@ public class NullDeadLetterQueue<T> extends AbstractResource implements IDeadLet
      * Creates a dead letter queue that counts and discards.
      *
      * @param name    the resource's name from the configuration
-     * @param options the resource's options; none is read
+     * @param settings the resource's settings; none is read
      */
-    public NullDeadLetterQueue(String name, Config options) {
-        super(name, options);
+    public NullDeadLetterQueue(String name, Config settings) {
+        super(name, settings);
     }
 
     @Override

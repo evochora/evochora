@@ -35,7 +35,7 @@ import picocli.CommandLine.Option;
  * <strong>Thread Safety:</strong> Not thread-safe. Use {@link #createThreadInstance()} to
  * create separate instances for each thread.
  */
-public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVideoCommand, RenderVideoCommandOptions>
+public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVideoCommand, RenderVideoCommandSettings>
         implements IVideoFrameRenderer {
 
     /**
@@ -287,8 +287,8 @@ public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVid
      * This method is called by PicoCLI when the renderer subcommand is invoked.
      * It delegates to {@link VideoRenderEngine} which orchestrates the full
      * rendering pipeline (storage access, ffmpeg, etc.) on the storage its command {@code video}
-     * builds: the one {@code --storage} names, else the one the command's option {@code storage}
-     * names. A name {@code --storage} gives that the command's option {@code resources} does not
+     * builds: the one {@code --storage} names, else the one the command's setting {@code storage}
+     * names. A name {@code --storage} gives that the command's setting {@code resources} does not
      * define is a wrong call.
      *
      * @return Exit code (0 for success, non-zero for failure).
@@ -296,11 +296,11 @@ public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVid
      */
     @Override
     public Integer call() throws Exception {
-        RenderVideoCommandOptions options = options();
+        RenderVideoCommandSettings settings = settings();
         String storageSwitch = videoOptions.storageName;
-        ResourceDefinition storage = storageSwitch == null ? options.storage()
-            : options.resources().definition(storageSwitch)
-                .orElseThrow(() -> wrongCall("--storage: " + options.resources().unknown(storageSwitch)));
+        ResourceDefinition storage = storageSwitch == null ? settings.storage()
+            : settings.resources().definition(storageSwitch)
+                .orElseThrow(() -> wrongCall("--storage: " + settings.resources().unknown(storageSwitch)));
         return new VideoRenderEngine(videoOptions, this, () -> command().storage(storage), out(), err(),
             this::wrongCall).execute();
     }

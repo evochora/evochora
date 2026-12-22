@@ -16,9 +16,9 @@ import com.typesafe.config.Config;
  * analyzer.
  * <p>
  * An entry holds the class of the plugin, the metric id both readers need, the block
- * {@code options} the plugin reads and, for a plugin whose cards have a place of their own, the
+ * {@code settings} the plugin reads and, for a plugin whose cards have a place of their own, the
  * block {@code card} the HTTP server reads. Each block is handed out as it stands; the plugin
- * checks its options and the HTTP server its card, so that neither reader knows a key the other
+ * checks its settings and the HTTP server its card, so that neither reader knows a key the other
  * one reads.
  * <p>
  * The list is read strictly: an entry with a key it does not know, without one of the keys it
@@ -30,16 +30,16 @@ import com.typesafe.config.Config;
  *
  * @param className the fully qualified name of the class of the plugin
  * @param metricId the id of the plugin's metric, unique in the list
- * @param options the block {@code options}, which the plugin reads and checks
+ * @param settings the block {@code settings}, which the plugin reads and checks
  * @param card the block {@code card}, which says where the plugin's cards stand in the analyzer,
  *             or an empty value for a plugin whose cards have no place of their own
  */
-public record AnalyticsPluginEntry(String className, String metricId, Config options, Optional<Config> card) {
+public record AnalyticsPluginEntry(String className, String metricId, Config settings, Optional<Config> card) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String CLASS_NAME = KEYS.add("className");
     private static final String METRIC_ID = KEYS.add("metric-id");
-    private static final String OPTIONS = KEYS.add("options");
+    private static final String SETTINGS = KEYS.add("settings");
     private static final String CARD = KEYS.add("card");
 
     /**
@@ -50,7 +50,7 @@ public record AnalyticsPluginEntry(String className, String metricId, Config opt
      * @param entries the entries of the list, in their order; must not be null
      * @return the entries as read, in the same order
      * @throws IllegalArgumentException if an entry lacks {@code className}, {@code metric-id} or
-     *                                  {@code options}, holds another key besides these and
+     *                                  {@code settings}, holds another key besides these and
      *                                  {@code card}, or has the metric id of an earlier entry; the
      *                                  message names the entry and the setting, or both entries and
      *                                  the metric id
@@ -75,6 +75,6 @@ public record AnalyticsPluginEntry(String className, String metricId, Config opt
     private static AnalyticsPluginEntry read(int index, Config entry) {
         ConfigReader reader = new ConfigReader("Analytics plugin " + index, entry, KEYS);
         return new AnalyticsPluginEntry(reader.requiredString(CLASS_NAME), reader.requiredString(METRIC_ID),
-            reader.freeBlock(OPTIONS), reader.optionalFreeBlock(CARD));
+            reader.freeBlock(SETTINGS), reader.optionalFreeBlock(CARD));
     }
 }

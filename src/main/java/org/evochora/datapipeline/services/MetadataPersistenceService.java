@@ -70,7 +70,7 @@ import com.typesafe.config.Config;
  *     storage = "storage-write:tick-storage"
  *     topic = "topic-write:metadata-topic"
  *   }
- *   options {
+ *   settings {
  *     retryBackoffMs = 1000
  *     maxRetryBackoffMs = 60000
  *   }
@@ -103,7 +103,7 @@ public class MetadataPersistenceService extends AbstractService {
      * Creates a new MetadataPersistenceService.
      *
      * @param name service name for identification
-     * @param options configuration options: {@code retryBackoffMs} and {@code maxRetryBackoffMs},
+     * @param settings configuration settings: {@code retryBackoffMs} and {@code maxRetryBackoffMs},
      *                both required and at least 1, the second not smaller than the first, and
      *                {@code maxRetries}, which is required when a dead letter queue is bound and
      *                not read otherwise
@@ -111,8 +111,8 @@ public class MetadataPersistenceService extends AbstractService {
      * @throws IllegalArgumentException if configuration validation fails
      * @throws IllegalStateException if required resources are missing
      */
-    public MetadataPersistenceService(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public MetadataPersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
 
         // Required resources
         @SuppressWarnings("unchecked")
@@ -136,8 +136,8 @@ public class MetadataPersistenceService extends AbstractService {
         }
 
         // Configuration
-        this.maxRetries = dlq != null ? requiredMaxRetries(name, options) : 0;
-        ConfigReader reader = new ConfigReader("Metadata persistence service '" + name + "'", options);
+        this.maxRetries = dlq != null ? requiredMaxRetries(name, settings) : 0;
+        ConfigReader reader = new ConfigReader("Metadata persistence service '" + name + "'", settings);
         this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);
         this.maxRetryBackoffMs = reader.requiredInt("maxRetryBackoffMs", 1);
 
@@ -154,19 +154,19 @@ public class MetadataPersistenceService extends AbstractService {
     }
 
     /**
-     * Reads the option {@code maxRetries}, which a bound dead letter queue requires.
+     * Reads the setting {@code maxRetries}, which a bound dead letter queue requires.
      *
      * @param name the service's name, for the message
-     * @param options the service's options
+     * @param settings the service's settings
      * @return how often writing the metadata may fail before it is given up
-     * @throws IllegalArgumentException if the option is not set
+     * @throws IllegalArgumentException if the setting is not set
      */
-    private static int requiredMaxRetries(String name, Config options) {
-        if (!options.hasPath("maxRetries")) {
+    private static int requiredMaxRetries(String name, Config settings) {
+        if (!settings.hasPath("maxRetries")) {
             throw new IllegalArgumentException(String.format(
                 "'maxRetries' is required for service '%s' because a dead letter queue is bound to it", name));
         }
-        return options.getInt("maxRetries");
+        return settings.getInt("maxRetries");
     }
 
     @Override

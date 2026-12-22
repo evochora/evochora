@@ -56,7 +56,7 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
      * @param context The resource context.
      */
     protected AbstractTopicDelegate(P parent, ResourceContext context) {
-        super(context.serviceName() + "-" + context.usageType(), parent.getOptions());
+        super(context.serviceName() + "-" + context.usageType(), parent.getSettings());
         this.parent = parent;
         this.consumerGroup = context.parameters().get("consumerGroup");  // May be null for writers
     }

@@ -65,8 +65,8 @@ public class EnergyVaultCreator implements ITickPlugin {
 
     private static final int[] NO_CELLS = new int[0];
 
-    /** The keys the options block may carry. */
-    private static final Set<String> OPTION_KEYS = Set.of("fraction", "core-radius", "wall-thickness",
+    /** The keys the settings block may carry. */
+    private static final Set<String> SETTING_KEYS = Set.of("fraction", "core-radius", "wall-thickness",
             "energy-amount", "structure-value", "structure-owner", "interval", "safety-radius");
 
     private final Random random;
@@ -181,9 +181,9 @@ public class EnergyVaultCreator implements ITickPlugin {
 
     private static Config requireKnownKeys(Config config) {
         for (String key : config.root().keySet()) {
-            if (!OPTION_KEYS.contains(key)) {
+            if (!SETTING_KEYS.contains(key)) {
                 throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the options of EnergyVaultCreator. Accepted keys: " + new TreeSet<>(OPTION_KEYS));
+                        + "' in the settings of EnergyVaultCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
             }
         }
         return config;

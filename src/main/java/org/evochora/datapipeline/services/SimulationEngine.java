@@ -195,10 +195,10 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
     /**
      * The delta-compression intervals and estimation assumptions of a run, read and validated
-     * before the simulation is built or restored, so that an invalid option fails before any
+     * before the simulation is built or restored, so that an invalid setting fails before any
      * expensive work is done.
      */
-    private record RunOptions(
+    private record RunSettings(
         int samplingInterval,
         int accumulatedDeltaInterval,
         int snapshotInterval,
@@ -206,7 +206,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         EstimateAssumptions assumptions
     ) {}
 
-    private RunOptions readRunOptions(Config config) {
+    private RunSettings readRunSettings(Config config) {
         EstimateAssumptions assumptions = EstimateAssumptions.fromConfig("Simulation engine '" + serviceName + "'", config);
         int samplingInterval = readPositiveInt(config, "samplingInterval", 1);
         int accumulatedDeltaInterval = readPositiveInt(config, "accumulatedDeltaInterval", SimulationParameters.DEFAULT_ACCUMULATED_DELTA_INTERVAL);
@@ -222,7 +222,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                     + samplingInterval + " x " + accumulatedDeltaInterval + " x " + snapshotInterval + " x " + chunkInterval,
                     overflow);
         }
-        return new RunOptions(
+        return new RunSettings(
             samplingInterval, accumulatedDeltaInterval, snapshotInterval, chunkInterval, assumptions
         );
     }
@@ -243,9 +243,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *                       because a restored organism carries no record of the instruction it
      *                       last executed and only the parent's snapshot holds that record. A
      *                       new simulation has no such snapshot.
-     * @param recordedConfig the configuration the run's metadata carries: the current options for
+     * @param recordedConfig the configuration the run's metadata carries: the current settings for
      *                       a new run, the parent's configuration with the current recording
-     *                       options for a fork, null for a resume whose metadata already exists
+     *                       settings for a fork, null for a resume whose metadata already exists
      * @param forkOrigin the parent and window of a fork, null otherwise
      */
     private record InitializedState(
@@ -285,7 +285,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * simulated and no message has been published; that happens once the service is started.
      *
      * @param name      The name of the service instance.
-     * @param options   The configuration for this service.
+     * @param settings  The configuration for this service.
      * @param resources A map of resource ports to lists of resources; {@code tickData} and
      *                  {@code metadataOutput} are required, {@code resumeStorage} additionally
      *                  in resume mode.
@@ -300,8 +300,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *                                  cannot be read or compiled, a missing {@code resume.runId},
      *                                  or a checkpoint that cannot be loaded.
      */
-    public SimulationEngine(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public SimulationEngine(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
 
         // Initialize instruction set (required for both modes)
         org.evochora.runtime.isa.Instruction.init();
@@ -311,20 +311,20 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         this.metadataOutput = initializeMetadataQueue();
 
         // Common configuration (intervals come from InitializedState to support resume from metadata)
-        this.metricsWindowSeconds = readInt(options, "metricsWindowSeconds", 1);
+        this.metricsWindowSeconds = readInt(settings, "metricsWindowSeconds", 1);
 
         // Mode-specific initialization
-        boolean resume = options.hasPath("resume.enabled") && options.getBoolean("resume.enabled");
+        boolean resume = settings.hasPath("resume.enabled") && settings.getBoolean("resume.enabled");
         InitializedState state = resume
-            ? initializeFromCheckpoint(options)
-            : initializeNewSimulation(options);
+            ? initializeFromCheckpoint(settings)
+            : initializeNewSimulation(settings);
         this.mode = !resume ? Mode.NEW : state.forkOrigin() != null ? Mode.FORK : Mode.RESUME;
         this.recordedConfig = state.recordedConfig();
         this.forkOrigin = state.forkOrigin();
         this.forkCheckpointTick = this.forkOrigin == null ? -1 : state.initialTick();
 
         // A fork pauses after the last tick of its window, as if that tick were configured
-        List<Long> configuredPauseTicks = options.hasPath("pauseTicks") ? options.getLongList("pauseTicks") : Collections.emptyList();
+        List<Long> configuredPauseTicks = settings.hasPath("pauseTicks") ? settings.getLongList("pauseTicks") : Collections.emptyList();
         long[] pauseAt = new long[configuredPauseTicks.size() + (this.forkOrigin != null ? 1 : 0)];
         for (int i = 0; i < configuredPauseTicks.size(); i++) {
             pauseAt[i] = configuredPauseTicks.get(i);
@@ -378,12 +378,12 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         return (IOutputQueueResource<SimulationMetadata>) getRequiredResource("metadataOutput", IOutputQueueResource.class);
     }
 
-    private int readInt(Config options, String path, int defaultValue) {
-        return options.hasPath(path) ? options.getInt(path) : defaultValue;
+    private int readInt(Config settings, String path, int defaultValue) {
+        return settings.hasPath(path) ? settings.getInt(path) : defaultValue;
     }
 
-    private int readPositiveInt(Config options, String path, int defaultValue) {
-        int value = readInt(options, path, defaultValue);
+    private int readPositiveInt(Config settings, String path, int defaultValue) {
+        int value = readInt(settings, path, defaultValue);
         if (value < 1) throw new IllegalArgumentException(path + " must be >= 1");
         return value;
     }
@@ -425,17 +425,17 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * <p>
      * All simulation-affecting configuration is read from the metadata's resolvedConfigJson
      * to ensure deterministic continuation of the original simulation. A resume takes the
-     * latest checkpoint and the recording options of the original run; a fork takes the
-     * checkpoint of the chunk that holds the requested first tick and the recording options of
+     * latest checkpoint and the recording settings of the original run; a fork takes the
+     * checkpoint of the chunk that holds the requested first tick and the recording settings of
      * the current configuration, and is recorded under a new run ID.
      */
-    private InitializedState initializeFromCheckpoint(Config options) {
-        if (!options.hasPath("resume.runId")) {
+    private InitializedState initializeFromCheckpoint(Config settings) {
+        if (!settings.hasPath("resume.runId")) {
             throw new IllegalArgumentException(
                 "resume.runId is required when resume.enabled=true");
         }
-        String parentRunId = options.getString("resume.runId");
-        ForkRequest forkRequest = options.hasPath("resume.fork") ? readForkRequest(options.getConfig("resume.fork")) : null;
+        String parentRunId = settings.getString("resume.runId");
+        ForkRequest forkRequest = settings.hasPath("resume.fork") ? readForkRequest(settings.getConfig("resume.fork")) : null;
         log.debug("Initializing from checkpoint ({} mode)", forkRequest == null ? "resume" : "fork");
 
         // Get storage resource (read-only, no write needed since we don't truncate)
@@ -456,13 +456,14 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 metadata.getResolvedConfigJson());
             // Intervals and estimation parameters must match the original simulation; read them
             // before the restore so that an invalid value fails before the state is rebuilt
-            RunOptions parentOptions = readRunOptions(originalConfig);
-            RunOptions runOptions = forkRequest == null ? parentOptions : readRunOptions(options);
+            RunSettings parentSettings = readRunSettings(originalConfig);
+            RunSettings runSettings = forkRequest == null ? parentSettings : readRunSettings(settings);
             ForkOrigin forkOrigin = forkRequest == null ? null
-                : forkWindow(parentRunId, forkRequest, checkpoint.getCheckpointTick(), parentOptions, runOptions);
+                : forkWindow(parentRunId, forkRequest, checkpoint.getCheckpointTick(), parentSettings, runSettings);
 
-            // Parallelism is deployment-specific, read from current options (not checkpoint metadata)
-            Config currentRuntimeConfig = options.hasPath("runtime") ? options.getConfig("runtime") : com.typesafe.config.ConfigFactory.empty();
+            // Parallelism is deployment-specific, read from current settings (not checkpoint
+            // metadata)
+            Config currentRuntimeConfig = settings.hasPath("runtime") ? settings.getConfig("runtime") : com.typesafe.config.ConfigFactory.empty();
             int parallelism = currentRuntimeConfig.hasPath("parallelism") ? currentRuntimeConfig.getInt("parallelism") : 0;
 
             // Restore state using original config
@@ -517,13 +518,13 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 seed,
                 forkOrigin == null ? metadata.getStartTimeMs() : System.currentTimeMillis(),
                 checkpoint.getResumeFromTick() - 1,
-                runOptions.samplingInterval(),
-                runOptions.accumulatedDeltaInterval(),
-                runOptions.snapshotInterval(),
-                runOptions.chunkInterval(),
-                runOptions.assumptions(),
+                runSettings.samplingInterval(),
+                runSettings.accumulatedDeltaInterval(),
+                runSettings.snapshotInterval(),
+                runSettings.chunkInterval(),
+                runSettings.assumptions(),
                 encoderSnapshot,  // Primes the encoder
-                forkOrigin == null ? null : withRecordingOptions(originalConfig, runOptions),
+                forkOrigin == null ? null : withRecordingSettings(originalConfig, runSettings),
                 forkOrigin
             );
         } catch (IOException e) {
@@ -562,14 +563,14 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * @param parentRunId the run the state is taken from
      * @param request the ticks the fork must record
      * @param checkpointTick the first tick of the parent's chunk that holds the requested first tick
-     * @param parent the recording options of the parent run
-     * @param fork the recording options of the fork
+     * @param parent the recording settings of the parent run
+     * @param fork the recording settings of the fork
      * @return the parent and the rounded window
      * @throws IllegalArgumentException if the fork's chunk length does not divide the parent's
      * @throws IllegalStateException if the window's first tick is not one the fork samples
      */
     private static ForkOrigin forkWindow(String parentRunId, ForkRequest request, long checkpointTick,
-                                         RunOptions parent, RunOptions fork) {
+                                         RunSettings parent, RunSettings fork) {
         long parentTicksPerChunk = ticksPerChunk(parent);
         long forkTicksPerChunk = ticksPerChunk(fork);
         if (parentTicksPerChunk % forkTicksPerChunk != 0) {
@@ -597,18 +598,18 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             .build();
     }
 
-    private static long ticksPerChunk(RunOptions options) {
-        return (long) options.samplingInterval() * options.accumulatedDeltaInterval()
-            * options.snapshotInterval() * options.chunkInterval();
+    private static long ticksPerChunk(RunSettings settings) {
+        return (long) settings.samplingInterval() * settings.accumulatedDeltaInterval()
+            * settings.snapshotInterval() * settings.chunkInterval();
     }
 
     /**
-     * Returns the parent's configuration with the recording options and the memory estimate's
+     * Returns the parent's configuration with the recording settings and the memory estimate's
      * assumptions of the fork in place of the parent's, which is what a forked run's metadata
      * carries: the physics, organisms and plugins of the parent, and the sampling under which the
      * fork was recorded.
      */
-    private static Config withRecordingOptions(Config parentConfig, RunOptions fork) {
+    private static Config withRecordingSettings(Config parentConfig, RunSettings fork) {
         return withAssumptions(parentConfig
             .withValue("samplingInterval", ConfigValueFactory.fromAnyRef(fork.samplingInterval()))
             .withValue("accumulatedDeltaInterval", ConfigValueFactory.fromAnyRef(fork.accumulatedDeltaInterval()))
@@ -617,11 +618,11 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     }
 
     /**
-     * Returns the given engine options with the memory estimate's assumptions in place of theirs,
+     * Returns the given engine settings with the memory estimate's assumptions in place of theirs,
      * as {@link EstimateAssumptions#fromConfig} reads them back.
      */
-    private static Config withAssumptions(Config options, EstimateAssumptions assumptions) {
-        return options
+    private static Config withAssumptions(Config settings, EstimateAssumptions assumptions) {
+        return settings
             .withValue(EstimateAssumptions.ORGANISM_DENSITY_FACTOR, ConfigValueFactory.fromAnyRef(assumptions.organismDensityFactor()))
             .withValue(EstimateAssumptions.CELL_OCCUPANCY, ConfigValueFactory.fromAnyRef(assumptions.cellOccupancy()))
             .withValue(EstimateAssumptions.CELL_CHANGES_PER_ORGANISM_TICK,
@@ -769,20 +770,20 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     /**
      * Initializes a new simulation from configuration.
      */
-    private InitializedState initializeNewSimulation(Config options) {
+    private InitializedState initializeNewSimulation(Config settings) {
         long startTimeMs = System.currentTimeMillis();
-        long seed = options.hasPath("seed") ? options.getLong("seed") : System.currentTimeMillis();
-        // Read first, so that an invalid option fails before programs are compiled and the world built
-        RunOptions runOptions = readRunOptions(options);
+        long seed = settings.hasPath("seed") ? settings.getLong("seed") : System.currentTimeMillis();
+        // Read first, so that an invalid setting fails before programs are compiled and the world built
+        RunSettings runSettings = readRunSettings(settings);
 
-        List<? extends Config> organismConfigs = options.getConfigList("organisms");
+        List<? extends Config> organismConfigs = settings.getConfigList("organisms");
         if (organismConfigs.isEmpty()) {
             throw new IllegalArgumentException("At least one organism must be configured.");
         }
 
         List<SourceRoot> sourceRoots;
-        if (options.hasPath("compiler.source-roots")) {
-            List<? extends Config> rootConfigs = options.getConfigList("compiler.source-roots");
+        if (settings.hasPath("compiler.source-roots")) {
+            List<? extends Config> rootConfigs = settings.getConfigList("compiler.source-roots");
             sourceRoots = rootConfigs.stream()
                     .map(rc -> new SourceRoot(rc.getString("path"),
                             rc.hasPath("prefix") ? rc.getString("prefix") : null))
@@ -792,10 +793,10 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
         // The compiler resolves a relative root against this directory, so that the roots of the
         // configuration do not depend on the directory the node was started from
-        Path baseDirectory = Path.of(options.hasPath("compiler.base-directory")
-                ? options.getString("compiler.base-directory") : "");
+        Path baseDirectory = Path.of(settings.hasPath("compiler.base-directory")
+                ? settings.getString("compiler.base-directory") : "");
 
-        String topology = options.getString("environment.topology");
+        String topology = settings.getString("environment.topology");
         boolean isToroidal;
         try {
             isToroidal = Topology.parse(topology).isToroidal();
@@ -803,7 +804,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             throw new IllegalArgumentException(
                 "Invalid environment.topology: \"" + topology + "\". Must be \"TORUS\" or \"BOUND\".", e);
         }
-        int[] shape = options.getIntList("environment.shape").stream().mapToInt(i -> i).toArray();
+        int[] shape = settings.getIntList("environment.shape").stream().mapToInt(i -> i).toArray();
         for (int i = 0; i < shape.length; i++) {
             if (shape[i] < 1) {
                 throw new IllegalArgumentException(
@@ -831,9 +832,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         List<InterceptorWithConfig> interceptorsList = new ArrayList<>();
         List<DeathHandlerWithConfig> deathHandlersList = new ArrayList<>();
         List<BirthHandlerWithConfig> birthHandlersList = new ArrayList<>();
-        initializePlugins(options.getConfigList("plugins"), randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList);
+        initializePlugins(settings.getConfigList("plugins"), randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList);
 
-        Config runtimeConfig = options.hasPath("runtime") ? options.getConfig("runtime") : com.typesafe.config.ConfigFactory.empty();
+        Config runtimeConfig = settings.hasPath("runtime") ? settings.getConfig("runtime") : com.typesafe.config.ConfigFactory.empty();
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(
             runtimeConfig.hasPath("thermodynamics") ? runtimeConfig.getConfig("thermodynamics") : com.typesafe.config.ConfigFactory.empty());
         Config organismConfig = runtimeConfig.hasPath("organism") ? runtimeConfig.getConfig("organism") : com.typesafe.config.ConfigFactory.empty();
@@ -916,13 +917,13 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
         return new InitializedState(
             simulation, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList, compiledPrograms, RunIds.create(), seed, startTimeMs, -1,
-            runOptions.samplingInterval(),
-            runOptions.accumulatedDeltaInterval(),
-            runOptions.snapshotInterval(),
-            runOptions.chunkInterval(),
-            runOptions.assumptions(),
+            runSettings.samplingInterval(),
+            runSettings.accumulatedDeltaInterval(),
+            runSettings.snapshotInterval(),
+            runSettings.chunkInterval(),
+            runSettings.assumptions(),
             null,  // No resume snapshot for new simulations
-            options,
+            settings,
             null
         );
     }
@@ -1168,24 +1169,24 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         for (Config config : configs) {
             try {
                 String className = config.getString("className");
-                Config pluginOptions = config.getConfig("options");
+                Config pluginSettings = config.getConfig("settings");
 
                 Object plugin = Class.forName(className)
                         .getConstructor(IRandomProvider.class, com.typesafe.config.Config.class)
-                        .newInstance(random, pluginOptions);
+                        .newInstance(random, pluginSettings);
 
                 // A plugin can implement multiple interfaces
                 if (plugin instanceof ITickPlugin tickPlugin) {
-                    tickPlugins.add(new PluginWithConfig(tickPlugin, pluginOptions));
+                    tickPlugins.add(new PluginWithConfig(tickPlugin, pluginSettings));
                 }
                 if (plugin instanceof IInstructionInterceptor interceptor) {
-                    interceptors.add(new InterceptorWithConfig(interceptor, pluginOptions));
+                    interceptors.add(new InterceptorWithConfig(interceptor, pluginSettings));
                 }
                 if (plugin instanceof IDeathHandler deathHandler) {
-                    deathHandlers.add(new DeathHandlerWithConfig(deathHandler, pluginOptions));
+                    deathHandlers.add(new DeathHandlerWithConfig(deathHandler, pluginSettings));
                 }
                 if (plugin instanceof IBirthHandler birthHandler) {
-                    birthHandlers.add(new BirthHandlerWithConfig(birthHandler, pluginOptions));
+                    birthHandlers.add(new BirthHandlerWithConfig(birthHandler, pluginSettings));
                 }
 
                 // Warn if plugin implements no known interface
@@ -1632,7 +1633,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         //   to twice that batch: 24 bytes per occupied cell is the bound.
         // owned-cell visit: one 4-byte index and one 8-byte key per cell of the largest organism
         //   ever visited, also grown by doubling, so up to 24 bytes per cell of the largest
-        //   organism the estimate assumes (the memory-estimate.max-cells-per-organism option).
+        //   organism the estimate assumes (the memory-estimate.max-cells-per-organism setting).
         long bitSetBytes = (params.totalCells() + 7) / 8;
         long cellsByOwnerBytes = params.occupiedCells() * 12L + (long) params.maxOrganisms() * 100;
         long flatIndexOrderBytes = params.occupiedCells() * 24L;

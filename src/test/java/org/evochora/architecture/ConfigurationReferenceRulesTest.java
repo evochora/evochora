@@ -22,7 +22,7 @@ import com.typesafe.config.ConfigValue;
 
 /**
  * Keeps every service, resource, process and command of the shipped configuration independent of
- * the options of every other one.
+ * the settings of every other one.
  * <p>
  * An <em>entry</em> is one named service, resource, process or command:
  * {@code pipeline.services.<name>}, {@code pipeline.resources.<name>},
@@ -38,16 +38,16 @@ import com.typesafe.config.ConfigValue;
  * Everything else is forbidden: a reference from inside one entry to the inside of another, from a
  * place outside every entry into an entry, and from one top-level block into another. A reference
  * that stands in a top-level block but in no entry may point only into {@code shared}. So no
- * service, resource, process or command depends on the options of another one, and each of them
+ * service, resource, process or command depends on the settings of another one, and each of them
  * can be changed or taken out without touching the others.
  * <p>
  * Two kinds of substitution are allowed besides, each named in a list of its own: a target that is
  * no path of the configuration but a system property or an environment variable, and a block
  * handed as a whole to who reads it. These are exactly three: the block {@code pipeline} as the
- * options of the pipeline process of the node, {@code node.processes.pipeline.options}; the
- * resources of the pipeline as the option {@code resources} of a command,
- * {@code commandline.commands.<name>.options.resources}; and the block {@code node} as the option
- * {@code node} of a command, {@code commandline.commands.<name>.options.node}.
+ * settings of the pipeline process of the node, {@code node.processes.pipeline.settings}; the
+ * resources of the pipeline as the setting {@code resources} of a command,
+ * {@code commandline.commands.<name>.settings.resources}; and the block {@code node} as the setting
+ * {@code node} of a command, {@code commandline.commands.<name>.settings.node}.
  * <p>
  * The test reads {@code reference.conf} from the class path because its subject is the shipped
  * configuration itself. It reads the file without resolving it, since resolving replaces the
@@ -81,9 +81,9 @@ class ConfigurationReferenceRulesTest {
      * {@link #ANY_ENTRY} for the name of an entry, and the block it names.
      */
     private static final List<BlockHandedAsAWhole> BLOCKS_HANDED_AS_A_WHOLE = List.of(
-            new BlockHandedAsAWhole(List.of("node", "processes", "pipeline", "options"), "pipeline"),
-            new BlockHandedAsAWhole(List.of("commandline", "commands", ANY_ENTRY, "options", "resources"), "pipeline.resources"),
-            new BlockHandedAsAWhole(List.of("commandline", "commands", ANY_ENTRY, "options", "node"), "node"));
+            new BlockHandedAsAWhole(List.of("node", "processes", "pipeline", "settings"), "pipeline"),
+            new BlockHandedAsAWhole(List.of("commandline", "commands", ANY_ENTRY, "settings", "resources"), "pipeline.resources"),
+            new BlockHandedAsAWhole(List.of("commandline", "commands", ANY_ENTRY, "settings", "node"), "node"));
 
     /** A quoted string, skipped, or a substitution with its optional marker and its path. */
     private static final Pattern SUBSTITUTION = Pattern.compile("\"(?:\\\\.|[^\"\\\\])*\"|\\$\\{(\\?)?([^}]*)}");

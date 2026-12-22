@@ -5,7 +5,7 @@ import org.evochora.util.ConfigReader;
 import com.typesafe.config.Config;
 
 /**
- * What the memory estimate assumes about a run: the options in the {@value #BLOCK} block of the
+ * What the memory estimate assumes about a run: the settings in the {@value #BLOCK} block of the
  * simulation engine, which size the estimate without limiting the simulation.
  * <p>
  * Each value is an assumption a run can exceed; the engine reports the first recorded tick at
@@ -61,7 +61,7 @@ public record EstimateAssumptions(
      * Rejects a value no estimate can be built on: a negative or non-finite figure, an occupancy
      * outside the unit interval, a generation shorter than one tick, or an organism without a cell.
      *
-     * @throws IllegalArgumentException naming the option of the first value out of range
+     * @throws IllegalArgumentException naming the setting of the first value out of range
      */
     public EstimateAssumptions {
         requireNotNegative(ORGANISM_DENSITY_FACTOR, organismDensityFactor);
@@ -88,18 +88,18 @@ public record EstimateAssumptions(
     }
 
     /**
-     * Reads the assumptions from the {@value #BLOCK} block of a simulation engine's options. Every
+     * Reads the assumptions from the {@value #BLOCK} block of a simulation engine's settings. Every
      * one of them is required; the shipped values stand in {@code reference.conf}.
      *
-     * @param owner The simulation engine the options belong to, as the messages name it
-     * @param engineOptions The options of the simulation engine
-     * @return the assumptions the options state
-     * @throws IllegalArgumentException if an option is missing or out of its range; the message
-     *                                  names the option
-     * @throws com.typesafe.config.ConfigException.WrongType if an option is not a number
+     * @param owner The simulation engine the settings belong to, as the messages name it
+     * @param engineSettings The settings of the simulation engine
+     * @return the assumptions the settings state
+     * @throws IllegalArgumentException if a setting is missing or out of its range; the message
+     *                                  names the setting
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting is not a number
      */
-    public static EstimateAssumptions fromConfig(String owner, Config engineOptions) {
-        ConfigReader reader = new ConfigReader(owner, engineOptions);
+    public static EstimateAssumptions fromConfig(String owner, Config engineSettings) {
+        ConfigReader reader = new ConfigReader(owner, engineSettings);
         return new EstimateAssumptions(
             reader.requiredDouble(ORGANISM_DENSITY_FACTOR),
             reader.requiredDouble(CELL_OCCUPANCY),

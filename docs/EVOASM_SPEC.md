@@ -161,7 +161,7 @@ The Entropy Register (`SR`) holds the entropy the organism has accumulated. Entr
 
 #### Thermodynamic Configuration
 
-What each instruction costs in energy and adds to or removes from entropy is set in the simulation's configuration under `pipeline.services.simulation-engine.options.runtime.thermodynamics`; the error penalty and the entropy limit are set under `pipeline.services.simulation-engine.options.runtime.organism`. The comments in [`reference.conf`](../src/main/resources/reference.conf) describe these settings and their defaults.
+What each instruction costs in energy and adds to or removes from entropy is set in the simulation's configuration under `pipeline.services.simulation-engine.settings.runtime.thermodynamics`; the error penalty and the entropy limit are set under `pipeline.services.simulation-engine.settings.runtime.organism`. The comments in [`reference.conf`](../src/main/resources/reference.conf) describe these settings and their defaults.
 
 ### Running mutated code
 

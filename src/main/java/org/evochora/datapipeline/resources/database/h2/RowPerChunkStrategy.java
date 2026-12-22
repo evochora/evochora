@@ -143,20 +143,20 @@ public class RowPerChunkStrategy extends AbstractH2EnvStorageStrategy {
      * the sampling interval) and persisted in a {@code .chunk_meta} file per run.
      * Subsequent writes and reads use this persisted value.
      *
-     * @param options Config with required {@code chunkDirectory} and optional {@code compression} block
+     * @param settings Config with required {@code chunkDirectory} and optional {@code compression} block
      * @throws IllegalArgumentException if {@code chunkDirectory} is missing from config
      */
-    public RowPerChunkStrategy(Config options) {
-        super(options);
-        this.codec = CompressionCodecFactory.create(options);
+    public RowPerChunkStrategy(Config settings) {
+        super(settings);
+        this.codec = CompressionCodecFactory.create(settings);
 
-        if (!options.hasPath("chunkDirectory")) {
+        if (!settings.hasPath("chunkDirectory")) {
             throw new IllegalArgumentException(
                     "RowPerChunkStrategy requires 'chunkDirectory' in config");
         }
-        this.chunkDirectory = Path.of(options.getString("chunkDirectory"));
-        this.maxFilesPerDirectory = options.hasPath("maxFilesPerDirectory")
-                ? options.getInt("maxFilesPerDirectory")
+        this.chunkDirectory = Path.of(settings.getString("chunkDirectory"));
+        this.maxFilesPerDirectory = settings.hasPath("maxFilesPerDirectory")
+                ? settings.getInt("maxFilesPerDirectory")
                 : DEFAULT_MAX_FILES_PER_DIRECTORY;
 
         log.debug("RowPerChunkStrategy initialized: chunkDirectory={}, maxFilesPerDir={}, compression={}",

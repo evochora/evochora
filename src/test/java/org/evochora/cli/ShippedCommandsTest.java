@@ -26,7 +26,7 @@ import picocli.CommandLine.Command;
 
 /**
  * Contract test for the commands the project ships: every entry under {@code commandline.commands}
- * of {@code reference.conf} can be built, with the options it is shipped with, and
+ * of {@code reference.conf} can be built, with the settings it is shipped with, and
  * {@code help-order} names only entries; and every command of {@code node} with every choice of its
  * switches lays a layer over the configuration that resolves, and in which the services the
  * pipeline starts and the recording the engine records with are those chosen.
@@ -34,14 +34,14 @@ import picocli.CommandLine.Command;
  * {@code reference.conf} is resolved as a whole, with the project directory the loader would set,
  * and its block {@code commandline} is handed to the {@link CommandLoader} as the command line
  * hands it. A command of {@code node} is carried out through PicoCLI; the layer it lays over the
- * configuration is taken where it asks for its options again, and the call ends there, before a
+ * configuration is taken where it asks for its settings again, and the call ends there, before a
  * node is built.
  */
 @Tag("unit")
 class ShippedCommandsTest {
 
-    private static final String NODE_OPTIONS = "commandline.commands.node.options";
-    private static final String ENGINE_OPTIONS = "pipeline.services.simulation-engine.options";
+    private static final String NODE_SETTINGS = "commandline.commands.node.settings";
+    private static final String ENGINE_SETTINGS = "pipeline.services.simulation-engine.settings";
 
     /** The recording settings of the engine and the keys of a recording profile they take. */
     private static final Map<String, String> ENGINE_RECORDING = Map.of(
@@ -78,10 +78,10 @@ class ShippedCommandsTest {
         Config commandline = shipped.getConfig("commandline");
         CommandLine root = new CommandLine(new Root());
 
-        new CommandLoader(commandline, (name, options) -> new CommandContext(name, options,
-            "commandline." + CommandLineOptions.optionsPathOf(name),
+        new CommandLoader(commandline, (name, settings) -> new CommandContext(name, settings,
+            "commandline." + CommandLineSettings.settingsPathOf(name),
             overrides -> {
-                throw new UnsupportedOperationException("no settings are laid over the options here");
+                throw new UnsupportedOperationException("no overrides are laid over the settings here");
             }, () -> true)).registerCommands(root);
 
         assertThat(root.getSubcommands().keySet())
@@ -98,16 +98,16 @@ class ShippedCommandsTest {
     @Test
     void everyCommandOfTheNodeWithEveryChoiceOfItsSwitchesResolvesToWhatIsChosen() {
         Config shipped = shipped(ConfigFactory.empty());
-        Config nodeOptions = shipped.getConfig(NODE_OPTIONS);
+        Config nodeSettings = shipped.getConfig(NODE_SETTINGS);
         int calls = 0;
-        for (String command : nodeOptions.getObject("commands").keySet()) {
-            List<String> switches = nodeOptions.getStringList("commands." + ConfigUtil.quoteString(command) + ".switches");
-            for (List<String[]> chosen : combinations(nodeOptions, switches)) {
+        for (String command : nodeSettings.getObject("commands").keySet()) {
+            List<String> switches = nodeSettings.getStringList("commands." + ConfigUtil.quoteString(command) + ".switches");
+            for (List<String[]> chosen : combinations(nodeSettings, switches)) {
                 List<String> args = new ArrayList<>(List.of("node", command));
                 chosen.forEach(choice -> args.addAll(List.of("--" + choice[0], choice[1])));
                 Config call = shipped(layerOf(shipped, args));
                 for (String[] choice : chosen) {
-                    String sets = nodeOptions.getString("switches." + ConfigUtil.quoteString(choice[0]) + ".sets");
+                    String sets = nodeSettings.getString("switches." + ConfigUtil.quoteString(choice[0]) + ".sets");
                     assertChosen(call, sets, choice[1], String.join(" ", args));
                 }
                 calls++;
@@ -127,9 +127,9 @@ class ShippedCommandsTest {
         Config call = shipped(layerOf(shipped, List.of("node", "show")));
 
         assertThat(call.getStringList("pipeline.startup.sequence")).isEmpty();
-        assertThat(call.getString("node.processes.http.options.network.host")).isNotBlank();
-        assertThat(call.getInt("node.processes.http.options.network.port")).isPositive();
-        assertThat(shipped.getStringList(NODE_OPTIONS + ".commands.show.switches")).isEmpty();
+        assertThat(call.getString("node.processes.http.settings.network.host")).isNotBlank();
+        assertThat(call.getInt("node.processes.http.settings.network.port")).isPositive();
+        assertThat(shipped.getStringList(NODE_SETTINGS + ".commands.show.switches")).isEmpty();
     }
 
     /**
@@ -173,7 +173,7 @@ class ShippedCommandsTest {
                 assertThat(excluded).as(service + " binds " + binding).doesNotContain(resource);
             }
         }
-        assertThat(call.getObject("node.processes.http.options.resourceBindings").unwrapped().values())
+        assertThat(call.getObject("node.processes.http.settings.resourceBindings").unwrapped().values())
             .as("the resource bindings of the HTTP server").doesNotContainAnyElementsOf(excluded);
     }
 
@@ -187,18 +187,18 @@ class ShippedCommandsTest {
                 .isEqualTo(call.getStringList("shared.presets.pipelines." + ConfigUtil.quoteString(choice)));
         } else if (sets.equals("shared.run.recording")) {
             ENGINE_RECORDING.forEach((engineKey, profileKey) ->
-                assertThat(call.getInt(ENGINE_OPTIONS + "." + engineKey)).as(described + ": " + engineKey)
+                assertThat(call.getInt(ENGINE_SETTINGS + "." + engineKey)).as(described + ": " + engineKey)
                     .isEqualTo(call.getInt("shared.presets.recordings." + ConfigUtil.quoteString(choice) + "." + profileKey)));
         }
     }
 
     /** Every combination of one choice per switch, each as the switch's name and the chosen name. */
-    private static List<List<String[]>> combinations(Config nodeOptions, List<String> switches) {
+    private static List<List<String[]>> combinations(Config nodeSettings, List<String> switches) {
         List<List<String[]>> combinations = new ArrayList<>();
         combinations.add(List.of());
         for (String name : switches) {
             List<List<String[]>> extended = new ArrayList<>();
-            for (String choice : nodeOptions.getObject("switches." + ConfigUtil.quoteString(name) + ".choices").keySet()) {
+            for (String choice : nodeSettings.getObject("switches." + ConfigUtil.quoteString(name) + ".choices").keySet()) {
                 for (List<String[]> combination : combinations) {
                     List<String[]> longer = new ArrayList<>(combination);
                     longer.add(new String[] {name, choice});
@@ -212,13 +212,13 @@ class ShippedCommandsTest {
 
     /**
      * Carries out a call of the shipped commands through PicoCLI and returns the layer the command
-     * lays over the configuration when it reads its options again; the call ends there.
+     * lays over the configuration when it reads its settings again; the call ends there.
      */
     private static Config layerOf(Config shipped, List<String> args) {
         AtomicReference<Config> layer = new AtomicReference<>();
         CommandLine root = new CommandLine(new Root());
-        new CommandLoader(shipped.getConfig("commandline"), (name, options) -> new CommandContext(name, options,
-            "commandline." + CommandLineOptions.optionsPathOf(name),
+        new CommandLoader(shipped.getConfig("commandline"), (name, settings) -> new CommandContext(name, settings,
+            "commandline." + CommandLineSettings.settingsPathOf(name),
             overrides -> {
                 layer.set(overrides);
                 throw new CommandConfigurationException("the layer of the call is taken here");

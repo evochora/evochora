@@ -37,7 +37,7 @@ class NodeForkCommandTest {
     }
 
     private static final String PARENT_RUN = "20260101-12000000-a-run";
-    private static final String ENGINE_OPTIONS = "pipeline.services.simulation-engine.options";
+    private static final String ENGINE_SETTINGS = "pipeline.services.simulation-engine.settings";
 
     @Test
     void overridesNameTheParentRunToTheEngineOnly() {
@@ -47,10 +47,10 @@ class NodeForkCommandTest {
         Config overrides = command.overrides(PARENT_RUN, "tick-storage");
 
         assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
-        assertThat(overrides.getBoolean(ENGINE_OPTIONS + ".resume.enabled")).isTrue();
-        assertThat(overrides.getString(ENGINE_OPTIONS + ".resume.runId")).isEqualTo(PARENT_RUN);
-        assertThat(overrides.getLong(ENGINE_OPTIONS + ".resume.fork.fromTick")).isEqualTo(1000L);
-        assertThat(overrides.getLong(ENGINE_OPTIONS + ".resume.fork.toTick")).isEqualTo(2000L);
+        assertThat(overrides.getBoolean(ENGINE_SETTINGS + ".resume.enabled")).isTrue();
+        assertThat(overrides.getString(ENGINE_SETTINGS + ".resume.runId")).isEqualTo(PARENT_RUN);
+        assertThat(overrides.getLong(ENGINE_SETTINGS + ".resume.fork.fromTick")).isEqualTo(1000L);
+        assertThat(overrides.getLong(ENGINE_SETTINGS + ".resume.fork.toTick")).isEqualTo(2000L);
         assertThat(overrides.hasPath("shared.runId")).isFalse();
     }
 
@@ -60,7 +60,7 @@ class NodeForkCommandTest {
 
         Config overrides = command.overrides("odd\"id # with = \\ and ${braces}", "tick-storage");
 
-        assertThat(overrides.getString("pipeline.services.simulation-engine.options.resume.runId"))
+        assertThat(overrides.getString("pipeline.services.simulation-engine.settings.resume.runId"))
             .isEqualTo("odd\"id # with = \\ and ${braces}");
     }
 
@@ -81,8 +81,8 @@ class NodeForkCommandTest {
 
         Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
 
-        assertThat(config.getString(ENGINE_OPTIONS + ".resume.runId")).isEqualTo(PARENT_RUN);
-        assertThat(config.hasPath("pipeline.services.environment-indexer-1.options.runId")).isFalse();
+        assertThat(config.getString(ENGINE_SETTINGS + ".resume.runId")).isEqualTo(PARENT_RUN);
+        assertThat(config.hasPath("pipeline.services.environment-indexer-1.settings.runId")).isFalse();
     }
 
     @Test
@@ -93,7 +93,7 @@ class NodeForkCommandTest {
         Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getInt("shared.run.recording.sampling-interval")).isEqualTo(250);
-        assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(250);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".samplingInterval")).isEqualTo(250);
     }
 
     @Test
@@ -104,8 +104,8 @@ class NodeForkCommandTest {
         Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getInt("shared.run.recording.sampling-interval")).isEqualTo(3);
-        assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(3);
-        assertThat(config.getInt(ENGINE_OPTIONS + ".snapshotInterval")).isEqualTo(1);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".samplingInterval")).isEqualTo(3);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".snapshotInterval")).isEqualTo(1);
     }
 
     @Test
@@ -115,8 +115,8 @@ class NodeForkCommandTest {
 
         Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
-        assertThat(config.getInt(ENGINE_OPTIONS + ".samplingInterval")).isEqualTo(4);
-        assertThat(config.getInt(ENGINE_OPTIONS + ".snapshotInterval")).isEqualTo(2);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".samplingInterval")).isEqualTo(4);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".snapshotInterval")).isEqualTo(2);
     }
 
     @Test
@@ -197,15 +197,15 @@ class NodeForkCommandTest {
         assertThat(run.err()).contains("Unknown recording profile 'dense'").contains("sparse").contains("full");
     }
 
-    /** The node command of these tests, with the options of {@link NodeCommandTest#OPTIONS}. */
+    /** The node command of these tests, with the settings of {@link NodeCommandTest#SETTINGS}. */
     private static NodeCommand nodeCommand() {
-        return new NodeCommand(TestCommandContext.withOptions("node", NodeCommandTest.OPTIONS));
+        return new NodeCommand(TestCommandContext.withSettings("node", NodeCommandTest.SETTINGS));
     }
 
     /**
      * The configuration the recording tests resolve the override layer against: two recording
      * profiles, one of which takes its sampling interval from the environment of the run, the
-     * configured one, and the options of the simulation engine that refer to it.
+     * configured one, and the settings of the simulation engine that refer to it.
      */
     private static final String RECORDING_PROFILES = """
         shared.run.environment.recording.sparse.sampling-interval = 100
@@ -214,7 +214,7 @@ class NodeForkCommandTest {
           dense { sampling-interval = 250, snapshot-interval = 4 }
         }
         shared.run.recording = ${shared.presets.recordings.dense} { snapshot-interval = 2 }
-        pipeline.services.simulation-engine.options {
+        pipeline.services.simulation-engine.settings {
           samplingInterval = ${shared.run.recording.sampling-interval}
           snapshotInterval = ${shared.run.recording.snapshot-interval}
         }

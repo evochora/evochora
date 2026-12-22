@@ -21,11 +21,11 @@ import com.typesafe.config.Config;
  * <p>
  * The indexer handles all I/O: it hands the rows to the analytics store.
  * <p>
- * <strong>Options:</strong> {@link #configure(String, Config)} reads the block {@code options} of
+ * <strong>Settings:</strong> {@link #configure(String, Config)} reads the block {@code settings} of
  * the plugin's entry strictly: it holds {@code analysis-interval} (required, unless the plugin fixes
  * the analysis interval through {@link #fixedAnalysisInterval()}), {@code max-data-points}
- * (optional) and the additional options the plugin names in {@link #additionalOptions()}, and no
- * other key. A plugin reads the values of its additional options through {@link #options()}, and
+ * (optional) and the additional settings the plugin names in {@link #additionalSettings()}, and no
+ * other key. A plugin reads the values of its additional settings through {@link #settings()}, and
  * the name of another metric it builds on through {@link #otherMetricId(String, String)}.
  * <p>
  * <strong>Example:</strong>
@@ -72,12 +72,12 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
 
     /**
      * The upper bound of the points a card of this plugin draws, from {@code max-data-points}; empty
-     * where the option is absent, and the cards have no upper bound.
+     * where the setting is absent, and the cards have no upper bound.
      */
     protected OptionalInt maxDataPoints;
 
-    /** The reader of the plugin's options, for its additional options; set by {@link #configure}. */
-    private ConfigReader options;
+    /** The reader of the plugin's settings, for its additional settings; set by {@link #configure}. */
+    private ConfigReader settings;
 
     /**
      * The ticks between two rows of the table, computed in {@link #initialize(IAnalyticsContext)}
@@ -89,77 +89,77 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     /**
      * {@inheritDoc}
      * <p>
-     * Reads the options through {@link AnalyticsPluginOptions}: {@code analysis-interval},
-     * {@code max-data-points} and the keys {@link #additionalOptions()} names, and rejects any other
+     * Reads the settings through {@link AnalyticsPluginSettings}: {@code analysis-interval},
+     * {@code max-data-points} and the keys {@link #additionalSettings()} names, and rejects any other
      * key. A plugin for which only one analysis interval is right states it through
-     * {@link #fixedAnalysisInterval()}; configuring the option is then refused rather than obeyed
+     * {@link #fixedAnalysisInterval()}; configuring the setting is then refused rather than obeyed
      * or ignored.
      * <p>
-     * Subclasses that read additional options override this method, call
-     * {@code super.configure(metricId, options)} first and then read them through
-     * {@link #options()} or {@link #otherMetricId(String, String)}.
+     * Subclasses that read additional settings override this method, call
+     * {@code super.configure(metricId, settings)} first and then read them through
+     * {@link #settings()} or {@link #otherMetricId(String, String)}.
      *
-     * @throws IllegalArgumentException if an option is missing, unknown or out of range; the
-     *                                  message names the metric and the option
-     * @throws IllegalStateException if {@link #additionalOptions()} names a key twice or a common
-     *                               option
+     * @throws IllegalArgumentException if a setting is missing, unknown or out of range; the
+     *                                  message names the metric and the setting
+     * @throws IllegalStateException if {@link #additionalSettings()} names a key twice or a common
+     *                               setting
      */
     @Override
-    public void configure(String metricId, Config options) {
+    public void configure(String metricId, Config settings) {
         this.metricId = metricId;
-        AnalyticsPluginOptions read = AnalyticsPluginOptions.fromConfig(
-            metricId, options, fixedAnalysisInterval(), additionalOptions());
+        AnalyticsPluginSettings read = AnalyticsPluginSettings.fromConfig(
+            metricId, settings, fixedAnalysisInterval(), additionalSettings());
         this.analysisInterval = read.analysisInterval();
         this.maxDataPoints = read.maxDataPoints();
-        this.options = read.reader();
+        this.settings = read.reader();
     }
 
     /**
-     * The keys of the options this plugin reads besides {@code analysis-interval} and
-     * {@code max-data-points}. The base class accepts them in the block {@code options} and rejects
-     * every other key; the plugin reads their values through {@link #options()} or
+     * The keys of the settings this plugin reads besides {@code analysis-interval} and
+     * {@code max-data-points}. The base class accepts them in the block {@code settings} and
+     * rejects every other key; the plugin reads their values through {@link #settings()} or
      * {@link #otherMetricId(String, String)}.
      * <p>
      * Called by {@link #configure(String, Config)}, never from a constructor. A plugin defines each
      * key once as a constant and returns those constants here.
      *
-     * @return the keys of the plugin's additional options; empty by default
+     * @return the keys of the plugin's additional settings; empty by default
      */
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of();
     }
 
     /**
-     * The reader of this plugin's options, for the plugin's additional options. Its messages name
+     * The reader of this plugin's settings, for the plugin's additional settings. Its messages name
      * the metric.
      *
-     * @return the reader of the block {@code options}
+     * @return the reader of the block {@code settings}
      * @throws IllegalStateException if the plugin has not been configured
      */
-    protected final ConfigReader options() {
-        if (options == null) {
+    protected final ConfigReader settings() {
+        if (settings == null) {
             throw new IllegalStateException("The analytics plugin " + getClass().getName()
-                + " has not been configured, so it has no options to read");
+                + " has not been configured, so it has no settings to read");
         }
-        return options;
+        return settings;
     }
 
     /**
-     * Reads an option that names another metric this plugin builds on, such as the table a chart
-     * is read next to. Such an option is required and must not be empty.
+     * Reads a setting that names another metric this plugin builds on, such as the table a chart
+     * is read next to. Such a setting is required and must not be empty.
      *
-     * @param option the key of the option, one of {@link #additionalOptions()}
+     * @param setting the key of the setting, one of {@link #additionalSettings()}
      * @param holds what the named metric holds, for the message
-     * @return the metric id the option names
-     * @throws IllegalArgumentException if the option is missing or empty; the message names the
-     *                                  metric and the option
+     * @return the metric id the setting names
+     * @throws IllegalArgumentException if the setting is missing or empty; the message names the
+     *                                  metric and the setting
      * @throws IllegalStateException if the plugin has not been configured
      * @throws com.typesafe.config.ConfigException.WrongType if the value is not a string
      */
-    protected final String otherMetricId(String option, String holds) {
-        String configured = options().requiredString(option).trim();
+    protected final String otherMetricId(String setting, String holds) {
+        String configured = settings().requiredString(setting).trim();
         if (configured.isEmpty()) {
-            throw new IllegalArgumentException("Metric '" + metricId + "': " + option
+            throw new IllegalArgumentException("Metric '" + metricId + "': " + setting
                 + " names the metric holding " + holds + ", and cannot be empty.");
         }
         return configured;

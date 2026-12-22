@@ -363,13 +363,13 @@ class EnvironmentControllerUnitTest {
             return controllerReading(reader, ConfigFactory.empty());
         }
 
-        private EnvironmentController controllerReading(IDatabaseReader reader, Config options)
+        private EnvironmentController controllerReading(IDatabaseReader reader, Config settings)
                 throws Exception {
             ServiceRegistry serviceRegistry = new ServiceRegistry();
             IDatabaseReaderProvider provider = mock(IDatabaseReaderProvider.class);
             when(provider.createReader(RUN_ID)).thenReturn(reader);
             serviceRegistry.register(IDatabaseReaderProvider.class, provider);
-            return new EnvironmentController(serviceRegistry, options);
+            return new EnvironmentController(serviceRegistry, settings);
         }
 
         private Context contextForRun() {

@@ -53,10 +53,10 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     /** Reused across ticks; holds the carriers per genome of the current recording. */
     private Long2IntOpenHashMap genomeCounts;
 
-    /** The option naming the metric that holds the genome lineage. */
+    /** The setting naming the metric that holds the genome lineage. */
     private static final String LINEAGE_METRIC_ID = "lineage-metric-id";
 
-    /** The option naming the metric that holds the mutation summary. */
+    /** The setting naming the metric that holds the mutation summary. */
     private static final String MUTATION_SUMMARY_METRIC_ID = "mutation-summary-metric-id";
 
     /** Metric holding the lineage the clade view reads alongside these counts. */
@@ -73,8 +73,8 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
      *         looking for a table under no name and showing nothing
      */
     @Override
-    public void configure(String metricId, Config options) {
-        super.configure(metricId, options);
+    public void configure(String metricId, Config settings) {
+        super.configure(metricId, settings);
         this.lineageMetricId = otherMetricId(LINEAGE_METRIC_ID,
             "the lineage this chart groups the population by");
         this.mutationSummaryMetricId = otherMetricId(MUTATION_SUMMARY_METRIC_ID,
@@ -82,7 +82,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of(LINEAGE_METRIC_ID, MUTATION_SUMMARY_METRIC_ID);
     }
 

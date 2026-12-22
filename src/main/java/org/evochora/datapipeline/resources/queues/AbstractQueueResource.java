@@ -31,7 +31,7 @@ import com.typesafe.config.Config;
  * throughput as {@code throughput_per_sec}: the messages an implementation counts with
  * {@link #recordThroughput()}, averaged over the metrics window the implementation passes in.
  * <p>
- * The base class reads no option; an implementation reads its options and passes the window.
+ * The base class reads no setting; an implementation reads its settings and passes the window.
  * <p>
  * <strong>Thread Safety:</strong> bindings may be created, closed and reported closed, and the
  * throughput counted and read, by several threads at once.
@@ -57,13 +57,13 @@ public abstract class AbstractQueueResource<T> extends AbstractResource implemen
      * Creates the part every queue resource shares.
      *
      * @param name                 the resource's name
-     * @param options              the resource's options
+     * @param settings             the resource's settings
      * @param metricsWindowSeconds the seconds over which {@code throughput_per_sec} is averaged, as
-     *                             the implementation has read it from its options
+     *                             the implementation has read it from its settings
      * @throws IllegalArgumentException if {@code metricsWindowSeconds} is not positive
      */
-    protected AbstractQueueResource(String name, Config options, int metricsWindowSeconds) {
-        super(name, options);
+    protected AbstractQueueResource(String name, Config settings, int metricsWindowSeconds) {
+        super(name, settings);
         if (metricsWindowSeconds <= 0) {
             throw new IllegalArgumentException(
                 "metrics-window-seconds must be positive for resource '" + name + "'.");

@@ -43,7 +43,7 @@ class ThermodynamicPolicyManagerConcurrencyTest {
     private static final String THERMO_CONFIG = """
             default {
               className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-              options { base-energy = 1, base-entropy = 1 }
+              settings { base-energy = 1, base-entropy = 1 }
             }
             overrides { instructions {}, families {} }
             """;

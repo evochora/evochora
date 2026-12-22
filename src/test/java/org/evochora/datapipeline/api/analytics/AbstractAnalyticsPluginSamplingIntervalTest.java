@@ -141,7 +141,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     }
 
     @Test
-    void fixedOption_isTakenWithoutBeingConfigured() {
+    void fixedSetting_isTakenWithoutBeingConfigured() {
         FixedIntervalPlugin plugin = new FixedIntervalPlugin();
 
         plugin.configure("test", ConfigFactory.empty());
@@ -150,7 +150,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     }
 
     @Test
-    void fixedOption_refusesToBeConfigured() {
+    void fixedSetting_refusesToBeConfigured() {
         assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 5))))
             .isInstanceOf(IllegalArgumentException.class)
@@ -160,7 +160,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     }
 
     @Test
-    void fixedOption_refusesEvenAConfiguredValueThatAgrees() {
+    void fixedSetting_refusesEvenAConfiguredValueThatAgrees() {
         // Two places holding the same number are two places that can drift apart, and the
         // configuration would then quietly win over the plugin that needs the value
         assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(

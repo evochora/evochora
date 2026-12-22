@@ -54,7 +54,7 @@ You will conduct comprehensive architectural reviews of the Evochora simulation 
 
 ### 6. Documentation Standards
 - **Check** JavaDoc and comments against the documentation rules in `.claude/rules/javadoc.md` and "Source Code Comments" in `AGENTS.md`; they are the standard, this list does not add to them
-- **Validate** that configuration options in reference.conf are documented
+- **Validate** that configuration settings in reference.conf are documented
 - **Check** that deployment mode differences are clearly documented
 
 ### 7. Package Dependencies

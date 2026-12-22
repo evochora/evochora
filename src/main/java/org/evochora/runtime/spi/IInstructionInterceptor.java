@@ -17,7 +17,7 @@ package org.evochora.runtime.spi;
  * To skip an instruction, replace it with NOP (zero cost, instant-skip).
  * <p>
  * Implementations must provide a constructor with signature:
- * {@code (IRandomProvider rng, com.typesafe.config.Config options)}
+ * {@code (IRandomProvider rng, com.typesafe.config.Config settings)}
  *
  * <h2>Randomness</h2>
  * {@link #intercept} runs inside the parallel wave of a tick, where a value taken from a shared

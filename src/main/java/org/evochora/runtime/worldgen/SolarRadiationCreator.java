@@ -27,8 +27,8 @@ import java.util.TreeSet;
  */
 public class SolarRadiationCreator implements ITickPlugin {
 
-    /** The keys the options block may carry. */
-    private static final Set<String> OPTION_KEYS = Set.of("fraction", "energy-amount", "safety-radius");
+    /** The keys the settings block may carry. */
+    private static final Set<String> SETTING_KEYS = Set.of("fraction", "energy-amount", "safety-radius");
 
     private final Random random;
     private final double fraction;
@@ -91,9 +91,9 @@ public class SolarRadiationCreator implements ITickPlugin {
 
     private static void requireKnownKeys(com.typesafe.config.Config config) {
         for (String key : config.root().keySet()) {
-            if (!OPTION_KEYS.contains(key)) {
+            if (!SETTING_KEYS.contains(key)) {
                 throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the options of SolarRadiationCreator. Accepted keys: " + new TreeSet<>(OPTION_KEYS));
+                        + "' in the settings of SolarRadiationCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
             }
         }
     }

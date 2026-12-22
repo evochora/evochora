@@ -922,7 +922,7 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
      * Rejects a configuration key that names neither a setting of the plugin nor a molecule type.
      * <p>
      * Besides the substitution rate and the operand multipliers, every block of this plugin's
-     * options is the configuration of one molecule type and is read under the type's name as
+     * settings is the configuration of one molecule type and is read under the type's name as
      * {@link MoleculeTypeRegistry} spells it. A key that names no registered type is read by
      * nothing, so its weight and exponent would have no effect at all.
      *

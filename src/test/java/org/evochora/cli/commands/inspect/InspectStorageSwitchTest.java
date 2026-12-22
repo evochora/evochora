@@ -15,9 +15,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The storage {@code inspect storage} reads is the one {@code --storage} names, or else the one the
- * command's option {@code storage} names. The storage of the option cannot be built, and the other
- * one lies in a temporary directory and holds no run, so which one was read shows in the error. A
- * third entry of {@code resources} cannot be read at all, and the command never reads it.
+ * command's setting {@code storage} names. The storage of the setting cannot be built, and the
+ * other one lies in a temporary directory and holds no run, so which one was read shows in the
+ * error. A third entry of {@code resources} cannot be read at all, and the command never reads it.
  */
 @Tag("integration")
 class InspectStorageSwitchTest {
@@ -26,7 +26,7 @@ class InspectStorageSwitchTest {
     Path dir;
 
     @Test
-    void withoutStorageTheStorageOfTheOptionIsRead() throws IOException {
+    void withoutStorageTheStorageOfTheSettingIsRead() throws IOException {
         CommandRun run = CommandRun.of(command(), "storage", "-r", "no-run", "-t", "1");
 
         assertThat(run.exitCode()).isEqualTo(1);
@@ -51,17 +51,17 @@ class InspectStorageSwitchTest {
     }
 
     private InspectCommand command() throws IOException {
-        String storageOptions = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
-        return new InspectCommand(TestCommandContext.withOptions("inspect", """
+        String storageSettings = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
+        return new InspectCommand(TestCommandContext.withSettings("inspect", """
             resources {
-              unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
+              unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
               other-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options = %s
+                settings = %s
               }
             }
             storage = "unbuildable-storage"
-            """.formatted(storageOptions)));
+            """.formatted(storageSettings)));
     }
 }

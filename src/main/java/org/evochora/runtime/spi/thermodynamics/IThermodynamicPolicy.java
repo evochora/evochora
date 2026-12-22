@@ -44,11 +44,11 @@ public interface IThermodynamicPolicy {
      * This method is called by the {@code ThermodynamicPolicyManager} immediately
      * after the policy is instantiated.
      *
-     * @param options The HOCON configuration object for this policy instance.
-     *                This can be an empty Config if no options are provided in the
+     * @param settings The HOCON configuration object for this policy instance.
+     *                This can be an empty Config if no settings are provided in the
      *                main configuration file.
      */
-    void initialize(Config options);
+    void initialize(Config settings);
 
     /**
      * The energy every execution of the instruction costs, whatever it did.

@@ -7,7 +7,7 @@ import org.evochora.runtime.isa.RegisterBank;
  * <p>
  * The world and the recording intervals are those of the run; how many organisms live, how many
  * cells are occupied and change, and how large an organism's stacks grow are the
- * {@link EstimateAssumptions} of the simulation engine's options. Every size derives from them:
+ * {@link EstimateAssumptions} of the simulation engine's settings. Every size derives from them:
  * <ul>
  *   <li>a recorded cell is three int columns, on the heap in lists that grow by half when full,
  *       serialized as three varints of which the molecule may take the width of a negative int</li>

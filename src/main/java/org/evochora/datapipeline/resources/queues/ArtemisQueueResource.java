@@ -129,25 +129,25 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      * Creates a new Artemis-backed queue resource.
      *
      * @param name    the resource's name
-     * @param options the resource's options, as {@link ArtemisQueueOptions} reads them
-     * @throws IllegalArgumentException if an option is missing or out of its range
+     * @param settings the resource's settings, as {@link ArtemisQueueSettings} reads them
+     * @throws IllegalArgumentException if a setting is missing or out of its range
      */
-    public ArtemisQueueResource(String name, Config options) {
-        this(name, options, ArtemisQueueOptions.fromConfig(name, options));
+    public ArtemisQueueResource(String name, Config settings) {
+        this(name, settings, ArtemisQueueSettings.fromConfig(name, settings));
     }
 
-    private ArtemisQueueResource(String name, Config options, ArtemisQueueOptions queueOptions) {
-        super(name, options, queueOptions.metricsWindowSeconds());
-        this.brokerUrl = queueOptions.brokerUrl();
+    private ArtemisQueueResource(String name, Config settings, ArtemisQueueSettings queueSettings) {
+        super(name, settings, queueSettings.metricsWindowSeconds());
+        this.brokerUrl = queueSettings.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.queueName = queueOptions.queueName();
-        this.maxSizeBytes = queueOptions.maxSizeBytes();
-        this.producerWindowSize = queueOptions.producerWindowSize();
-        this.coalescingDelayMs = queueOptions.coalescingDelayMs();
-        this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
+        this.queueName = queueSettings.queueName();
+        this.maxSizeBytes = queueSettings.maxSizeBytes();
+        this.producerWindowSize = queueSettings.producerWindowSize();
+        this.coalescingDelayMs = queueSettings.coalescingDelayMs();
+        this.estimatedBytesPerItem = queueSettings.estimatedBytesPerItem();
         this.disturbance = new Disturbance(log,
             "Queue resource '" + name + "' (broker " + brokerUrl + ")", this::recordError);
-        this.compression = queueOptions.compression();
+        this.compression = queueSettings.compression();
         this.compresses = !(compression instanceof NoneCodec);
         try {
             // Fails here, at startup, where the codec's native library cannot be loaded
@@ -161,7 +161,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         // No consumer buffers messages ahead of its receive: a consumer is open only while it
         // takes one batch, and what it had buffered beyond that would go back to the queue when
         // it closes.
-        this.connections = new BrokerConnections(brokerUrl, queueOptions.username(), queueOptions.password(),
+        this.connections = new BrokerConnections(brokerUrl, queueSettings.username(), queueSettings.password(),
             0, producerWindowSize);
 
         try {
@@ -173,7 +173,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             configureQueueAddressSettings();
 
             // Before any service of this node reads from the queue
-            if (queueOptions.emptyOnStart()) {
+            if (queueSettings.emptyOnStart()) {
                 purgeStaleMessages();
             }
 
@@ -183,7 +183,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
                 return thread;
             });
             figuresRefresh.scheduleWithFixedDelay(this::refreshFigures,
-                0, queueOptions.metricsRefreshIntervalMs(), TimeUnit.MILLISECONDS);
+                0, queueSettings.metricsRefreshIntervalMs(), TimeUnit.MILLISECONDS);
 
             log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, max-size-bytes={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
@@ -258,7 +258,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      * <p>
      * A node that only persists what the engine of another node sends must not do this: the
      * chunks in the queue are the ones it is there to write. Whether a node empties the queue is
-     * therefore an option of the resource, since the resource cannot tell which kind of node it
+     * therefore a setting of the resource, since the resource cannot tell which kind of node it
      * is created in.
      */
     private void purgeStaleMessages() {

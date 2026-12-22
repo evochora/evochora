@@ -299,7 +299,8 @@ class PopulationMetricsPluginTest {
 
     @Test
     void testConfigure_DefaultSamplingInterval() {
-        // There is no interval in the code to fall back on: without the option the plugin is refused
+        // There is no interval in the code to fall back on: without the setting the plugin is
+        // refused
         assertThatThrownBy(() -> new PopulationMetricsPlugin().configure("pop", ConfigFactory.empty()))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Metric 'pop': setting 'analysis-interval' is missing");

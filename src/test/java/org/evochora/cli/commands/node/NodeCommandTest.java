@@ -16,15 +16,15 @@ import picocli.CommandLine;
 /**
  * Smoke tests for the {@code node} command group: which subcommands it carries, what its usage
  * text names, how it answers a call without a subcommand, when it prints the welcome message, how
- * the commands of its entries are built from the options, and that such a command lays its
- * settings and its switches over the configuration it reads its options from again.
+ * the commands of its entries are built from the settings, and that such a command lays its
+ * overrides and its switches over the configuration it reads its settings from again.
  */
 @Tag("unit")
 class NodeCommandTest {
 
-    /** Options of the node command for these tests; the storage is defined but never built. */
-    static final String OPTIONS = """
-        resources { tick-storage { className = "a.Storage", options {} } }
+    /** Settings of the node command for these tests; the storage is defined but never built. */
+    static final String SETTINGS = """
+        resources { tick-storage { className = "a.Storage", settings {} } }
         storage = "tick-storage"
         profiles { sparse { sampling-interval = 10 }, full { sampling-interval = 1 } }
         node { processes { } }
@@ -46,20 +46,20 @@ class NodeCommandTest {
         help-order = [run, show]
         """;
 
-    private static NodeCommand command(String options) {
-        return new NodeCommand(TestCommandContext.withOptions("node", options));
+    private static NodeCommand command(String settings) {
+        return new NodeCommand(TestCommandContext.withSettings("node", settings));
     }
 
     @Test
     void nodeCarriesAllFourSubcommands() {
-        CommandLine nodeCommand = new CommandLine(command(OPTIONS));
+        CommandLine nodeCommand = new CommandLine(command(SETTINGS));
 
         assertThat(nodeCommand.getSubcommands()).containsKeys("run", "resume", "fork", "show");
     }
 
     @Test
     void usageListsAllFourSubcommands() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "--help");
+        CommandRun run = CommandRun.of(command(SETTINGS), "--help");
 
         String output = run.out() + run.err();
         assertThat(output).contains("run").contains("resume").contains("fork").contains("show");
@@ -67,18 +67,18 @@ class NodeCommandTest {
 
     @Test
     void withoutASubcommandTheCallIsWrong() {
-        CommandRun run = CommandRun.of(command(OPTIONS));
+        CommandRun run = CommandRun.of(command(SETTINGS));
 
         assertThat(run.exitCode()).isEqualTo(2);
         assertThat(run.err()).contains("Missing required subcommand").contains("resume");
     }
 
     @Test
-    void theWelcomeMessageIsPrintedWhereTheOptionAndTheConsoleAskForIt() {
-        assertThat(welcome(TestCommandContext.withOptions("node", OPTIONS))).contains("Welcome to...");
-        assertThat(welcome(TestCommandContext.withOptions("node", OPTIONS).readByMachine())).isEmpty();
-        assertThat(welcome(TestCommandContext.withOptions("node",
-            OPTIONS.replace("show-welcome-message = true", "show-welcome-message = false")))).isEmpty();
+    void theWelcomeMessageIsPrintedWhereTheSettingAndTheConsoleAskForIt() {
+        assertThat(welcome(TestCommandContext.withSettings("node", SETTINGS))).contains("Welcome to...");
+        assertThat(welcome(TestCommandContext.withSettings("node", SETTINGS).readByMachine())).isEmpty();
+        assertThat(welcome(TestCommandContext.withSettings("node",
+            SETTINGS.replace("show-welcome-message = true", "show-welcome-message = false")))).isEmpty();
     }
 
     /** What the command prints as its welcome message, through the output PicoCLI gives it. */
@@ -92,7 +92,7 @@ class NodeCommandTest {
 
     @Test
     void theHelpListsTheCommandsOfTheEntriesInTheOrderOfTheHelpThenResumeAndFork() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "--help");
+        CommandRun run = CommandRun.of(command(SETTINGS), "--help");
 
         assertThat(run.exitCode()).isZero();
         List<String> commands = run.out().substring(run.out().indexOf("Commands:")).lines().skip(1)
@@ -109,7 +109,7 @@ class NodeCommandTest {
 
     @Test
     void theHelpOfACommandListsItsSwitchesInTheOrderOfItsListWithTheirDescriptionsAndChoices() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "run", "--help");
+        CommandRun run = CommandRun.of(command(SETTINGS), "run", "--help");
 
         assertThat(run.exitCode()).isZero();
         String help = run.out();
@@ -125,7 +125,7 @@ class NodeCommandTest {
 
     @Test
     void aCommandWithoutSwitchesTakesNoOptionsButTheStandardOnes() {
-        CommandLine show = new CommandLine(command(OPTIONS)).getSubcommands().get("show");
+        CommandLine show = new CommandLine(command(SETTINGS)).getSubcommands().get("show");
 
         assertThat(show.getCommandSpec().options())
             .filteredOn(option -> !option.usageHelp() && !option.versionHelp())
@@ -134,7 +134,7 @@ class NodeCommandTest {
 
     @Test
     void aSwitchTheCommandDoesNotListIsAWrongCall() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "show", "--recording", "full");
+        CommandRun run = CommandRun.of(command(SETTINGS), "show", "--recording", "full");
 
         assertThat(run.exitCode()).isEqualTo(2);
         assertThat(run.err()).contains("Unknown option").contains("'--recording'").contains("Usage:");
@@ -142,7 +142,7 @@ class NodeCommandTest {
 
     @Test
     void aChoiceTheSwitchDoesNotHoldIsAWrongCall() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "run", "--recording", "medium");
+        CommandRun run = CommandRun.of(command(SETTINGS), "run", "--recording", "medium");
 
         assertThat(run.exitCode()).isEqualTo(2);
         assertThat(run.err()).contains("Invalid value for option '--recording': 'medium' is not one of dense, full, sparse")
@@ -151,7 +151,7 @@ class NodeCommandTest {
 
     @Test
     void aValueThatIsNoValueOfAConfigurationLineIsAWrongCall() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "run", "--name", "a,b");
+        CommandRun run = CommandRun.of(command(SETTINGS), "run", "--name", "a,b");
 
         assertThat(run.exitCode()).isEqualTo(2);
         assertThat(run.err()).contains("Invalid value for option '--name': 'a,b' is no value of a configuration file")
@@ -159,29 +159,29 @@ class NodeCommandTest {
     }
 
     /**
-     * A command of the test sets the option {@code storage} of the command {@code node} to a storage
-     * that has no entry, and a switch sets it to another one: reading the options again with the
-     * layer of the call fails for the storage the switch set, which ranks over the setting, before a
-     * node is built.
+     * A command of the test sets the setting {@code storage} of the command {@code node} to a
+     * storage that has no entry, and a switch sets it to another one: reading the settings again
+     * with the layer of the call fails for the storage the switch set, which ranks over the
+     * override, before a node is built.
      */
     @Test
-    void aCommandOfItsOwnLaysItsSettingsAndItsSwitchesOverTheConfiguration() {
-        String options = OPTIONS
+    void aCommandOfItsOwnLaysItsOverridesAndItsSwitchesOverTheConfiguration() {
+        String settings = SETTINGS
             .replace("help-order = [run, show]", """
                 help-order = [run, show]
-                switches.where { description = "Where", sets = "commandline.commands.node.options.storage" }
+                switches.where { description = "Where", sets = "commandline.commands.node.settings.storage" }
                 commands.elsewhere {
                   description = "Looks elsewhere"
                   switches = [where]
-                  settings { commandline.commands.node.options.storage = "nowhere" }
+                  overrides { commandline.commands.node.settings.storage = "nowhere" }
                 }
                 """);
 
-        CommandRun bySettings = CommandRun.of(command(options), "elsewhere");
-        CommandRun bySwitch = CommandRun.of(command(options), "elsewhere", "--where", "somewhere");
+        CommandRun byOverrides = CommandRun.of(command(settings), "elsewhere");
+        CommandRun bySwitch = CommandRun.of(command(settings), "elsewhere", "--where", "somewhere");
 
-        assertThat(bySettings.exitCode()).isEqualTo(1);
-        assertThat(bySettings.err()).contains("Command 'node': setting 'storage' names 'nowhere', which is no entry of 'resources'");
+        assertThat(byOverrides.exitCode()).isEqualTo(1);
+        assertThat(byOverrides.err()).contains("Command 'node': setting 'storage' names 'nowhere', which is no entry of 'resources'");
         assertThat(bySwitch.exitCode()).isEqualTo(1);
         assertThat(bySwitch.err()).contains("Command 'node': setting 'storage' names 'somewhere', which is no entry of 'resources'");
     }

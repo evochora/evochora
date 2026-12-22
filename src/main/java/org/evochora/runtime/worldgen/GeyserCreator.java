@@ -30,8 +30,8 @@ import java.util.TreeSet;
  */
 public class GeyserCreator implements ITickPlugin {
 
-    /** The keys the options block may carry. */
-    private static final Set<String> OPTION_KEYS = Set.of("fraction", "interval", "energy-amount", "safety-radius");
+    /** The keys the settings block may carry. */
+    private static final Set<String> SETTING_KEYS = Set.of("fraction", "interval", "energy-amount", "safety-radius");
 
     private final double geyserFraction;
     private final int tickInterval;
@@ -77,9 +77,9 @@ public class GeyserCreator implements ITickPlugin {
 
     private static com.typesafe.config.Config requireKnownKeys(com.typesafe.config.Config config) {
         for (String key : config.root().keySet()) {
-            if (!OPTION_KEYS.contains(key)) {
+            if (!SETTING_KEYS.contains(key)) {
                 throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the options of GeyserCreator. Accepted keys: " + new TreeSet<>(OPTION_KEYS));
+                        + "' in the settings of GeyserCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
             }
         }
         return config;

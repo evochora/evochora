@@ -634,7 +634,7 @@ class PersistenceServiceTest {
 
     private static final long DUPLICATE_TICK = 1_000_000L;
 
-    /** The options of the service with one of them set to another value. */
+    /** The settings of the service with one of them set to another value. */
     private Config waiting(String setting, int milliseconds) {
         return ConfigFactory.parseMap(Map.of(setting, milliseconds)).withFallback(config);
     }

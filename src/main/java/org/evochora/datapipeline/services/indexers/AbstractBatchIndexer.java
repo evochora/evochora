@@ -104,22 +104,22 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * based on {@link #getRequiredComponents()}.
      *
      * @param name Service name (must not be null/blank)
-     * @param options Configuration for this indexer (must not be null); {@code insertBatchSize} and
-     *                {@code flushTimeoutMs} are required
+     * @param settings Configuration for this indexer (must not be null); {@code insertBatchSize}
+     *                and {@code flushTimeoutMs} are required
      * @param resources Resources for this indexer (must not be null)
      * @throws IllegalArgumentException if {@code insertBatchSize} or {@code flushTimeoutMs} is
      *                                  missing or not positive
      */
     protected AbstractBatchIndexer(String name,
-                                   Config options,
+                                   Config settings,
                                    Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+        super(name, settings, resources);
 
         // Template method: Let subclass configure components
         this.components = createComponents();
 
         // Initialize streaming processing
-        ConfigReader reader = new ConfigReader("Indexer '" + name + "'", options);
+        ConfigReader reader = new ConfigReader("Indexer '" + name + "'", settings);
         this.streamingInsertBatchSize = reader.requiredInt("insertBatchSize");
         this.streamingFlushTimeoutMs = reader.requiredLong("flushTimeoutMs");
         if (streamingInsertBatchSize <= 0) {
@@ -247,16 +247,16 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // REQUIRED component - exception if resource missing
         if (required.contains(ComponentType.METADATA)) {
             IResourceSchemaAwareMetadataReader metadataReader = getRequiredResource("metadata", IResourceSchemaAwareMetadataReader.class);
-            int pollIntervalMs = options.getInt("metadataPollIntervalMs");
-            int maxPollDurationMs = options.getInt("metadataMaxPollDurationMs");
+            int pollIntervalMs = settings.getInt("metadataPollIntervalMs");
+            int maxPollDurationMs = settings.getInt("metadataMaxPollDurationMs");
             builder.withMetadata(new MetadataReadingComponent(
                 metadataReader, pollIntervalMs, maxPollDurationMs));
         }
         // OPTIONAL metadata component - graceful skip if resource missing
         else if (optional.contains(ComponentType.METADATA)) {
             getOptionalResource("metadata", IResourceSchemaAwareMetadataReader.class).ifPresent(metadataReader -> {
-                int pollIntervalMs = options.getInt("metadataPollIntervalMs");
-                int maxPollDurationMs = options.getInt("metadataMaxPollDurationMs");
+                int pollIntervalMs = settings.getInt("metadataPollIntervalMs");
+                int maxPollDurationMs = settings.getInt("metadataMaxPollDurationMs");
                 builder.withMetadata(new MetadataReadingComponent(
                     metadataReader, pollIntervalMs, maxPollDurationMs));
             });
@@ -292,7 +292,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         builder.withRetryCount(retryCount);
 
         // Component 4: DLQ
-        // DLQ requires BOTH retryTracker AND dlq resources to be present, and the option maxRetries
+        // DLQ requires BOTH retryTracker AND dlq resources to be present, and the setting maxRetries
         // REQUIRED component - exception if resources missing
         if (required.contains(ComponentType.DLQ)) {
             @SuppressWarnings("unchecked")
@@ -317,18 +317,18 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     }
 
     /**
-     * Reads the option {@code maxRetries}, which a bound dead letter queue requires.
+     * Reads the setting {@code maxRetries}, which a bound dead letter queue requires.
      *
      * @return how often a batch may fail before it is moved to the DLQ; 0 moves it at its first
      *         failure
-     * @throws IllegalArgumentException if the option is not set or negative
+     * @throws IllegalArgumentException if the setting is not set or negative
      */
     private int requiredMaxRetries() {
-        if (!options.hasPath("maxRetries")) {
+        if (!settings.hasPath("maxRetries")) {
             throw new IllegalArgumentException(String.format(
                 "'maxRetries' is required for indexer '%s' because a dead letter queue is bound to it", serviceName));
         }
-        int maxRetries = options.getInt("maxRetries");
+        int maxRetries = settings.getInt("maxRetries");
         if (maxRetries < 0) {
             throw new IllegalArgumentException(String.format(
                 "'maxRetries' of indexer '%s' cannot be negative, but was %d", serviceName, maxRetries));

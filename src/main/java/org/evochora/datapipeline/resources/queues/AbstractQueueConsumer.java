@@ -48,7 +48,7 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
     private final SlidingWindowCounter throughputCounter;
 
     /**
-     * Creates the part every queue consumer shares. The consumer takes the name and the options of
+     * Creates the part every queue consumer shares. The consumer takes the name and the settings of
      * its queue.
      *
      * @param queue   the queue the consumer reads from, which it tells when it is closed
@@ -57,7 +57,7 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
      *                                  is no positive whole number
      */
     protected AbstractQueueConsumer(AbstractQueueResource<T> queue, ResourceContext context) {
-        super(queue.getResourceName(), queue.getOptions());
+        super(queue.getResourceName(), queue.getSettings());
         this.queue = queue;
         this.context = context;
         this.throughputCounter = new SlidingWindowCounter(queue.bindingWindowSeconds(context));

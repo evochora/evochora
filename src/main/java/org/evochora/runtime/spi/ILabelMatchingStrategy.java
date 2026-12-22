@@ -11,7 +11,7 @@ import org.evochora.runtime.model.OrganismRandom;
  * which label values organisms share, and that is decided by what happens to them at birth. A
  * strategy therefore answers both questions, and both are configured in one block: the runtime
  * configuration names the implementing class under {@code label-matching.className} and hands its
- * {@code options} to a constructor taking a {@code com.typesafe.config.Config}.
+ * {@code settings} to a constructor taking a {@code com.typesafe.config.Config}.
  * <p>
  * A strategy sees only labels that are jump targets. A label written with a non-zero marker belongs
  * to a body that is still under construction; the label index keeps it out and reports it through

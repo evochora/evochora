@@ -309,8 +309,8 @@ def install_plugin(root: Path, jdk: Path, classes: Path) -> list:
             return [f"{Path(command[0]).name} exited {result.returncode}: {result.stdout}{result.stderr}"]
     (root / "config" / "start-test.conf").write_text(
         'include "evochora.conf"\n'
-        "pipeline.services.simulation-engine.options.plugins += "
-        f'{{ className = "{PLUGIN_CLASS}", options {{}} }}\n', encoding="utf-8")
+        "pipeline.services.simulation-engine.settings.plugins += "
+        f'{{ className = "{PLUGIN_CLASS}", settings {{}} }}\n', encoding="utf-8")
     return []
 
 

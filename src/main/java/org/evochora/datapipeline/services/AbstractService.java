@@ -50,7 +50,7 @@ public abstract class AbstractService implements IService, IMonitorable {
      * This class reads only {@code shutdownTimeout} from it; every other key is interpreted
      * by the subclass.
      */
-    protected final Config options;
+    protected final Config settings;
 
     /**
      * The resources wired to this service, keyed by port name. A port maps to a list because
@@ -116,17 +116,17 @@ public abstract class AbstractService implements IService, IMonitorable {
      * Constructs an AbstractService with its configuration and resources.
      *
      * @param name      The name of the service instance.
-     * @param options   The configuration for this service.
+     * @param settings  The configuration for this service.
      * @param resources A map of resource ports to lists of resources.
      */
-    protected AbstractService(String name, Config options, Map<String, List<IResource>> resources) {
+    protected AbstractService(String name, Config settings, Map<String, List<IResource>> resources) {
         this.serviceName = name;
-        this.options = options;
+        this.settings = settings;
         this.resources = resources;
         
-        // Read shutdown timeout from service options (default: 5 seconds)
-        this.shutdownTimeoutSeconds = options.hasPath("shutdownTimeout")
-            ? options.getInt("shutdownTimeout")
+        // Read shutdown timeout from service settings (default: 5 seconds)
+        this.shutdownTimeoutSeconds = settings.hasPath("shutdownTimeout")
+            ? settings.getInt("shutdownTimeout")
             : 5;
     }
 

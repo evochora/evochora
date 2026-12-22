@@ -61,7 +61,7 @@ class FileSystemStorageRunNamesTest {
     Path dir;
 
     private FileSystemStorageResource storage() {
-        return new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.options(dir));
+        return new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.settings(dir));
     }
 
     private FileSystemStorageResource storage(boolean createIfMissing) {
@@ -70,7 +70,7 @@ class FileSystemStorageRunNamesTest {
 
     private static FileSystemStorageResource storage(Path root, boolean createIfMissing) {
         return new FileSystemStorageResource("test-storage", ConfigFactory
-            .parseString("create-if-missing = " + createIfMissing).withFallback(FileSystemStorageConfigs.options(root)));
+            .parseString("create-if-missing = " + createIfMissing).withFallback(FileSystemStorageConfigs.settings(root)));
     }
 
     private static ResourceContext binding(String usageType) {
@@ -178,7 +178,7 @@ class FileSystemStorageRunNamesTest {
         Files.createDirectories(dir.resolve("names"));
         Files.createFile(dir.resolve("names").resolve("name-" + NAME));
         FileSystemStorageResource storage = new FileSystemStorageResource("test-storage",
-            ConfigFactory.parseString("name-entry-timeout-ms = 20").withFallback(FileSystemStorageConfigs.options(dir)));
+            ConfigFactory.parseString("name-entry-timeout-ms = 20").withFallback(FileSystemStorageConfigs.settings(dir)));
 
         assertThat(storage.enterRunId(NAME, FIRST)).isEqualTo(FIRST);
 
@@ -366,7 +366,7 @@ class FileSystemStorageRunNamesTest {
     void enteringANameFailsWhileTheStorageIsLostAndSucceedsOnceItIsBack(boolean createIfMissing) throws IOException {
         Path root = Files.createDirectory(dir.resolve("root"));
         Path drive = Files.createDirectory(dir.resolve("drive"));
-        new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.options(root))
+        new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.settings(root))
             .getWrappedResource(binding("storage-write"));
         FileSystemStorageResource storage = storage(root, createIfMissing);
         storage.getWrappedResource(binding("storage-run"));
@@ -388,7 +388,7 @@ class FileSystemStorageRunNamesTest {
             throws IOException {
         Path root = Files.createDirectory(dir.resolve("root"));
         Path drive = Files.createDirectory(dir.resolve("drive"));
-        new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.options(root))
+        new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.settings(root))
             .getWrappedResource(binding("storage-write"));
         FileSystemStorageResource storage = storage(root, createIfMissing);
         storage.getWrappedResource(binding("storage-write"));
@@ -510,7 +510,7 @@ class FileSystemStorageRunNamesTest {
     void theBindingForRunsRejectsAMetricsWindowBeforeItPreparesTheStorage() {
         Path missing = dir.resolve("never-prepared");
         FileSystemStorageResource storage = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(missing));
+            FileSystemStorageConfigs.settings(missing));
 
         assertThatThrownBy(() -> storage.getWrappedResource(new ResourceContext("test-service", "storage-port",
                 "storage-run", "test-storage", Map.of("metricsWindowSeconds", "0"))))
@@ -574,7 +574,7 @@ class FileSystemStorageRunNamesTest {
     void removingARunTheStorageHoldsNothingOfLeavesTheStorageAsItIs() throws IOException {
         Path missing = dir.resolve("never-written");
         FileSystemStorageResource storage = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(missing));
+            FileSystemStorageConfigs.settings(missing));
 
         assertThat(storage.listRunIds()).isEmpty();
         storage.deleteRun(FIRST);

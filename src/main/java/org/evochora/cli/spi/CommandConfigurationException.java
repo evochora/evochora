@@ -1,7 +1,7 @@
 package org.evochora.cli.spi;
 
 /**
- * A fault in the configuration of a command, such as an option that is missing, unknown or has a
+ * A fault in the configuration of a command, such as a setting that is missing, unknown or has a
  * value the command cannot use. Its message is complete: it names the command by its entry under
  * {@code commandline.commands} and says what is wrong, so that it is reported as it stands, without
  * a stack trace.

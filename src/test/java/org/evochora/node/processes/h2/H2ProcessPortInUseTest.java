@@ -64,7 +64,7 @@ class H2ProcessPortInUseTest {
     }
 
     /**
-     * The options of an in-memory database that may be reached from the network.
+     * The settings of an in-memory database that may be reached from the network.
      *
      * @param credentials the settings of the login a process needs, each followed by a comma, or
      *                    nothing for a process that needs none

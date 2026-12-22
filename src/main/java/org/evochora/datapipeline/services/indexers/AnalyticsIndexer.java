@@ -125,26 +125,26 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * Creates a new AnalyticsIndexer.
      *
      * @param name Service name
-     * @param options Configuration options
+     * @param settings Configuration settings
      * @param resources Resource map (must contain "analyticsOutput", an {@link IAnalyticsDataWriter})
      * @throws IllegalArgumentException if an entry of {@code plugins} lacks a key it requires, holds
      *                                  one it does not know or repeats the metric id of an earlier
      *                                  entry, as {@link AnalyticsPluginEntry#readAll} reads the list
-     * @throws RuntimeException if a plugin cannot be built or refuses its options
+     * @throws RuntimeException if a plugin cannot be built or refuses its settings
      */
-    public AnalyticsIndexer(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public AnalyticsIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.analyticsOutput = getRequiredResource("analyticsOutput", IAnalyticsDataWriter.class);
-        loadPlugins(options);
+        loadPlugins(settings);
     }
 
-    private void loadPlugins(Config options) {
-        if (!options.hasPath("plugins")) {
+    private void loadPlugins(Config settings) {
+        if (!settings.hasPath("plugins")) {
             log.warn("No plugins configured for AnalyticsIndexer '{}'", serviceName);
             return;
         }
 
-        for (AnalyticsPluginEntry entry : AnalyticsPluginEntry.readAll(options.getConfigList("plugins"))) {
+        for (AnalyticsPluginEntry entry : AnalyticsPluginEntry.readAll(settings.getConfigList("plugins"))) {
             String className = entry.className();
             try {
                 Class<?> clazz = Class.forName(className);
@@ -153,7 +153,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                 }
 
                 IAnalyticsPlugin plugin = (IAnalyticsPlugin) clazz.getDeclaredConstructor().newInstance();
-                plugin.configure(entry.metricId(), entry.options());
+                plugin.configure(entry.metricId(), entry.settings());
 
                 // Validate schema is defined
                 TableSchema schema = plugin.getSchema();

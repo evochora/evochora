@@ -94,7 +94,7 @@ class SimulationEngineTest {
                 "thermodynamics", Map.of(
                         "default", Map.of(
                                 "className", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                                "options", Map.of(
+                                "settings", Map.of(
                                         "base-energy", 1,
                                         "base-entropy", 1
                                 )
@@ -339,7 +339,7 @@ class SimulationEngineTest {
     }
 
     @Test
-    void constructor_shouldRejectEveryRunOptionOutsideItsRange() {
+    void constructor_shouldRejectEveryRunSettingOutsideItsRange() {
         assertRejected("accumulatedDeltaInterval", 0, "accumulatedDeltaInterval must be >= 1");
         assertRejected("snapshotInterval", 0, "snapshotInterval must be >= 1");
         assertRejected("chunkInterval", -1, "chunkInterval must be >= 1");
@@ -368,8 +368,8 @@ class SimulationEngineTest {
         }
     }
 
-    private void assertRejected(String option, Object value, String expectedMessage) {
-        Config config = createValidConfig().withValue(option, ConfigValueFactory.fromAnyRef(value));
+    private void assertRejected(String setting, Object value, String expectedMessage) {
+        Config config = createValidConfig().withValue(setting, ConfigValueFactory.fromAnyRef(value));
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
                 () -> new SimulationEngine("test-engine", config, resources)

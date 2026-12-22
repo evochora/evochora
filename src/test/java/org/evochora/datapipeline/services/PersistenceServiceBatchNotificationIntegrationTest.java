@@ -186,12 +186,12 @@ class PersistenceServiceBatchNotificationIntegrationTest {
             resources {
               tick-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options = %s
+                settings = %s
               }
               
               raw-tick-data {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                options {
+                settings {
                   capacity = 1000
                   metrics-window-seconds = 30
                   coalescing-delay-ms = 0
@@ -202,7 +202,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               
               context-data {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                options {
+                settings {
                   capacity = 10
                   metrics-window-seconds = 30
                   coalescing-delay-ms = 0
@@ -213,7 +213,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               
               batch-topic {
                 className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
-                options {
+                settings {
                   jdbcUrl = "%s"
                   username = "sa"
                   password = ""
@@ -229,7 +229,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   tickData = "queue-out:raw-tick-data"
                   metadataOutput = "queue-out:context-data"
                 }
-                options {
+                settings {
                   runtime {
                     organism {
                       max-energy = 32767
@@ -239,7 +239,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                     thermodynamics {
                       default: {
                         className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-                        options: { base-energy = 1, base-entropy = 1 }
+                        settings: { base-energy = 1, base-entropy = 1 }
                       }
                       overrides: {
                         instructions: {}
@@ -284,7 +284,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   storage = "storage-write:tick-storage"
                   topic = "topic-write:batch-topic"
                 }
-                options {
+                settings {
                   maxBatchSize = 100
                   batchTimeoutSeconds = 2
                   retryBackoffMs = 100
@@ -313,7 +313,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                     "storage", "storage-write:tick-storage",
                     "topic", "topic-write:batch-topic"
                 ),
-                "options", Map.of(
+                "settings", Map.of(
                     "maxBatchSize", 50,
                     "batchTimeoutSeconds", 2,
                     "retryBackoffMs", 100,

@@ -32,12 +32,12 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
      * No buffer and no synchronisation are allocated; the instance only counts what it discarded.
      *
      * @param name    resource name from the configuration
-     * @param options the resource's options, as {@link NullQueueOptions} reads them
-     * @throws IllegalArgumentException if an option is missing or out of its range
-     * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
+     * @param settings the resource's settings, as {@link NullQueueSettings} reads them
+     * @throws IllegalArgumentException if a setting is missing or out of its range
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public NullQueue(String name, Config options) {
-        super(name, options, NullQueueOptions.fromConfig(name, options).metricsWindowSeconds());
+    public NullQueue(String name, Config settings) {
+        super(name, settings, NullQueueSettings.fromConfig(name, settings).metricsWindowSeconds());
     }
 
     /**

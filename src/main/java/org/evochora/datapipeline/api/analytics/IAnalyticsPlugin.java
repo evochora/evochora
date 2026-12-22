@@ -48,7 +48,8 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * Configures the plugin from its entry in the plugin list.
      * <p>
      * The metric id stands at the entry, because the HTTP server needs it as well; the block
-     * {@code options} holds what the plugin reads. Options read by {@link AbstractAnalyticsPlugin}:
+     * {@code settings} holds what the plugin reads. Settings read by
+     * {@link AbstractAnalyticsPlugin}:
      * <ul>
      *   <li>{@code analysis-interval} - the plugin analyzes one recorded tick in this many; required
      *       unless the plugin fixes it</li>
@@ -56,10 +57,10 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * </ul>
      *
      * @param metricId the {@code metric-id} of the plugin's entry, unique in the plugin list
-     * @param options the block {@code options} of the plugin's entry
-     * @throws IllegalArgumentException if an option is missing, unknown or out of range
+     * @param settings the block {@code settings} of the plugin's entry
+     * @throws IllegalArgumentException if a setting is missing, unknown or out of range
      */
-    void configure(String metricId, Config options);
+    void configure(String metricId, Config settings);
 
     /**
      * Initialize plugin for a specific run.

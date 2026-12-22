@@ -91,7 +91,7 @@ import com.typesafe.config.ConfigException;
  *       {@link #getMetrics()} and closing.</li>
  * </ul>
  * <p>
- * <strong>Options</strong> read here, beside those of the subclass. Every one has to be given; its
+ * <strong>Settings</strong> read here, beside those of the subclass. Every one has to be given; its
  * value and its explanation stand in {@code reference.conf}, and a missing one fails the store:
  * <ul>
  *   <li>{@code memoryLimit}: a size in the notation of the configuration, DuckDB's
@@ -183,31 +183,31 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     private final SlidingWindowPercentiles readLatency;
 
     /**
-     * Reads the shared options, prepares the temporary directory and opens the database.
+     * Reads the shared settings, prepares the temporary directory and opens the database.
      *
      * @param name     The name of the resource in the configuration
-     * @param options  The options of the resource
+     * @param settings The settings of the resource
      * @param database {@value #IN_MEMORY}, or the path of a database file in a directory that
      *                 exists
-     * @throws IllegalArgumentException if an option is missing or has a value the store cannot use
+     * @throws IllegalArgumentException if a setting is missing or has a value the store cannot use
      * @throws IllegalStateException    if a directory cannot be created, the answer files left in
      *                                  the temporary directory cannot be deleted, or DuckDB cannot
      *                                  open the database
      */
-    protected AbstractAnalyticsResource(String name, Config options, String database) {
-        super(name, options);
-        this.memoryLimitBytes = memoryLimit(name, options);
-        int threads = positive(name, options, "threads");
-        int maxConcurrentReads = positive(name, options, "maxConcurrentReads");
-        int windowSeconds = positive(name, options, "metricsWindowSeconds");
-        this.maxRetries = notNegative(name, options, "maxRetries");
-        this.retryBackoffMs = notNegative(name, options, "retryBackoffMs");
+    protected AbstractAnalyticsResource(String name, Config settings, String database) {
+        super(name, settings);
+        this.memoryLimitBytes = memoryLimit(name, settings);
+        int threads = positive(name, settings, "threads");
+        int maxConcurrentReads = positive(name, settings, "maxConcurrentReads");
+        int windowSeconds = positive(name, settings, "metricsWindowSeconds");
+        this.maxRetries = notNegative(name, settings, "maxRetries");
+        this.retryBackoffMs = notNegative(name, settings, "retryBackoffMs");
         if (retryBackoffMs > MAX_RETRY_BACKOFF_MS) {
             throw new IllegalArgumentException("Analytics store '" + name + "': retryBackoffMs must not exceed "
                 + MAX_RETRY_BACKOFF_MS + ", the longest pause between two attempts, got " + retryBackoffMs);
         }
         this.readPermits = new Semaphore(maxConcurrentReads, true);
-        this.tempDirectory = Path.of(requiredString(name, options, "tempDirectory")).toAbsolutePath().normalize();
+        this.tempDirectory = Path.of(requiredString(name, settings, "tempDirectory")).toAbsolutePath().normalize();
         createDirectory(tempDirectory, "tempDirectory");
 
         this.database = database;
@@ -228,59 +228,59 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     }
 
     /**
-     * Returns an option that has to be given.
+     * Returns a setting that has to be given.
      *
      * @param name    The name of the resource, for the message
-     * @param options The options of the resource
-     * @param key     The name of the option
+     * @param settings The settings of the resource
+     * @param key     The name of the setting
      * @return Its value
-     * @throws IllegalArgumentException if the option is missing or blank
+     * @throws IllegalArgumentException if the setting is missing or blank
      */
-    protected static String requiredString(String name, Config options, String key) {
-        require(name, options, key);
-        if (options.getString(key).isBlank()) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': option '" + key + "' is empty");
+    protected static String requiredString(String name, Config settings, String key) {
+        require(name, settings, key);
+        if (settings.getString(key).isBlank()) {
+            throw new IllegalArgumentException("Analytics store '" + name + "': setting '" + key + "' is empty");
         }
-        return options.getString(key);
+        return settings.getString(key);
     }
 
     /**
-     * Refuses a configuration that does not give an option.
+     * Refuses a configuration that does not give a setting.
      *
      * @param name    The name of the resource, for the message
-     * @param options The options of the resource
-     * @param key     The name of the option
-     * @throws IllegalArgumentException if the option is missing
+     * @param settings The settings of the resource
+     * @param key     The name of the setting
+     * @throws IllegalArgumentException if the setting is missing
      */
-    protected static void require(String name, Config options, String key) {
-        if (!options.hasPath(key)) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': option '" + key + "' is required");
+    protected static void require(String name, Config settings, String key) {
+        if (!settings.hasPath(key)) {
+            throw new IllegalArgumentException("Analytics store '" + name + "': setting '" + key + "' is required");
         }
     }
 
-    private static int notNegative(String name, Config options, String key) {
-        require(name, options, key);
-        int value = options.getInt(key);
+    private static int notNegative(String name, Config settings, String key) {
+        require(name, settings, key);
+        int value = settings.getInt(key);
         if (value < 0) {
             throw new IllegalArgumentException("Analytics store '" + name + "': " + key + " must not be negative, got " + value);
         }
         return value;
     }
 
-    private static int positive(String name, Config options, String key) {
-        require(name, options, key);
-        int value = options.getInt(key);
+    private static int positive(String name, Config settings, String key) {
+        require(name, settings, key);
+        int value = settings.getInt(key);
         if (value < 1) {
             throw new IllegalArgumentException("Analytics store '" + name + "': " + key + " must be at least 1, got " + value);
         }
         return value;
     }
 
-    private static long memoryLimit(String name, Config options) {
+    private static long memoryLimit(String name, Config settings) {
         long bytes;
         try {
-            require(name, options, "memoryLimit");
-            bytes = options.getBytes("memoryLimit");
+            require(name, settings, "memoryLimit");
+            bytes = settings.getBytes("memoryLimit");
         } catch (ConfigException.BadValue | ConfigException.WrongType e) {
             throw new IllegalArgumentException("Analytics store '" + name + "': memoryLimit must be a size such as "
                 + "256MB: " + e.getMessage(), e);
@@ -295,15 +295,15 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
      * Creates a directory the store needs, failing the store when that is not possible.
      *
      * @param directory The directory
-     * @param option    The option that names it, for the message
+     * @param setting   The setting that names it, for the message
      * @throws IllegalStateException if the directory cannot be created
      */
-    protected final void createDirectory(Path directory, String option) {
+    protected final void createDirectory(Path directory, String setting) {
         try {
             Files.createDirectories(directory);
         } catch (IOException e) {
             throw new IllegalStateException(String.format("cannot create the directory %s of %s: %s",
-                directory, option, e.getMessage()), e);
+                directory, setting, e.getMessage()), e);
         }
     }
 
@@ -945,7 +945,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
 
     /**
      * Returns how often an attempt that met another caller is repeated, the first attempt not
-     * counted: the option {@code maxRetries}.
+     * counted: the setting {@code maxRetries}.
      *
      * @return The number of repeats
      */
@@ -1205,7 +1205,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
                 "Unsupported usage type '%s' for analytics store '%s'. Supported types: %s",
                 context.usageType(), resourceName, USAGE_ANALYTICS_WRITE));
         }
-        return new MonitoredAnalyticsDataWriter(this, options, context);
+        return new MonitoredAnalyticsDataWriter(this, settings, context);
     }
 
     /**

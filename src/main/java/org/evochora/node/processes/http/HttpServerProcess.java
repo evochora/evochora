@@ -72,14 +72,14 @@ public class HttpServerProcess extends AbstractProcess {
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (expects "serviceManager" from pipeline process).
-     * @param options  The configuration for this process, including network settings and routes.
+     * @param settings The configuration for this process, including network settings and routes.
      * @throws ProcessStartException if a binding of {@code resourceBindings} cannot be made: its
      *                               interface is not found, or the service manager has no such
      *                               resource of that type; the message names the process, the
      *                               resource, the interface and the reason
      */
-    public HttpServerProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
-        super(processName, dependencies, options);
+    public HttpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
+        super(processName, dependencies, settings);
 
         // Extract ServiceManager dependency
         final ServiceManager serviceManager = getDependency("serviceManager", ServiceManager.class);
@@ -89,8 +89,8 @@ public class HttpServerProcess extends AbstractProcess {
         this.controllerRegistry.register(ServiceManager.class, serviceManager);
         
         // Generic Resource Injection
-        if (options.hasPath("resourceBindings")) {
-            Config bindings = options.getConfig("resourceBindings");
+        if (settings.hasPath("resourceBindings")) {
+            Config bindings = settings.getConfig("resourceBindings");
             for (String interfaceName : bindings.root().keySet()) {
                 // Access ConfigValue directly to avoid dot-notation path interpretation
                 // Keys with dots (like "org.evochora...") are quoted in HOCON but need
@@ -123,7 +123,7 @@ public class HttpServerProcess extends AbstractProcess {
     /**
      * {@inheritDoc}
      * <p>
-     * Starts the HTTP server on its host and port, with the routes of its options.
+     * Starts the HTTP server on its host and port, with the routes of its settings.
      *
      * @throws ProcessStartException if the server cannot bind its port, as when the port is in
      *                               use; the server and the controllers it created are closed
@@ -152,8 +152,8 @@ public class HttpServerProcess extends AbstractProcess {
             return;
         }
 
-        final String host = options.getString("network.host");
-        final int port = options.getInt("network.port");
+        final String host = settings.getString("network.host");
+        final int port = settings.getInt("network.port");
 
         app = JavalinFactory.create(config -> {
             config.startup.showJavalinBanner = false;
@@ -182,14 +182,14 @@ public class HttpServerProcess extends AbstractProcess {
             });
 
             // Configure custom thread pool with named threads for better monitoring
-            final int minThreads = options.hasPath("network.threadPool.minThreads")
-                ? options.getInt("network.threadPool.minThreads")
+            final int minThreads = settings.hasPath("network.threadPool.minThreads")
+                ? settings.getInt("network.threadPool.minThreads")
                 : 8;
-            final int maxThreads = options.hasPath("network.threadPool.maxThreads")
-                ? options.getInt("network.threadPool.maxThreads")
+            final int maxThreads = settings.hasPath("network.threadPool.maxThreads")
+                ? settings.getInt("network.threadPool.maxThreads")
                 : 200;
-            final int idleTimeout = options.hasPath("network.threadPool.idleTimeoutMs")
-                ? options.getInt("network.threadPool.idleTimeoutMs")
+            final int idleTimeout = settings.hasPath("network.threadPool.idleTimeoutMs")
+                ? settings.getInt("network.threadPool.idleTimeoutMs")
                 : 60000;
 
             final QueuedThreadPool threadPool = new QueuedThreadPool(
@@ -304,11 +304,11 @@ public class HttpServerProcess extends AbstractProcess {
     }
 
     private void parseRoutes() {
-        if (!options.hasPath(ROUTES_CONFIG_KEY)) {
+        if (!settings.hasPath(ROUTES_CONFIG_KEY)) {
             LOGGER.warn("No '{}' block found in http-server configuration. No routes will be served.", ROUTES_CONFIG_KEY);
             return;
         }
-        final Config routesConfig = options.getConfig(ROUTES_CONFIG_KEY);
+        final Config routesConfig = settings.getConfig(ROUTES_CONFIG_KEY);
         parseConfigLevel(routesConfig.root(), "/");
     }
 
@@ -391,14 +391,14 @@ public class HttpServerProcess extends AbstractProcess {
     private void registerController(final RouteDefinition def, final RoutesConfig routes) throws Exception {
         final Config controllerConfig = ((ConfigObject) def.configValue).toConfig();
         final String className = controllerConfig.getString("className");
-        Config controllerOptions = controllerConfig.hasPath("options")
-            ? controllerConfig.getConfig("options")
+        Config controllerSettings = controllerConfig.hasPath("settings")
+            ? controllerConfig.getConfig("settings")
             : ConfigFactory.empty();
 
-        // OpenAPI-specific: Inject basePaths into OpenApiController options (non-operational)
+        // OpenAPI-specific: Inject basePaths into OpenApiController settings (non-operational)
         // This is an exception to the plugin pattern, required for OpenAPI documentation generation.
         if (className.equals("org.evochora.node.processes.http.api.OpenApiController")) {
-            controllerOptions = injectBasePathsIntoOpenApiControllerOptions(controllerOptions);
+            controllerSettings = injectBasePathsIntoOpenApiControllerSettings(controllerSettings);
         }
 
         LOGGER.debug("Registering controller '{}' at base path '{}'", className, def.basePath);
@@ -409,7 +409,7 @@ public class HttpServerProcess extends AbstractProcess {
         }
 
         final Constructor<?> constructor = controllerClass.getConstructor(ServiceRegistry.class, Config.class);
-        final IController controller = (IController) constructor.newInstance(controllerRegistry, controllerOptions);
+        final IController controller = (IController) constructor.newInstance(controllerRegistry, controllerSettings);
         controllers.add(controller);
 
         controller.registerRoutes(routes, def.basePath);
@@ -441,21 +441,21 @@ public class HttpServerProcess extends AbstractProcess {
     }
 
     /**
-     * Injects controller base paths into OpenApiController options.
+     * Injects controller base paths into OpenApiController settings.
      * <p>
      * This is a non-operational method used only for OpenAPI documentation.
      * It creates a Config object containing all collected base paths and merges
-     * it with the existing controller options. The base paths are stored under
+     * it with the existing controller settings. The base paths are stored under
      * a "basePaths" key to avoid issues with dots in class names.
      * <p>
      * <strong>Note:</strong> This is an exception to the plugin pattern, where controllers
      * are normally agnostic of each other. This exception is acceptable because OpenAPI
      * documentation is a cross-cutting concern that needs knowledge of all routes.
      *
-     * @param controllerOptions The existing controller options (may be empty)
-     * @return A new Config object with basePaths injected, merged with existing options
+     * @param controllerSettings The existing controller settings (may be empty)
+     * @return A new Config object with basePaths injected, merged with existing settings
      */
-    private Config injectBasePathsIntoOpenApiControllerOptions(final Config controllerOptions) {
+    private Config injectBasePathsIntoOpenApiControllerSettings(final Config controllerSettings) {
         // Create a new config with basePaths added under a "basePaths" key
         // We use a nested structure to avoid issues with dots in class names
         final Map<String, Object> basePathsMap = new HashMap<>();
@@ -467,14 +467,14 @@ public class HttpServerProcess extends AbstractProcess {
         wrapperMap.put("basePaths", basePathsMap);
         final Config basePathsConfig = ConfigFactory.parseMap(wrapperMap);
         
-        LOGGER.debug("Injected {} basePaths into OpenApiController options", controllerBasePaths.size());
+        LOGGER.debug("Injected {} basePaths into OpenApiController settings", controllerBasePaths.size());
         if (LOGGER.isDebugEnabled()) {
             for (final Map.Entry<String, String> entry : controllerBasePaths.entrySet()) {
                 LOGGER.debug("  {} -> {}", entry.getKey(), entry.getValue());
             }
         }
         
-        return basePathsConfig.withFallback(controllerOptions);
+        return basePathsConfig.withFallback(controllerSettings);
     }
 
     private enum RouteType {

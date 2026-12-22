@@ -12,7 +12,7 @@ import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
  * It prices nothing beyond its base values: an instruction under this policy costs the same
  * whether it touched a cell or not.
  * <p>
- * Configuration options:
+ * Configuration settings:
  * <ul>
  *   <li>{@code energy}: The fixed energy cost (default: 1)</li>
  *   <li>{@code entropy}: The fixed entropy change (default: 1)</li>
@@ -20,8 +20,8 @@ import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
  */
 public class FixedCostPolicy implements IThermodynamicPolicy {
 
-    /** Keys this policy accepts under its {@code options} block. */
-    private static final Set<String> OPTION_KEYS = Set.of("energy", "entropy");
+    /** Keys this policy accepts under its {@code settings} block. */
+    private static final Set<String> SETTING_KEYS = Set.of("energy", "entropy");
 
     private int energyCost;
     private int entropyDelta;
@@ -29,20 +29,20 @@ public class FixedCostPolicy implements IThermodynamicPolicy {
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalStateException if the options carry a key this policy does not understand,
+     * @throws IllegalStateException if the settings carry a key this policy does not understand,
      *         which would otherwise be dropped in silence and leave the instruction priced by
      *         the defaults.
      */
     @Override
-    public void initialize(Config options) {
-        for (String key : options.root().keySet()) {
-            if (!OPTION_KEYS.contains(key)) {
+    public void initialize(Config settings) {
+        for (String key : settings.root().keySet()) {
+            if (!SETTING_KEYS.contains(key)) {
                 throw new IllegalStateException("Unknown key '" + key
-                        + "' in options of FixedCostPolicy. Accepted keys: energy, entropy");
+                        + "' in settings of FixedCostPolicy. Accepted keys: energy, entropy");
             }
         }
-        this.energyCost = options.hasPath("energy") ? options.getInt("energy") : 1;
-        this.entropyDelta = options.hasPath("entropy") ? options.getInt("entropy") : 1;
+        this.energyCost = settings.hasPath("energy") ? settings.getInt("energy") : 1;
+        this.entropyDelta = settings.hasPath("entropy") ? settings.getInt("entropy") : 1;
     }
 
     @Override

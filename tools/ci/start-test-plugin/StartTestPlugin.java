@@ -23,9 +23,9 @@ public final class StartTestPlugin implements ITickPlugin {
      * Creates the plugin as the simulation engine creates every plugin.
      *
      * @param random the simulation's random provider, not used
-     * @param options the plugin's options from the configuration, not used
+     * @param settings the plugin's settings from the configuration, not used
      */
-    public StartTestPlugin(IRandomProvider random, Config options) {
+    public StartTestPlugin(IRandomProvider random, Config settings) {
     }
 
     @Override

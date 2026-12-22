@@ -125,7 +125,7 @@ class BrokerOutageIntegrationTest {
             }
             max-disk-usage = -1
             """.formatted(SERVER_ID, port, directory, directory));
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=20";
     }
 
@@ -139,7 +139,7 @@ class BrokerOutageIntegrationTest {
         // Ends a call that still waits for the broker, should a test have failed before it returned
         caller.shutdownNow();
         background.shutdownNow();
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         for (AutoCloseable resource : resources) {
             resource.close();
         }
@@ -363,7 +363,7 @@ class BrokerOutageIntegrationTest {
             return null;
         }).outcome(), "closing the stopped consumer");
 
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         producerOf(queue).put(chunk(1));
         try (StreamingBatch<BatchInfo> batch = other.receiveBatch(10, 10, TimeUnit.SECONDS)) {
             assertThat(ticksOf(batch)).describedAs("what the other consumer receives").containsExactly(1L);
@@ -391,7 +391,7 @@ class BrokerOutageIntegrationTest {
         }).outcome(), "closing the batch and the consumer");
 
         // The service is started again: it gets a new consumer
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         IInputQueueResource<BatchInfo> restarted = consumerOf(queue);
         try (StreamingBatch<BatchInfo> batch = restarted.receiveBatch(10, 10, TimeUnit.SECONDS)) {
             assertThat(ticksOf(batch)).describedAs("what the restarted consumer receives").containsExactly(1L);
@@ -417,7 +417,7 @@ class BrokerOutageIntegrationTest {
         IInputQueueResource<BatchInfo> started = creating.outcome().get();
         Running<StreamingBatch<BatchInfo>> receiving = inBackground(() -> started.receiveBatch(10, 30, TimeUnit.SECONDS));
 
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         try (StreamingBatch<BatchInfo> batch = receiving.outcome().get(10, TimeUnit.SECONDS)) {
             assertThat(ticksOf(batch)).containsExactly(1L);
             batch.commit();
@@ -468,7 +468,7 @@ class BrokerOutageIntegrationTest {
         ITopicReader<BatchInfo, jakarta.jms.Message> restarted = creating.outcome().get();
         Running<TopicMessage<BatchInfo, jakarta.jms.Message>> again = inBackground(() -> restarted.poll(30, TimeUnit.SECONDS));
 
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         TopicMessage<BatchInfo, jakarta.jms.Message> message = again.outcome().get(10, TimeUnit.SECONDS);
         if (message == null) {
             message = restarted.poll(10, TimeUnit.SECONDS);
@@ -516,7 +516,7 @@ class BrokerOutageIntegrationTest {
         assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.FAILED);
         assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.FAILED);
 
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         writer.send(chunk(2));
         assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.ACTIVE);
         assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.ACTIVE);
@@ -548,7 +548,7 @@ class BrokerOutageIntegrationTest {
                 .doesNotContainKeys("message_count", "address_size_bytes");
         });
 
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
             .untilAsserted(() -> assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE));
         assertThat(queue.getMetrics()).containsKeys("message_count", "address_size_bytes");
@@ -571,7 +571,7 @@ class BrokerOutageIntegrationTest {
         // Not at once: nothing may be sent before the topic is set up for the run
         assertThat(naming.outcome().isDone()).describedAs("the run was set while the broker was away").isFalse();
 
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         naming.outcome().get(10, TimeUnit.SECONDS);
         writer.send(chunk(1));
         TopicMessage<BatchInfo, jakarta.jms.Message> message = readerOf(topic).poll(10, TimeUnit.SECONDS);
@@ -618,7 +618,7 @@ class BrokerOutageIntegrationTest {
             .isEqualTo(nameWithoutARun);
 
         // The next service sets the topic up once the broker is back
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         third.setSimulationRun("RUN");
         assertThat(topic.getTopicName()).isEqualTo(nameWithoutARun + "_RUN");
         third.send(chunk(1));
@@ -642,7 +642,7 @@ class BrokerOutageIntegrationTest {
         Future<R> waiting = caller.submit(call);
         awaitDisturbanceReportedBy(resource);
         assertThat(waiting.isDone()).describedAs("the call returned while the broker was away").isFalse();
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         return waiting.get(10, TimeUnit.SECONDS);
     }
 
@@ -666,7 +666,7 @@ class BrokerOutageIntegrationTest {
         long waitOverNanos = TimeUnit.MILLISECONDS.toNanos(2 * waitMs);
         await().atMost(10, TimeUnit.SECONDS).pollInterval(5, TimeUnit.MILLISECONDS)
             .until(() -> System.nanoTime() - startedNanos.get() > waitOverNanos);
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         return waiting.get(10, TimeUnit.SECONDS);
     }
 
@@ -706,7 +706,7 @@ class BrokerOutageIntegrationTest {
     private static void brokerAwayUntilNoticedBy(AbstractResource resource) throws Exception {
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(resource);
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
     }
 
     private static void awaitDisturbanceReportedBy(AbstractResource resource) {

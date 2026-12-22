@@ -176,7 +176,7 @@ Randomness follows the same split. The sequential stages draw from one generator
 
 ### Plugins
 
-Plugins act at several points of a tick, each on one thing. The configuration names them and sets their options, so an experiment can change these rules without changing the runtime. There are six kinds:
+Plugins act at several points of a tick, each on one thing. The configuration names them and holds their settings, so an experiment can change these rules without changing the runtime. There are six kinds:
 
 - **Tick plugins** run at the start of every tick and may change anything. They answer how energy enters the environment, and how the environment changes over time.
 - **Instruction interceptors** see an instruction before it is executed and may change or replace it.
@@ -185,7 +185,7 @@ Plugins act at several points of a tick, each on one thing. The configuration na
 - **Birth handlers** work on a child before its first tick. The mutation operators are birth handlers.
 - **The label matching strategy** decides how a jump finds its target label. It also decides whether a child keeps its parent's label values or is given new ones at birth.
 
-A plugin that keeps state saves and restores it, so that a resumed run continues with the plugin where it was. The plugins that come with Evochora, and their options, are documented in the [reference configuration](../../src/main/resources/reference.conf).
+A plugin that keeps state saves and restores it, so that a resumed run continues with the plugin where it was. The plugins that come with Evochora, and their settings, are documented in the [reference configuration](../../src/main/resources/reference.conf).
 
 ## 4. The data pipeline
 

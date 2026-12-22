@@ -23,7 +23,7 @@ public abstract class AbstractResource implements IResource, IMonitorable {
     /** Name under which this resource is declared in the configuration; never null and fixed for the life of the instance. */
     protected final String resourceName;
     /** Configuration section of this resource instance; never null. Subclasses read their own settings from it. */
-    protected final Config options;
+    protected final Config settings;
     
     /**
      * Collection of operational errors that occurred during resource operations.
@@ -51,11 +51,11 @@ public abstract class AbstractResource implements IResource, IMonitorable {
      * Constructor for AbstractResource.
      *
      * @param name    The unique name of the resource instance from the configuration.
-     * @param options The configuration object for this resource instance.
+     * @param settings The configuration object for this resource instance.
      */
-    protected AbstractResource(String name, Config options) {
+    protected AbstractResource(String name, Config settings) {
         this.resourceName = Objects.requireNonNull(name, "Resource name cannot be null");
-        this.options = Objects.requireNonNull(options, "Resource options cannot be null");
+        this.settings = Objects.requireNonNull(settings, "Resource settings cannot be null");
     }
 
     @Override
@@ -68,8 +68,8 @@ public abstract class AbstractResource implements IResource, IMonitorable {
      *
      * @return The configuration object.
      */
-    public Config getOptions() {
-        return options;
+    public Config getSettings() {
+        return settings;
     }
     
     /**

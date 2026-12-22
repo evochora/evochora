@@ -58,28 +58,28 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
     }
 
     /**
-     * Binds the indexer to its storage and topic and reads the options governing run discovery.
+     * Binds the indexer to its storage and topic and reads the settings governing run discovery.
      * <p>
      * Neither resource is contacted here: discovery and indexing begin when the service thread
      * runs.
      *
      * @param name      resource name from the configuration
-     * @param options   configuration of this indexer; read here are {@code runId} (a fixed run
+     * @param settings  configuration of this indexer; read here are {@code runId} (a fixed run
      *                  instead of discovery), {@code pollIntervalMs} (default 1000) and
      *                  {@code maxPollDurationMs} (default 300000)
      * @param resources the bound resources; {@code storage} and {@code topic} are required
      */
-    protected AbstractIndexer(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    protected AbstractIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.storage = getRequiredResource("storage", IResourceBatchStorageRead.class);
         
         @SuppressWarnings("unchecked")
         IResourceTopicReader<T, ACK> topicReader = (IResourceTopicReader<T, ACK>) getRequiredResource("topic", IResourceTopicReader.class);
         this.topic = topicReader;
         
-        this.configuredRunId = options.hasPath("runId") ? options.getString("runId") : null;
-        this.pollIntervalMs = options.hasPath("pollIntervalMs") ? options.getInt("pollIntervalMs") : 1000;
-        this.maxPollDurationMs = options.hasPath("maxPollDurationMs") ? options.getInt("maxPollDurationMs") : 300000;
+        this.configuredRunId = settings.hasPath("runId") ? settings.getString("runId") : null;
+        this.pollIntervalMs = settings.hasPath("pollIntervalMs") ? settings.getInt("pollIntervalMs") : 1000;
+        this.maxPollDurationMs = settings.hasPath("maxPollDurationMs") ? settings.getInt("maxPollDurationMs") : 300000;
         this.indexerStartTime = Instant.now();
     }
 

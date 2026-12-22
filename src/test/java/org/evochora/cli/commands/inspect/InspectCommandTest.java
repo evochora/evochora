@@ -11,38 +11,38 @@ import picocli.CommandLine;
 
 /**
  * Smoke tests for the inspect command: its subcommand, its help, how it answers a call without a
- * subcommand, and a {@code --storage} that names no resource of the command's options.
+ * subcommand, and a {@code --storage} that names no resource of the command's settings.
  */
 @Tag("unit")
 public class InspectCommandTest {
 
-    /** Options of the inspect command whose storage is defined but never built. */
-    private static final String OPTIONS = """
-        resources { tick-storage { className = "a.Storage", options {} } }
+    /** Settings of the inspect command whose storage is defined but never built. */
+    private static final String SETTINGS = """
+        resources { tick-storage { className = "a.Storage", settings {} } }
         storage = "tick-storage"
         """;
 
-    private static InspectCommand command(String options) {
-        return new InspectCommand(TestCommandContext.withOptions("inspect", options));
+    private static InspectCommand command(String settings) {
+        return new InspectCommand(TestCommandContext.withSettings("inspect", settings));
     }
 
     @Test
     void testCommandParses() {
-        CommandLine cmdLine = new CommandLine(command(OPTIONS));
+        CommandLine cmdLine = new CommandLine(command(SETTINGS));
 
         assertThat(cmdLine.getCommandName()).isEqualTo("inspect");
     }
 
     @Test
     void testHasStorageSubcommand() {
-        CommandLine inspectCmd = new CommandLine(command(OPTIONS));
+        CommandLine inspectCmd = new CommandLine(command(SETTINGS));
 
         assertThat(inspectCmd.getSubcommands()).containsKey("storage");
     }
 
     @Test
     void testHelpOutput() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "--help");
+        CommandRun run = CommandRun.of(command(SETTINGS), "--help");
 
         String output = run.out() + run.err();
         assertThat(output).contains("inspect");
@@ -51,7 +51,7 @@ public class InspectCommandTest {
 
     @Test
     void testStorageSubcommandHelpOutput() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "storage", "--help");
+        CommandRun run = CommandRun.of(command(SETTINGS), "storage", "--help");
 
         String output = run.out() + run.err();
         assertThat(output).contains("storage");
@@ -60,7 +60,7 @@ public class InspectCommandTest {
 
     @Test
     void withoutASubcommandTheCallIsWrong() {
-        CommandRun run = CommandRun.of(command(OPTIONS));
+        CommandRun run = CommandRun.of(command(SETTINGS));
 
         assertThat(run.exitCode()).isEqualTo(2);
         assertThat(run.err()).contains("Missing required subcommand");
@@ -68,7 +68,7 @@ public class InspectCommandTest {
 
     @Test
     void aStorageTheResourcesDoNotDefineIsAWrongCall() {
-        CommandRun run = CommandRun.of(command(OPTIONS), "storage", "-r", "no-run", "-t", "1", "--storage", "missing");
+        CommandRun run = CommandRun.of(command(SETTINGS), "storage", "-r", "no-run", "-t", "1", "--storage", "missing");
 
         assertThat(run.exitCode()).isEqualTo(2);
         assertThat(run.err()).contains("--storage: Resource 'missing' is not configured");

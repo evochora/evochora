@@ -44,10 +44,10 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
             "The mean number of replications behind the living organisms.")
         .build();
 
-    /** The option naming the metric that holds the living genomes. */
+    /** The setting naming the metric that holds the living genomes. */
     private static final String POPULATION_METRIC_ID = "population-metric-id";
 
-    /** The option naming the metric that holds the genome lineage. */
+    /** The setting naming the metric that holds the genome lineage. */
     private static final String LINEAGE_METRIC_ID = "lineage-metric-id";
 
     /** Metric holding the living genomes and their carriers per recording. */
@@ -63,8 +63,8 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
      *         is missing or empty
      */
     @Override
-    public void configure(String metricId, Config options) {
-        super.configure(metricId, options);
+    public void configure(String metricId, Config settings) {
+        super.configure(metricId, settings);
         this.populationMetricId = otherMetricId(POPULATION_METRIC_ID,
             "the living genomes the genome depth is averaged over");
         this.lineageMetricId = otherMetricId(LINEAGE_METRIC_ID,
@@ -72,7 +72,7 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
     }
 
     @Override
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of(POPULATION_METRIC_ID, LINEAGE_METRIC_ID);
     }
 

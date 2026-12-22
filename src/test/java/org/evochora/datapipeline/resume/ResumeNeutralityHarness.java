@@ -70,22 +70,22 @@ final class ResumeNeutralityHarness {
         return """
             [
               { "className": "org.evochora.runtime.worldgen.SeedEnergyCreator",
-                "options": { "fraction": 0.001, "energy-amount": 5000, "energy-amount-variance": 0.2 } },
+                "settings": { "fraction": 0.001, "energy-amount": 5000, "energy-amount-variance": 0.2 } },
               { "className": "org.evochora.runtime.worldgen.GeyserCreator",
-                "options": { "fraction": 0.001, "interval": 5, "energy-amount": 5000, "safety-radius": 3 } },
+                "settings": { "fraction": 0.001, "interval": 5, "energy-amount": 5000, "safety-radius": 3 } },
               { "className": "org.evochora.runtime.worldgen.SolarRadiationCreator",
-                "options": { "fraction": 5e-6, "energy-amount": 5000, "safety-radius": 1 } },
+                "settings": { "fraction": 5e-6, "energy-amount": 5000, "safety-radius": 1 } },
               { "className": "org.evochora.runtime.worldgen.EnergyVaultCreator",
-                "options": { "fraction": 0.001, "core-radius": 1, "wall-thickness": 1, "energy-amount": 5000,
+                "settings": { "fraction": 0.001, "core-radius": 1, "wall-thickness": 1, "energy-amount": 5000,
                              "structure-value": 500, "structure-owner": -1, "interval": 5, "safety-radius": 3 } },
               { "className": "org.evochora.runtime.worldgen.DecayOnDeath",
-                "options": { "replacement": "CODE:0" } },
+                "settings": { "replacement": "CODE:0" } },
               { "className": "org.evochora.runtime.worldgen.GeneDuplicationPlugin",
-                "options": { "duplicationRate": %1$s, "minNopSize": 8 } },
+                "settings": { "duplicationRate": %1$s, "minNopSize": 8 } },
               { "className": "org.evochora.runtime.worldgen.GeneDeletionPlugin",
-                "options": { "deletionRate": %1$s, "countExponent": 2.0, "minLabelCount": 1 } },
+                "settings": { "deletionRate": %1$s, "countExponent": 2.0, "minLabelCount": 1 } },
               { "className": "org.evochora.runtime.worldgen.GeneInsertionPlugin",
-                "options": { "mutationRate": %1$s,
+                "settings": { "mutationRate": %1$s,
                              "entries": [
                                { "instructionWeights": { "default": 1, "families": [] }, "weight": 3,
                                  "args": { "REGISTER": { "range": [0, 7] },
@@ -101,7 +101,7 @@ final class ResumeNeutralityHarness {
                                            "VECTOR": "unit" } }
                              ] } },
               { "className": "org.evochora.runtime.worldgen.GeneSubstitutionPlugin",
-                "options": { "substitutionRate": %1$s,
+                "settings": { "substitutionRate": %1$s,
                              "CODE": { "weight": 1.0, "operationFlipWeight": 0.7,
                                        "familyFlipWeight": 0.2, "variantFlipWeight": 0.1 },
                              "REGISTER": { "weight": 1.0 },
@@ -149,13 +149,13 @@ final class ResumeNeutralityHarness {
                 "thermodynamics": {
                   "default": {
                     "className": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                    "options": { "base-energy": 1, "base-entropy": 1 }
+                    "settings": { "base-energy": 1, "base-entropy": 1 }
                   },
                   "overrides": { "instructions": {}, "families": {} }
                 },
                 "label-matching": {
                   "className": "org.evochora.runtime.label.HammingLabelMatchingStrategy",
-                  "options": { "tolerance": 2, "selectionSpread": 50 }
+                  "settings": { "tolerance": 2, "selectionSpread": 50 }
                 }
               }
             }
@@ -204,12 +204,12 @@ final class ResumeNeutralityHarness {
         List<ISimulationPlugin> plugins = new ArrayList<>();
         for (Config pluginConfig : config.getConfigList("plugins")) {
             String className = pluginConfig.getString("className");
-            Config options = pluginConfig.hasPath("options")
-                    ? pluginConfig.getConfig("options") : ConfigFactory.empty();
+            Config settings = pluginConfig.hasPath("settings")
+                    ? pluginConfig.getConfig("settings") : ConfigFactory.empty();
             try {
                 Object plugin = Class.forName(className)
                         .getConstructor(IRandomProvider.class, Config.class)
-                        .newInstance(provider, options);
+                        .newInstance(provider, settings);
                 if (plugin instanceof ITickPlugin p) sim.addTickPlugin(p);
                 if (plugin instanceof IInstructionInterceptor p) sim.addInstructionInterceptor(p);
                 if (plugin instanceof IDeathHandler p) sim.addDeathHandler(p);

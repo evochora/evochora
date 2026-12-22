@@ -90,15 +90,15 @@ class ArtemisQueueResourceTest {
     private static Config baseConfig;
     /** The port the test broker accepts network connections on. */
     private static int networkPort;
-    /** Options that send a resource to the test broker over the network instead of in-process. */
+    /** Settings that send a resource to the test broker over the network instead of in-process. */
     private static Config overNetwork;
 
     private ArtemisQueueResource<BatchInfo> queue;
 
     /** Creates a queue resource whose queue in the broker carries the resource's name. */
-    private static ArtemisQueueResource<BatchInfo> newQueue(String name, Config options) {
+    private static ArtemisQueueResource<BatchInfo> newQueue(String name, Config settings) {
         return new ArtemisQueueResource<>(name,
-            ConfigFactory.parseMap(Map.of("queue-name", name)).withFallback(options));
+            ConfigFactory.parseMap(Map.of("queue-name", name)).withFallback(settings));
     }
     /** The producers the tests send through, one for each queue, made on first use. */
     private final Map<ArtemisQueueResource<BatchInfo>, IOutputQueueResource<BatchInfo>> producers =
@@ -148,7 +148,7 @@ class ArtemisQueueResourceTest {
             }
             max-disk-usage = -1
             """.formatted(networkPort, configPath));
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only queue-specific settings, no broker config

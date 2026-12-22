@@ -15,15 +15,15 @@ import com.typesafe.config.Config;
  * The definition of one resource of the pipeline, read from its entry in a block of resources, and
  * the one place that builds a resource from it.
  * <p>
- * An entry holds {@code className}, the class of the resource, {@code options}, the block handed to
+ * An entry holds {@code className}, the class of the resource, {@code settings}, the block handed to
  * its constructor as it stands, and optionally {@code init}, an initializer that has to run before
- * the class of the resource is loaded, with its own {@code className} and {@code options}. An entry
+ * the class of the resource is loaded, with its own {@code className} and {@code settings}. An entry
  * holds no other key. The service manager reads every entry of its block {@code resources}; a
  * command reads the one entry it names and no other.
  * <p>
  * Building loads the class, checks that it is an {@link IResource} and, where the caller needs
  * one, the interface the caller needs, and calls its constructor {@code (String, Config)} with the
- * name and the options. Whatever fails is a {@link ResourceBuildException} whose message names the
+ * name and the settings. Whatever fails is a {@link ResourceBuildException} whose message names the
  * resource by its name. Running the initializer belongs to building and is done here too, through
  * {@link #runInitializer()}: a caller that builds one resource runs it right before building, through
  * {@link #initializeAndBuild(Class)}, and the service manager runs each initializer class once before
@@ -33,19 +33,19 @@ import com.typesafe.config.Config;
  *
  * @param name the name of the resource, its key in the block of resources
  * @param className the class of the resource
- * @param options the options handed to the constructor of the resource, as they stand
+ * @param settings the settings handed to the constructor of the resource, as they stand
  * @param initializer the initializer of the resource, where its entry declares one
  */
-public record ResourceDefinition(String name, String className, Config options, Optional<Initializer> initializer) {
+public record ResourceDefinition(String name, String className, Config settings, Optional<Initializer> initializer) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String CLASS_NAME = KEYS.add("className");
-    private static final String OPTIONS = KEYS.add("options");
+    private static final String SETTINGS = KEYS.add("settings");
     private static final String INIT = KEYS.add("init");
 
     private static final ConfigReader.Keys INIT_KEYS = new ConfigReader.Keys();
     private static final String INIT_CLASS_NAME = INIT_KEYS.add(CLASS_NAME);
-    private static final String INIT_OPTIONS = INIT_KEYS.add(OPTIONS);
+    private static final String INIT_SETTINGS = INIT_KEYS.add(SETTINGS);
 
     /**
      * Reads every entry of a block of resources, in the alphabetical order of their names. An entry
@@ -100,13 +100,13 @@ public record ResourceDefinition(String name, String className, Config options, 
     /** Reads one entry from the reader of the entry. */
     private static ResourceDefinition read(String name, ConfigReader entry) {
         String className = entry.requiredString(CLASS_NAME);
-        Config options = entry.freeBlock(OPTIONS);
+        Config settings = entry.freeBlock(SETTINGS);
         Optional<Initializer> initializer = Optional.empty();
         if (entry.optionalValue(INIT).isPresent()) {
             ConfigReader init = entry.block(INIT, INIT_KEYS);
-            initializer = Optional.of(new Initializer(init.requiredString(INIT_CLASS_NAME), init.freeBlock(INIT_OPTIONS)));
+            initializer = Optional.of(new Initializer(init.requiredString(INIT_CLASS_NAME), init.freeBlock(INIT_SETTINGS)));
         }
-        return new ResourceDefinition(name, className, options, initializer);
+        return new ResourceDefinition(name, className, settings, initializer);
     }
 
     /**
@@ -144,7 +144,7 @@ public record ResourceDefinition(String name, String className, Config options, 
             throw ResourceBuildException.ofInitializer(name, messageOf(e), e);
         }
         try {
-            instance.initialize(initializer.get().options());
+            instance.initialize(initializer.get().settings());
         } catch (RuntimeException e) {
             throw ResourceBuildException.ofInitializer(name, messageOf(e), e);
         }
@@ -220,7 +220,7 @@ public record ResourceDefinition(String name, String className, Config options, 
             throw ResourceBuildException.ofResource(name, "class " + className + " has no constructor (String, Config)", e);
         }
         try {
-            return required.cast(constructor.newInstance(name, options));
+            return required.cast(constructor.newInstance(name, settings));
         } catch (InvocationTargetException e) {
             throw ResourceBuildException.ofResource(name, messageOf(e.getCause()), e.getCause());
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -246,8 +246,8 @@ public record ResourceDefinition(String name, String className, Config options, 
      * for example to set a system property that a driver reads when it is loaded.
      *
      * @param className the class of the initializer, an {@link IResourceInitializer}
-     * @param options the options handed to the initializer, as they stand
+     * @param settings the settings handed to the initializer, as they stand
      */
-    public record Initializer(String className, Config options) {
+    public record Initializer(String className, Config settings) {
     }
 }

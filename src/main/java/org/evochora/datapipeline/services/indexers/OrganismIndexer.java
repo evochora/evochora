@@ -65,11 +65,11 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      * Creates a new OrganismIndexer.
      *
      * @param name      Service name
-     * @param options   Indexer configuration
+     * @param settings  Indexer configuration
      * @param resources Bound resources (storage, topic, metadata, database, etc.)
      */
-    public OrganismIndexer(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public OrganismIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.database = getRequiredResource("database", IResourceSchemaAwareOrganismDataWriter.class);
     }
 
@@ -149,7 +149,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      * holds, one serialized message per organism that carries any.
      * <p>
      * The conversion belongs here and not in the database: it needs the world of the run, which
-     * the indexer reads from the metadata, and the storage strategy knows only its options, a
+     * the indexer reads from the metadata, and the storage strategy knows only its settings, a
      * connection and the tick data. What crosses that seam is bytes.
      *
      * @param tick the tick whose organisms are examined
@@ -245,8 +245,8 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
     @Override
     protected void logStarted() {
         log.debug("OrganismIndexer started: metadata=[pollInterval={}ms, maxPollDuration={}ms]",
-                options.hasPath("metadataPollIntervalMs") ? options.getInt("metadataPollIntervalMs") : "default",
-                options.hasPath("metadataMaxPollDurationMs") ? options.getInt("metadataMaxPollDurationMs") : "default");
+                settings.hasPath("metadataPollIntervalMs") ? settings.getInt("metadataPollIntervalMs") : "default",
+                settings.hasPath("metadataMaxPollDurationMs") ? settings.getInt("metadataMaxPollDurationMs") : "default");
     }
 
     // ==================== IMemoryEstimatable ====================

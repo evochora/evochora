@@ -40,7 +40,7 @@ import picocli.CommandLine.Option;
     description = "Inspect tick data from storage for debugging purposes",
     mixinStandardHelpOptions = true
 )
-public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand, InspectCommandOptions> {
+public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand, InspectCommandSettings> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InspectStorageSubcommand.class);
 
@@ -70,16 +70,16 @@ public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand,
 
     @Option(
         names = {"-s", "--storage"},
-        description = "Storage resource name (default: the option storage of the command)"
+        description = "Storage resource name (default: the setting storage of the command)"
     )
     private String storageName;
 
     @Override
     public Integer call() throws Exception {
-        InspectCommandOptions options = options();
-        ResourceDefinition storageToRead = storageName == null ? options.storage()
-            : options.resources().definition(storageName)
-                .orElseThrow(() -> wrongCall("--storage: " + options.resources().unknown(storageName)));
+        InspectCommandSettings settings = settings();
+        ResourceDefinition storageToRead = storageName == null ? settings.storage()
+            : settings.resources().definition(storageName)
+                .orElseThrow(() -> wrongCall("--storage: " + settings.resources().unknown(storageName)));
 
         try {
             // Create storage resource

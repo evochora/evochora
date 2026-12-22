@@ -321,8 +321,8 @@ class OrganismIndexerTest {
      */
     private static class TestOrganismIndexer<ACK> extends OrganismIndexer<ACK> {
 
-        TestOrganismIndexer(String name, com.typesafe.config.Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        TestOrganismIndexer(String name, com.typesafe.config.Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         java.util.Set<ComponentType> callGetRequiredComponents() {

@@ -76,7 +76,7 @@ public class VideoRenderEngine {
      *                      one thread is configured, the engine derives one instance per thread
      *                      from it.
      * @param storage       the storage the run is read from, asked for once the options have been
-     *                      validated; the command {@code video} builds it from its options.
+     *                      validated; the command {@code video} builds it from its settings.
      * @param out           the output for what the rendering reports: its progress and its result
      * @param err           the output for its errors
      * @param wrongCall     creates the report of a wrong call from what is wrong with it, which the

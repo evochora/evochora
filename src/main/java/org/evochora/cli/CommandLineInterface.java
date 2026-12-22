@@ -42,12 +42,12 @@ import picocli.CommandLine.Spec;
  * {@code --config} and {@code --set} from the arguments before the name of the command, loads the
  * configuration, applies its logging settings, and hands the block {@code commandline} to the
  * {@link CommandLoader}, which builds the commands its entries name and registers them. Each
- * command receives the context of its entry, through which it reaches its own options and nothing
+ * command receives the context of its entry, through which it reaches its own settings and nothing
  * else of the configuration. The root command names no class of a command.
  * <p>
  * Each {@code --set} is a line of a configuration file. The settings of all of them are laid over
  * every load of the call, above every other source, a later one over an earlier one: over the
- * first load and over every load a command asks for with settings of its own laid over the
+ * first load and over every load a command asks for with overrides of its own laid over the
  * configuration, which rank below them.
  * <p>
  * The logging is set up from the Java system property {@code logging.format}, where it is set,
@@ -230,7 +230,7 @@ public class CommandLineInterface implements Callable<Integer> {
      *
      * @throws IllegalArgumentException if the configuration has no block {@code commandline} or the
      *                                  loader finds a fault in it
-     * @throws CommandConfigurationException if a command finds a fault in its options
+     * @throws CommandConfigurationException if a command finds a fault in its settings
      */
     private CommandLine commandLine(final PrintWriter out, final PrintWriter err) {
         final CommandLine commandLine = new CommandLine(this);
@@ -287,9 +287,9 @@ public class CommandLineInterface implements Callable<Integer> {
     }
 
     /** The context of the command of an entry. */
-    private ICommandContext context(final String name, final Config options) {
-        return new CommandContext(name, options, COMMANDLINE_BLOCK + "." + CommandLineOptions.optionsPathOf(name),
-            overrides -> reloadOptions(name, overrides), () -> consoleReadByPeople);
+    private ICommandContext context(final String name, final Config settings) {
+        return new CommandContext(name, settings, COMMANDLINE_BLOCK + "." + CommandLineSettings.settingsPathOf(name),
+            overrides -> reloadSettings(name, overrides), () -> consoleReadByPeople);
     }
 
     /**
@@ -349,7 +349,7 @@ public class CommandLineInterface implements Callable<Integer> {
     }
 
     /**
-     * Resolves the configuration of this call with the given settings laid over it, and the
+     * Resolves the configuration of this call with the given overrides laid over it, and the
      * settings of {@code --set} over both, a later one over an earlier one.
      *
      * @throws IllegalArgumentException if a named configuration file does not exist
@@ -384,41 +384,41 @@ public class CommandLineInterface implements Callable<Integer> {
     }
 
     /**
-     * Loads the configuration of this call again with the given settings laid over it and returns
-     * the options of one command's entry from it. The lines of this loading are not written, since
+     * Loads the configuration of this call again with the given overrides laid over it and returns
+     * the settings of one command's entry from it. The lines of this loading are not written, since
      * it finds the same project directory and file. Where the block {@code logging} of that
      * configuration differs from the one in force, the logging is set up again from it.
      *
      * @param name the name of the command's entry under {@code commandline.commands}
      * @param overrides an unresolved configuration placed above every other source but the
      *                  settings of {@code --set}
-     * @return the options of the entry in the configuration with the settings laid over it
+     * @return the settings of the entry in the configuration with the overrides laid over it
      * @throws CommandConfigurationException if that configuration cannot be loaded, names a
      *                                       {@code logging.format} the command line does not know,
      *                                       or holds no readable entry of the command; the message
      *                                       names it
      */
-    private Config reloadOptions(final String name, final Config overrides) {
+    private Config reloadSettings(final String name, final Config overrides) {
         final Config reloaded;
         try {
             reloaded = resolve(overrides, new ArrayList<>()).config();
         } catch (IllegalArgumentException | ConfigException e) {
             throw new CommandConfigurationException("Command '" + name
-                + "': the configuration with the settings laid over it cannot be loaded: " + e.getMessage(), e);
+                + "': the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
         }
         if (!Objects.equals(reloaded.root().get(LOGGING_BLOCK), loggingInForce)) {
             try {
                 setUpLogging(reloaded);
             } catch (IllegalArgumentException e) {
                 throw new CommandConfigurationException("Command '" + name
-                    + "': the configuration with the settings laid over it cannot be loaded: " + e.getMessage(), e);
+                    + "': the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
             }
         }
         try {
-            return CommandLoader.optionsOf(commandlineBlock(reloaded), name);
+            return CommandLoader.settingsOf(commandlineBlock(reloaded), name);
         } catch (IllegalArgumentException e) {
             throw new CommandConfigurationException("Command '" + name
-                + "': the configuration with the settings laid over it holds no readable entry of the command: "
+                + "': the configuration with the overrides laid over it holds no readable entry of the command: "
                 + e.getMessage(), e);
         }
     }

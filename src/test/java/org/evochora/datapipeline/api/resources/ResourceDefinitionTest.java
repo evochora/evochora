@@ -19,7 +19,7 @@ import com.typesafe.config.ConfigFactory;
  * Tests that {@link ResourceDefinition} reads the entries of a block of resources, all of them or
  * the one of a given name, and builds a resource from its definition: the class is loaded, checked
  * against {@link IResource} and the interface the caller needs, and constructed with the name and
- * the options, after its initializer where the caller builds it alone; every fault of building, of
+ * the settings, after its initializer where the caller builds it alone; every fault of building, of
  * the initializer included, is one exception whose message names the resource by its name.
  */
 @Tag("unit")
@@ -27,18 +27,18 @@ class ResourceDefinitionTest {
 
     private static final String OWNER = "Command 'inspect'";
 
-    /** A resource that keeps the name and the options it was built with. */
+    /** A resource that keeps the name and the settings it was built with. */
     public static class RecordingResource implements IResource {
         private final String name;
-        private final Config options;
+        private final Config settings;
 
-        public RecordingResource(String name, Config options) {
+        public RecordingResource(String name, Config settings) {
             this.name = name;
-            this.options = options;
+            this.settings = settings;
         }
 
-        Config options() {
-            return options;
+        Config settings() {
+            return settings;
         }
 
         @Override
@@ -54,16 +54,16 @@ class ResourceDefinitionTest {
 
     /** A resource whose construction fails with a message over two lines and a cause of its own. */
     public static class ConstructionFailingResource extends RecordingResource {
-        public ConstructionFailingResource(String name, Config options) {
-            super(name, options);
+        public ConstructionFailingResource(String name, Config settings) {
+            super(name, settings);
             throw new IllegalStateException("cannot build " + name + "\nsecond line", new IOException("test-induced root cause"));
         }
     }
 
     /** A resource whose construction fails with an exception that carries no message. */
     public static class SilentlyFailingResource extends RecordingResource {
-        public SilentlyFailingResource(String name, Config options) {
-            super(name, options);
+        public SilentlyFailingResource(String name, Config settings) {
+            super(name, settings);
             throw new UnsupportedOperationException();
         }
     }
@@ -77,33 +77,33 @@ class ResourceDefinitionTest {
 
     /** A class that is no resource. */
     public static class NoResource {
-        public NoResource(String name, Config options) {
+        public NoResource(String name, Config settings) {
         }
     }
 
     /** What the recording parts of a test did, in the order they did it. */
     static final List<String> EVENTS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    /** An initializer that records that it ran, with the option {@code mark} it was given. */
+    /** An initializer that records that it ran, with the setting {@code mark} it was given. */
     public static class RecordingInitializer implements IResourceInitializer {
         @Override
-        public void initialize(Config options) {
-            EVENTS.add("initialized " + options.getString("mark"));
+        public void initialize(Config settings) {
+            EVENTS.add("initialized " + settings.getString("mark"));
         }
     }
 
     /** An initializer that fails when it runs. */
     public static class FailingInitializer implements IResourceInitializer {
         @Override
-        public void initialize(Config options) {
+        public void initialize(Config settings) {
             throw new IllegalStateException("test-induced initializer failure");
         }
     }
 
     /** A resource that records that it was built. */
     public static class BuildRecordingResource extends RecordingResource {
-        public BuildRecordingResource(String name, Config options) {
-            super(name, options);
+        public BuildRecordingResource(String name, Config settings) {
+            super(name, settings);
             EVENTS.add("built " + name);
         }
     }
@@ -112,11 +112,11 @@ class ResourceDefinitionTest {
     void readsEveryEntryOfABlockInAlphabeticalOrderAndLeavesOutAnEntrySetToNull() {
         ConfigReader reader = new ConfigReader(OWNER, ConfigFactory.parseString("""
             resources {
-              storage { className = "a.Storage", options { rootDirectory = "/x" } }
+              storage { className = "a.Storage", settings { rootDirectory = "/x" } }
               database {
                 className = "a.Database"
-                options {}
-                init { className = "an.Initializer", options { directory = "/tmp" } }
+                settings {}
+                init { className = "an.Initializer", settings { directory = "/tmp" } }
               }
               gone = null
             }
@@ -127,14 +127,14 @@ class ResourceDefinitionTest {
         assertThat(definitions).extracting(ResourceDefinition::name).containsExactly("database", "storage");
         ResourceDefinition database = definitions.get(0);
         assertThat(database.className()).isEqualTo("a.Database");
-        assertThat(database.options().isEmpty()).isTrue();
+        assertThat(database.settings().isEmpty()).isTrue();
         assertThat(database.initializer()).hasValueSatisfying(initializer -> {
             assertThat(initializer.className()).isEqualTo("an.Initializer");
-            assertThat(initializer.options().getString("directory")).isEqualTo("/tmp");
+            assertThat(initializer.settings().getString("directory")).isEqualTo("/tmp");
         });
         ResourceDefinition storage = definitions.get(1);
         assertThat(storage.className()).isEqualTo("a.Storage");
-        assertThat(storage.options().getString("rootDirectory")).isEqualTo("/x");
+        assertThat(storage.settings().getString("rootDirectory")).isEqualTo("/x");
         assertThat(storage.initializer()).isEmpty();
     }
 
@@ -142,7 +142,7 @@ class ResourceDefinitionTest {
     void readsTheOneEntryOfAGivenNameAndNoOther() {
         ConfigReader reader = new ConfigReader(OWNER, ConfigFactory.parseString("""
             resources {
-              "a.storage" { className = "a.Storage", options {} }
+              "a.storage" { className = "a.Storage", settings {} }
               faulty { colour = red }
               gone = null
             }
@@ -158,15 +158,15 @@ class ResourceDefinitionTest {
     void anEntryThatCannotBeReadIsNamedWithTheOwnerAndTheResource() {
         ConfigReader reader = new ConfigReader(OWNER, ConfigFactory.parseString("""
             resources {
-              noOptions { className = "a.Storage" }
-              unknownKey { className = "a.Storage", options {}, colour = red }
-              initWithoutClass { className = "a.Storage", options {}, init { options {} } }
+              noSettings { className = "a.Storage" }
+              unknownKey { className = "a.Storage", settings {}, colour = red }
+              initWithoutClass { className = "a.Storage", settings {}, init { settings {} } }
             }
             """));
 
-        assertThatThrownBy(() -> ResourceDefinition.readEntry(reader, OWNER, "resources", "noOptions"))
+        assertThatThrownBy(() -> ResourceDefinition.readEntry(reader, OWNER, "resources", "noSettings"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ", resource 'noOptions': setting 'options' is missing");
+            .hasMessage(OWNER + ", resource 'noSettings': setting 'settings' is missing");
         assertThatThrownBy(() -> ResourceDefinition.readEntry(reader, OWNER, "resources", "unknownKey"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith(OWNER + ", resource 'unknownKey': unknown setting 'colour' (");
@@ -176,14 +176,14 @@ class ResourceDefinitionTest {
     }
 
     @Test
-    void buildsTheResourceWithItsNameAndItsOptions() {
+    void buildsTheResourceWithItsNameAndItsSettings() {
         ResourceDefinition definition = definition("storage", RecordingResource.class.getName());
 
         IResource resource = definition.build();
 
         assertThat(resource).isInstanceOf(RecordingResource.class);
         assertThat(resource.getResourceName()).isEqualTo("storage");
-        assertThat(((RecordingResource) resource).options().getInt("size")).isEqualTo(3);
+        assertThat(((RecordingResource) resource).settings().getInt("size")).isEqualTo(3);
     }
 
     @Test
@@ -294,7 +294,7 @@ class ResourceDefinitionTest {
             Optional.of(new ResourceDefinition.Initializer(initializerClass, ConfigFactory.empty())));
     }
 
-    /** A definition of the given class with the options {@code size = 3} and no initializer. */
+    /** A definition of the given class with the settings {@code size = 3} and no initializer. */
     private static ResourceDefinition definition(String name, String className) {
         return new ResourceDefinition(name, className, ConfigFactory.parseString("size = 3"), Optional.empty());
     }

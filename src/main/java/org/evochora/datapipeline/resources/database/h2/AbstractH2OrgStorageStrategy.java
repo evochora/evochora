@@ -29,21 +29,21 @@ import com.typesafe.config.Config;
  * <p>
  * Provides common infrastructure:
  * <ul>
- *   <li>Config options access (protected final)</li>
+ *   <li>Config settings access (protected final)</li>
  *   <li>Logger instance (protected final)</li>
  *   <li>Compression codec (protected final)</li>
  * </ul>
  * <p>
  * <strong>Rationale:</strong> Ensures all strategies can be instantiated via reflection
  * with consistent constructor signature. The compiler enforces that subclasses call
- * super(options), preventing runtime errors from missing constructors.
+ * super(settings), preventing runtime errors from missing constructors.
  */
 public abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
     
     /** Logger bound to the concrete strategy class, so log output carries the subclass name rather than this base class. */
     protected final Logger log = LoggerFactory.getLogger(getClass());
     /** Strategy configuration handed in at construction; never null, may be empty. */
-    protected final Config options;
+    protected final Config settings;
     /** Compression subclasses apply to the BLOB columns they write and read; derived from the strategy configuration. */
     protected final ICompressionCodec codec;
     private volatile boolean tablesCreated;
@@ -51,14 +51,14 @@ public abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrat
     /**
      * Creates storage strategy with configuration.
      * <p>
-     * <strong>Subclass Requirement:</strong> All subclasses MUST call super(options).
+     * <strong>Subclass Requirement:</strong> All subclasses MUST call super(settings).
      * The compiler enforces this.
      * 
-     * @param options Strategy configuration (may be empty, never null)
+     * @param settings Strategy configuration (may be empty, never null)
      */
-    protected AbstractH2OrgStorageStrategy(Config options) {
-        this.options = Objects.requireNonNull(options, "options cannot be null");
-        this.codec = CompressionCodecFactory.create(options);
+    protected AbstractH2OrgStorageStrategy(Config settings) {
+        this.settings = Objects.requireNonNull(settings, "settings cannot be null");
+        this.codec = CompressionCodecFactory.create(settings);
         log.debug("{} initialized with compression: {}", getClass().getSimpleName(), codec.getName());
     }
     
@@ -264,7 +264,7 @@ public abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrat
      * <p>
      * The events are opaque here. What they mean, and in which frame of reference their
      * coordinates are given, is decided where the world of the run is known; a storage strategy
-     * knows its options, a connection and the tick data, and stores what it is handed.
+     * knows its settings, a connection and the tick data, and stores what it is handed.
      *
      * @param session The streaming session for the current connection
      * @param tick Tick data whose organisms are looked up in {@code birthMutations}

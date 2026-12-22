@@ -22,7 +22,7 @@ import java.util.Locale;
  *   level = 3  # Optional for create(Config): without it the codec's own level applies
  * }
  * </pre>
- * A component that reads its options strictly reads the block itself and creates the codec with
+ * A component that reads its settings strictly reads the block itself and creates the codec with
  * {@link #create(String, int)}.
  * <p>
  * <strong>Thread Safety:</strong> This factory is stateless and thread-safe.
@@ -50,7 +50,7 @@ public class CompressionCodecFactory {
      *   <li>"none" → {@link NoneCodec} (explicit no-op)</li>
      * </ul>
      *
-     * @param config the configuration object (typically a resource's options config)
+     * @param config the configuration object (typically a resource's settings config)
      * @return a compression codec instance (never null due to Null Object Pattern)
      * @throws IllegalArgumentException if compression is enabled but codec is invalid or missing
      */

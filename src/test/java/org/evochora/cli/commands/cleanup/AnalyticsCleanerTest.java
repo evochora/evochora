@@ -12,7 +12,7 @@ import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.TableKind;
-import org.evochora.datapipeline.resources.analytics.AnalyticsStoreOptions;
+import org.evochora.datapipeline.resources.analytics.AnalyticsStoreSettings;
 import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
@@ -47,7 +47,7 @@ class AnalyticsCleanerTest {
 
     private DuckDbAnalyticsResource store() {
         return new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
-            AnalyticsStoreOptions.duckDb(database().toString(), dir.resolve("tmp"))));
+            AnalyticsStoreSettings.duckDb(database().toString(), dir.resolve("tmp"))));
     }
 
     private static TableDescription vitals() {
@@ -63,10 +63,10 @@ class AnalyticsCleanerTest {
         return ConfigFactory.parseMap(Map.of(
             "analytics-store", Map.of(
                 "className", DuckDbAnalyticsResource.class.getName(),
-                "options", AnalyticsStoreOptions.duckDb(database().toString(), dir.resolve("tmp")))))
+                "settings", AnalyticsStoreSettings.duckDb(database().toString(), dir.resolve("tmp")))))
             .withValue("tick-storage", ConfigFactory.empty()
                 .withValue("className", ConfigValueFactory.fromAnyRef(FileSystemStorageResource.class.getName()))
-                .withValue("options", FileSystemStorageConfigs.options(dir.resolve("storage")).root())
+                .withValue("settings", FileSystemStorageConfigs.settings(dir.resolve("storage")).root())
                 .root());
     }
 
@@ -78,15 +78,15 @@ class AnalyticsCleanerTest {
             "password", ""));
     }
 
-    /** The cleanup on the given resources, with its options read as the command reads them. */
+    /** The cleanup on the given resources, with its settings read as the command reads them. */
     private CleanupService service(Config resources) {
-        CleanupCommandOptions options = CleanupCommandOptions.fromConfig("Command 'cleanup'", ConfigFactory.empty()
+        CleanupCommandSettings settings = CleanupCommandSettings.fromConfig("Command 'cleanup'", ConfigFactory.empty()
             .withValue("resources", resources.root())
             .withValue("storage", ConfigValueFactory.fromAnyRef("tick-storage"))
             .withValue("data-directory", ConfigValueFactory.fromAnyRef(dir.toString()))
             .withValue("database", databaseBlock().root()));
-        return new CleanupService(options.resources(), options.definitions(), options.storage(), options.dataDirectory(),
-            options.database());
+        return new CleanupService(settings.resources(), settings.definitions(), settings.storage(), settings.dataDirectory(),
+            settings.database());
     }
 
     private CleanupService.CleanupResult cleanup(boolean force, StringWriter output) throws Exception {
@@ -126,7 +126,7 @@ class AnalyticsCleanerTest {
 
     @Test
     void aResourceWhoseClassIsNotFoundIsReportedWithTheMessageOfAResourceThatCannotBeBuilt() {
-        Config resources = ConfigFactory.parseString("missing { className = org.example.NoResource, options {} }")
+        Config resources = ConfigFactory.parseString("missing { className = org.example.NoResource, settings {} }")
             .withFallback(resources());
 
         assertThatThrownBy(() -> service(resources)

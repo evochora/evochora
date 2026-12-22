@@ -14,8 +14,8 @@ import picocli.CommandLine.Spec;
 /**
  * The base of a part of a command that PicoCLI builds with the command, such as {@code node resume}
  * or {@code inspect storage}. It reads no configuration: it asks its command for the command's
- * options and hands them to its subclass, and a subclass reaches its command, which it gets with
- * its type, for what it needs of it besides the options.
+ * settings and hands them to its subclass, and a subclass reaches its command, which it gets with
+ * its type, for what it needs of it besides the settings.
  * <p>
  * A subcommand is no {@link org.evochora.cli.spi.ICommand}: it is not named by an entry of the
  * configuration, but by the annotation of its command.
@@ -24,7 +24,7 @@ import picocli.CommandLine.Spec;
  * fields it fills; each subcommand gives its name and help with an annotation of its own.
  *
  * @param <C> the type of the command the subcommand belongs to
- * @param <O> the type of the options of that command
+ * @param <O> the type of the settings of that command
  */
 @Command
 public abstract class AbstractSubcommand<C extends AbstractCommand<O>, O> implements Callable<Integer> {
@@ -47,27 +47,27 @@ public abstract class AbstractSubcommand<C extends AbstractCommand<O>, O> implem
     }
 
     /**
-     * Returns the options of the command the subcommand belongs to, as they were read when the
+     * Returns the settings of the command the subcommand belongs to, as they were read when the
      * command was built.
      *
-     * @return the options of the command
+     * @return the settings of the command
      */
-    protected final O options() {
-        return command.options();
+    protected final O settings() {
+        return command.settings();
     }
 
     /**
-     * Reads the options of the command the subcommand belongs to again, from the configuration with
-     * the given settings laid over it.
+     * Reads the settings of the command the subcommand belongs to again, from the configuration
+     * with the given overrides laid over it.
      *
      * @param overrides an unresolved configuration that names its settings by their full paths
-     * @return the options read from the configuration with the settings laid over it
+     * @return the settings read from the configuration with the overrides laid over it
      * @throws org.evochora.cli.spi.CommandConfigurationException if that configuration cannot be
-     *                                                            loaded or the options cannot be
+     *                                                            loaded or the settings cannot be
      *                                                            read from it
      */
-    protected final O optionsWith(Config overrides) {
-        return command.optionsWith(overrides);
+    protected final O settingsWith(Config overrides) {
+        return command.settingsWith(overrides);
     }
 
     /**

@@ -77,7 +77,7 @@ import com.typesafe.config.ConfigFactory;
  * state does not list. Lists are written without quotes, as {@code [a,b,c]}, so the files hold no quote characters
  * and a CSV reader needs no quoting rules.</p>
  *
- * <p>Options: {@code outputDir} (required), {@code cellSnapshotInterval} (default 1000),
+ * <p>Settings: {@code outputDir} (required), {@code cellSnapshotInterval} (default 1000),
  * {@code organisms} (a list of organism IDs; when given, {@code steps.tsv} and {@code state.tsv}
  * hold rows of these organisms only, while {@code cells.tsv} still holds every cell of the world).
  * Resources: {@code input} (tick chunks), {@code metadata} (the run's metadata message).</p>
@@ -148,16 +148,16 @@ public final class TraceConsumer extends AbstractService {
     }
 
     @SuppressWarnings("unchecked")
-    public TraceConsumer(String name, com.typesafe.config.Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public TraceConsumer(String name, com.typesafe.config.Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.input = (IInputQueueResource<TickDataChunk>) getRequiredResource("input", IInputQueueResource.class);
         this.metadata = (IInputQueueResource<SimulationMetadata>) getRequiredResource("metadata", IInputQueueResource.class);
-        this.outputDir = Path.of(options.getString("outputDir"));
-        this.cellSnapshotInterval = options.hasPath("cellSnapshotInterval") ? options.getLong("cellSnapshotInterval") : 1000L;
+        this.outputDir = Path.of(settings.getString("outputDir"));
+        this.cellSnapshotInterval = settings.hasPath("cellSnapshotInterval") ? settings.getLong("cellSnapshotInterval") : 1000L;
         if (this.cellSnapshotInterval < 1) {
             throw new IllegalArgumentException("cellSnapshotInterval must be >= 1");
         }
-        this.organismFilter = options.hasPath("organisms") ? Set.copyOf(options.getIntList("organisms")) : null;
+        this.organismFilter = settings.hasPath("organisms") ? Set.copyOf(settings.getIntList("organisms")) : null;
         try {
             Files.createDirectories(this.outputDir);
         } catch (IOException e) {

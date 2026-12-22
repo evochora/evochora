@@ -18,8 +18,8 @@ import picocli.CommandLine.Command;
  * This command groups all video frame renderers as subcommands.
  * Each renderer (exact, minimap, etc.) handles its own CLI options
  * and rendering logic via the {@link org.evochora.cli.commands.video.VideoRenderEngine}, and reads
- * the run from the storage this command builds from its options (see
- * {@link RenderVideoCommandOptions}). Without a renderer, the command reports the missing
+ * the run from the storage this command builds from its settings (see
+ * {@link RenderVideoCommandSettings}). Without a renderer, the command reports the missing
  * subcommand with its usage and exit code 2.
  * <p>
  * <strong>Usage:</strong>
@@ -38,20 +38,20 @@ import picocli.CommandLine.Command;
         LineageRenderer.class,
         DescentRenderer.class
     })
-public class RenderVideoCommand extends AbstractCommandGroup<RenderVideoCommandOptions> {
+public class RenderVideoCommand extends AbstractCommandGroup<RenderVideoCommandSettings> {
 
     /**
-     * Creates the command and reads its options.
+     * Creates the command and reads its settings.
      *
-     * @param context the context of the command, from which its options are read
-     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     * @param context the context of the command, from which its settings are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the settings cannot be read
      */
     public RenderVideoCommand(ICommandContext context) {
-        super(context, RenderVideoCommandOptions::fromConfig);
+        super(context, RenderVideoCommandSettings::fromConfig);
     }
 
     /**
-     * Runs the initializer of the storage and builds it from its definition, an entry of the option
+     * Runs the initializer of the storage and builds it from its definition, an entry of the setting
      * {@code resources}.
      *
      * @param definition the definition of the storage

@@ -22,10 +22,10 @@ public class SelfStoppingTestService implements IService {
      * Creates the service the way the service manager creates every service.
      *
      * @param name The service's name
-     * @param options Its options, unused
+     * @param settings Its settings, unused
      * @param resources Its resources, unused
      */
-    public SelfStoppingTestService(String name, Config options, Map<String, List<IResource>> resources) {
+    public SelfStoppingTestService(String name, Config settings, Map<String, List<IResource>> resources) {
         this.name = name;
     }
 

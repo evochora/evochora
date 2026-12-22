@@ -34,21 +34,21 @@ public final class FolderLevels {
     /**
      * Creates the hierarchy from its levels.
      *
-     * @param option The option the levels were read from, as the caller's configuration names it;
+     * @param setting The setting the levels were read from, as the caller's configuration names it;
      *               the messages name it
      * @param levels The ticks per folder on each level, outermost first
      * @throws IllegalArgumentException if the levels are empty, one is not positive, or one does
      *                                  not divide the level above it into at most
      *                                  {@value #FOLDERS_PER_LEVEL} folders
      */
-    public FolderLevels(String option, List<Long> levels) {
+    public FolderLevels(String setting, List<Long> levels) {
         if (levels.isEmpty()) {
-            throw new IllegalArgumentException(option + " cannot be empty");
+            throw new IllegalArgumentException(setting + " cannot be empty");
         }
         for (Long level : levels) {
             if (level <= 0) {
                 throw new IllegalArgumentException(String.format(
-                    option + " %s: all folder levels must be positive", levels));
+                    setting + " %s: all folder levels must be positive", levels));
             }
         }
         for (int i = 1; i < levels.size(); i++) {
@@ -56,7 +56,7 @@ public final class FolderLevels {
             long inner = levels.get(i);
             if (outer % inner != 0 || outer / inner > FOLDERS_PER_LEVEL) {
                 throw new IllegalArgumentException(String.format(
-                    option + " %s: level %d must divide level %d into at most %d folders, "
+                    setting + " %s: level %d must divide level %d into at most %d folders, "
                         + "because a folder name holds %d digits",
                     levels, inner, outer, FOLDERS_PER_LEVEL, FOLDER_NAME_DIGITS));
             }

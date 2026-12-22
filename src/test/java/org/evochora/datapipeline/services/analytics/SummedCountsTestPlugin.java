@@ -22,7 +22,7 @@ import com.typesafe.config.Config;
  * derived from the tick, which makes every expected number in a test a sum or a value the test can
  * name.
  * <p>
- * Two options bend the plugin into the shapes the indexer has to cope with:
+ * Two settings bend the plugin into the shapes the indexer has to cope with:
  * <ul>
  *   <li>{@code skipMultiplesOf} - recordings whose tick is a multiple of this produce no row at
  *       all, the way a metric of events reports nothing for a window in which none happened</li>
@@ -45,14 +45,14 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
     private int rowsPerRecording = 1;
 
     @Override
-    public void configure(String metricId, Config options) {
-        super.configure(metricId, options);
-        options().optionalInt(SKIP_MULTIPLES_OF).ifPresent(value -> this.skipMultiplesOf = value);
-        options().optionalInt(ROWS_PER_RECORDING).ifPresent(value -> this.rowsPerRecording = value);
+    public void configure(String metricId, Config settings) {
+        super.configure(metricId, settings);
+        settings().optionalInt(SKIP_MULTIPLES_OF).ifPresent(value -> this.skipMultiplesOf = value);
+        settings().optionalInt(ROWS_PER_RECORDING).ifPresent(value -> this.rowsPerRecording = value);
     }
 
     @Override
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of(SKIP_MULTIPLES_OF, ROWS_PER_RECORDING);
     }
 

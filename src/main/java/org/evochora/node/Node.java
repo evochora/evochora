@@ -45,7 +45,7 @@ public final class Node {
     /**
      * Constructs the Node, building and starting the processes of its startup sequence.
      * <p>
-     * The node reads its block as {@link NodeOptions} describes it before it builds anything. A
+     * The node reads its block as {@link NodeSettings} describes it before it builds anything. A
      * fault of the block, such as a missing setting, a name of {@code startup-sequence} without an
      * entry or a process that requires one that does not stand before it, is reported as the one
      * line {@code Failed to start node: <message>} at ERROR without a stack trace, and nothing is
@@ -64,9 +64,9 @@ public final class Node {
      * @throws IllegalStateException if the processes cannot be initialized for any other cause
      */
     public Node(final Config nodeBlock) {
-        final NodeOptions options = readOptions(nodeBlock);
+        final NodeSettings settings = readSettings(nodeBlock);
         try {
-            initializeProcesses(options.startupSequence());
+            initializeProcesses(settings.startupSequence());
         } catch (final Exception | Error e) {
             // A start gives a complete node or none: what was started is stopped again
             stopProcesses();
@@ -83,18 +83,18 @@ public final class Node {
     }
 
     /**
-     * Reads the options of the node; a fault of its block ends the start as a known cause.
+     * Reads the settings of the node; a fault of its block ends the start as a known cause.
      *
      * @throws NodeStartException if a setting is missing, unknown, of the wrong type or breaks a
      *                            rule of the block, which is logged
      */
-    private static NodeOptions readOptions(final Config nodeBlock) {
+    private static NodeSettings readSettings(final Config nodeBlock) {
         try {
-            return NodeOptions.fromConfig(nodeBlock);
+            return NodeSettings.fromConfig(nodeBlock);
         } catch (final IllegalArgumentException e) {
             throw cannotStart(e.getMessage(), e);
         } catch (final ConfigException e) {
-            throw cannotStart(NodeOptions.OWNER + ": " + e.getMessage(), e);
+            throw cannotStart(NodeSettings.OWNER + ": " + e.getMessage(), e);
         }
     }
 
@@ -228,13 +228,13 @@ public final class Node {
      *                   reflection's wrapping of one, as the process reported it; any other failure
      *                   named with the process it belongs to
      */
-    private void initializeProcesses(final List<NodeOptions.ProcessEntry> startupSequence) throws Exception {
+    private void initializeProcesses(final List<NodeSettings.ProcessEntry> startupSequence) throws Exception {
         LOGGER.debug("Initializing processes...");
-        LOGGER.debug("Startup sequence: {}", startupSequence.stream().map(NodeOptions.ProcessEntry::name).toList());
+        LOGGER.debug("Startup sequence: {}", startupSequence.stream().map(NodeSettings.ProcessEntry::name).toList());
 
         final Map<String, Object> exposedServices = new HashMap<>();
 
-        for (final NodeOptions.ProcessEntry def : startupSequence) {
+        for (final NodeSettings.ProcessEntry def : startupSequence) {
             final String processName = def.name();
             try {
                 // Resolve dependencies for this process
@@ -266,7 +266,7 @@ public final class Node {
                 final Constructor<?> constructor = processClass.getConstructor(
                     String.class, Map.class, Config.class);
                 final IProcess processInstance = (IProcess) constructor.newInstance(
-                    processName, injectedDeps, def.options());
+                    processName, injectedDeps, def.settings());
 
                 // Start the process immediately so its services are available
                 // for subsequent processes that depend on it.

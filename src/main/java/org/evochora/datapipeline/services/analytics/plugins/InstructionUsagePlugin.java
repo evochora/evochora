@@ -49,7 +49,7 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
     /** Largest number of instructions the failure half names; the rest is one group. */
     private static final int FAILURE_GROUPS = 8;
 
-    /** The option naming the metric that holds the failed instructions. */
+    /** The setting naming the metric that holds the failed instructions. */
     private static final String FAILURES_METRIC_ID = "failures-metric-id";
 
     /** Metric holding the failed instructions and their failure texts. */
@@ -61,14 +61,14 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
      * @throws IllegalArgumentException if {@code failures-metric-id} is missing or empty
      */
     @Override
-    public void configure(String metricId, Config options) {
-        super.configure(metricId, options);
+    public void configure(String metricId, Config settings) {
+        super.configure(metricId, settings);
         this.failuresMetricId = otherMetricId(FAILURES_METRIC_ID,
             "the failed instructions shown below the shares");
     }
 
     @Override
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of(FAILURES_METRIC_ID);
     }
 

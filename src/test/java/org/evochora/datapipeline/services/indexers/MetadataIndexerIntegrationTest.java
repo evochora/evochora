@@ -61,7 +61,7 @@ class MetadataIndexerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        Config storageConfig = FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath());
+        Config storageConfig = FileSystemStorageConfigs.settings(tempStorageDir.toAbsolutePath());
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
 
         dbUrl = "jdbc:h2:mem:test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";

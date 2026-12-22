@@ -56,7 +56,7 @@ class EffectLogTest {
         static final List<Effect> RECORDED = new ArrayList<>();
 
         @Override
-        public void initialize(com.typesafe.config.Config options) {
+        public void initialize(com.typesafe.config.Config settings) {
             // No rules: this policy observes, it does not price.
         }
 
@@ -98,7 +98,7 @@ class EffectLogTest {
         com.typesafe.config.Config thermoConfig = ConfigFactory.parseString("""
                 default {
                   className = "org.evochora.runtime.EffectLogTest$RecordingPolicy"
-                  options {}
+                  settings {}
                 }
                 """);
         sim = new Simulation(env, new ThermodynamicPolicyManager(thermoConfig), organismConfig, 1);

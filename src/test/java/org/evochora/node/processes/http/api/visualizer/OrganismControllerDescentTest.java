@@ -103,7 +103,7 @@ class OrganismControllerDescentTest {
     }
 
     /** Starts a server with a controller configured as given, replacing a running one. */
-    private void serve(final com.typesafe.config.Config options) {
+    private void serve(final com.typesafe.config.Config settings) {
         if (app != null) {
             catchUps.release();
             app.stop();
@@ -112,7 +112,7 @@ class OrganismControllerDescentTest {
         catchUps = new HeldCatchUps(database);
         final ServiceRegistry registry = new ServiceRegistry();
         registry.register(IDatabaseReaderProvider.class, catchUps);
-        controller = new OrganismController(registry, options);
+        controller = new OrganismController(registry, settings);
         app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, BASE)).start(0);
         port = app.port();
     }

@@ -48,7 +48,7 @@ class MetadataReaderWrapperTest {
         
         // Setup mock database
         Config config = ConfigFactory.parseString("metricsWindowSeconds = 5");
-        when(mockDatabase.getOptions()).thenReturn(config);
+        when(mockDatabase.getSettings()).thenReturn(config);
         
         // Mock connection
         mockConnection = new Object();

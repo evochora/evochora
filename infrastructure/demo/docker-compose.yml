@@ -30,7 +30,7 @@ services:
       - >
         JAVA_OPTS=
         -Xmx${JAVA_MAX_MEM:-8g}
-        -Dnode.processes.http.options.network.host=0.0.0.0
+        -Dnode.processes.http.settings.network.host=0.0.0.0
 
     restart: unless-stopped
 

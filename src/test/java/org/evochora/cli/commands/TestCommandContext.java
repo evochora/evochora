@@ -7,12 +7,12 @@ import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigUtil;
 
 /**
- * The context of a command in a test: the command's options come from a text of the test, and
+ * The context of a command in a test: the command's settings come from a text of the test, and
  * nothing else of a configuration takes part.
  * <p>
- * The options stand in a configuration of their own at {@code commandline.commands.<name>.options},
- * where the command line keeps them, so that settings laid over it by their full paths reach them as
- * they do in the command line.
+ * The settings stand in a configuration of their own at
+ * {@code commandline.commands.<name>.settings}, where the command line keeps them, so that
+ * overrides laid over it by their full paths reach them as they do in the command line.
  */
 public final class TestCommandContext implements ICommandContext {
 
@@ -27,16 +27,16 @@ public final class TestCommandContext implements ICommandContext {
     }
 
     /**
-     * Creates the context of a command whose options are the given text, with a console read by
+     * Creates the context of a command whose settings are the given text, with a console read by
      * people.
      *
      * @param name the name of the command's entry
-     * @param options the options, as HOCON
+     * @param settings the settings, as HOCON
      * @return the context
      */
-    public static TestCommandContext withOptions(String name, String options) {
+    public static TestCommandContext withSettings(String name, String settings) {
         return new TestCommandContext(name,
-            ConfigFactory.parseString("commandline.commands." + ConfigUtil.quoteString(name) + ".options {\n" + options + "\n}"),
+            ConfigFactory.parseString("commandline.commands." + ConfigUtil.quoteString(name) + ".settings {\n" + settings + "\n}"),
             true);
     }
 
@@ -55,18 +55,18 @@ public final class TestCommandContext implements ICommandContext {
     }
 
     @Override
-    public Config options() {
-        return optionsOf(configuration);
+    public Config settings() {
+        return settingsOf(configuration);
     }
 
     @Override
-    public String optionsPath() {
-        return ConfigUtil.joinPath("commandline", "commands", name, "options");
+    public String settingsPath() {
+        return ConfigUtil.joinPath("commandline", "commands", name, "settings");
     }
 
     @Override
-    public Config optionsWith(Config overrides) {
-        return optionsOf(overrides.withFallback(configuration));
+    public Config settingsWith(Config overrides) {
+        return settingsOf(overrides.withFallback(configuration));
     }
 
     @Override
@@ -74,7 +74,7 @@ public final class TestCommandContext implements ICommandContext {
         return consoleReadByPeople;
     }
 
-    private Config optionsOf(Config unresolved) {
-        return unresolved.resolve().getConfig(optionsPath());
+    private Config settingsOf(Config unresolved) {
+        return unresolved.resolve().getConfig(settingsPath());
     }
 }

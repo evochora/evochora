@@ -7,9 +7,9 @@ import picocli.CommandLine.Command;
 
 /**
  * The {@code inspect} command: a group of the subcommands for examining stored simulation data.
- * It carries out no work of its own; its subcommands read its options, the resources of the
+ * It carries out no work of its own; its subcommands read its settings, the resources of the
  * pipeline and the storage they read when {@code --storage} is not given (see
- * {@link InspectCommandOptions}).
+ * {@link InspectCommandSettings}).
  * <p>
  * Invoked without a subcommand it reports the missing subcommand, prints the usage text listing
  * the ones it has, and exits with code 2. That differs from the root command, which prints its
@@ -23,15 +23,15 @@ import picocli.CommandLine.Command;
         InspectStorageSubcommand.class
     }
 )
-public class InspectCommand extends AbstractCommandGroup<InspectCommandOptions> {
+public class InspectCommand extends AbstractCommandGroup<InspectCommandSettings> {
 
     /**
-     * Creates the command and reads its options.
+     * Creates the command and reads its settings.
      *
-     * @param context the context of the command, from which its options are read
-     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     * @param context the context of the command, from which its settings are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the settings cannot be read
      */
     public InspectCommand(ICommandContext context) {
-        super(context, InspectCommandOptions::fromConfig);
+        super(context, InspectCommandSettings::fromConfig);
     }
 }

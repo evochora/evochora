@@ -20,7 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Translates the options of an embedded broker into what Artemis is started with: its
+ * Translates the settings of an embedded broker into what Artemis is started with: its
  * configuration and the user it knows.
  * <p>
  * The translation needs no running broker and keeps no state. {@link EmbeddedBrokerRegistry}
@@ -42,17 +42,17 @@ final class EmbeddedBrokerConfiguration {
     /**
      * Builds the Artemis configuration of a broker.
      *
-     * @param options the broker's options
+     * @param settings the broker's settings
      * @return the configuration to start the broker with
      * @throws Exception if Artemis rejects the network address
      */
-    static Configuration of(EmbeddedBrokerOptions options) throws Exception {
+    static Configuration of(EmbeddedBrokerSettings settings) throws Exception {
         Configuration artemisConfig = new ConfigurationImpl();
-        configurePersistence(options, artemisConfig);
-        configureTransport(options, artemisConfig);
+        configurePersistence(settings, artemisConfig);
+        configureTransport(settings, artemisConfig);
         configureSecurity(artemisConfig);
-        configureDiskUsage(options, artemisConfig);
-        configureJournalRetention(options, artemisConfig);
+        configureDiskUsage(settings, artemisConfig);
+        configureJournalRetention(settings, artemisConfig);
         configureAddressSettings(artemisConfig);
         return artemisConfig;
     }
@@ -60,21 +60,21 @@ final class EmbeddedBrokerConfiguration {
     /**
      * Builds the security manager that knows the one user of a broker.
      *
-     * @param options the broker's options
+     * @param settings the broker's settings
      * @return the security manager to start the broker with
      */
-    static ActiveMQJAASSecurityManager loginOf(EmbeddedBrokerOptions options) {
+    static ActiveMQJAASSecurityManager loginOf(EmbeddedBrokerSettings settings) {
         SecurityConfiguration users = new SecurityConfiguration();
-        users.addUser(options.username(), options.password());
-        users.addRole(options.username(), PIPELINE_ROLE);
+        users.addUser(settings.username(), settings.password());
+        users.addRole(settings.username(), PIPELINE_ROLE);
         return new ActiveMQJAASSecurityManager(InVMLoginModule.class.getName(), users);
     }
 
-    private static void configurePersistence(EmbeddedBrokerOptions options, Configuration artemisConfig) {
-        artemisConfig.setPersistenceEnabled(options.persistenceEnabled());
+    private static void configurePersistence(EmbeddedBrokerSettings settings, Configuration artemisConfig) {
+        artemisConfig.setPersistenceEnabled(settings.persistenceEnabled());
 
-        if (options.persistenceEnabled()) {
-            String dataDir = options.dataDirectory();
+        if (settings.persistenceEnabled()) {
+            String dataDir = settings.dataDirectory();
             File dataDirFile = new File(dataDir);
 
             if (!dataDirFile.exists() && !dataDirFile.mkdirs()) {
@@ -92,13 +92,13 @@ final class EmbeddedBrokerConfiguration {
 
             // The broker locks its data directory; while another broker holds the lock, it waits
             // this long and then fails rather than waiting without end
-            artemisConfig.setJournalLockAcquisitionTimeout(options.dataDirectoryLockTimeoutMs());
+            artemisConfig.setJournalLockAcquisitionTimeout(settings.dataDirectoryLockTimeoutMs());
 
             // Forcing a write means that the sender or consumer waits until the journal record,
             // or the body of a large message, is on the disk. A broker that does not force them
             // still writes to disk rather than to memory; a failure of the machine can then
             // leave the newest records missing or the body of a large message truncated.
-            boolean force = options.forceWritesToDisk();
+            boolean force = settings.forceWritesToDisk();
             artemisConfig.setJournalSyncNonTransactional(force);
             artemisConfig.setJournalSyncTransactional(force);
             artemisConfig.setJournalDatasync(force);
@@ -108,26 +108,26 @@ final class EmbeddedBrokerConfiguration {
 
     /**
      * Configures where the broker accepts connections: from its own process under its InVM
-     * server-ID, and from the network where the options name an interface and a port.
+     * server-ID, and from the network where the settings name an interface and a port.
      *
-     * @param options the broker's options
+     * @param settings the broker's settings
      * @param artemisConfig the Artemis configuration to modify
      * @throws Exception if Artemis rejects the network address
      */
-    private static void configureTransport(EmbeddedBrokerOptions options, Configuration artemisConfig)
+    private static void configureTransport(EmbeddedBrokerSettings settings, Configuration artemisConfig)
             throws Exception {
         Map<String, Object> params = new HashMap<>();
-        params.put(TransportConstants.SERVER_ID_PROP_NAME, options.serverId());
+        params.put(TransportConstants.SERVER_ID_PROP_NAME, settings.serverId());
         artemisConfig.addAcceptorConfiguration(
             new TransportConfiguration(InVMAcceptorFactory.class.getName(), params));
-        EmbeddedBrokerOptions.Network network = options.network();
+        EmbeddedBrokerSettings.Network network = settings.network();
         if (network != null) {
             // An IPv6 address stands in brackets in a URI, or its colons are read as the port's
             String host = network.host().contains(":") && !network.host().startsWith("[")
                 ? "[" + network.host() + "]" : network.host();
             artemisConfig.addAcceptorConfiguration("network", "tcp://" + host + ":" + network.port());
             log.debug("Broker (server-id={}): accepts network connections on {}:{}",
-                options.serverId(), network.host(), network.port());
+                settings.serverId(), network.host(), network.port());
         }
         artemisConfig.setJMXManagementEnabled(false);
     }
@@ -144,8 +144,8 @@ final class EmbeddedBrokerConfiguration {
             new Role(PIPELINE_ROLE, true, true, true, true, true, true, true, true, true, true, false, false)));
     }
 
-    private static void configureDiskUsage(EmbeddedBrokerOptions options, Configuration artemisConfig) {
-        int maxDiskUsage = options.maxDiskUsage();
+    private static void configureDiskUsage(EmbeddedBrokerSettings settings, Configuration artemisConfig) {
+        int maxDiskUsage = settings.maxDiskUsage();
         artemisConfig.setMaxDiskUsage(maxDiskUsage);
 
         if (maxDiskUsage == -1) {
@@ -158,13 +158,13 @@ final class EmbeddedBrokerConfiguration {
     /**
      * Configures journal retention for a broker that has it.
      *
-     * @param options       the broker's options
+     * @param settings      the broker's settings
      * @param artemisConfig the Artemis configuration to modify
      */
-    private static void configureJournalRetention(EmbeddedBrokerOptions options, Configuration artemisConfig) {
-        EmbeddedBrokerOptions.JournalRetention retention = options.journalRetention();
+    private static void configureJournalRetention(EmbeddedBrokerSettings settings, Configuration artemisConfig) {
+        EmbeddedBrokerSettings.JournalRetention retention = settings.journalRetention();
         if (retention == null) {
-            log.debug("Broker (server-id={}): Journal retention DISABLED (standard JMS behavior)", options.serverId());
+            log.debug("Broker (server-id={}): Journal retention DISABLED (standard JMS behavior)", settings.serverId());
             return;
         }
 
@@ -186,7 +186,7 @@ final class EmbeddedBrokerConfiguration {
         }
 
         log.debug("Broker (server-id={}): Journal retention enabled: directory={}, period-days={}, max-bytes={}",
-            options.serverId(), retention.directory(),
+            settings.serverId(), retention.directory(),
             retention.periodDays() == 0 ? "unlimited" : retention.periodDays(),
             retention.maxBytes() == 0 ? "unlimited" : retention.maxBytes());
     }

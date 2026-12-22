@@ -460,11 +460,11 @@ class ConfigReaderTest {
     @Test
     void theOneEntryOfAGivenNameNamesItsOwnerInItsMessages() {
         ConfigReader resources = new ConfigReader("Command 'inspect'", ConfigFactory.parseString("""
-            resources { storage { options {} }, faulty { colour = red }, broken = text }
+            resources { storage { settings {} }, faulty { colour = red }, broken = text }
             """));
 
         assertThatThrownBy(() -> resources.entry("resources", "storage", "Command 'inspect', resource 'storage'",
-                keys("className", "options")).orElseThrow().requiredString("className"))
+                keys("className", "settings")).orElseThrow().requiredString("className"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'inspect', resource 'storage': setting 'className' is missing");
         assertThatThrownBy(() -> resources.entry("resources", "faulty", "Command 'inspect', resource 'faulty'",

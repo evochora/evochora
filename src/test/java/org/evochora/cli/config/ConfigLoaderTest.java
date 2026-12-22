@@ -144,15 +144,15 @@ class ConfigLoaderTest {
         assertEquals(profileInsertBatchSize, config.getInt("shared.run.recording.insert-batch-size"));
 
         // Downstream: simulation-engine picks up the recording via ${shared.run.recording.xxx}
-        assertEquals(profileSamplingInterval, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
+        assertEquals(profileSamplingInterval, config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
 
         // Downstream: indexer picks up the insert batch size the profile names
-        assertEquals(profileInsertBatchSize, config.getInt("pipeline.services.environment-indexer-1.options.insertBatchSize"));
+        assertEquals(profileInsertBatchSize, config.getInt("pipeline.services.environment-indexer-1.settings.insertBatchSize"));
 
         // Downstream: the analytics plugins pick up the analysis interval through shared.analytics
         assertEquals(profileAnalysisInterval, config.getInt("shared.analytics.analysis-interval"));
         assertEquals(profileAnalysisInterval, config.getConfigList("shared.analytics.plugins").get(0)
-                .getInt("options.analysis-interval"));
+                .getInt("settings.analysis-interval"));
     }
 
     @Test
@@ -176,7 +176,7 @@ class ConfigLoaderTest {
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
         assertEquals("20260101-12000000-abc",
-                config.getString("pipeline.services.simulation-engine.options.resume.runId"));
+                config.getString("pipeline.services.simulation-engine.settings.resume.runId"));
     }
 
     @Test
@@ -189,7 +189,7 @@ class ConfigLoaderTest {
         int profileSamplingInterval = config.getInt("shared.presets.recordings.dense.sampling-interval");
         assertEquals(profileSamplingInterval, config.getInt("shared.run.recording.sampling-interval"));
         assertEquals(profileSamplingInterval,
-                config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
+                config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
     }
 
     @Test
@@ -203,7 +203,7 @@ class ConfigLoaderTest {
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
         assertEquals(7, config.getInt("shared.run.recording.sampling-interval"));
-        assertEquals(7, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
+        assertEquals(7, config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
         // The rest of the profile still applies
         assertEquals(config.getInt("shared.presets.recordings.dense.snapshot-interval"),
                 config.getInt("shared.run.recording.snapshot-interval"));
@@ -217,7 +217,7 @@ class ConfigLoaderTest {
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
         assertEquals(13, config.getInt("shared.run.recording.sampling-interval"));
-        assertEquals(13, config.getInt("pipeline.services.simulation-engine.options.samplingInterval"));
+        assertEquals(13, config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
     }
 
     @Test
@@ -342,7 +342,7 @@ class ConfigLoaderTest {
 
         String moved = elsewhere.toString().replace("\\", "/");
         assertEquals(moved + "/data", config.getString("shared.data-directory"));
-        assertEquals(moved, config.getString("pipeline.services.simulation-engine.options.compiler.base-directory"));
+        assertEquals(moved, config.getString("pipeline.services.simulation-engine.settings.compiler.base-directory"));
     }
 
     @Test

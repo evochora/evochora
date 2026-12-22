@@ -59,7 +59,7 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
     /** Reads the cause of a death; {@code null} until a run has been supplied. */
     private DeathCause deathCause;
 
-    /** The option naming the metric that holds the births. */
+    /** The setting naming the metric that holds the births. */
     private static final String BIRTHS_METRIC_ID = "births-metric-id";
 
     /** Metric holding the births the card reads every lifetime's beginning from. */
@@ -72,14 +72,14 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
      *         leave the card looking for a table under no name and showing nothing
      */
     @Override
-    public void configure(String metricId, Config options) {
-        super.configure(metricId, options);
+    public void configure(String metricId, Config settings) {
+        super.configure(metricId, settings);
         this.birthsMetricId = otherMetricId(BIRTHS_METRIC_ID,
             "the births the card reads every lifetime's beginning from");
     }
 
     @Override
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of(BIRTHS_METRIC_ID);
     }
 

@@ -84,15 +84,15 @@ class ArtemisTopicIntegrationTest {
     private static Config sharedConfig;
     /** The port the test broker accepts network connections on. */
     private static int networkPort;
-    /** Options that send a resource to the test broker over the network instead of in-process. */
+    /** Settings that send a resource to the test broker over the network instead of in-process. */
     private static Config overNetwork;
 
     private ArtemisTopicResource<BatchInfo> topic;
 
     /** Creates a topic resource whose topic in the broker carries the resource's name. */
-    private static ArtemisTopicResource<BatchInfo> newTopic(String name, Config options) {
+    private static ArtemisTopicResource<BatchInfo> newTopic(String name, Config settings) {
         return new ArtemisTopicResource<>(name,
-            ConfigFactory.parseMap(Map.of("topic-name", name)).withFallback(options));
+            ConfigFactory.parseMap(Map.of("topic-name", name)).withFallback(settings));
     }
 
     @BeforeAll
@@ -129,7 +129,7 @@ class ArtemisTopicIntegrationTest {
             }
             max-disk-usage = -1
             """.formatted(networkPort, configPath, configPath));
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only topic-specific settings, no broker config
@@ -213,8 +213,8 @@ class ArtemisTopicIntegrationTest {
     }
 
     @Test
-    @DisplayName("The address of a run has the rules the topic's options give it")
-    void theAddressOfARunHasTheRulesOfTheTopicsOptions() throws Exception {
+    @DisplayName("The address of a run has the rules the topic's settings give it")
+    void theAddressOfARunHasTheRulesOfTheTopicsSettings() throws Exception {
         this.topic = newTopic("ruled-topic", ConfigFactory.parseString("""
             redelivery-delay-ms = 70
             redelivery-multiplier = 1.5
@@ -774,7 +774,7 @@ class ArtemisTopicIntegrationTest {
         messagePattern = "The broker of topic 'no-retention-test_RUN' keeps no retention journal: .*")
     void aBrokerWithoutRetentionMakesTheTopicSayThatANewGroupGetsNoEarlierMessages() throws Exception {
         String dataDirectory = new File(testDir, "no-retention").getAbsolutePath().replace("\\", "/");
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", ConfigFactory.parseString("""
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", ConfigFactory.parseString("""
             server-id = 5
             username = "tester"
             password = "secret"

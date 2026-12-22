@@ -58,7 +58,7 @@ class TopicCleanerTest {
     /** Sets a topic up for each of the runs at a broker that keeps its data where the cleaner looks for it. */
     private void setUpTopicsOf(String... runIds) throws Exception {
         String dataDirectory = dir.resolve("topic").toString().replace("\\", "/");
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readOptions("Test broker", ConfigFactory.parseString("""
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", ConfigFactory.parseString("""
             server-id = %d
             username = "tester"
             password = "secret"

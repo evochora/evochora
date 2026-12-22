@@ -18,7 +18,7 @@ class ParquetFilesAnalyticsResourceTest extends AnalyticsStoreContract {
     Store openStore(Path directory) {
         ParquetFilesAnalyticsResource resource = new ParquetFilesAnalyticsResource("analytics-store",
             ConfigFactory.parseMap(
-                AnalyticsStoreOptions.parquetFiles(directory.resolve("storage"), directory.resolve("tmp"))));
+                AnalyticsStoreSettings.parquetFiles(directory.resolve("storage"), directory.resolve("tmp"))));
         return new Store(resource, resource, resource);
     }
 }

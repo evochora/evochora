@@ -20,10 +20,10 @@ public class ExactLabelMatchingStrategy implements ILabelMatchingStrategy {
     private final Map<Integer, TreeMap<Integer, Integer>> labels = new TreeMap<>();
 
     /**
-     * @param options The strategy's options: {@code birthMask}, the mask every newborn gets
+     * @param settings The strategy's settings: {@code birthMask}, the mask every newborn gets
      */
-    public ExactLabelMatchingStrategy(com.typesafe.config.Config options) {
-        this.birthMask = options.hasPath("birthMask") ? options.getInt("birthMask") : 0;
+    public ExactLabelMatchingStrategy(com.typesafe.config.Config settings) {
+        this.birthMask = settings.hasPath("birthMask") ? settings.getInt("birthMask") : 0;
     }
 
     @Override

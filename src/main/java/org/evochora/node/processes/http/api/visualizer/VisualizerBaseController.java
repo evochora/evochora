@@ -51,10 +51,10 @@ public abstract class VisualizerBaseController extends AbstractController {
      * Constructs a new VisualizerBaseController.
      *
      * @param registry The central service registry for accessing shared services.
-     * @param options  The HOCON configuration specific to this controller instance.
+     * @param settings The HOCON configuration specific to this controller instance.
      */
-    protected VisualizerBaseController(final ServiceRegistry registry, final Config options) {
-        super(registry, options);
+    protected VisualizerBaseController(final ServiceRegistry registry, final Config settings) {
+        super(registry, settings);
         this.databaseProvider = registry.get(IDatabaseReaderProvider.class);
     }
 
@@ -298,19 +298,19 @@ public abstract class VisualizerBaseController extends AbstractController {
          *   <li>{@code useETag = false}</li>
          * </ul>
          *
-         * @param options      The controller options Config
+         * @param settings     The controller settings Config
          * @param endpointName The endpoint name ("environment", "metadata", or "ticks")
          * @return CacheConfig with parsed values or defaults
          */
-        static CacheConfig fromConfig(final com.typesafe.config.Config options, final String endpointName) {
+        static CacheConfig fromConfig(final com.typesafe.config.Config settings, final String endpointName) {
             // Default values: no caching
             boolean enabled = false;
             int maxAge = 0;
             boolean useETag = false;
 
             // Try to parse HTTP cache configuration
-            if (options.hasPath("http-cache")) {
-                final com.typesafe.config.Config cacheConfig = options.getConfig("http-cache");
+            if (settings.hasPath("http-cache")) {
+                final com.typesafe.config.Config cacheConfig = settings.getConfig("http-cache");
 
                 // Check if this is a nested endpoint config (e.g., http-cache.metadata or http-cache.ticks)
                 if (cacheConfig.hasPath(endpointName)) {

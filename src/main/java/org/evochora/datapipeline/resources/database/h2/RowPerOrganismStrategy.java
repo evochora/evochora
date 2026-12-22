@@ -51,7 +51,7 @@ import com.typesafe.config.Config;
  * <pre>
  * h2OrganismStrategy {
  *   className = "org.evochora.datapipeline.resources.database.h2.RowPerOrganismStrategy"
- *   options {
+ *   settings {
  *     compression {
  *       enabled = true
  *       codec = "zstd"
@@ -71,10 +71,10 @@ public class RowPerOrganismStrategy extends AbstractH2OrgStorageStrategy {
     /**
      * Creates a new RowPerOrganismStrategy with the given configuration.
      *
-     * @param options Configuration options (compression settings)
+     * @param settings Configuration settings (compression settings)
      */
-    public RowPerOrganismStrategy(Config options) {
-        super(options);
+    public RowPerOrganismStrategy(Config settings) {
+        super(settings);
     }
 
     @Override

@@ -31,7 +31,7 @@ import com.typesafe.config.ConfigValueType;
  * <p>
  * A reader built with the keys its block knows rejects every other key of the block at once, with
  * a message that names the key, where it was set and the keys the block knows. The check holds for
- * the keys directly in the block. An options class builds its reader this way and reads a nested
+ * the keys directly in the block. A settings class builds its reader this way and reads a nested
  * block through {@link #block(String, Keys)}, which checks the keys of that block in the same way;
  * its keys are then single keys. A nested block whose keys are names the user chooses and whose
  * values are entries of one form is read through {@link #entries(String, Function, Keys)}, which
@@ -58,7 +58,7 @@ public final class ConfigReader {
 
     /**
      * Creates a reader for the settings of one component that checks no keys: the block may hold
-     * keys the component does not read. Meant for a component that is no options class.
+     * keys the component does not read. Meant for a component that is no settings class.
      *
      * @param owner the component the settings belong to, as the messages name it, for example
      *              {@code Embedded broker (server-id=1)}; must not be null
@@ -518,7 +518,7 @@ public final class ConfigReader {
      * The keys a block knows, which a reader built with them accepts and lists in the message for a
      * key it does not know.
      * <p>
-     * An options class declares one such list for its block, and one for each nested block it reads,
+     * A settings class declares one such list for its block, and one for each nested block it reads,
      * before the constants of the keys; each constant enters its key as it is defined:
      * <pre>{@code
      * private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();

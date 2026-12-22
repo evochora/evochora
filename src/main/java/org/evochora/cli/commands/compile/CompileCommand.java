@@ -34,8 +34,8 @@ import java.util.OptionalLong;
  * A successful run returns exit code 0; a compilation or I/O failure prints its message to the
  * command's error stream and returns exit code 1.
  * <p>
- * Of its options the command reads only {@code environment}, the default of {@code --env}; see
- * {@link CompileCommandOptions}. The program, its source roots, flags and values are named on the command line.
+ * Of its settings the command reads only {@code environment}, the default of {@code --env}; see
+ * {@link CompileCommandSettings}. The program, its source roots, flags and values are named on the command line.
  * <p>
  * The options mean:
  * <ul>
@@ -73,16 +73,16 @@ import java.util.OptionalLong;
     description = "Compiles an assembly source file to a ProgramArtifact JSON",
     mixinStandardHelpOptions = true
 )
-public class CompileCommand extends AbstractCommand<CompileCommandOptions> {
+public class CompileCommand extends AbstractCommand<CompileCommandSettings> {
 
     /**
-     * Creates the command and reads its options.
+     * Creates the command and reads its settings.
      *
-     * @param context the context of the command, from which its options are read
-     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     * @param context the context of the command, from which its settings are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the settings cannot be read
      */
     public CompileCommand(ICommandContext context) {
-        super(context, CompileCommandOptions::fromConfig);
+        super(context, CompileCommandSettings::fromConfig);
     }
 
     @Option(
@@ -280,14 +280,14 @@ public class CompileCommand extends AbstractCommand<CompileCommandOptions> {
     /**
      * Reads --env: the environment's shape, and its topology in the words of the simulation's
      * configuration, {@code torus} or {@code bound}. Without --env, the environment of the
-     * command's option {@code environment}.
+     * command's setting {@code environment}.
      *
      * @throws IllegalArgumentException if a dimension is not a number, or the topology is missing
      *                                  or another word
      */
     private EnvironmentProperties parseEnvironmentProperties(String env) {
         if (env == null || env.isEmpty()) {
-            return options().environment();
+            return settings().environment();
         }
 
         String[] parts = env.split(":", -1);

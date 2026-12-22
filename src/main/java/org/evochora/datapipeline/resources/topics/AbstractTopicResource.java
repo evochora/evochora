@@ -97,16 +97,16 @@ public abstract class AbstractTopicResource<T extends Message, ACK> extends Abst
     private final int metricsWindowSeconds;
     
     /**
-     * Creates a new AbstractTopicResource. The base class reads no option; the implementation
-     * reads its options and passes the metrics window.
+     * Creates a new AbstractTopicResource. The base class reads no setting; the implementation
+     * reads its settings and passes the metrics window.
      *
      * @param name The resource name.
-     * @param options The configuration options.
+     * @param settings The configuration settings.
      * @param metricsWindowSeconds the seconds over which the throughput metrics are averaged, as
-     *                             the implementation has read it from its options
+     *                             the implementation has read it from its settings
      */
-    protected AbstractTopicResource(String name, Config options, int metricsWindowSeconds) {
-        super(name, options);
+    protected AbstractTopicResource(String name, Config settings, int metricsWindowSeconds) {
+        super(name, settings);
         this.metricsWindowSeconds = metricsWindowSeconds;
         this.writeThroughput = new SlidingWindowCounter(metricsWindowSeconds);
         this.readThroughput = new SlidingWindowCounter(metricsWindowSeconds);

@@ -14,8 +14,8 @@ import picocli.CommandLine.Option;
  * Supports glob patterns to specify which runs to keep or delete.
  * Default mode is dry-run (preview only), use --force to execute deletion.
  * <p>
- * Its options name the resources of the pipeline, the data directory and the database; see
- * {@link CleanupCommandOptions}.
+ * Its settings name the resources of the pipeline, the data directory and the database; see
+ * {@link CleanupCommandSettings}.
  */
 @Command(
     name = "cleanup",
@@ -23,16 +23,16 @@ import picocli.CommandLine.Option;
         + "--database, --topics or --analytics is given)",
     mixinStandardHelpOptions = true
 )
-public class CleanupCommand extends AbstractCommand<CleanupCommandOptions> {
+public class CleanupCommand extends AbstractCommand<CleanupCommandSettings> {
 
     /**
-     * Creates the command and reads its options.
+     * Creates the command and reads its settings.
      *
-     * @param context the context of the command, from which its options are read
-     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     * @param context the context of the command, from which its settings are read
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the settings cannot be read
      */
     public CleanupCommand(ICommandContext context) {
-        super(context, CleanupCommandOptions::fromConfig);
+        super(context, CleanupCommandSettings::fromConfig);
     }
 
     /**
@@ -102,9 +102,9 @@ public class CleanupCommand extends AbstractCommand<CleanupCommandOptions> {
         }
 
         try {
-            var options = options();
-            var service = new CleanupService(options.resources(), options.definitions(), options.storage(),
-                options.dataDirectory(), options.database());
+            var settings = settings();
+            var service = new CleanupService(settings.resources(), settings.definitions(), settings.storage(),
+                settings.dataDirectory(), settings.database());
 
             // Handle --compact only mode (no pattern specified)
             if (patternOptions == null) {

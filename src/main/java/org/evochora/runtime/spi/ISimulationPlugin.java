@@ -13,7 +13,7 @@ package org.evochora.runtime.spi;
  * </p>
  * <p>
  * Implementations must provide a constructor with signature:
- * {@code (IRandomProvider rng, com.typesafe.config.Config options)}
+ * {@code (IRandomProvider rng, com.typesafe.config.Config settings)}
  * </p>
  */
 public interface ISimulationPlugin extends ISerializable {

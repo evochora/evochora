@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The video commands read the storage the options of the command {@code video} define: the one
- * {@code --storage} names, or else the one the option {@code storage} names.
+ * The video commands read the storage the settings of the command {@code video} define: the one
+ * {@code --storage} names, or else the one the setting {@code storage} names.
  */
 @Tag("integration")
 class VideoConfigurationTest {
@@ -24,7 +24,7 @@ class VideoConfigurationTest {
     Path dir;
 
     /**
-     * The storage the renderer is pointed at exists only in the options of the command: had the
+     * The storage the renderer is pointed at exists only in the settings of the command: had the
      * renderer read anything else, it would not find the storage instead of finding no run in it.
      */
     @Test
@@ -38,11 +38,11 @@ class VideoConfigurationTest {
     }
 
     /**
-     * The storage of the option cannot be built, so reading it shows in the error, with the message
-     * of the resource that cannot be built.
+     * The storage of the setting cannot be built, so reading it shows in the error, with the
+     * message of the resource that cannot be built.
      */
     @Test
-    void withoutStorageAVideoCommandReadsTheStorageOfTheOption() throws Exception {
+    void withoutStorageAVideoCommandReadsTheStorageOfTheSetting() throws Exception {
         CommandRun run = CommandRun.of(command(), "exact");
 
         assertThat(run.exitCode()).isEqualTo(1);
@@ -50,17 +50,17 @@ class VideoConfigurationTest {
     }
 
     private RenderVideoCommand command() throws IOException {
-        String storageOptions = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
-        return new RenderVideoCommand(TestCommandContext.withOptions("video", """
+        String storageSettings = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
+        return new RenderVideoCommand(TestCommandContext.withSettings("video", """
             resources {
-              unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
+              unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
               video-test-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options = %s
+                settings = %s
               }
             }
             storage = "unbuildable-storage"
-            """.formatted(storageOptions)));
+            """.formatted(storageSettings)));
     }
 }

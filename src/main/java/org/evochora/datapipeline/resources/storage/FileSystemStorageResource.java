@@ -58,19 +58,19 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * and the directory is set up when the storage is opened for writing.
      *
      * @param name    resource name from the configuration
-     * @param options resource configuration, as {@link FileSystemStorageOptions} reads it
-     * @throws IllegalArgumentException if an option is missing, unknown or out of its range
+     * @param settings resource configuration, as {@link FileSystemStorageSettings} reads it
+     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException    if the compression codec cannot run in this environment
      */
-    public FileSystemStorageResource(String name, Config options) {
-        this(name, options, FileSystemStorageOptions.fromConfig(name, options));
+    public FileSystemStorageResource(String name, Config settings) {
+        this(name, settings, FileSystemStorageSettings.fromConfig(name, settings));
     }
 
-    private FileSystemStorageResource(String name, Config options, FileSystemStorageOptions storageOptions) {
-        super(name, options, storageOptions.compression(), storageOptions.folderLevels(),
-            storageOptions.metricsWindowSeconds(), storageOptions.nameEntryTimeoutMs(),
-            storageOptions.createIfMissing());
-        this.rootDirectory = storageOptions.rootDirectory();
+    private FileSystemStorageResource(String name, Config settings, FileSystemStorageSettings storageSettings) {
+        super(name, settings, storageSettings.compression(), storageSettings.folderLevels(),
+            storageSettings.metricsWindowSeconds(), storageSettings.nameEntryTimeoutMs(),
+            storageSettings.createIfMissing());
+        this.rootDirectory = storageSettings.rootDirectory();
     }
 
     /**

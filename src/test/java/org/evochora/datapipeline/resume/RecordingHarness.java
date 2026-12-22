@@ -128,7 +128,7 @@ final class RecordingHarness {
      * @param accumulatedDeltaInterval samples between accumulated deltas
      * @param snapshotInterval accumulated deltas between snapshots
      * @param chunkInterval snapshots per chunk
-     * @return the engine options
+     * @return the engine settings
      */
     static Config engineConfig(Path programFile, int samplingInterval, int accumulatedDeltaInterval,
                                int snapshotInterval, int chunkInterval) {
@@ -171,13 +171,13 @@ final class RecordingHarness {
                 thermodynamics {
                     default {
                         className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-                        options { base-energy = 1, base-entropy = 1 }
+                        settings { base-energy = 1, base-entropy = 1 }
                     }
                     overrides { instructions = {}, families = {} }
                 }
                 label-matching {
                     className = "org.evochora.runtime.label.HammingLabelMatchingStrategy"
-                    options { tolerance = 2, selectionSpread = 50 }
+                    settings { tolerance = 2, selectionSpread = 50 }
                 }
             }
             """.formatted(

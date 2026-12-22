@@ -12,7 +12,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link JvmMemoryMonitor} takes its options from {@link JvmMemoryMonitorOptions} and
+ * Tests that {@link JvmMemoryMonitor} takes its settings from {@link JvmMemoryMonitorSettings} and
  * starts and stops its background sampler.
  */
 @Tag("unit")
@@ -20,7 +20,7 @@ class JvmMemoryMonitorTest {
 
     @Test
     void reportsTheWindowAndTheSampleIntervalItWasConfiguredWith() throws Exception {
-        try (JvmMemoryMonitor monitor = new JvmMemoryMonitor("jvm-memory", options(30, 0))) {
+        try (JvmMemoryMonitor monitor = new JvmMemoryMonitor("jvm-memory", settings(30, 0))) {
             Map<String, Number> metrics = monitor.getMetrics();
 
             assertThat(metrics.get("metrics_window_seconds")).isEqualTo(30);
@@ -29,23 +29,23 @@ class JvmMemoryMonitorTest {
     }
 
     @Test
-    void rejectsAMissingOption() {
+    void rejectsAMissingSetting() {
         assertThatThrownBy(() -> new JvmMemoryMonitor("jvm-memory",
-                options(30, 0).withoutPath("gc-time-warn-threshold")))
+                settings(30, 0).withoutPath("gc-time-warn-threshold")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("JVM memory monitor 'jvm-memory': setting 'gc-time-warn-threshold' is missing");
     }
 
     @Test
     void startsAndClosesWithBackgroundSampling() throws Exception {
-        JvmMemoryMonitor monitor = new JvmMemoryMonitor("jvm-memory", options(60, 1));
+        JvmMemoryMonitor monitor = new JvmMemoryMonitor("jvm-memory", settings(60, 1));
 
         monitor.close();
 
         assertThat(monitor.isHealthy()).isTrue();
     }
 
-    private static Config options(int windowSeconds, int sampleIntervalSeconds) {
+    private static Config settings(int windowSeconds, int sampleIntervalSeconds) {
         return ConfigFactory.parseMap(Map.of(
             "window-seconds", windowSeconds,
             "sample-interval-seconds", sampleIntervalSeconds,

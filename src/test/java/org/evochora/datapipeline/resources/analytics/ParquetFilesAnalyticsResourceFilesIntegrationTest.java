@@ -50,9 +50,9 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     private ParquetFilesAnalyticsResource store;
 
     private ParquetFilesAnalyticsResource open(Map<String, Object> more) {
-        Map<String, Object> options = AnalyticsStoreOptions.parquetFiles(root(), dir.resolve("tmp"));
-        options.putAll(more);
-        store = new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(options));
+        Map<String, Object> settings = AnalyticsStoreSettings.parquetFiles(root(), dir.resolve("tmp"));
+        settings.putAll(more);
+        store = new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings));
         return store;
     }
 
@@ -119,14 +119,14 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     }
 
     @Test
-    void aMissingOptionIsRefusedWithItsName() {
-        for (String option : List.of("rootDirectory", "folderStructure", "tempDirectory", "memoryLimit")) {
-            Map<String, Object> options = AnalyticsStoreOptions.parquetFiles(root(), dir.resolve("tmp"));
-            options.remove(option);
-            String named = "folderStructure".equals(option) ? "folderStructure.levels" : option;
+    void aMissingSettingIsRefusedWithItsName() {
+        for (String setting : List.of("rootDirectory", "folderStructure", "tempDirectory", "memoryLimit")) {
+            Map<String, Object> settings = AnalyticsStoreSettings.parquetFiles(root(), dir.resolve("tmp"));
+            settings.remove(setting);
+            String named = "folderStructure".equals(setting) ? "folderStructure.levels" : setting;
 
-            assertThatThrownBy(() -> new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(options)))
-                .as(option).isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
+                .as(setting).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("analytics-store").hasMessageContaining(named);
         }
     }

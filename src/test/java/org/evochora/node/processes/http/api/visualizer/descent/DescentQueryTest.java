@@ -340,7 +340,7 @@ class DescentQueryTest {
     }
 
     @Test
-    void theControllerPassesItsAttributionArraysOptionToTheQueries() throws Exception {
+    void theControllerPassesItsAttributionArraysSettingToTheQueries() throws Exception {
         final ServiceRegistry registry = new ServiceRegistry();
         registry.register(IDatabaseReaderProvider.class, run.provider);
 

@@ -92,7 +92,7 @@ class SimulationEngineIntegrationTest {
                 "thermodynamics", Map.of(
                         "default", Map.of(
                                 "className", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                                "options", Map.of(
+                                "settings", Map.of(
                                         "base-energy", 1,
                                         "base-entropy", 1
                                 )
@@ -708,7 +708,7 @@ class SimulationEngineIntegrationTest {
                 ConfigValueFactory.fromAnyRef(List.of(
                         Map.of(
                                 "className", "org.evochora.runtime.worldgen.SolarRadiationCreator",
-                                "options", Map.of(
+                                "settings", Map.of(
                                         "fraction", 5e-5,
                                         "energy-amount", 50,
                                         "safety-radius", 2
@@ -753,7 +753,7 @@ class SimulationEngineIntegrationTest {
                 ConfigValueFactory.fromAnyRef(List.of(
                         Map.of(
                                 "className", "org.evochora.runtime.worldgen.GeyserCreator",
-                                "options", Map.of(
+                                "settings", Map.of(
                                         "fraction", 0.03,
                                         "interval", 5,
                                         "energy-amount", 100,
@@ -801,7 +801,7 @@ class SimulationEngineIntegrationTest {
                 ConfigValueFactory.fromAnyRef(List.of(
                         Map.of(
                                 "className", "org.evochora.runtime.worldgen.SolarRadiationCreator",
-                                "options", Map.of(
+                                "settings", Map.of(
                                         "fraction", 2.5e-5,
                                         "energy-amount", 30,
                                         "safety-radius", 2
@@ -809,7 +809,7 @@ class SimulationEngineIntegrationTest {
                         ),
                         Map.of(
                                 "className", "org.evochora.runtime.worldgen.GeyserCreator",
-                                "options", Map.of(
+                                "settings", Map.of(
                                         "fraction", 0.02,
                                         "interval", 10,
                                         "energy-amount", 80,

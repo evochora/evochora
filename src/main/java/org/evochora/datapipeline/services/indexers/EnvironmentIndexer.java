@@ -69,11 +69,11 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
      * Uses streaming raw-byte processing (no chunk buffering).
      *
      * @param name Service name (must not be null/blank)
-     * @param options Configuration for this indexer (must not be null)
+     * @param settings Configuration for this indexer (must not be null)
      * @param resources Resources for this indexer (must not be null)
      */
-    public EnvironmentIndexer(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public EnvironmentIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.database = getRequiredResource("database", IResourceSchemaAwareEnvironmentDataWriter.class);
     }
 

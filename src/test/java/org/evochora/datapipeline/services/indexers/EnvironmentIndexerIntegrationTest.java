@@ -63,7 +63,7 @@ class EnvironmentIndexerIntegrationTest {
     @BeforeEach
     void setUp() {
         // Setup temporary storage
-        Config storageConfig = FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath());
+        Config storageConfig = FileSystemStorageConfigs.settings(tempStorageDir.toAbsolutePath());
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
         
         // Setup in-memory H2 database with unique name for parallel testing
@@ -75,7 +75,7 @@ class EnvironmentIndexerIntegrationTest {
             "password = \"\"\n" +
             "h2EnvironmentStrategy {\n" +
             "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  options { chunkDirectory = \"" + chunkDir + "\" }\n" +
+            "  settings { chunkDirectory = \"" + chunkDir + "\" }\n" +
             "}\n"
         );
         testDatabase = new H2Database("test-db", dbConfig);
@@ -452,7 +452,7 @@ class EnvironmentIndexerIntegrationTest {
                         "thermodynamics": {
                             "default": {
                                 "className": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                                "options": {
+                                "settings": {
                                     "base-energy": 1,
                                     "base-entropy": 1
                                 }

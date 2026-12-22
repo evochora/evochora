@@ -43,21 +43,21 @@ class DummyWriterReaderIntegrationTest {
         final int maxWrites = 5;
         final long totalChunks = (long) chunksPerWrite * maxWrites;
 
-        String storageOptions = FileSystemStorageConfigs.block(tempDir.toAbsolutePath());
+        String storageSettings = FileSystemStorageConfigs.block(tempDir.toAbsolutePath());
 
         String configString = String.format("""
             startup.auto-start = false // We will start manually
             resources {
               "storage-main" {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options = %s
+                settings = %s
               }
             }
             services {
               "dummy-writer" {
                 className = "org.evochora.datapipeline.services.DummyWriterService"
                 resources { storage = "storage-write:storage-main" }
-                options {
+                settings {
                   intervalMs = 1
                   chunksPerWrite = %d
                   ticksPerChunk = 10
@@ -68,7 +68,7 @@ class DummyWriterReaderIntegrationTest {
               "dummy-reader" {
                 className = "org.evochora.datapipeline.services.DummyReaderService"
                 resources { storage = "storage-read:storage-main" }
-                options {
+                settings {
                   runIdPrefix = "integration_test"
                   intervalMs = 10 // Polls frequently
                   validateData = true
@@ -78,7 +78,7 @@ class DummyWriterReaderIntegrationTest {
             // Define explicit startup sequence for clarity
             startup.sequence = ["dummy-writer", "dummy-reader"]
             startup.excluded-resources = []
-            """, storageOptions, chunksPerWrite, maxWrites);
+            """, storageSettings, chunksPerWrite, maxWrites);
 
         Config config = ConfigFactory.parseString(configString);
         serviceManager = new ServiceManager(config);

@@ -56,7 +56,7 @@ class EnvironmentControllerErrorHandlingTest {
             "maxPoolSize = 5\n" +
             "h2EnvironmentStrategy {\n" +
             "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  options { chunkDirectory = \"" + tempChunkDir.toString().replace("\\", "/") + "\" }\n" +
+            "  settings { chunkDirectory = \"" + tempChunkDir.toString().replace("\\", "/") + "\" }\n" +
             "}\n"
         );
         database = new H2Database("test-db", dbConfig);

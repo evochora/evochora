@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * configurable time window using {@link SlidingWindowCounter}. Historical tracking can be enabled
  * via background sampling or on-demand during metrics collection.
  * <p>
- * <strong>Options</strong> (all required, read by {@link JvmMemoryMonitorOptions}, shipped values in
+ * <strong>Settings</strong> (all required, read by {@link JvmMemoryMonitorSettings}, shipped values in
  * {@code reference.conf}):
  * <ul>
  *   <li><strong>window-seconds:</strong> time window for historical metrics and for the garbage-collection
@@ -96,15 +96,16 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * Creates a new JVM memory monitor with optional historical tracking.
      *
      * @param name The resource name (from configuration).
-     * @param options Configuration options, all required, as {@link JvmMemoryMonitorOptions} reads them.
-     * @throws IllegalArgumentException if an option is missing or out of range.
+     * @param settings Configuration settings, all required, as {@link JvmMemoryMonitorSettings} reads
+     *                 them.
+     * @throws IllegalArgumentException if a setting is missing or out of range.
      */
-    public JvmMemoryMonitor(String name, Config options) {
-        super(name, options);
+    public JvmMemoryMonitor(String name, Config settings) {
+        super(name, settings);
 
-        JvmMemoryMonitorOptions monitorOptions = JvmMemoryMonitorOptions.fromConfig(name, options);
-        this.windowSeconds = monitorOptions.windowSeconds();
-        this.sampleIntervalSeconds = monitorOptions.sampleIntervalSeconds();
+        JvmMemoryMonitorSettings monitorSettings = JvmMemoryMonitorSettings.fromConfig(name, settings);
+        this.windowSeconds = monitorSettings.windowSeconds();
+        this.sampleIntervalSeconds = monitorSettings.sampleIntervalSeconds();
         this.runtime = Runtime.getRuntime();
         this.memoryBean = ManagementFactory.getMemoryMXBean();
         this.startTime = ManagementFactory.getRuntimeMXBean().getStartTime();
@@ -129,7 +130,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
         // Start background sampler thread (only if configured)
         if (sampleIntervalSeconds > 0 && windowSeconds > 0) {
             this.gcPauseShare = new GcPauseShare(TimeUnit.SECONDS.toNanos(windowSeconds),
-                monitorOptions.gcTimeWarnThreshold(), System.nanoTime(), pauseMillis());
+                monitorSettings.gcTimeWarnThreshold(), System.nanoTime(), pauseMillis());
             this.samplerThread = new Thread(this::samplerLoop, "JvmMemoryMonitor-Sampler");
             this.samplerThread.setDaemon(true);
             this.samplerThread.setPriority(Thread.MIN_PRIORITY);  // Low priority, don't interfere with main work

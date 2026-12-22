@@ -12,7 +12,7 @@ paths:
 
 - **Process Pattern**: All long-running components implement `IProcess` (start/stop methods)
 - **Dependency Injection**: Node resolves process dependencies via topological sort and constructor injection
-- **Constructor Signature**: Processes receive `(String processName, Map<String, Object> dependencies, Config options)`
+- **Constructor Signature**: Processes receive `(String processName, Map<String, Object> dependencies, Config settings)`
 - **Lifecycle Order**: Start in dependency order, stop in reverse order (LIFO)
 - **Graceful Shutdown**: Shutdown hook ensures all processes stop cleanly
 - **Service Registry**: Use ServiceRegistry for sharing services between processes

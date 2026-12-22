@@ -19,7 +19,7 @@ import com.zaxxer.hikari.HikariPoolMXBean;
  * A HikariCP connection pool on an H2 database, opened for one resource.
  * <p>
  * Every resource that keeps its data in H2 opens its database here, from the values it read from
- * its own options. This class reads no configuration.
+ * its own settings. This class reads no configuration.
  * <p>
  * Key features:
  * <ul>

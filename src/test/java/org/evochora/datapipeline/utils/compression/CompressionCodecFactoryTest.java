@@ -24,7 +24,7 @@ class CompressionCodecFactoryTest {
             // Arrange: Config without compression section (backward compatible)
             Config config = ConfigFactory.parseString("""
                 rootDirectory = "/data"
-                someOtherOption = 123
+                someOtherSetting = 123
                 """);
 
             // Act

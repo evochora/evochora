@@ -17,7 +17,7 @@ import com.typesafe.config.Config;
  * A dummy producer service that sends Protobuf messages to an output queue.
  * It serves as a test service and a reference implementation.
  *
- * <h2>Configuration Options:</h2>
+ * <h2>Configuration Settings:</h2>
  * <ul>
  *   <li><b>intervalMs</b>: Milliseconds between messages (default: 1000).</li>
  *   <li><b>messagePrefix</b>: Prefix for the message content (default: "Message").</li>
@@ -42,19 +42,19 @@ public class DummyProducerService extends AbstractService {
      * Constructs the producer, reads its configuration and resolves the output queue.
      *
      * @param name      The name of the service instance.
-     * @param options   The configuration for this service; the supported keys and their defaults
+     * @param settings  The configuration for this service; the supported keys and their defaults
      *                  are listed in the class documentation.
      * @param resources A map of resource ports to lists of resources; the {@code output} port is
      *                  required.
      * @throws IllegalStateException if the {@code output} port is missing, carries more than one
      *                               resource, or carries a resource of the wrong type.
      */
-    public DummyProducerService(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
-        this.intervalMs = options.hasPath("intervalMs") ? options.getLong("intervalMs") : 1000L;
-        this.messagePrefix = options.hasPath("messagePrefix") ? options.getString("messagePrefix") : "Message";
-        this.maxMessages = options.hasPath("maxMessages") ? options.getLong("maxMessages") : -1L;
-        this.metricsWindowSeconds = options.hasPath("metricsWindowSeconds") ? options.getInt("metricsWindowSeconds") : 30;
+    public DummyProducerService(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
+        this.intervalMs = settings.hasPath("intervalMs") ? settings.getLong("intervalMs") : 1000L;
+        this.messagePrefix = settings.hasPath("messagePrefix") ? settings.getString("messagePrefix") : "Message";
+        this.maxMessages = settings.hasPath("maxMessages") ? settings.getLong("maxMessages") : -1L;
+        this.metricsWindowSeconds = settings.hasPath("metricsWindowSeconds") ? settings.getInt("metricsWindowSeconds") : 30;
         this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
 
         @SuppressWarnings("unchecked")

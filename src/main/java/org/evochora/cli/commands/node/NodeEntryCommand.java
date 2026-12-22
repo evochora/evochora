@@ -13,7 +13,7 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Model.OptionSpec;
 
 /**
- * A command of the node that an entry under the option {@code commands} of the command
+ * A command of the node that an entry under the setting {@code commands} of the command
  * {@code node} describes, such as {@code node run}: its help, its switches and how it is carried
  * out.
  * <p>
@@ -32,11 +32,11 @@ import picocli.CommandLine.Model.OptionSpec;
 final class NodeEntryCommand implements Callable<Integer> {
 
     private final NodeCommand node;
-    private final NodeCommandOptions.CommandEntry entry;
+    private final NodeCommandSettings.CommandEntry entry;
     private final CommandSpec spec;
 
     /** The switch each option of the command stands for. */
-    private final Map<OptionSpec, NodeCommandOptions.SwitchEntry> switchOfOption = new LinkedHashMap<>();
+    private final Map<OptionSpec, NodeCommandSettings.SwitchEntry> switchOfOption = new LinkedHashMap<>();
 
     /**
      * Builds the command of an entry.
@@ -46,8 +46,8 @@ final class NodeEntryCommand implements Callable<Integer> {
      * @param switches the switches of the command {@code node}, keyed by their names; holds every
      *                 switch the entry lists
      */
-    NodeEntryCommand(NodeCommand node, NodeCommandOptions.CommandEntry entry,
-                     Map<String, NodeCommandOptions.SwitchEntry> switches) {
+    NodeEntryCommand(NodeCommand node, NodeCommandSettings.CommandEntry entry,
+                     Map<String, NodeCommandSettings.SwitchEntry> switches) {
         this.node = node;
         this.entry = entry;
         this.spec = CommandSpec.wrapWithoutInspection(this);
@@ -56,7 +56,7 @@ final class NodeEntryCommand implements Callable<Integer> {
         spec.usageMessage().sortSynopsis(false);
         spec.mixinStandardHelpOptions(true);
         for (String name : entry.switches()) {
-            NodeCommandOptions.SwitchEntry switchEntry = switches.get(name);
+            NodeCommandSettings.SwitchEntry switchEntry = switches.get(name);
             OptionSpec option = option(switchEntry);
             spec.addOption(option);
             switchOfOption.put(option, switchEntry);
@@ -73,20 +73,20 @@ final class NodeEntryCommand implements Callable<Integer> {
     }
 
     /**
-     * Starts the node with the settings of the command and the switches the call gave, and waits
+     * Starts the node with the overrides of the command and the switches the call gave, and waits
      * for its end.
      *
      * @return the exit code, 0 once the node has stopped, 1 if it did not start for a known cause
      * @throws org.evochora.cli.spi.CommandConfigurationException if the configuration with the
      *                                                            layer of the call cannot be loaded
-     *                                                            or the options cannot be read from
-     *                                                            it
+     *                                                            or the settings cannot be read
+     *                                                            from it
      */
     @Override
     public Integer call() {
         List<CallLayer.GivenSwitch> given = new ArrayList<>();
         for (ArgSpec matched : spec.commandLine().getParseResult().matchedArgs()) {
-            NodeCommandOptions.SwitchEntry switchEntry = switchOfOption.get(matched);
+            NodeCommandSettings.SwitchEntry switchEntry = switchOfOption.get(matched);
             if (switchEntry != null) {
                 given.add(new CallLayer.GivenSwitch(switchEntry, switchEntry.value().isPresent()
                     ? Optional.empty()
@@ -97,7 +97,7 @@ final class NodeEntryCommand implements Callable<Integer> {
     }
 
     /** The option of a switch. */
-    private static OptionSpec option(NodeCommandOptions.SwitchEntry switchEntry) {
+    private static OptionSpec option(NodeCommandSettings.SwitchEntry switchEntry) {
         OptionSpec.Builder option = OptionSpec.builder("--" + switchEntry.name());
         if (switchEntry.value().isPresent()) {
             return option.arity("0").type(boolean.class).description(switchEntry.description()).build();

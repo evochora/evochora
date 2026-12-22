@@ -58,7 +58,8 @@ class H2DatabaseFileIntegrationTest {
 
     @Test
     void closeKeepsWhatWasCommittedJustBefore(@TempDir Path dir) throws Exception {
-        // The options of the shipped configuration, under which the database stays open until close()
+        // The settings of the shipped configuration, under which the database stays open until
+        // close()
         String url = "jdbc:h2:" + dir.resolve("committed").toString().replace("\\", "/")
             + ";MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE;DB_CLOSE_DELAY=-1";
         H2Database db = new H2Database("committed", ConfigFactory.parseMap(Map.of("jdbcUrl", url)));

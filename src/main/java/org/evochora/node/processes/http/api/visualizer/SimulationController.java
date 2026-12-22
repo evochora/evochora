@@ -49,10 +49,10 @@ public class SimulationController extends VisualizerBaseController {
      * Constructs a new SimulationController.
      *
      * @param registry The central service registry for accessing shared services.
-     * @param options  The HOCON configuration specific to this controller instance.
+     * @param settings The HOCON configuration specific to this controller instance.
      */
-    public SimulationController(final org.evochora.node.spi.ServiceRegistry registry, final Config options) {
-        super(registry, options);
+    public SimulationController(final org.evochora.node.spi.ServiceRegistry registry, final Config settings) {
+        super(registry, settings);
     }
 
     @Override
@@ -135,7 +135,7 @@ public class SimulationController extends VisualizerBaseController {
         LOGGER.debug("Retrieving simulation metadata: runId={}", runId);
         
         // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "metadata");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "metadata");
         
         // Generate ETag: only runId (endpoint path identifies resource, so _metadata suffix is redundant)
         final String etag = "\"" + runId + "\"";

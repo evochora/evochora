@@ -37,8 +37,8 @@ public class SeedEnergyCreator implements ITickPlugin {
      */
     private static final int MAX_ATTEMPTS_PER_CELL = 100;
 
-    /** The keys the options block may carry. */
-    private static final Set<String> OPTION_KEYS = Set.of("fraction", "energy-amount", "energy-amount-variance");
+    /** The keys the settings block may carry. */
+    private static final Set<String> SETTING_KEYS = Set.of("fraction", "energy-amount", "energy-amount-variance");
 
     private final Random random;
     private final double fraction;
@@ -117,9 +117,9 @@ public class SeedEnergyCreator implements ITickPlugin {
 
     private static void requireKnownKeys(Config config) {
         for (String key : config.root().keySet()) {
-            if (!OPTION_KEYS.contains(key)) {
+            if (!SETTING_KEYS.contains(key)) {
                 throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the options of SeedEnergyCreator. Accepted keys: " + new TreeSet<>(OPTION_KEYS));
+                        + "' in the settings of SeedEnergyCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
             }
         }
     }

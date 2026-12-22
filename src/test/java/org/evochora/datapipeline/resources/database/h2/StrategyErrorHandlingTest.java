@@ -57,7 +57,7 @@ class StrategyErrorHandlingTest {
             "maxPoolSize = 2\n" +
             "h2EnvironmentStrategy {\n" +
             "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  options { chunkDirectory = \"" + chunkDir + "\" }\n" +
+            "  settings { chunkDirectory = \"" + chunkDir + "\" }\n" +
             "}\n"
         );
         database = new H2Database("test-db", config);

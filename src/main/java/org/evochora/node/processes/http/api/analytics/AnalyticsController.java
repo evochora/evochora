@@ -100,7 +100,7 @@ public class AnalyticsController implements IController {
      * Constructs a new AnalyticsController.
      *
      * @param registry Service registry holding the {@link IAnalyticsDataReader} to answer from
-     * @param options Controller-specific configuration; {@code analyticsManifestCacheTtlSeconds},
+     * @param settings Controller-specific configuration; {@code analyticsManifestCacheTtlSeconds},
      *                required, is how long a manifest is served from the cache; {@code plugins},
      *                when present, is the plugin list of the analytics indexer, which says where
      *                each card stands
@@ -109,14 +109,14 @@ public class AnalyticsController implements IController {
      *                                  key it requires or holds one it does not know, or two entries
      *                                  share a metric id
      */
-    public AnalyticsController(ServiceRegistry registry, Config options) {
+    public AnalyticsController(ServiceRegistry registry, Config settings) {
         this.reader = registry.get(IAnalyticsDataReader.class);
-        if (!options.hasPath("analyticsManifestCacheTtlSeconds")) {
+        if (!settings.hasPath("analyticsManifestCacheTtlSeconds")) {
             throw new IllegalArgumentException("'analyticsManifestCacheTtlSeconds' is required for the analytics controller");
         }
-        this.cacheTtlMs = options.getInt("analyticsManifestCacheTtlSeconds") * 1000L;
-        this.placements = options.hasPath("plugins")
-            ? new CardPlacements(options.getConfigList("plugins"))
+        this.cacheTtlMs = settings.getInt("analyticsManifestCacheTtlSeconds") * 1000L;
+        this.placements = settings.hasPath("plugins")
+            ? new CardPlacements(settings.getConfigList("plugins"))
             : CardPlacements.none();
     }
 

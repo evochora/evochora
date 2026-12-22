@@ -79,7 +79,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private final String baseTopicName;
     private final int claimTimeoutSeconds;
 
-    /** The rules of the topic's address at the broker, as the options give them. */
+    /** The rules of the topic's address at the broker, as the settings give them. */
     private final long redeliveryDelayMs;
     private final double redeliveryMultiplier;
     private final long maxRedeliveryDelayMs;
@@ -113,28 +113,28 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * Creates a new Artemis topic resource.
      *
      * @param name    the resource's name
-     * @param options the resource's options, as {@link ArtemisTopicOptions} reads them
-     * @throws IllegalArgumentException if an option is missing, unknown or out of its range
+     * @param settings the resource's settings, as {@link ArtemisTopicSettings} reads them
+     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
      */
-    public ArtemisTopicResource(String name, Config options) {
-        this(name, options, ArtemisTopicOptions.fromConfig(name, options));
+    public ArtemisTopicResource(String name, Config settings) {
+        this(name, settings, ArtemisTopicSettings.fromConfig(name, settings));
     }
 
-    private ArtemisTopicResource(String name, Config options, ArtemisTopicOptions topicOptions) {
-        super(name, options, topicOptions.metricsWindowSeconds());
+    private ArtemisTopicResource(String name, Config settings, ArtemisTopicSettings topicSettings) {
+        super(name, settings, topicSettings.metricsWindowSeconds());
 
         this.disturbance = new Disturbance(log,
-            "Topic resource '" + name + "' (broker " + topicOptions.brokerUrl() + ")", this::recordError);
-        this.brokerUrl = topicOptions.brokerUrl();
+            "Topic resource '" + name + "' (broker " + topicSettings.brokerUrl() + ")", this::recordError);
+        this.brokerUrl = topicSettings.brokerUrl();
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
-        this.baseTopicName = topicOptions.topicName();
+        this.baseTopicName = topicSettings.topicName();
         this.effectiveTopicName = this.baseTopicName; // Default to base name until runId is set
-        this.claimTimeoutSeconds = topicOptions.claimTimeoutSeconds();
-        this.redeliveryDelayMs = topicOptions.redeliveryDelayMs();
-        this.redeliveryMultiplier = topicOptions.redeliveryMultiplier();
-        this.maxRedeliveryDelayMs = topicOptions.maxRedeliveryDelayMs();
-        this.maxSizeBytes = topicOptions.maxSizeBytes();
-        this.pageSizeBytes = topicOptions.pageSizeBytes();
+        this.claimTimeoutSeconds = topicSettings.claimTimeoutSeconds();
+        this.redeliveryDelayMs = topicSettings.redeliveryDelayMs();
+        this.redeliveryMultiplier = topicSettings.redeliveryMultiplier();
+        this.maxRedeliveryDelayMs = topicSettings.maxRedeliveryDelayMs();
+        this.maxSizeBytes = topicSettings.maxSizeBytes();
+        this.pageSizeBytes = topicSettings.pageSizeBytes();
         this.readBackLimitBytes = 2 * pageSizeBytes;
 
         // For a vm://N URL the broker runs in this process, so a missing one is always a
@@ -146,8 +146,8 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 + "The broker process must start before the pipeline.");
         }
 
-        this.connections = new BrokerConnections(brokerUrl, topicOptions.username(), topicOptions.password(),
-            topicOptions.consumerWindowSize(), 0);
+        this.connections = new BrokerConnections(brokerUrl, topicSettings.username(), topicSettings.password(),
+            topicSettings.consumerWindowSize(), 0);
 
         try {
             // What the resource asks its broker beyond sending and receiving

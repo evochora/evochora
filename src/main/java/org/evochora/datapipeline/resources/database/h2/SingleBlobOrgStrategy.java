@@ -51,10 +51,10 @@ public class SingleBlobOrgStrategy extends AbstractH2OrgStorageStrategy {
     /**
      * Creates SingleBlobOrgStrategy with optional compression.
      *
-     * @param options Config with optional compression block
+     * @param settings Config with optional compression block
      */
-    public SingleBlobOrgStrategy(Config options) {
-        super(options);
+    public SingleBlobOrgStrategy(Config settings) {
+        super(settings);
     }
 
     @Override

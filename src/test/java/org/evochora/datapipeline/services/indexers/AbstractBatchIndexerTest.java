@@ -1305,9 +1305,9 @@ class AbstractBatchIndexerTest {
         private final boolean throwOnProcessChunk;
         private final boolean throwOnCommit;
 
-        StreamingTestBatchIndexer(String name, Config options, Map<String, List<IResource>> resources,
+        StreamingTestBatchIndexer(String name, Config settings, Map<String, List<IResource>> resources,
                                   boolean throwOnProcessChunk, boolean throwOnCommit) {
-            super(name, options, resources);
+            super(name, settings, resources);
             this.throwOnProcessChunk = throwOnProcessChunk;
             this.throwOnCommit = throwOnCommit;
         }

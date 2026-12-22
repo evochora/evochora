@@ -48,7 +48,7 @@ import com.typesafe.config.ConfigException;
  * Owns the life cycle of the pipeline's services and binds them to the resources they work with.
  * <p>
  * The manager is built from the block {@code pipeline} of the configuration and reads nothing
- * outside it; {@link ServiceManagerOptions} reads the block. It builds every
+ * outside it; {@link ServiceManagerSettings} reads the block. It builds every
  * declared resource once from its {@link ResourceDefinition}, except those
  * {@code startup.excluded-resources} names, builds one factory per declared
  * service, and — unless auto-start is switched off — starts the services named in the startup
@@ -114,7 +114,7 @@ public class ServiceManager implements IMonitorable {
      * Builds the manager from the block {@code pipeline} and, unless told otherwise, brings the
      * pipeline up: completely, or not at all.
      * <p>
-     * In this order, ending at the first fault: the options are read, every entry of
+     * In this order, ending at the first fault: the settings are read, every entry of
      * {@code resources} and {@code services} among them; the initializers the resource entries
      * declare in their {@code init} blocks are run, each class once, before any resource class is
      * loaded, because some drivers read system properties when they are loaded; every resource is
@@ -151,25 +151,25 @@ public class ServiceManager implements IMonitorable {
      *                               the manager does not recognise
      */
     public ServiceManager(Config pipelineConfig) {
-        ServiceManagerOptions options = readOptions(pipelineConfig);
-        this.startupSequence = options.startupSequence();
-        this.excludedResources = options.excludedResources();
+        ServiceManagerSettings settings = readSettings(pipelineConfig);
+        this.startupSequence = settings.startupSequence();
+        this.excludedResources = settings.excludedResources();
         log.debug("Initializing ServiceManager...");
         try {
-            List<ResourceDefinition> built = options.resources().stream()
+            List<ResourceDefinition> built = settings.resources().stream()
                     .filter(definition -> !excludedResources.contains(definition.name()))
                     .toList();
             // Run resource initializers BEFORE loading any resource classes
             // This allows initializers to set system properties that drivers read at load time
             runResourceInitializers(built);
             instantiateResources(built);
-            Set<String> defined = options.resources().stream().map(ResourceDefinition::name)
+            Set<String> defined = settings.resources().stream().map(ResourceDefinition::name)
                     .collect(Collectors.toSet());
-            buildServiceFactories(options.services(), defined);
+            buildServiceFactories(settings.services(), defined);
 
             log.debug("ServiceManager initialized with {} resources and {} service factories.", resources.size(), serviceFactories.size());
 
-            boolean autoStart = options.autoStart();
+            boolean autoStart = settings.autoStart();
             if (autoStart && !this.startupSequence.isEmpty()) {
                 log.debug("\u001B[34m========== Service Startup ==========\u001B[0m");
                 startStartupSequence();
@@ -191,18 +191,18 @@ public class ServiceManager implements IMonitorable {
     }
 
     /**
-     * Reads the options of the manager.
+     * Reads the settings of the manager.
      *
      * @throws PipelineStartException if a setting is missing, unknown or of the wrong type; the
      *                                message names it
      */
-    private static ServiceManagerOptions readOptions(Config pipelineConfig) {
+    private static ServiceManagerSettings readSettings(Config pipelineConfig) {
         try {
-            return ServiceManagerOptions.fromConfig(pipelineConfig);
+            return ServiceManagerSettings.fromConfig(pipelineConfig);
         } catch (IllegalArgumentException e) {
             throw new PipelineStartException(e.getMessage(), e);
         } catch (ConfigException e) {
-            throw new PipelineStartException(ServiceManagerOptions.OWNER + ": " + e.getMessage(), e);
+            throw new PipelineStartException(ServiceManagerSettings.OWNER + ": " + e.getMessage(), e);
         }
     }
 
@@ -216,7 +216,7 @@ public class ServiceManager implements IMonitorable {
      * The method:
      * <ol>
      *   <li>Collects the initializers the resource definitions declare</li>
-     *   <li>Deduplicates them by class name (each initializer runs once, with the options of the
+     *   <li>Deduplicates them by class name (each initializer runs once, with the settings of the
      *       first resource that declares it)</li>
      *   <li>Runs each initializer through the definition of that first resource</li>
      * </ol>
@@ -285,9 +285,9 @@ public class ServiceManager implements IMonitorable {
      *                                binds a resource that is not built; the message names the
      *                                service
      */
-    private void buildServiceFactories(List<ServiceManagerOptions.ServiceEntry> entries, Set<String> defined) {
+    private void buildServiceFactories(List<ServiceManagerSettings.ServiceEntry> entries, Set<String> defined) {
         log.debug("\u001B[34m========== Service Initialization ==========\u001B[0m");
-        for (ServiceManagerOptions.ServiceEntry entry : entries) {
+        for (ServiceManagerSettings.ServiceEntry entry : entries) {
             String serviceName = entry.name();
             String className = entry.className();
             Constructor<?> constructor;
@@ -319,7 +319,7 @@ public class ServiceManager implements IMonitorable {
             }
             pendingBindingsMap.put(serviceName, pendingBindings);
 
-            Config options = entry.options();
+            Config settings = entry.settings();
             IServiceFactory factory = () -> {
                 try {
                     // Use wrapped resources from activeWrappedResources (populated by startService)
@@ -327,7 +327,7 @@ public class ServiceManager implements IMonitorable {
                     if (injectableResources == null) {
                         throw new IllegalStateException("No wrapped resources prepared for service: " + serviceName);
                     }
-                    return (IService) constructor.newInstance(serviceName, options, injectableResources);
+                    return (IService) constructor.newInstance(serviceName, settings, injectableResources);
                 } catch (Exception e) {
                     throw new RuntimeException("Failed to create an instance of service '" + serviceName + "'", e);
                 }

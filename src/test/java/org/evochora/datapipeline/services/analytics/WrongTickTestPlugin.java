@@ -12,7 +12,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
  * An analytics plugin that returns its row with the tick of the next recorded tick, for the
  * indexer test that holds every row to the recorded tick it was returned for.
  * <p>
- * The next recorded tick lies one {@code step} further, an option of the plugin.
+ * The next recorded tick lies one {@code step} further, a setting of the plugin.
  */
 public class WrongTickTestPlugin extends AbstractAnalyticsPlugin {
 
@@ -26,13 +26,13 @@ public class WrongTickTestPlugin extends AbstractAnalyticsPlugin {
     private long step;
 
     @Override
-    public void configure(String metricId, com.typesafe.config.Config options) {
-        super.configure(metricId, options);
-        this.step = options().requiredLong(STEP);
+    public void configure(String metricId, com.typesafe.config.Config settings) {
+        super.configure(metricId, settings);
+        this.step = settings().requiredLong(STEP);
     }
 
     @Override
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of(STEP);
     }
 

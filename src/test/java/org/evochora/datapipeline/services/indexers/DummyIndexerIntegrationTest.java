@@ -81,7 +81,7 @@ class DummyIndexerIntegrationTest {
     @BeforeEach
     void setup() {
         // Setup temporary storage
-        Config storageConfig = FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath());
+        Config storageConfig = FileSystemStorageConfigs.settings(tempStorageDir.toAbsolutePath());
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
         
         // Setup in-memory H2 database with unique name for parallel testing

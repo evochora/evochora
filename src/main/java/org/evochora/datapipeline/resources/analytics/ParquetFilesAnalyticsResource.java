@@ -87,7 +87,7 @@ import com.typesafe.config.Config;
  * table's structure, and reads of the table then fail until the run's analytics are indexed
  * again.
  * <p>
- * <strong>Options</strong>, beside those {@link AbstractAnalyticsResource} reads, among them
+ * <strong>Settings</strong>, beside those {@link AbstractAnalyticsResource} reads, among them
  * {@code maxRetries} and {@code retryBackoffMs} for a move Windows refuses. Every one has to be
  * given; the values stand in {@code reference.conf}, and a missing one fails the store:
  * <ul>
@@ -121,8 +121,8 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
         Pattern.compile("(\\d{" + TICK_DIGITS + "})-(\\d{" + TICK_DIGITS + "})\\.parquet");
     private static final String TEMP_SUFFIX = ".tmp";
 
-    /** The option that configures the folder levels below a table. */
-    private static final String FOLDER_LEVELS_OPTION = "folderStructure.levels";
+    /** The setting that configures the folder levels below a table. */
+    private static final String FOLDER_LEVELS_SETTING = "folderStructure.levels";
 
     /**
      * What {@value #TABLE_FILE} holds.
@@ -141,17 +141,17 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
      * Opens the store on its directories.
      *
      * @param name    The name of the resource in the configuration
-     * @param options The options of the resource, as the class describes them
-     * @throws IllegalArgumentException if an option is missing or has a value the store cannot use
+     * @param settings The settings of the resource, as the class describes them
+     * @throws IllegalArgumentException if a setting is missing or has a value the store cannot use
      * @throws IllegalStateException    if a directory cannot be created or DuckDB cannot open its
      *                                  database
      */
-    public ParquetFilesAnalyticsResource(String name, Config options) {
-        this(name, options, rootDirectoryOption(name, options), folderLevelsOption(name, options));
+    public ParquetFilesAnalyticsResource(String name, Config settings) {
+        this(name, settings, rootDirectorySetting(name, settings), folderLevelsSetting(name, settings));
     }
 
-    private ParquetFilesAnalyticsResource(String name, Config options, Path rootDirectory, FolderLevels folderLevels) {
-        super(name, options, IN_MEMORY);
+    private ParquetFilesAnalyticsResource(String name, Config settings, Path rootDirectory, FolderLevels folderLevels) {
+        super(name, settings, IN_MEMORY);
         this.rootDirectory = rootDirectory;
         this.folderLevels = folderLevels;
         try {
@@ -164,13 +164,13 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
             name, rootDirectory, folderLevels);
     }
 
-    private static Path rootDirectoryOption(String name, Config options) {
-        return Path.of(requiredString(name, options, "rootDirectory")).toAbsolutePath().normalize();
+    private static Path rootDirectorySetting(String name, Config settings) {
+        return Path.of(requiredString(name, settings, "rootDirectory")).toAbsolutePath().normalize();
     }
 
-    private static FolderLevels folderLevelsOption(String name, Config options) {
-        require(name, options, FOLDER_LEVELS_OPTION);
-        return new FolderLevels(FOLDER_LEVELS_OPTION, options.getLongList(FOLDER_LEVELS_OPTION));
+    private static FolderLevels folderLevelsSetting(String name, Config settings) {
+        require(name, settings, FOLDER_LEVELS_SETTING);
+        return new FolderLevels(FOLDER_LEVELS_SETTING, settings.getLongList(FOLDER_LEVELS_SETTING));
     }
 
     // ---------------------------------------------------------------- paths

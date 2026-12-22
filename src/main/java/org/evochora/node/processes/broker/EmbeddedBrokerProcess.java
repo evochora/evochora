@@ -30,12 +30,12 @@ import com.typesafe.config.Config;
  * <strong>Dual-mode deployment:</strong> a node whose resources connect to an external broker
  * ({@code broker-url = "tcp://..."}) leaves the broker processes out of its startup sequence.
  * <p>
- * <strong>Configuration:</strong> the process itself reads no option. Its {@code options} block
+ * <strong>Configuration:</strong> the process itself reads no setting. Its {@code settings} block
  * belongs to the broker: the process has it read by
- * {@link EmbeddedBrokerRegistry#readOptions(String, Config)} when it is built, which rejects a key
+ * {@link EmbeddedBrokerRegistry#readSettings(String, Config)} when it is built, which rejects a key
  * the broker does not know, and starts the broker with what was read;
  * {@code reference.conf} holds the blocks of the two brokers a node starts. A fault of the
- * options ends the start of the node with a {@link ProcessStartException} that names the process.
+ * settings ends the start of the node with a {@link ProcessStartException} that names the process.
  * <p>
  * A broker whose data directory is held by another broker, such as the broker of a second node on
  * the same data, ends the start of the node with a {@link ProcessStartException} once its wait for
@@ -45,7 +45,7 @@ public class EmbeddedBrokerProcess extends AbstractProcess {
 
     private static final Logger log = LoggerFactory.getLogger(EmbeddedBrokerProcess.class);
 
-    /** The broker this process starts, as its options were read when the process was built. */
+    /** The broker this process starts, as its settings were read when the process was built. */
     private final EmbeddedBrokerDefinition broker;
 
     /** The InVM server-ID of the broker this process started; null as long as it has started none. */
@@ -56,24 +56,24 @@ public class EmbeddedBrokerProcess extends AbstractProcess {
      *
      * @param processName  The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param options      The configuration for the embedded broker.
-     * @throws ProcessStartException if an option of the broker is missing, unknown or of the wrong
-     *                               type, or the options do not fit together; the message names
-     *                               the process and the option
+     * @param settings     The configuration for the embedded broker.
+     * @throws ProcessStartException if a setting of the broker is missing, unknown or of the wrong
+     *                               type, or the settings do not fit together; the message names
+     *                               the process and the setting
      */
     public EmbeddedBrokerProcess(final String processName, final Map<String, Object> dependencies,
-                                 final Config options) {
-        super(processName, dependencies, options);
-        this.broker = readOptions(EmbeddedBrokerRegistry::readOptions);
+                                 final Config settings) {
+        super(processName, dependencies, settings);
+        this.broker = readSettings(EmbeddedBrokerRegistry::readSettings);
     }
 
     /**
      * {@inheritDoc}
      * <p>
-     * Starts the broker with the options this process read when it was built.
+     * Starts the broker with the settings this process read when it was built.
      *
      * @throws ProcessStartException if the broker's data directory is held by another broker after
-     *                               the broker has waited for it as long as its options say; the
+     *                               the broker has waited for it as long as its settings say; the
      *                               message names the process and the directory
      * @throws RuntimeException if the broker cannot be started for any other cause
      */

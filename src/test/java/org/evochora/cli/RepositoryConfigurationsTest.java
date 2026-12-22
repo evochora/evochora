@@ -84,10 +84,10 @@ class RepositoryConfigurationsTest {
             .getConfig("commandline");
         CommandLine root = new CommandLine(new Root());
 
-        new CommandLoader(commandline, (name, options) -> new CommandContext(name, options,
-            "commandline." + CommandLineOptions.optionsPathOf(name),
+        new CommandLoader(commandline, (name, settings) -> new CommandContext(name, settings,
+            "commandline." + CommandLineSettings.settingsPathOf(name),
             overrides -> {
-                throw new UnsupportedOperationException("no settings are laid over the options here");
+                throw new UnsupportedOperationException("no overrides are laid over the settings here");
             }, () -> true)).registerCommands(root);
 
         assertThat(root.getSubcommands().keySet()).as(file)

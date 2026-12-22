@@ -24,10 +24,10 @@ import com.typesafe.config.Config;
  *     batch-topic {
  *       init {
  *         className = "org.evochora.datapipeline.resources.database.H2Initializer"
- *         options = ${shared.database}
+ *         settings = ${shared.database}
  *       }
  *       className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
- *       options = ${shared.database} { ... }
+ *       settings = ${shared.database} { ... }
  *     }
  *   }
  * }
@@ -51,10 +51,10 @@ public interface IResourceInitializer {
      * This method is called exactly once per initializer class, even if multiple
      * resources reference the same initializer.
      *
-     * @param options Configuration from the {@code init.options} block.
-     *                May be empty if no options were specified.
+     * @param settings Configuration from the {@code init.settings} block.
+     *                May be empty if no settings were specified.
      */
-    void initialize(Config options);
+    void initialize(Config settings);
 }
 
 

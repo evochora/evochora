@@ -103,9 +103,9 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
             this.pollIntervalMs = parent.getPollIntervalMs();
             
             // Initialize claim conflict tracking with configurable window (default: 5 seconds)
-            Config options = parent.getOptions();
-            int conflictWindowSeconds = options.hasPath("claimConflictWindowSeconds") 
-                ? options.getInt("claimConflictWindowSeconds") 
+            Config settings = parent.getSettings();
+            int conflictWindowSeconds = settings.hasPath("claimConflictWindowSeconds") 
+                ? settings.getInt("claimConflictWindowSeconds") 
                 : 5;
             this.claimAttemptsWindow = new SlidingWindowCounter(conflictWindowSeconds);
             this.claimConflictsWindow = new SlidingWindowCounter(conflictWindowSeconds);

@@ -18,7 +18,7 @@ import org.evochora.runtime.Simulation;
  * internal multithreading if needed, but must ensure thread-safety itself.
  * <p>
  * Implementations must provide a constructor with signature:
- * {@code (IRandomProvider rng, com.typesafe.config.Config options)}
+ * {@code (IRandomProvider rng, com.typesafe.config.Config settings)}
  *
  * @see ISimulationPlugin
  */

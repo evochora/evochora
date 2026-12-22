@@ -55,8 +55,8 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
 
     private static final int DEFAULT_TYPE_KEY = -1;
 
-    /** Keys this policy accepts directly under its {@code options} block. */
-    private static final Set<String> OPTION_KEYS = Set.of("base-energy", "base-entropy", "read-rules", "write-rules");
+    /** Keys this policy accepts directly under its {@code settings} block. */
+    private static final Set<String> SETTING_KEYS = Set.of("base-energy", "base-entropy", "read-rules", "write-rules");
 
     /** Keys {@code read-rules} accepts: one block per ownership class. */
     private static final Set<String> OWNERSHIP_KEYS = Set.of("own", "foreign", "unowned");
@@ -206,17 +206,17 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
     private TypeRule[] writeTable;
 
     @Override
-    public void initialize(Config options) {
-        requireKnownKeys(options, "options", OPTION_KEYS);
+    public void initialize(Config settings) {
+        requireKnownKeys(settings, "settings", SETTING_KEYS);
 
         // Parse base values
-        this.baseEnergy = options.hasPath("base-energy") ? options.getInt("base-energy") : 0;
-        this.baseEntropy = options.hasPath("base-entropy") ? options.getInt("base-entropy") : 0;
+        this.baseEnergy = settings.hasPath("base-energy") ? settings.getInt("base-energy") : 0;
+        this.baseEntropy = settings.hasPath("base-entropy") ? settings.getInt("base-entropy") : 0;
 
         // Parse read-rules (if present)
         Map<Ownership, Map<Integer, TypeRule>> readRules = new EnumMap<>(Ownership.class);
-        if (options.hasPath("read-rules")) {
-            Config readRulesConfig = options.getConfig("read-rules");
+        if (settings.hasPath("read-rules")) {
+            Config readRulesConfig = settings.getConfig("read-rules");
             requireKnownKeys(readRulesConfig, "read-rules", OWNERSHIP_KEYS);
             for (Ownership ownership : Ownership.values()) {
                 String ownerKey = ownership.name().toLowerCase(Locale.ROOT);
@@ -234,8 +234,8 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
 
         // Parse write-rules (if present)
         Map<Integer, TypeRule> writeRules = new HashMap<>();
-        if (options.hasPath("write-rules")) {
-            Config writeRulesConfig = options.getConfig("write-rules");
+        if (settings.hasPath("write-rules")) {
+            Config writeRulesConfig = settings.getConfig("write-rules");
             for (String key : writeRulesConfig.root().keySet()) {
                 writeRules.put(requireTypeKey(key, "write-rules"),
                         parseTypeRule(writeRulesConfig.getConfig(key), "write-rules." + key));

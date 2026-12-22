@@ -17,7 +17,7 @@ class DuckDbAnalyticsResourceTest extends AnalyticsStoreContract {
     @Override
     Store openStore(Path directory) {
         DuckDbAnalyticsResource resource = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
-            AnalyticsStoreOptions.duckDb(DuckDbAnalyticsResource.IN_MEMORY, directory.resolve("tmp"))));
+            AnalyticsStoreSettings.duckDb(DuckDbAnalyticsResource.IN_MEMORY, directory.resolve("tmp"))));
         return new Store(resource, resource, resource);
     }
 }

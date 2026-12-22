@@ -48,8 +48,8 @@ public class AbstractServiceTest {
         private final AtomicBoolean wasInterrupted = new AtomicBoolean(false);
         volatile boolean isRunning = false;
 
-        protected TestService(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        protected TestService(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override
@@ -84,9 +84,9 @@ public class AbstractServiceTest {
         private final CountDownLatch terminated = new CountDownLatch(1);
         private final Throwable defect;
 
-        protected FailingService(String name, Config options, Map<String, List<IResource>> resources,
+        protected FailingService(String name, Config settings, Map<String, List<IResource>> resources,
                                  Throwable defect) {
-            super(name, options, resources);
+            super(name, settings, resources);
             this.defect = defect;
         }
 
@@ -136,8 +136,8 @@ public class AbstractServiceTest {
         private final CountDownLatch runEnded = new CountDownLatch(1);
         private final RuntimeException announcementFailure = new IllegalStateException("test-induced defect");
 
-        protected AnnouncementFailingService(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        protected AnnouncementFailingService(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override
@@ -161,8 +161,8 @@ public class AbstractServiceTest {
     private static class AnnouncementErrorFailingService extends AnnouncementFailingService {
         private final LinkageError linkageFailure = new LinkageError("test-induced defect");
 
-        protected AnnouncementErrorFailingService(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        protected AnnouncementErrorFailingService(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override
@@ -413,8 +413,8 @@ public class AbstractServiceTest {
     private static class WaitingPhaseService extends AbstractService {
         private final CountDownLatch runningLatch = new CountDownLatch(1);
 
-        protected WaitingPhaseService(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        protected WaitingPhaseService(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override
@@ -436,9 +436,9 @@ public class AbstractServiceTest {
         private final AtomicBoolean wasInterruptedDuringProcessing = new AtomicBoolean(false);
         private final long processingDurationMs;
 
-        protected ProcessingPhaseService(String name, Config options, Map<String, List<IResource>> resources,
+        protected ProcessingPhaseService(String name, Config settings, Map<String, List<IResource>> resources,
                                          long processingDurationMs) {
-            super(name, options, resources);
+            super(name, settings, resources);
             this.processingDurationMs = processingDurationMs;
         }
 
@@ -500,8 +500,8 @@ public class AbstractServiceTest {
     private static class StopDuringProcessingService extends AbstractService {
         final CountDownLatch processingLatch = new CountDownLatch(1);
 
-        StopDuringProcessingService(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        StopDuringProcessingService(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override
@@ -557,8 +557,8 @@ public class AbstractServiceTest {
         private final CountDownLatch done = new CountDownLatch(1);
         private final AtomicBoolean interruptedWhileProcessing = new AtomicBoolean(true);
 
-        protected InterruptedBeforeProcessingService(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        protected InterruptedBeforeProcessingService(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override

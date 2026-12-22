@@ -1,0 +1,200 @@
+package org.evochora.datapipeline;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.Map;
+
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
+
+/**
+ * Tests that {@link ServiceManagerSettings} reads every setting of the block {@code pipeline},
+ * takes none for granted, rejects a setting it does not know in the block and in {@code startup}
+ * and a service the startup sequence names twice, and reads every entry of the blocks
+ * {@code resources} and {@code services} with every key an entry has, required and unknown.
+ */
+@Tag("unit")
+class ServiceManagerSettingsTest {
+
+    private static final Config COMPLETE = ConfigFactory.parseString("""
+        startup {
+            auto-start = true
+            sequence = ["consumer", "producer"]
+            excluded-resources = []
+        }
+        resources {
+            any-resource-name {
+                className = "a.Resource"
+                settings { size = 3 }
+                init { className = "an.Initializer", settings { directory = "any" } }
+            }
+        }
+        services {
+            any-service-name {
+                className = "a.Service"
+                settings { interval = 5 }
+                resources { input = "queue-in:any-resource-name", gone = null }
+            }
+        }
+        """);
+
+    @Test
+    void readsEverySetting() {
+        ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(COMPLETE);
+
+        assertThat(settings.autoStart()).isTrue();
+        assertThat(settings.startupSequence()).containsExactly("consumer", "producer");
+        assertThat(settings.excludedResources()).isEmpty();
+
+        assertThat(settings.resources()).hasSize(1);
+        ResourceDefinition resource = settings.resources().get(0);
+        assertThat(resource.name()).isEqualTo("any-resource-name");
+        assertThat(resource.className()).isEqualTo("a.Resource");
+        assertThat(resource.settings().getInt("size")).isEqualTo(3);
+        assertThat(resource.initializer()).hasValueSatisfying(initializer -> {
+            assertThat(initializer.className()).isEqualTo("an.Initializer");
+            assertThat(initializer.settings().getString("directory")).isEqualTo("any");
+        });
+
+        assertThat(settings.services()).hasSize(1);
+        ServiceManagerSettings.ServiceEntry service = settings.services().get(0);
+        assertThat(service.name()).isEqualTo("any-service-name");
+        assertThat(service.className()).isEqualTo("a.Service");
+        assertThat(service.settings().getInt("interval")).isEqualTo(5);
+        assertThat(service.bindings()).as("a binding set to null is not bound")
+            .isEqualTo(Map.of("input", "queue-in:any-resource-name"));
+    }
+
+    @Test
+    void anEmptySequenceAndEmptyBlocksAreValid() {
+        ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(ConfigFactory.parseString("""
+            startup { auto-start = false, sequence = [], excluded-resources = [] }
+            resources {}
+            services {}
+            """));
+
+        assertThat(settings.autoStart()).isFalse();
+        assertThat(settings.startupSequence()).isEmpty();
+        assertThat(settings.resources()).isEmpty();
+        assertThat(settings.services()).isEmpty();
+    }
+
+    @Test
+    void anEntrySetToNullIsNotThere() {
+        ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(ConfigFactory.parseString("""
+            resources.any-resource-name = null
+            services.any-service-name = null
+            """).withFallback(COMPLETE));
+
+        assertThat(settings.resources()).isEmpty();
+        assertThat(settings.services()).isEmpty();
+    }
+
+    @Test
+    void aResourceEntryWithoutInitHasNoInitializer() {
+        ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(
+            COMPLETE.withoutPath("resources.any-resource-name.init"));
+
+        assertThat(settings.resources().get(0).initializer()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"startup", "startup.auto-start", "startup.sequence", "startup.excluded-resources", "resources",
+        "services"})
+    void aMissingSettingIsNamed(String setting) {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(COMPLETE.withoutPath(setting)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting '" + setting + "' is missing");
+    }
+
+    @Test
+    void anUnknownSettingIsNamed() {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
+                ConfigFactory.parseString("autoStart = true").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Pipeline: unknown setting 'autoStart' (");
+    }
+
+    @Test
+    void anUnknownSettingOfTheStartupIsNamedByItsPath() {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
+                ConfigFactory.parseString("startup.startupSequence = []").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Pipeline: unknown setting 'startup.startupSequence' (");
+    }
+
+    @Test
+    void readsTheResourcesThatAreNotBuilt() {
+        ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
+            "startup.excluded-resources = [any-resource-name]").withFallback(COMPLETE));
+
+        assertThat(settings.excludedResources()).containsExactly("any-resource-name");
+        assertThat(settings.resources()).as("an excluded resource stays defined").hasSize(1);
+    }
+
+    @Test
+    void anExcludedResourceNamedTwiceIsNamed() {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
+                "startup.excluded-resources = [any-resource-name, any-resource-name]").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'startup.excluded-resources' names 'any-resource-name' twice");
+    }
+
+    @Test
+    void anExcludedResourceWithoutAnEntryIsNamed() {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
+                "startup.excluded-resources = [nowhere]").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'startup.excluded-resources' names 'nowhere', which is no entry of 'resources'");
+    }
+
+    @Test
+    void aServiceTheSequenceNamesTwiceIsNamed() {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
+                "startup.sequence = [consumer, producer, consumer]").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'startup.sequence' names 'consumer' twice");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"className", "settings", "init.className", "init.settings"})
+    void aMissingSettingOfAResourceEntryIsNamedWithTheResource(String setting) {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
+                COMPLETE.withoutPath("resources.any-resource-name." + setting)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline, resource 'any-resource-name': setting '" + setting + "' is missing");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"capacity", "init.capacity"})
+    void anUnknownSettingOfAResourceEntryIsNamedWithTheResource(String setting) {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
+                "resources.any-resource-name." + setting + " = 1").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Pipeline, resource 'any-resource-name': unknown setting '" + setting + "' (");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"className", "settings", "resources"})
+    void aMissingSettingOfAServiceEntryIsNamedWithTheService(String setting) {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
+                COMPLETE.withoutPath("services.any-service-name." + setting)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline, service 'any-service-name': setting '" + setting + "' is missing");
+    }
+
+    @Test
+    void anUnknownSettingOfAServiceEntryIsNamedWithTheService() {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
+                "services.any-service-name.init = {}").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Pipeline, service 'any-service-name': unknown setting 'init' (");
+    }
+}

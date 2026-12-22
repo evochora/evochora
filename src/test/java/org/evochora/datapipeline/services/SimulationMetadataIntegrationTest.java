@@ -238,12 +238,12 @@ class SimulationMetadataIntegrationTest {
             resources {
               tick-storage {
                 className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
-                options = %s
+                settings = %s
               }
 
               raw-tick-data {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                options {
+                settings {
                   capacity = 1000
                   metrics-window-seconds = 30
                   coalescing-delay-ms = 0
@@ -254,7 +254,7 @@ class SimulationMetadataIntegrationTest {
 
               context-data {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                options {
+                settings {
                   capacity = 10
                   metrics-window-seconds = 30
                   coalescing-delay-ms = 0
@@ -265,7 +265,7 @@ class SimulationMetadataIntegrationTest {
 
               dlq-queue {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                options {
+                settings {
                   capacity = 100
                   metrics-window-seconds = 30
                   coalescing-delay-ms = 0
@@ -276,7 +276,7 @@ class SimulationMetadataIntegrationTest {
 
               metadata-topic {
                 className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
-                options {
+                settings {
                   jdbcUrl = "%s"
                   username = "sa"
                   password = ""
@@ -286,7 +286,7 @@ class SimulationMetadataIntegrationTest {
 
               batch-topic {
                 className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
-                options {
+                settings {
                   jdbcUrl = "%4$s"
                   username = "sa"
                   password = ""
@@ -303,7 +303,7 @@ class SimulationMetadataIntegrationTest {
                   storage = "storage-write:tick-storage"
                   topic = "topic-write:metadata-topic"
                 }
-                options {
+                settings {
                   maxRetries = 3
                   retryBackoffMs = 100
                   maxRetryBackoffMs = 1000
@@ -316,7 +316,7 @@ class SimulationMetadataIntegrationTest {
                   tickData = "queue-out:raw-tick-data"
                   metadataOutput = "queue-out:context-data"
                 }
-                options {
+                settings {
                   runtime {
                     organism {
                       max-energy = 32767
@@ -326,7 +326,7 @@ class SimulationMetadataIntegrationTest {
                     thermodynamics {
                       default: {
                         className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-                        options: { base-energy = 1, base-entropy = 1 }
+                        settings: { base-energy = 1, base-entropy = 1 }
                       }
                       overrides: {
                         instructions: {}
@@ -354,7 +354,7 @@ class SimulationMetadataIntegrationTest {
                   plugins = [
                     {
                       className = "org.evochora.runtime.worldgen.GeyserCreator"
-                      options {
+                      settings {
                         fraction = 0.0002
                         interval = 100
                         energy-amount = 1000
@@ -385,7 +385,7 @@ class SimulationMetadataIntegrationTest {
                   topic = "topic-write:batch-topic"
                   dlq = "queue-out:dlq-queue"
                 }
-                options {
+                settings {
                   maxBatchSize = 100
                   batchTimeoutSeconds = 2
                   retryBackoffMs = 100
@@ -428,7 +428,7 @@ class SimulationMetadataIntegrationTest {
         // readMessage() handles length-delimited protobuf format correctly
         Path storageRoot = metadataFile.getParent().getParent().getParent();
 
-        Config storageConfig = FileSystemStorageConfigs.options(storageRoot.toAbsolutePath());
+        Config storageConfig = FileSystemStorageConfigs.settings(storageRoot.toAbsolutePath());
 
         FileSystemStorageResource storage = new FileSystemStorageResource("test-storage", storageConfig);
 

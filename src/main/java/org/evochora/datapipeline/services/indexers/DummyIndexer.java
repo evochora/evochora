@@ -35,11 +35,11 @@ public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
      * Creates a new DummyIndexer.
      *
      * @param name Service name (must not be null/blank)
-     * @param options Configuration for this indexer (must not be null)
+     * @param settings Configuration for this indexer (must not be null)
      * @param resources Resources for this indexer (must not be null)
      */
-    public DummyIndexer(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public DummyIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
     }
 
     @Override
@@ -61,7 +61,7 @@ public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
     @Override
     protected void logStarted() {
         log.debug("DummyIndexer started: metadata=[pollInterval={}ms, maxPollDuration={}ms]",
-            options.hasPath("metadataPollIntervalMs") ? options.getInt("metadataPollIntervalMs") : "default",
-            options.hasPath("metadataMaxPollDurationMs") ? options.getInt("metadataMaxPollDurationMs") : "default");
+            settings.hasPath("metadataPollIntervalMs") ? settings.getInt("metadataPollIntervalMs") : "default",
+            settings.hasPath("metadataMaxPollDurationMs") ? settings.getInt("metadataMaxPollDurationMs") : "default");
     }
 }

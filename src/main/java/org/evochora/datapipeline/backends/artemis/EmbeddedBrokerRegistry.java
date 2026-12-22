@@ -25,8 +25,8 @@ import ch.qos.logback.classic.Level;
  * for example one broker for topics with journal retention and another for queues without it.
  * What a broker is started with is built by {@link EmbeddedBrokerConfiguration}.
  * <p>
- * A broker is started in two steps: {@link #readOptions(String, Config)} reads and checks its
- * options, so that a fault in them is found before anything starts, and
+ * A broker is started in two steps: {@link #readSettings(String, Config)} reads and checks its
+ * settings, so that a fault in them is found before anything starts, and
  * {@link #ensureStarted(EmbeddedBrokerDefinition)} starts it with what was read.
  * <p>
  * A queue or topic resource does not reach a broker through this class. It connects to it, in
@@ -117,19 +117,19 @@ public final class EmbeddedBrokerRegistry {
     }
 
     /**
-     * Reads and checks the options of a broker, as {@link EmbeddedBrokerOptions} describes them,
+     * Reads and checks the settings of a broker, as {@link EmbeddedBrokerSettings} describes them,
      * without starting it. The result is what {@link #ensureStarted(EmbeddedBrokerDefinition)}
      * starts the broker with.
      *
      * @param owner the owner the messages name, such as the process that starts the broker
-     * @param config the broker's options
+     * @param config the broker's settings
      * @return the definition of the broker
-     * @throws IllegalArgumentException if an option is missing or unknown, or the options do not fit
-     *                                  together; the message names the owner and the option
-     * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
+     * @throws IllegalArgumentException if a setting is missing or unknown, or the settings do not fit
+     *                                  together; the message names the owner and the setting
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public static EmbeddedBrokerDefinition readOptions(String owner, Config config) {
-        return new EmbeddedBrokerDefinition(EmbeddedBrokerOptions.fromConfig(owner, config));
+    public static EmbeddedBrokerDefinition readSettings(String owner, Config config) {
+        return new EmbeddedBrokerDefinition(EmbeddedBrokerSettings.fromConfig(owner, config));
     }
 
     /**
@@ -139,16 +139,16 @@ public final class EmbeddedBrokerRegistry {
      * production this is called by the node process that owns the broker; tests may call it
      * directly to start one without a process lifecycle.
      *
-     * @param definition the definition of the broker, from {@link #readOptions(String, Config)}
+     * @param definition the definition of the broker, from {@link #readSettings(String, Config)}
      * @return the InVM server-ID of the broker
      * @throws BrokerDataDirectoryInUseException if another broker holds the data directory after the
-     *                                           broker has waited for it as long as its options
+     *                                           broker has waited for it as long as its settings
      *                                           say; the broker has been stopped again
      * @throws RuntimeException if the broker cannot be started for any other cause
      */
     public static int ensureStarted(EmbeddedBrokerDefinition definition) {
-        EmbeddedBrokerOptions options = definition.options();
-        int id = options.serverId();
+        EmbeddedBrokerSettings settings = definition.settings();
+        int id = settings.serverId();
 
         synchronized (brokerLock) {
             if (brokerRegistry.containsKey(id)) {
@@ -161,8 +161,8 @@ public final class EmbeddedBrokerRegistry {
                 log.debug("Starting Embedded ActiveMQ Artemis Broker (server-id={})...", id);
 
                 EmbeddedActiveMQ broker = new EmbeddedActiveMQ();
-                broker.setConfiguration(EmbeddedBrokerConfiguration.of(options));
-                broker.setSecurityManager(EmbeddedBrokerConfiguration.loginOf(options));
+                broker.setConfiguration(EmbeddedBrokerConfiguration.of(settings));
+                broker.setSecurityManager(EmbeddedBrokerConfiguration.loginOf(settings));
                 // Artemis does not throw what goes wrong while the broker activates, such as a
                 // network port that is taken; it tells its listeners and returns from start()
                 AtomicReference<Exception> activationFailure = new AtomicReference<>();
@@ -172,7 +172,7 @@ public final class EmbeddedBrokerRegistry {
                 if (activationFailure.get() != null) {
                     stopAfterFailedActivation(broker, activationFailure.get());
                     if (CauseChain.find(activationFailure.get(), ActiveMQLockAcquisitionTimeoutException.class) != null) {
-                        throw new BrokerDataDirectoryInUseException(options.dataDirectory(), activationFailure.get());
+                        throw new BrokerDataDirectoryInUseException(settings.dataDirectory(), activationFailure.get());
                     }
                     throw activationFailure.get();
                 }

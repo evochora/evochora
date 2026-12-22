@@ -70,7 +70,7 @@ class GeneInsertionPluginTest {
         String thermoConfigStr = """
             default {
               className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-              options {
+              settings {
                 base-energy = 1
                 base-entropy = 1
               }

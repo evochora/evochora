@@ -57,10 +57,10 @@ public abstract class AbstractDatabaseResource extends AbstractResource
      * constructor.
      *
      * @param name    resource name from the configuration
-     * @param options resource configuration
+     * @param settings resource configuration
      */
-    protected AbstractDatabaseResource(String name, Config options) {
-        super(name, options);
+    protected AbstractDatabaseResource(String name, Config settings) {
+        super(name, settings);
     }
 
     @Override

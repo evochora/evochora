@@ -12,13 +12,13 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests what {@link EmbeddedBrokerConfiguration} makes of a broker's options: the settings
+ * Tests what {@link EmbeddedBrokerConfiguration} makes of a broker's settings: the settings
  * Artemis is started with. No broker runs in these tests.
  */
 @Tag("unit")
 class EmbeddedBrokerConfigurationTest {
 
-    private static final Config OPTIONS = ConfigFactory.parseString("""
+    private static final Config SETTINGS = ConfigFactory.parseString("""
         server-id = 4
         username = "tester"
         password = "secret"
@@ -37,7 +37,7 @@ class EmbeddedBrokerConfigurationTest {
 
     private static Configuration configurationWith(String overrides) throws Exception {
         return EmbeddedBrokerConfiguration.of(
-            EmbeddedBrokerOptions.fromConfig("Test broker", ConfigFactory.parseString(overrides).withFallback(OPTIONS)));
+            EmbeddedBrokerSettings.fromConfig("Test broker", ConfigFactory.parseString(overrides).withFallback(SETTINGS)));
     }
 
     @Test
@@ -63,8 +63,8 @@ class EmbeddedBrokerConfigurationTest {
     }
 
     @Test
-    @DisplayName("A broker waits for the lock on its data directory as long as its options say")
-    void aBrokerWaitsForTheLockOnItsDataDirectoryAsLongAsItsOptionsSay() throws Exception {
+    @DisplayName("A broker waits for the lock on its data directory as long as its settings say")
+    void aBrokerWaitsForTheLockOnItsDataDirectoryAsLongAsItsSettingsSay() throws Exception {
         assertThat(configurationWith("data-directory-lock-timeout-ms = 1234").getJournalLockAcquisitionTimeout())
             .isEqualTo(1234);
     }

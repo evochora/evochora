@@ -87,10 +87,10 @@ class SimulationEngineResumeTest {
         // Setup mock storage with checkpoint data (snapshot at tick 1000)
         setupValidCheckpoint(1000);
 
-        Config options = createResumeOptions(TEST_RUN_ID);
+        Config settings = createResumeSettings(TEST_RUN_ID);
 
         // Create engine in resume mode
-        SimulationEngine engine = new SimulationEngine("test-engine", options, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
 
         // Verify engine is in STOPPED state (not started yet)
         assertThat(engine.getCurrentState()).isEqualTo(AbstractService.State.STOPPED);
@@ -98,8 +98,8 @@ class SimulationEngineResumeTest {
 
     @Test
     void resumeMode_WithoutRunId_ThrowsException() {
-        // Options with resume.enabled=true but no runId
-        Config options = ConfigFactory.parseString("""
+        // Settings with resume.enabled=true but no runId
+        Config settings = ConfigFactory.parseString("""
             resume {
                 enabled = true
             }
@@ -122,7 +122,7 @@ class SimulationEngineResumeTest {
             pauseTicks = []
             """);
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", options, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("resume.runId");
     }
@@ -132,10 +132,10 @@ class SimulationEngineResumeTest {
         // Setup mock storage with no checkpoint data
         mockStorageResource.setMetadataPath(Optional.empty());
 
-        Config options = createResumeOptions(TEST_RUN_ID);
+        Config settings = createResumeSettings(TEST_RUN_ID);
 
         // ResumeException is thrown by SnapshotLoader when metadata is not found
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", options, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
             .isInstanceOf(ResumeException.class)
             .hasMessageContaining("Metadata not found");
     }
@@ -144,9 +144,9 @@ class SimulationEngineResumeTest {
     void forkMode_TickInsideCheckpointChunk_InitializesFromThatCheckpoint() throws IOException {
         setupValidCheckpoint(1000);
 
-        Config options = createForkOptions(TEST_RUN_ID, 1050, 1100, 100);
+        Config settings = createForkSettings(TEST_RUN_ID, 1050, 1100, 100);
 
-        SimulationEngine engine = new SimulationEngine("test-engine", options, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
 
         assertThat(engine.getCurrentState()).isEqualTo(AbstractService.State.STOPPED);
     }
@@ -158,7 +158,7 @@ class SimulationEngineResumeTest {
         // The fork records 1 × 40 × 1 × 1 = 40 ticks per chunk, which divides the parent's
         // 1 × 40 × 1000 × 100. Its chunk grid starts at the checkpoint, tick 1000, so the
         // requested tick 1090 is rounded down to 1080.
-        Config options = ConfigFactory.parseString("""
+        Config settings = ConfigFactory.parseString("""
             resume {
                 enabled = true
                 runId = "%s"
@@ -186,7 +186,7 @@ class SimulationEngineResumeTest {
             pauseTicks = []
             """.formatted(TEST_RUN_ID));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", options, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
 
         // The window a fork records is what its metadata announces, and the metadata is sent
         // before the first tick is simulated
@@ -210,9 +210,9 @@ class SimulationEngineResumeTest {
     void forkMode_TickBeyondRecordedData_NamesWhereTheDataEnds() throws IOException {
         setupValidCheckpoint(1000);
 
-        Config options = createForkOptions(TEST_RUN_ID, 5000, 6000, 100);
+        Config settings = createForkSettings(TEST_RUN_ID, 5000, 6000, 100);
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", options, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
             .isInstanceOf(ResumeException.class)
             .hasMessageContaining("tick 5000")
             .hasMessageContaining("covers ticks 1000 to 1099");
@@ -222,9 +222,9 @@ class SimulationEngineResumeTest {
     void forkMode_WindowEndBeforeStart_ThrowsException() throws IOException {
         setupValidCheckpoint(1000);
 
-        Config options = createForkOptions(TEST_RUN_ID, 1100, 1050, 100);
+        Config settings = createForkSettings(TEST_RUN_ID, 1100, 1050, 100);
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", options, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("toTick");
     }
@@ -233,7 +233,7 @@ class SimulationEngineResumeTest {
     void forkMode_WithoutWindowEnd_ThrowsException() throws IOException {
         setupValidCheckpoint(1000);
 
-        Config options = ConfigFactory.parseString("""
+        Config settings = ConfigFactory.parseString("""
             resume {
                 enabled = true
                 runId = "%s"
@@ -258,7 +258,7 @@ class SimulationEngineResumeTest {
             pauseTicks = []
             """.formatted(TEST_RUN_ID));
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", options, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("fromTick and toTick");
     }
@@ -268,9 +268,9 @@ class SimulationEngineResumeTest {
         setupValidCheckpoint(1000);
 
         // The checkpoint's run records 1 × 40 × 1000 × 100 ticks per chunk; 1 × 40 × 1000 × 3 does not divide that
-        Config options = createForkOptions(TEST_RUN_ID, 1050, 1100, 3);
+        Config settings = createForkSettings(TEST_RUN_ID, 1050, 1100, 3);
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", options, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("must divide the parent's")
             .hasMessageContaining("120000")
@@ -314,7 +314,7 @@ class SimulationEngineResumeTest {
                 "thermodynamics": {
                   "default": {
                     "className": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                    "options": {
+                    "settings": {
                       "base-energy": 1,
                       "base-entropy": 1
                     }
@@ -378,7 +378,7 @@ class SimulationEngineResumeTest {
         return ProtoTestUtils.wellFormedOrganism(id, energy, 10, 10).build();
     }
 
-    private Config createResumeOptions(String runId) {
+    private Config createResumeSettings(String runId) {
         return ConfigFactory.parseString("""
             resume {
                 enabled = true
@@ -404,7 +404,7 @@ class SimulationEngineResumeTest {
             """.formatted(runId));
     }
 
-    private Config createForkOptions(String runId, long fromTick, long toTick, int chunkInterval) {
+    private Config createForkSettings(String runId, long fromTick, long toTick, int chunkInterval) {
         return ConfigFactory.parseString("""
             resume {
                 enabled = true

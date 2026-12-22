@@ -36,7 +36,7 @@ import com.typesafe.config.Config;
  * {@link #estimateWorstCaseMemory(SimulationParameters)} reports the memory the tracker takes
  * when every slot of the ring buffer holds a different counted message.
  * <p>
- * <strong>Configuration Options:</strong>
+ * <strong>Configuration Settings:</strong>
  * <ul>
  *   <li><b>maxKeys</b>: Number of ring buffer slots, the most distinct messages tracked (required, at least 1)</li>
  *   <li><b>initialCapacity</b>: Initial capacity of the map of counts (required, at least 1)</li>
@@ -85,16 +85,16 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      * This constructor is used by ServiceManager for resource instantiation.
      *
      * @param name    The resource name from configuration.
-     * @param options The TypeSafe Config object containing tracker options: {@code maxKeys}, the
+     * @param settings The TypeSafe Config object containing tracker settings: {@code maxKeys}, the
      *                number of ring buffer slots, and {@code initialCapacity}, the initial
      *                capacity of the map of counts; both required and at least 1.
      * @throws IllegalArgumentException if {@code maxKeys} or {@code initialCapacity} is missing
      *                                  or smaller than 1
      */
-    public InMemoryRetryTracker(String name, Config options) {
-        super(name, options);
+    public InMemoryRetryTracker(String name, Config settings) {
+        super(name, settings);
 
-        ConfigReader reader = new ConfigReader("Retry tracker '" + name + "'", options);
+        ConfigReader reader = new ConfigReader("Retry tracker '" + name + "'", settings);
         this.maxKeys = reader.requiredInt("maxKeys", 1);
         int initialCapacity = reader.requiredInt("initialCapacity", 1);
         

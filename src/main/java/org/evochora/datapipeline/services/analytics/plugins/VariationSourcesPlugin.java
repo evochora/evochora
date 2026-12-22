@@ -97,7 +97,7 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
 
     private static final TableSchema SCHEMA = buildSchema();
 
-    /** The option naming the metric that holds the single births. */
+    /** The setting naming the metric that holds the single births. */
     private static final String BIRTHS_METRIC_ID = "births-metric-id";
 
     /** Metric holding the single births the success of a mutation kind is counted over. */
@@ -157,14 +157,14 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
      *         nothing
      */
     @Override
-    public void configure(String metricId, Config options) {
-        super.configure(metricId, options);
+    public void configure(String metricId, Config settings) {
+        super.configure(metricId, settings);
         this.birthsMetricId = otherMetricId(BIRTHS_METRIC_ID,
             "the single births the success of a mutation kind is counted over");
     }
 
     @Override
-    protected List<String> additionalOptions() {
+    protected List<String> additionalSettings() {
         return List.of(BIRTHS_METRIC_ID);
     }
 

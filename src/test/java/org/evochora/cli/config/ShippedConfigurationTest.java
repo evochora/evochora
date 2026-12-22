@@ -60,14 +60,14 @@ class ShippedConfigurationTest {
     }
 
     /**
-     * Builds every thermodynamic policy the shipped configuration names. A policy rejects an
-     * option key it cannot place, so a stale or misspelled key fails here rather than when
+     * Builds every thermodynamic policy the shipped configuration names. A policy rejects a
+     * setting key it cannot place, so a stale or misspelled key fails here rather than when
      * somebody starts a node.
      */
     @Test
     void theShippedConfigurationBuildsItsThermodynamicPolicies() {
         Config runtimeConfig = shippedConfig()
-                .getConfig("pipeline.services.simulation-engine.options.runtime");
+                .getConfig("pipeline.services.simulation-engine.settings.runtime");
 
         assertThatCode(() -> new ThermodynamicPolicyManager(
                 runtimeConfig.hasPath("thermodynamics")
@@ -84,17 +84,17 @@ class ShippedConfigurationTest {
     @Test
     void theShippedConfigurationBuildsItsMutationPlugins() {
         List<? extends Config> plugins = shippedConfig()
-                .getConfigList("pipeline.services.simulation-engine.options.plugins");
+                .getConfigList("pipeline.services.simulation-engine.settings.plugins");
         int built = 0;
         for (Config plugin : plugins) {
             String className = plugin.getString("className");
-            Config options = plugin.getConfig("options");
+            Config settings = plugin.getConfig("settings");
             if (className.equals(GeneInsertionPlugin.class.getName())) {
-                assertThatCode(() -> new GeneInsertionPlugin(new SeededRandomProvider(1), options))
+                assertThatCode(() -> new GeneInsertionPlugin(new SeededRandomProvider(1), settings))
                         .doesNotThrowAnyException();
                 built++;
             } else if (className.equals(GeneSubstitutionPlugin.class.getName())) {
-                assertThatCode(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), options))
+                assertThatCode(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), settings))
                         .doesNotThrowAnyException();
                 built++;
             }
@@ -105,7 +105,7 @@ class ShippedConfigurationTest {
     /**
      * The database of a node started from the shipped configuration cannot be reached from other
      * computers, and the one setting that opens it reaches the H2 console and the H2 TCP server:
-     * both read it with the database options they are given, and their own options follow it.
+     * both read it with the database settings they are given, and their own settings follow it.
      */
     @Test
     void theShippedConfigurationKeepsTheDatabaseOnThisComputerUntilOneSettingOpensIt() {
@@ -117,8 +117,8 @@ class ShippedConfigurationTest {
     }
 
     private static List<Boolean> h2ServerSettings(Config config) {
-        Config console = config.getConfig("node.processes.h2-console.options");
-        Config tcpServer = config.getConfig("node.processes.h2-tcp-server.options");
+        Config console = config.getConfig("node.processes.h2-console.settings");
+        Config tcpServer = config.getConfig("node.processes.h2-tcp-server.settings");
         return List.of(
                 console.getBoolean("database.reachable-from-network"), console.getBoolean("allow-others"),
                 tcpServer.getBoolean("database.reachable-from-network"), tcpServer.getBoolean("tcp-allow-others"));
@@ -143,7 +143,7 @@ class ShippedConfigurationTest {
                         shared.run.environment = ${shared.presets.environments.%s} { topology = "TORUS" }
                         shared.run.recording = ${shared.presets.recordings.%s}
                         """.formatted(ConfigUtil.quoteString(environment), ConfigUtil.quoteString(recording))),
-                        (level, message) -> { }).config().getConfig("pipeline.services.simulation-engine.options");
+                        (level, message) -> { }).config().getConfig("pipeline.services.simulation-engine.settings");
                 for (String value : List.of("samplingInterval", "accumulatedDeltaInterval", "snapshotInterval", "chunkInterval")) {
                     assertThat(engine.getInt(value))
                             .as("%s of the environment %s with the recording %s", value, environment, recording)
@@ -237,7 +237,7 @@ class ShippedConfigurationTest {
     void theSequenceOfShowStartsTheH2ProcessesBeforeThePipeline() {
         Config config = shippedConfig();
         List<String> sequence = config.getStringList(
-            "commandline.commands.node.options.commands.show.settings.shared.run.processes");
+            "commandline.commands.node.settings.commands.show.overrides.shared.run.processes");
 
         assertTheH2ProcessesStandBeforeThePipeline(sequence, config.getConfig("node.processes"), "the sequence of show");
     }

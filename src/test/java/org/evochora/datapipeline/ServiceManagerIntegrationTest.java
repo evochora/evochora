@@ -28,15 +28,15 @@ public class ServiceManagerIntegrationTest {
             resources {
               "message-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                options { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
               "consumer-dlq" {
                 className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
-                options {}
+                settings {}
               }
               "consumer-idempotency-tracker" {
                 className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
-                options {
+                settings {
                   maxKeys = 1000
                   initialCapacity = 1000
                 }
@@ -46,7 +46,7 @@ public class ServiceManagerIntegrationTest {
               producer {
                 className = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:message-queue" }
-                options { intervalMs = 10, maxMessages = 50 }
+                settings { intervalMs = 10, maxMessages = 50 }
               }
               consumer {
                 className = "org.evochora.datapipeline.services.DummyConsumerService"
@@ -55,7 +55,7 @@ public class ServiceManagerIntegrationTest {
                   idempotencyTracker = "tracker:consumer-idempotency-tracker"
                   dlq = "queue-out:consumer-dlq"
                 }
-                options { processingDelayMs = 5, maxMessages = 50 }
+                settings { processingDelayMs = 5, maxMessages = 50 }
               }
             }
         """);

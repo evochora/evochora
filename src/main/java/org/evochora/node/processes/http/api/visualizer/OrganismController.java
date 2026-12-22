@@ -70,7 +70,7 @@ public class OrganismController extends VisualizerBaseController {
      * Constructs a new OrganismController.
      *
      * @param registry The central service registry for accessing shared services.
-     * @param options  The HOCON configuration specific to this controller instance; its
+     * @param settings The HOCON configuration specific to this controller instance; its
      *                 {@code descent.attribution-arrays} (default 2) sets how many roots per run keep
      *                 their organism-to-line array, its {@code descent.keep-idle-minutes}
      *                 (default 10) after how many minutes without a request the ancestry of a
@@ -78,13 +78,13 @@ public class OrganismController extends VisualizerBaseController {
      * @throws com.typesafe.config.ConfigException.WrongType if one of the two is not a number
      * @throws IllegalArgumentException if one of the two is negative
      */
-    public OrganismController(final org.evochora.node.spi.ServiceRegistry registry, final Config options) {
-        super(registry, options);
-        final int attributionArrays = options.hasPath("descent.attribution-arrays")
-            ? options.getInt("descent.attribution-arrays")
+    public OrganismController(final org.evochora.node.spi.ServiceRegistry registry, final Config settings) {
+        super(registry, settings);
+        final int attributionArrays = settings.hasPath("descent.attribution-arrays")
+            ? settings.getInt("descent.attribution-arrays")
             : DEFAULT_ATTRIBUTION_ARRAYS;
-        final int keepIdleMinutes = options.hasPath("descent.keep-idle-minutes")
-            ? options.getInt("descent.keep-idle-minutes")
+        final int keepIdleMinutes = settings.hasPath("descent.keep-idle-minutes")
+            ? settings.getInt("descent.keep-idle-minutes")
             : DEFAULT_KEEP_IDLE_MINUTES;
         this.ancestryIndexes = new AncestryIndexes(databaseProvider, attributionArrays, keepIdleMinutes);
     }
@@ -178,7 +178,7 @@ public class OrganismController extends VisualizerBaseController {
         LOGGER.debug("Retrieving organisms for tick={} runId={} root={}", tickNumber, runId, rootParam);
 
         // Parse cache configuration (separate namespace "organisms")
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "organisms");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "organisms");
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             final String baseTag = "\"" + runId + "_" + tickNumber;
@@ -277,7 +277,7 @@ public class OrganismController extends VisualizerBaseController {
         LOGGER.debug("Retrieving organism details: tick={}, organismId={}, runId={}", tickNumber, organismId, runId);
 
         // Parse cache configuration (separate namespace "organismDetails")
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "organismDetails");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "organismDetails");
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             // ETag: "runId_tick_organismId"
@@ -375,7 +375,7 @@ public class OrganismController extends VisualizerBaseController {
 
         LOGGER.debug("Retrieving lineage mutations: organismId={}, runId={}", organismId, runId);
 
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "organismMutations");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "organismMutations");
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             // The organism is enough to identify the answer once indexing has finished: the events
@@ -506,7 +506,7 @@ public class OrganismController extends VisualizerBaseController {
         LOGGER.debug("Retrieving organism tick range: runId={}", runId);
         
         // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(options, "ticks");
+        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "ticks");
         
         // Query database for tick range (needed for ETag generation if useETag=true)
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {

@@ -114,7 +114,7 @@ class ForkEndToEndTest {
         Files.copy(sourceProgram, programFile, StandardCopyOption.REPLACE_EXISTING);
 
         storage = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(storageDir));
+            FileSystemStorageConfigs.settings(storageDir));
     }
 
     @Test
@@ -326,7 +326,7 @@ class ForkEndToEndTest {
                 thermodynamics {
                     default {
                         className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
-                        options {
+                        settings {
                             base-energy = 1
                             base-entropy = 1
                         }

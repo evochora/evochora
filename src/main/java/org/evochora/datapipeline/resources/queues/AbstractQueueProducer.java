@@ -43,7 +43,7 @@ public abstract class AbstractQueueProducer<T> extends AbstractResource
     private final SlidingWindowCounter throughputCounter;
 
     /**
-     * Creates the part every queue producer shares. The producer takes the name and the options of
+     * Creates the part every queue producer shares. The producer takes the name and the settings of
      * its queue.
      *
      * @param queue   the queue the producer writes to, which it tells when it is closed
@@ -52,7 +52,7 @@ public abstract class AbstractQueueProducer<T> extends AbstractResource
      *                                  is no positive whole number
      */
     protected AbstractQueueProducer(AbstractQueueResource<T> queue, ResourceContext context) {
-        super(queue.getResourceName(), queue.getOptions());
+        super(queue.getResourceName(), queue.getSettings());
         this.queue = queue;
         this.context = context;
         this.throughputCounter = new SlidingWindowCounter(queue.bindingWindowSeconds(context));

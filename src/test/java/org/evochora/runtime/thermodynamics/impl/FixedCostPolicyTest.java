@@ -38,7 +38,7 @@ class FixedCostPolicyTest {
     }
 
     @Test
-    void anUnknownOptionKeyIsRejected() {
+    void anUnknownSettingKeyIsRejected() {
         assertThatThrownBy(() -> policy("energy-cost = 2"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("energy-cost")

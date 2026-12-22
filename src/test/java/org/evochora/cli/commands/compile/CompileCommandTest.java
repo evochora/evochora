@@ -25,9 +25,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Smoke tests for the compile command.
  * Tests basic functionality: parsing, compilation of simple programs.
  * <p>
- * The command is built from options of the test, whose environment is 64 × 32 cells, bounded.
+ * The command is built from settings of the test, whose environment is 64 × 32 cells, bounded.
  * Every call that reaches the compilation names its environment with {@code -e}, except those that
- * test the default: without it the command lays the program out for the environment of its options.
+ * test the default: without it the command lays the program out for the environment of its
+ * settings.
  */
 @Tag("unit")
 public class CompileCommandTest {
@@ -40,9 +41,9 @@ public class CompileCommandTest {
         Instruction.init();
     }
 
-    /** The compile command, with the environment of these tests in its options. */
+    /** The compile command, with the environment of these tests in its settings. */
     private static CompileCommand command() {
-        return new CompileCommand(TestCommandContext.withOptions("compile",
+        return new CompileCommand(TestCommandContext.withSettings("compile",
             "environment { shape = [64, 32], topology = \"BOUND\" }"));
     }
 
@@ -134,7 +135,7 @@ public class CompileCommandTest {
     }
 
     /**
-     * Without {@code -e} the program is laid out for the environment of the command's options.
+     * Without {@code -e} the program is laid out for the environment of the command's settings.
      */
     @Test
     void withoutEnvTheEnvironmentOfTheNamedConfigurationHolds() throws Exception {
@@ -150,7 +151,7 @@ public class CompileCommandTest {
     }
 
     /**
-     * {@code -e} wins over the environment of the command's options.
+     * {@code -e} wins over the environment of the command's settings.
      */
     @Test
     void envWinsOverTheEnvironmentOfTheConfiguration() throws Exception {

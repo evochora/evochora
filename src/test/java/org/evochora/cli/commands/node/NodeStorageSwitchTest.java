@@ -15,8 +15,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The storage in which {@code node resume} and {@code node fork} look for a run is the one
- * {@code --storage} names, or else the one the option {@code storage} names. The storage of the
- * option holds no run, so each call ends at the lookup, before a node is built; a name the option
+ * {@code --storage} names, or else the one the setting {@code storage} names. The storage of the
+ * setting holds no run, so each call ends at the lookup, before a node is built; a name the setting
  * {@code resources} does not define is a wrong call. Only the entry of the storage is read: an entry
  * of {@code resources} that cannot be read at all never stops a call that does not name it.
  */
@@ -27,7 +27,7 @@ class NodeStorageSwitchTest {
     Path dir;
 
     @Test
-    void resumeWithoutStorageLooksInTheStorageOfTheOption() throws IOException {
+    void resumeWithoutStorageLooksInTheStorageOfTheSetting() throws IOException {
         CommandRun run = CommandRun.of(nodeCommand(), "resume");
 
         assertThat(run.exitCode()).isEqualTo(1);
@@ -35,7 +35,7 @@ class NodeStorageSwitchTest {
     }
 
     @Test
-    void forkWithoutStorageLooksInTheStorageOfTheOption() throws IOException {
+    void forkWithoutStorageLooksInTheStorageOfTheSetting() throws IOException {
         CommandRun run = CommandRun.of(nodeCommand(), "fork", "--from", "0", "--to", "10");
 
         assertThat(run.exitCode()).isEqualTo(1);
@@ -73,11 +73,11 @@ class NodeStorageSwitchTest {
      * storage that cannot be built and an entry that cannot be read.
      */
     private NodeCommand nodeCommand() throws IOException {
-        return new NodeCommand(TestCommandContext.withOptions("node", """
+        return new NodeCommand(TestCommandContext.withSettings("node", """
             resources {
-              node-test-storage { className = "%1$s", options = %2$s }
-              other-storage { className = "%1$s", options = %3$s }
-              unbuildable-storage { className = "org.evochora.NoSuchStorage", options {} }
+              node-test-storage { className = "%1$s", settings = %2$s }
+              other-storage { className = "%1$s", settings = %3$s }
+              unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
             }
             storage = "node-test-storage"
@@ -88,10 +88,10 @@ class NodeStorageSwitchTest {
             commands {}
             help-order = []
             """.formatted("org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
-                storageOptions("storage"), storageOptions("other"))));
+                storageSettings("storage"), storageSettings("other"))));
     }
 
-    private String storageOptions(String name) throws IOException {
+    private String storageSettings(String name) throws IOException {
         return FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve(name)));
     }
 }

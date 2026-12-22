@@ -46,11 +46,11 @@ class FileSystemStorageResourceTickFilterCompressionTest {
                 "codec", "zstd",
                 "level", 3
             )
-        )).withFallback(FileSystemStorageConfigs.options(tempDir.toAbsolutePath().resolve("compressed")));
+        )).withFallback(FileSystemStorageConfigs.settings(tempDir.toAbsolutePath().resolve("compressed")));
         storageCompressed = new FileSystemStorageResource("compressed-storage", configCompressed);
 
         // Storage without compression
-        Config configUncompressed = FileSystemStorageConfigs.options(tempDir.toAbsolutePath().resolve("uncompressed"));
+        Config configUncompressed = FileSystemStorageConfigs.settings(tempDir.toAbsolutePath().resolve("uncompressed"));
         storageUncompressed = new FileSystemStorageResource("uncompressed-storage", configUncompressed);
     }
 

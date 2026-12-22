@@ -65,7 +65,7 @@ class FileSystemStorageResourceTest {
 
     @BeforeEach
     void setUp() {
-        config = FileSystemStorageConfigs.options(tempDir.toAbsolutePath());
+        config = FileSystemStorageConfigs.settings(tempDir.toAbsolutePath());
         storage = new FileSystemStorageResource("test-storage", config);
     }
     
@@ -200,7 +200,7 @@ class FileSystemStorageResourceTest {
         Config varsConfig = ConfigFactory.parseMap(Map.of("java.io.tmpdir", javaTmpDir));
         Config config = ConfigFactory.parseString("root-directory = ${java.io.tmpdir}/evochora-test-sysprop")
             .resolveWith(varsConfig)
-            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+            .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -220,7 +220,7 @@ class FileSystemStorageResourceTest {
         Config varsConfig = ConfigFactory.parseMap(Map.of("TEST_EVOCHORA_DIR", testDirPath));
         Config config = ConfigFactory.parseString("root-directory = ${TEST_EVOCHORA_DIR}")
             .resolveWith(varsConfig)
-            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+            .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -242,7 +242,7 @@ class FileSystemStorageResourceTest {
         ));
         Config config = ConfigFactory.parseString("root-directory = ${java.io.tmpdir}/${test.project}/data")
             .resolveWith(varsConfig)
-            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+            .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -279,7 +279,7 @@ class FileSystemStorageResourceTest {
         Config varsConfig = ConfigFactory.parseMap(Map.of("test.relative", "relative/path"));
         Config config = ConfigFactory.parseString("root-directory = ${test.relative}/data")
             .resolveWith(varsConfig)
-            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+            .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
             new FileSystemStorageResource("test-storage", config);
@@ -291,7 +291,7 @@ class FileSystemStorageResourceTest {
     void testVariableExpansion_NoVariables() {
         // Test that paths without variables still work
         Path plainDir = tempDir.resolve("no-variables");
-        Config config = FileSystemStorageConfigs.options(plainDir.toAbsolutePath());
+        Config config = FileSystemStorageConfigs.settings(plainDir.toAbsolutePath());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -311,7 +311,7 @@ class FileSystemStorageResourceTest {
         Config varsConfig = ConfigFactory.parseMap(Map.of("java.io.tmpdir", javaTmpDir));
         Config config = ConfigFactory.parseString("root-directory = ${java.io.tmpdir}/evochora-test")
             .resolveWith(varsConfig)
-            .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+            .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -322,7 +322,7 @@ class FileSystemStorageResourceTest {
     @Test
     void testConstruction_CreatesNoDirectory() {
         Path missing = tempDir.resolve("never-written");
-        Config config = FileSystemStorageConfigs.options(missing.toAbsolutePath());
+        Config config = FileSystemStorageConfigs.settings(missing.toAbsolutePath());
 
         FileSystemStorageResource readOnly = new FileSystemStorageResource("test-storage", config);
         readOnly.getWrappedResource(new ResourceContext(
@@ -335,7 +335,7 @@ class FileSystemStorageResourceTest {
     @Test
     void testRequestingAWriter_CreatesTheDirectory() {
         Path missing = tempDir.resolve("written-later");
-        Config config = FileSystemStorageConfigs.options(missing.toAbsolutePath());
+        Config config = FileSystemStorageConfigs.settings(missing.toAbsolutePath());
 
         requestWriter(new FileSystemStorageResource("test-storage", config));
 
@@ -348,7 +348,7 @@ class FileSystemStorageResourceTest {
     void testBindingWindow_NotAPositiveWholeNumber_Throws(String window) {
         Path missing = tempDir.resolve("never-prepared");
         FileSystemStorageResource resource = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(missing.toAbsolutePath()));
+            FileSystemStorageConfigs.settings(missing.toAbsolutePath()));
 
         for (String usageType : List.of("storage-read", "storage-write")) {
             IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
@@ -1123,7 +1123,7 @@ class FileSystemStorageResourceTest {
         Path root = Files.createDirectory(tempDir.resolve("root"));
         Path drive = Files.createDirectory(tempDir.resolve("drive"));
         FileSystemStorageResource lost = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(root));
+            FileSystemStorageConfigs.settings(root));
         requestWriter(lost);
         lost.writeMetadata(createMetadata("test-sim"));
 
@@ -1150,7 +1150,7 @@ class FileSystemStorageResourceTest {
         Path root = Files.createDirectory(tempDir.resolve("root"));
         Path drive = Files.createDirectory(tempDir.resolve("drive"));
         FileSystemStorageResource lost = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(root)) {
+            FileSystemStorageConfigs.settings(root)) {
             @Override
             protected void finalizeStreamingWrite(String tempHandle, String finalPhysicalPath) throws IOException {
                 moveContent(root, drive);
@@ -1188,7 +1188,7 @@ class FileSystemStorageResourceTest {
 
         Path other = tempDir.resolve("other");
         FileSystemStorageResource unbound = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(other));
+            FileSystemStorageConfigs.settings(other));
         unbound.writeMetadata(createMetadata("test-sim"));
         assertFalse(unbound.identifier().isEmpty(), "Writing metadata should open the storage");
         assertTrue(Files.isDirectory(other.resolve("names")), "Opening creates every folder of the storage");

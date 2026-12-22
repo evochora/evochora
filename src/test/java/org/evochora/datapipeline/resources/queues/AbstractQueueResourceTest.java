@@ -28,9 +28,9 @@ import com.typesafe.config.ConfigFactory;
 @Tag("unit")
 class AbstractQueueResourceTest {
 
-    private static final Config OPTIONS = ConfigFactory.parseString("metrics-window-seconds = 30");
+    private static final Config SETTINGS = ConfigFactory.parseString("metrics-window-seconds = 30");
 
-    private final NullQueue<String> queue = new NullQueue<>("test-queue", OPTIONS);
+    private final NullQueue<String> queue = new NullQueue<>("test-queue", SETTINGS);
 
     @Test
     void aBindingWithoutAUsageTypeIsRefused() {
@@ -79,9 +79,9 @@ class AbstractQueueResourceTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void theMetricsWindowHasToBePositive(int seconds) {
-        Config options = ConfigFactory.parseString("metrics-window-seconds = " + seconds);
+        Config settings = ConfigFactory.parseString("metrics-window-seconds = " + seconds);
 
-        assertThatThrownBy(() -> new NullQueue<String>("test-queue", options))
+        assertThatThrownBy(() -> new NullQueue<String>("test-queue", settings))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("metrics-window-seconds must be positive for resource 'test-queue'.");
     }
@@ -128,7 +128,7 @@ class AbstractQueueResourceTest {
     /** A queue that hands out counting bindings; a binding for writing fails to release. */
     private static final class BindingQueue extends AbstractQueueResource<String> {
         BindingQueue() {
-            super("binding-queue", OPTIONS, 30);
+            super("binding-queue", SETTINGS, 30);
         }
 
         @Override

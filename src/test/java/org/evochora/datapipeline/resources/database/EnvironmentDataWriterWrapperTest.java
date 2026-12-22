@@ -45,7 +45,7 @@ class EnvironmentDataWriterWrapperTest {
             jdbcUrl = "jdbc:h2:mem:test-wrapper-%s"
             h2EnvironmentStrategy {
               className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
-              options { chunkDirectory = "%s/env-chunks" }
+              settings { chunkDirectory = "%s/env-chunks" }
             }
             """.formatted(UUID.randomUUID(), dbPath));
         

@@ -77,7 +77,7 @@ class SimulationControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         // Setup temporary storage for file operations
-        Config storageConfig = FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath());
+        Config storageConfig = FileSystemStorageConfigs.settings(tempStorageDir.toAbsolutePath());
         testStorage = new FileSystemStorageResource("test-storage", storageConfig);
 
         // Setup in-memory H2 database with unique name for parallel testing
@@ -89,7 +89,7 @@ class SimulationControllerIntegrationTest {
             "maxPoolSize = 10\n" +
             "h2EnvironmentStrategy {\n" +
             "  className = \"org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy\"\n" +
-            "  options { chunkDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "/env-chunks\", compression { enabled = true, codec = \"zstd\", level = 3 } }\n" +
+            "  settings { chunkDirectory = \"" + tempStorageDir.toAbsolutePath().toString().replace("\\", "/") + "/env-chunks\", compression { enabled = true, codec = \"zstd\", level = 3 } }\n" +
             "}\n"
         );
         testDatabase = new H2Database("test-db", dbConfig);

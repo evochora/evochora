@@ -211,9 +211,9 @@ public class ThermodynamicPolicyManager {
             Constructor<?> constructor = clazz.getConstructor();
             IThermodynamicPolicy policy = (IThermodynamicPolicy) constructor.newInstance();
 
-            // Initialize with options if present, otherwise empty config
-            com.typesafe.config.Config options = policyConfig.hasPath("options") ? policyConfig.getConfig("options") : com.typesafe.config.ConfigFactory.empty();
-            policy.initialize(options);
+            // Initialize with settings if present, otherwise empty config
+            com.typesafe.config.Config settings = policyConfig.hasPath("settings") ? policyConfig.getConfig("settings") : com.typesafe.config.ConfigFactory.empty();
+            policy.initialize(settings);
 
             return policy;
         } catch (Exception e) {

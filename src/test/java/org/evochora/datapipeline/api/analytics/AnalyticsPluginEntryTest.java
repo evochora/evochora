@@ -14,7 +14,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * The reader of the list of analytics plugins: it hands out each entry's class, metric id, options
+ * The reader of the list of analytics plugins: it hands out each entry's class, metric id, settings
  * and card, and refuses an entry without a key it requires, with a key it does not know, or with
  * the metric id of an earlier entry.
  */
@@ -26,16 +26,16 @@ class AnalyticsPluginEntryTest {
     }
 
     @Test
-    void anEntryHandsOutItsClassItsMetricIdItsOptionsAndItsCard() {
+    void anEntryHandsOutItsClassItsMetricIdItsSettingsAndItsCard() {
         List<AnalyticsPluginEntry> entries = AnalyticsPluginEntry.readAll(plugins("""
             [{ className = "org.example.Plugin", metric-id = "population",
-               options { analysis-interval = 4 }, card { group = "Population" } }]
+               settings { analysis-interval = 4 }, card { group = "Population" } }]
             """));
 
         assertThat(entries).singleElement().satisfies(entry -> {
             assertThat(entry.className()).isEqualTo("org.example.Plugin");
             assertThat(entry.metricId()).isEqualTo("population");
-            assertThat(entry.options().getInt("analysis-interval")).isEqualTo(4);
+            assertThat(entry.settings().getInt("analysis-interval")).isEqualTo(4);
             assertThat(entry.card())
                 .hasValueSatisfying(card -> assertThat(card.getString("group")).isEqualTo("Population"));
         });
@@ -44,29 +44,29 @@ class AnalyticsPluginEntryTest {
     @Test
     void anEntryWithoutACardHasNone() {
         List<AnalyticsPluginEntry> entries = AnalyticsPluginEntry.readAll(plugins("""
-            [{ className = "org.example.Plugin", metric-id = "genome_lineage", options { } }]
+            [{ className = "org.example.Plugin", metric-id = "genome_lineage", settings { } }]
             """));
 
         assertThat(entries).singleElement().satisfies(entry -> {
             assertThat(entry.card()).isEmpty();
-            assertThat(entry.options().isEmpty()).isTrue();
+            assertThat(entry.settings().isEmpty()).isTrue();
         });
     }
 
     @Test
     void theEntriesKeepTheOrderOfTheList() {
         List<AnalyticsPluginEntry> entries = AnalyticsPluginEntry.readAll(plugins("""
-            [{ className = "B", metric-id = "b", options { } }, { className = "A", metric-id = "a", options { } }]
+            [{ className = "B", metric-id = "b", settings { } }, { className = "A", metric-id = "a", settings { } }]
             """));
 
         assertThat(entries).extracting(AnalyticsPluginEntry::metricId).containsExactly("b", "a");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"className", "metric-id", "options"})
+    @ValueSource(strings = {"className", "metric-id", "settings"})
     void anEntryWithoutARequiredKeyIsRefused(String key) {
         Config entry = ConfigFactory.parseString("""
-            className = "org.example.Plugin", metric-id = "population", options { }
+            className = "org.example.Plugin", metric-id = "population", settings { }
             """).withoutPath("\"" + key + "\"");
 
         assertThatThrownBy(() -> AnalyticsPluginEntry.readAll(List.of(entry)))
@@ -77,20 +77,20 @@ class AnalyticsPluginEntryTest {
     @Test
     void anEntryWithAKeyItDoesNotKnowIsRefused() {
         assertThatThrownBy(() -> AnalyticsPluginEntry.readAll(plugins("""
-            [{ className = "org.example.Plugin", metric-id = "population", options { } },
-             { className = "org.example.Plugin", metricId = "vital_stats", metric-id = "vital_stats", options { } }]
+            [{ className = "org.example.Plugin", metric-id = "population", settings { } },
+             { className = "org.example.Plugin", metricId = "vital_stats", metric-id = "vital_stats", settings { } }]
             """)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Analytics plugin 1: unknown setting 'metricId'")
-            .hasMessageEndingWith("Known settings: card, className, metric-id, options");
+            .hasMessageEndingWith("Known settings: card, className, metric-id, settings");
     }
 
     @Test
     void twoEntriesWithOneMetricIdAreRefusedNamingBothAndTheId() {
         assertThatThrownBy(() -> AnalyticsPluginEntry.readAll(plugins("""
-            [{ className = "A", metric-id = "vital_stats", options { } },
-             { className = "B", metric-id = "population", options { } },
-             { className = "C", metric-id = "vital_stats", options { } }]
+            [{ className = "A", metric-id = "vital_stats", settings { } },
+             { className = "B", metric-id = "population", settings { } },
+             { className = "C", metric-id = "vital_stats", settings { } }]
             """)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Analytics plugins 0 (A) and 2 (C) share the metric id 'vital_stats'; every metric id is"

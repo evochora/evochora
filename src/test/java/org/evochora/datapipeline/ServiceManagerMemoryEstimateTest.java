@@ -39,7 +39,7 @@ class ServiceManagerMemoryEstimateTest {
 
     private ServiceManager manager;
 
-    /** A resource that only estimates: the size and the category come from its options. */
+    /** A resource that only estimates: the size and the category come from its settings. */
     public static class EstimatingResource implements IResource, IMemoryEstimatable {
         private final String name;
         private final long bytes;
@@ -49,12 +49,12 @@ class ServiceManagerMemoryEstimateTest {
          * Creates the resource as the service manager does.
          *
          * @param name    The name of the resource
-         * @param options {@code bytes} and {@code category} of the estimate
+         * @param settings {@code bytes} and {@code category} of the estimate
          */
-        public EstimatingResource(String name, Config options) {
+        public EstimatingResource(String name, Config settings) {
             this.name = name;
-            this.bytes = options.getLong("bytes");
-            this.category = MemoryEstimate.Category.valueOf(options.getString("category"));
+            this.bytes = settings.getLong("bytes");
+            this.category = MemoryEstimate.Category.valueOf(settings.getString("category"));
         }
 
         @Override
@@ -80,11 +80,11 @@ class ServiceManagerMemoryEstimateTest {
          * Creates the service as the service manager does.
          *
          * @param name      The name of the service
-         * @param options   Not read
+         * @param settings  Not read
          * @param resources Not used
          */
-        public SimulationSource(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        public SimulationSource(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override
@@ -123,7 +123,7 @@ class ServiceManagerMemoryEstimateTest {
             resources {
               "test-queue" {
                 className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                options { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
               %s
             }
@@ -131,17 +131,17 @@ class ServiceManagerMemoryEstimateTest {
               producer {
                 className = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue" }
-                options { intervalMs = 60000, maxMessages = -1 }
+                settings { intervalMs = 60000, maxMessages = -1 }
               }
               simulation {
                 className = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
-                options {}
+                settings {}
                 resources {}
               }
               "simulation-engine" {
                 className = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {}
-                options {
+                settings {
                   environment { shape = [32, 32] }
                   memory-estimate {
                       organism-density-factor = 0.0001
@@ -162,7 +162,7 @@ class ServiceManagerMemoryEstimateTest {
 
     private static String estimating(String name, long bytes, MemoryEstimate.Category category) {
         return "\"" + name + "\" { className = \"" + EstimatingResource.class.getName()
-            + "\", options { bytes = " + bytes + ", category = " + category.name() + " } }";
+            + "\", settings { bytes = " + bytes + ", category = " + category.name() + " } }";
     }
 
     @AfterEach

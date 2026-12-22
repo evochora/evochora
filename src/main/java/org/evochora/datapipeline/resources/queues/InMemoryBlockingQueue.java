@@ -48,20 +48,20 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
      * Constructs an InMemoryBlockingQueue with the specified name and configuration.
      *
      * @param name    The name of the resource.
-     * @param options the resource's options, as {@link InMemoryBlockingQueueOptions} reads them
-     * @throws IllegalArgumentException if an option is missing or out of its range
-     * @throws com.typesafe.config.ConfigException.WrongType if an option has the wrong type
+     * @param settings the resource's settings, as {@link InMemoryBlockingQueueSettings} reads them
+     * @throws IllegalArgumentException if a setting is missing or out of its range
+     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
-    public InMemoryBlockingQueue(String name, Config options) {
-        this(name, options, InMemoryBlockingQueueOptions.fromConfig(name, options));
+    public InMemoryBlockingQueue(String name, Config settings) {
+        this(name, settings, InMemoryBlockingQueueSettings.fromConfig(name, settings));
     }
 
-    private InMemoryBlockingQueue(String name, Config options, InMemoryBlockingQueueOptions queueOptions) {
-        super(name, options, queueOptions.metricsWindowSeconds());
-        this.capacity = queueOptions.capacity();
-        this.coalescingDelayMs = queueOptions.coalescingDelayMs();
-        this.disableTimestamps = queueOptions.disableTimestamps();
-        this.estimatedBytesPerItem = queueOptions.estimatedBytesPerItem();
+    private InMemoryBlockingQueue(String name, Config settings, InMemoryBlockingQueueSettings queueSettings) {
+        super(name, settings, queueSettings.metricsWindowSeconds());
+        this.capacity = queueSettings.capacity();
+        this.coalescingDelayMs = queueSettings.coalescingDelayMs();
+        this.disableTimestamps = queueSettings.disableTimestamps();
+        this.estimatedBytesPerItem = queueSettings.estimatedBytesPerItem();
         this.queue = new ArrayBlockingQueue<>(capacity);
     }
 

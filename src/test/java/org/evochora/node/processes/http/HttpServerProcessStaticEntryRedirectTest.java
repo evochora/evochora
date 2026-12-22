@@ -44,11 +44,11 @@ class HttpServerProcessStaticEntryRedirectTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        final Config options = ConfigFactory.parseString(
+        final Config settings = ConfigFactory.parseString(
             "network { host = \"127.0.0.1\", port = " + port + " }\n"
             + "routes { app { \"$static\" = \"org/evochora/node/processes/http/static-entry\" } }");
         process = new HttpServerProcess("http-test",
-            Map.of("serviceManager", mock(ServiceManager.class)), options);
+            Map.of("serviceManager", mock(ServiceManager.class)), settings);
         process.start();
     }
 

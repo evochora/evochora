@@ -18,12 +18,12 @@ import java.util.Map;
  * <p>This wrapper ensures that ServiceManager is properly started and stopped as part of
  * the Node's process lifecycle, fixing the issue where services were not shut down gracefully.</p>
  *
- * <p>Configuration structure (placed under node.processes.pipeline): its options are the block
+ * <p>Configuration structure (placed under node.processes.pipeline): its settings are the block
  * {@code pipeline}, handed to the {@link ServiceManager} as they are.</p>
  * <pre>
  * pipeline {
  *   className = "org.evochora.node.processes.pipeline.ServiceManagerProcess"
- *   options = ${pipeline}
+ *   settings = ${pipeline}
  * }
  * </pre>
  */
@@ -42,15 +42,16 @@ public class ServiceManagerProcess extends AbstractProcess implements IServicePr
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param options The block {@code pipeline}: {@code startup}, {@code resources} and {@code services}.
+     * @param settings The block {@code pipeline}: {@code startup}, {@code resources} and
+     *                 {@code services}.
      * @throws ProcessStartException if the pipeline cannot start for a known cause; the message says
      *                               what cannot be read, built or started
      */
-    public ServiceManagerProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
-        super(processName, dependencies, options);
+    public ServiceManagerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
+        super(processName, dependencies, settings);
 
         try {
-            this.serviceManager = new ServiceManager(options);
+            this.serviceManager = new ServiceManager(settings);
         } catch (final PipelineStartException e) {
             throw new ProcessStartException(e.getMessage(), e);
         }

@@ -75,7 +75,7 @@ class ResumeRecordingNeutralityTest {
         programFile = RecordingHarness.writeProgram(tempDir);
         Path storageDir = Files.createDirectories(tempDir.resolve("storage"));
         storage = new FileSystemStorageResource("resume-storage",
-                FileSystemStorageConfigs.options(storageDir));
+                FileSystemStorageConfigs.settings(storageDir));
     }
 
     /**

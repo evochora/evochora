@@ -10,7 +10,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
 /**
- * A command of the tests of the command line. Its one option is {@code greeting}, which it writes
+ * A command of the tests of the command line. Its one setting is {@code greeting}, which it writes
  * when it is carried out; with {@code --override} it writes the greeting once more, as the
  * configuration with that HOCON laid over it holds it.
  */
@@ -29,14 +29,14 @@ public class ProbeCommand extends AbstractCommand<String> {
      * @param context the context of the command
      */
     public ProbeCommand(ICommandContext context) {
-        super(context, (owner, options) -> new ConfigReader(owner, options, KEYS).requiredString(GREETING));
+        super(context, (owner, settings) -> new ConfigReader(owner, settings, KEYS).requiredString(GREETING));
     }
 
     @Override
     public Integer call() {
-        out().println("greeting=" + options());
+        out().println("greeting=" + settings());
         if (override != null) {
-            out().println("greeting=" + optionsWith(ConfigFactory.parseString(override)));
+            out().println("greeting=" + settingsWith(ConfigFactory.parseString(override)));
         }
         return 0;
     }

@@ -23,7 +23,7 @@ import org.evochora.runtime.model.Organism;
  * </p>
  * <p>
  * Implementations must provide a constructor with signature:
- * {@code (IRandomProvider rng, com.typesafe.config.Config options)}
+ * {@code (IRandomProvider rng, com.typesafe.config.Config settings)}
  * </p>
  *
  * @see IDeathHandler

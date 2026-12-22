@@ -58,9 +58,9 @@ class EmbeddedBrokerProcessTest {
     @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
 
     void shouldStartTheBroker() {
-        Config options = brokerOptions(0, "broker", false);
+        Config settings = brokerSettings(0, "broker", false);
 
-        EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), options);
+        EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), settings);
 
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
 
@@ -73,44 +73,47 @@ class EmbeddedBrokerProcessTest {
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
     }
 
-    /** Whether a broker process runs is said by the startup sequence of the node, not by an option. */
+    /** Whether a broker process runs is said by the startup sequence of the node, not by a setting. */
     @Test
-    @DisplayName("Should reject the option enabled, which the broker does not know")
-    void shouldRejectTheOptionEnabled() {
-        Config options = ConfigFactory.parseString("enabled = false").withFallback(brokerOptions(0, "broker", false));
+    @DisplayName("Should reject the setting enabled, which the broker does not know")
+    void shouldRejectTheSettingEnabled() {
+        Config settings = ConfigFactory.parseString("enabled = false").withFallback(brokerSettings(0, "broker", false));
 
-        assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker-disabled", Map.of(), options))
+        assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker-disabled", Map.of(), settings))
             .isInstanceOf(ProcessStartException.class)
             .hasMessageStartingWith("process 'test-broker-disabled': unknown setting 'enabled'");
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
     }
 
-    /** A fault of the broker's options ends the start when the process is built, naming the process and the setting. */
+    /**
+     * A fault of the broker's settings ends the start when the process is built, naming the process
+     * and the setting.
+     */
     @Test
-    @DisplayName("Should reject options that lack a setting of the broker")
-    void shouldRejectOptionsThatLackASetting() {
+    @DisplayName("Should reject settings that lack a setting of the broker")
+    void shouldRejectSettingsThatLackASetting() {
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), ConfigFactory.empty()))
             .isInstanceOf(ProcessStartException.class)
             .hasMessage("process 'test-broker': setting 'server-id' is missing");
     }
 
     @Test
-    @DisplayName("Should reject an option of the broker that has the wrong type")
-    void shouldRejectAnOptionOfTheWrongType() {
-        Config options = ConfigFactory.parseString("server-id = first").withFallback(brokerOptions(0, "broker", false));
+    @DisplayName("Should reject a setting of the broker that has the wrong type")
+    void shouldRejectAnSettingOfTheWrongType() {
+        Config settings = ConfigFactory.parseString("server-id = first").withFallback(brokerSettings(0, "broker", false));
 
-        assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), options))
+        assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), settings))
             .isInstanceOf(ProcessStartException.class)
             .hasMessageStartingWith("process 'test-broker': ")
             .hasMessageContaining("server-id");
     }
 
     @Test
-    @DisplayName("Should reject options of the broker that do not fit together, naming the process")
-    void shouldRejectOptionsThatDoNotFitTogether() {
-        Config options = ConfigFactory.parseString("force-writes-to-disk = false").withFallback(brokerOptions(0, "broker", true));
+    @DisplayName("Should reject settings of the broker that do not fit together, naming the process")
+    void shouldRejectSettingsThatDoNotFitTogether() {
+        Config settings = ConfigFactory.parseString("force-writes-to-disk = false").withFallback(brokerSettings(0, "broker", true));
 
-        assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), options))
+        assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), settings))
             .isInstanceOf(ProcessStartException.class)
             .hasMessageStartingWith("process 'test-broker': journal-retention.enabled=true requires force-writes-to-disk=true");
     }
@@ -119,7 +122,7 @@ class EmbeddedBrokerProcessTest {
     @DisplayName("Should handle stop when broker not started")
     void shouldHandleStopWhenNotStarted() {
         EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker-noop", Map.of(),
-            brokerOptions(0, "broker", false));
+            brokerSettings(0, "broker", false));
 
         process.stop(); // Should not throw
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
@@ -127,17 +130,17 @@ class EmbeddedBrokerProcessTest {
 
     /**
      * A broker whose data directory another broker holds, as the broker of a second node on the
-     * same data would, waits as long as its options say and then ends the start of the node with a
+     * same data would, waits as long as its settings say and then ends the start of the node with a
      * message that names the process and the directory; nothing of it keeps running.
      */
     @Test
     @DisplayName("Should end the start when another broker holds the data directory")
     @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
     void shouldEndTheStartWhenAnotherBrokerHoldsTheDataDirectory() {
-        EmbeddedBrokerProcess holder = new EmbeddedBrokerProcess("first-node-broker", Map.of(), brokerOptions(0, "shared", false));
+        EmbeddedBrokerProcess holder = new EmbeddedBrokerProcess("first-node-broker", Map.of(), brokerSettings(0, "shared", false));
         holder.start();
         Config sameDirectory = ConfigFactory.parseString("data-directory-lock-timeout-ms = 100")
-            .withFallback(brokerOptions(1, "shared", false));
+            .withFallback(brokerSettings(1, "shared", false));
         EmbeddedBrokerProcess second = new EmbeddedBrokerProcess("second-node-broker", Map.of(), sameDirectory);
 
         String dataDirectory = testDir.getAbsolutePath().replace("\\", "/") + "/shared";
@@ -155,8 +158,8 @@ class EmbeddedBrokerProcessTest {
     @AllowLog(level = LogLevel.ERROR, loggerPattern = "io\\.netty\\.util\\.ResourceLeakDetector")
 
     void shouldRunTwoBrokersIndependently() {
-        Config topicBrokerConfig = brokerOptions(0, "topic", true);
-        Config queueBrokerConfig = brokerOptions(1, "queue", false);
+        Config topicBrokerConfig = brokerSettings(0, "topic", true);
+        Config queueBrokerConfig = brokerSettings(1, "queue", false);
 
         EmbeddedBrokerProcess topicBroker = new EmbeddedBrokerProcess("topic-broker", Map.of(), topicBrokerConfig);
         EmbeddedBrokerProcess queueBroker = new EmbeddedBrokerProcess("queue-broker", Map.of(), queueBrokerConfig);
@@ -185,7 +188,7 @@ class EmbeddedBrokerProcessTest {
     @Test
     @DisplayName("A broker accepts only connections that log in as its user")
     void aBrokerAcceptsOnlyConnectionsThatLogInAsItsUser() throws Exception {
-        new EmbeddedBrokerProcess("test-broker", Map.of(), brokerOptions(0, "broker", false)).start();
+        new EmbeddedBrokerProcess("test-broker", Map.of(), brokerSettings(0, "broker", false)).start();
 
         try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0")) {
             assertThatThrownBy(factory::createConnection).isInstanceOf(JMSSecurityException.class);
@@ -206,7 +209,7 @@ class EmbeddedBrokerProcessTest {
     @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis\\.utils\\.actors\\.OrderedExecutor",
         messagePattern = ".*PostOffice\\.getBinding.*\"this\\.postOffice\" is null.*")
     void shouldNeverGiveAMessageUp() throws Exception {
-        EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), brokerOptions(0, "broker", false));
+        EmbeddedBrokerProcess process = new EmbeddedBrokerProcess("test-broker", Map.of(), brokerSettings(0, "broker", false));
         process.start();
 
         try (ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("vm://0");
@@ -231,16 +234,16 @@ class EmbeddedBrokerProcessTest {
     }
 
     /**
-     * The complete options of a persistent broker whose files lie in a directory below the test
+     * The complete settings of a persistent broker whose files lie in a directory below the test
      * directory.
      *
      * @param serverId the InVM server-ID of the broker
      * @param directory the name of the broker's directory below the test directory
      * @param journalRetention whether the broker keeps its messages for replay, and with that
      *                         whether it forces its writes to disk
-     * @return the options block of the broker process
+     * @return the settings block of the broker process
      */
-    private Config brokerOptions(int serverId, String directory, boolean journalRetention) {
+    private Config brokerSettings(int serverId, String directory, boolean journalRetention) {
         String dataDirectory = testDir.getAbsolutePath().replace("\\", "/") + "/" + directory;
         return ConfigFactory.parseString("""
             server-id = %d

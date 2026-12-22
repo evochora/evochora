@@ -24,7 +24,7 @@ import com.typesafe.config.Config;
  * optional idempotency guarantees and dead letter queue support.
  * It serves as a test service and a reference implementation for production-ready message processing.
  *
- * <h2>Configuration Options:</h2>
+ * <h2>Configuration Settings:</h2>
  * <ul>
  *   <li><b>processingDelayMs</b>: Artificial delay per message in milliseconds (default: 0).</li>
  *   <li><b>logReceivedMessages</b>: Whether to log received messages at DEBUG level (default: false).</li>
@@ -70,7 +70,7 @@ public class DummyConsumerService<T> extends AbstractService {
      * retries is lost and only reported through a warning and a recorded operational error.
      *
      * @param name      The name of the service instance.
-     * @param options   The configuration for this service; the supported keys and their defaults
+     * @param settings  The configuration for this service; the supported keys and their defaults
      *                  are listed in the class documentation.
      * @param resources A map of resource ports to lists of resources; the {@code input} port is
      *                  required, {@code idempotencyTracker} and {@code dlq} are optional.
@@ -78,13 +78,13 @@ public class DummyConsumerService<T> extends AbstractService {
      *                               ports carries more than one resource or a resource of the
      *                               wrong type.
      */
-    public DummyConsumerService(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
-        this.processingDelayMs = options.hasPath("processingDelayMs") ? options.getLong("processingDelayMs") : 0L;
-        this.logReceivedMessages = options.hasPath("logReceivedMessages") && options.getBoolean("logReceivedMessages");
-        this.maxMessages = options.hasPath("maxMessages") ? options.getLong("maxMessages") : -1L;
-        this.metricsWindowSeconds = options.hasPath("metricsWindowSeconds") ? options.getInt("metricsWindowSeconds") : 30;
-        this.maxRetries = options.hasPath("maxRetries") ? options.getInt("maxRetries") : 3;
+    public DummyConsumerService(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
+        this.processingDelayMs = settings.hasPath("processingDelayMs") ? settings.getLong("processingDelayMs") : 0L;
+        this.logReceivedMessages = settings.hasPath("logReceivedMessages") && settings.getBoolean("logReceivedMessages");
+        this.maxMessages = settings.hasPath("maxMessages") ? settings.getLong("maxMessages") : -1L;
+        this.metricsWindowSeconds = settings.hasPath("metricsWindowSeconds") ? settings.getInt("metricsWindowSeconds") : 30;
+        this.maxRetries = settings.hasPath("maxRetries") ? settings.getInt("maxRetries") : 3;
         this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
 
         // Get required resources

@@ -73,14 +73,14 @@ public class H2Database extends AbstractDatabaseResource
      * eagerly, so a missing directory, a database file already locked by another process, or wrong
      * credentials fail construction with a message naming the cause rather than surfacing at the
      * first query. The size of H2's page cache is set from {@code cacheSizeMb}, as
-     * {@link H2ConnectionPool#open} describes it; without that option the page cache is left as it
+     * {@link H2ConnectionPool#open} describes it; without that setting the page cache is left as it
      * is. The organism storage strategy is loaded here; the environment strategy only when
      * {@code h2EnvironmentStrategy} is configured, and lazily on first use otherwise.
      *
      * @param name    resource name from the configuration; also used as the connection pool name in
      *                log output
-     * @param options resource configuration; read here are {@code jdbcUrl} (required, must not name
-     *                {@code CACHE_SIZE}), {@code username} (default {@code sa}),
+     * @param settings resource configuration; read here are {@code jdbcUrl} (required, must not
+     *                name {@code CACHE_SIZE}), {@code username} (default {@code sa}),
      *                {@code password} (default empty), {@code maxPoolSize} (default 10),
      *                {@code minIdle} (default 2), {@code cacheSizeMb} (optional),
      *                {@code metricsWindowSeconds} (default 30),
@@ -91,43 +91,43 @@ public class H2Database extends AbstractDatabaseResource
      * @throws RuntimeException if the database cannot be reached or the connection pool cannot be
      *                          created
      */
-    public H2Database(String name, Config options) {
-        super(name, options);
+    public H2Database(String name, Config settings) {
+        super(name, settings);
 
-        final String jdbcUrl = getJdbcUrl(options);
-        final String username = options.hasPath("username") ? options.getString("username") : "sa";
-        final String password = options.hasPath("password") ? options.getString("password") : "";
-        final int maxPoolSize = options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10;
-        final int minIdle = options.hasPath("minIdle") ? options.getInt("minIdle") : 2;
-        final OptionalInt cacheSizeMb = options.hasPath("cacheSizeMb")
-            ? OptionalInt.of(options.getInt("cacheSizeMb"))
+        final String jdbcUrl = getJdbcUrl(settings);
+        final String username = settings.hasPath("username") ? settings.getString("username") : "sa";
+        final String password = settings.hasPath("password") ? settings.getString("password") : "";
+        final int maxPoolSize = settings.hasPath("maxPoolSize") ? settings.getInt("maxPoolSize") : 10;
+        final int minIdle = settings.hasPath("minIdle") ? settings.getInt("minIdle") : 2;
+        final OptionalInt cacheSizeMb = settings.hasPath("cacheSizeMb")
+            ? OptionalInt.of(settings.getInt("cacheSizeMb"))
             : OptionalInt.empty();
 
         // Configuration: metricsWindowSeconds (default: 30)
-        int metricsWindowSeconds = options.hasPath("metricsWindowSeconds")
-            ? options.getInt("metricsWindowSeconds")
+        int metricsWindowSeconds = settings.hasPath("metricsWindowSeconds")
+            ? settings.getInt("metricsWindowSeconds")
             : 30;
         
         this.diskWritesCounter = new SlidingWindowCounter(metricsWindowSeconds);
 
         // Configuration: readerConnectionWarningThresholdMs (default: 30000)
-        this.readerConnectionWarningThresholdMs = options.hasPath("readerConnectionWarningThresholdMs")
-            ? options.getLong("readerConnectionWarningThresholdMs")
+        this.readerConnectionWarningThresholdMs = settings.hasPath("readerConnectionWarningThresholdMs")
+            ? settings.getLong("readerConnectionWarningThresholdMs")
             : 30_000L;
 
         // Load organism storage strategy via reflection
-        this.orgStorageStrategy = loadOrganismStorageStrategy(options);
+        this.orgStorageStrategy = loadOrganismStorageStrategy(settings);
 
         // Load environment storage strategy eagerly when explicitly configured
-        // (validates className/options immediately), lazy when absent (default strategy
+        // (validates className/settings immediately), lazy when absent (default strategy
         // requires chunkDirectory which may not be available in all contexts)
-        if (options.hasPath("h2EnvironmentStrategy")) {
-            this.envStorageStrategy = loadEnvironmentStorageStrategy(options);
+        if (settings.hasPath("h2EnvironmentStrategy")) {
+            this.envStorageStrategy = loadEnvironmentStorageStrategy(settings);
         }
 
         // Initialize metadata cache
-        this.maxCacheSize = options.hasPath("metadataCacheSize") 
-            ? options.getInt("metadataCacheSize") 
+        this.maxCacheSize = settings.hasPath("metadataCacheSize") 
+            ? settings.getInt("metadataCacheSize") 
             : 100;
         this.metadataCache = Collections.synchronizedMap(
             new LinkedHashMap<String, SimulationMetadata>(maxCacheSize, 0.75f, true) {
@@ -150,7 +150,7 @@ public class H2Database extends AbstractDatabaseResource
      * <pre>
      * h2EnvironmentStrategy {
      *   className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
-     *   options {
+     *   settings {
      *     compression {
      *       codec = "zstd"
      *       level = 3
@@ -159,22 +159,22 @@ public class H2Database extends AbstractDatabaseResource
      * }
      * </pre>
      * 
-     * @param options Database configuration
+     * @param settings Database configuration
      * @return Loaded strategy instance
      */
-    private IH2EnvStorageStrategy loadEnvironmentStorageStrategy(Config options) {
-        Config strategyConfig = options.getConfig("h2EnvironmentStrategy");
+    private IH2EnvStorageStrategy loadEnvironmentStorageStrategy(Config settings) {
+        Config strategyConfig = settings.getConfig("h2EnvironmentStrategy");
         String strategyClassName = strategyConfig.getString("className");
 
-        // Extract options for strategy (defaults to empty config if missing)
-        Config strategyOptions = strategyConfig.hasPath("options")
-            ? strategyConfig.getConfig("options")
+        // Extract settings for strategy (defaults to empty config if missing)
+        Config strategySettings = strategyConfig.hasPath("settings")
+            ? strategyConfig.getConfig("settings")
             : ConfigFactory.empty();
 
-        IH2EnvStorageStrategy strategy = createStorageStrategy(strategyClassName, strategyOptions);
-        log.debug("Loaded environment storage strategy: {} with options: {}",
-                 strategyClassName, strategyOptions.hasPath("compression.codec")
-                     ? strategyOptions.getString("compression.codec")
+        IH2EnvStorageStrategy strategy = createStorageStrategy(strategyClassName, strategySettings);
+        log.debug("Loaded environment storage strategy: {} with settings: {}",
+                 strategyClassName, strategySettings.hasPath("compression.codec")
+                     ? strategySettings.getString("compression.codec")
                      : "none");
         return strategy;
     }
@@ -206,7 +206,7 @@ public class H2Database extends AbstractDatabaseResource
      * <pre>
      * h2OrganismStrategy {
      *   className = "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy"
-     *   options {
+     *   settings {
      *     compression {
      *       codec = "zstd"
      *       level = 3
@@ -215,23 +215,23 @@ public class H2Database extends AbstractDatabaseResource
      * }
      * </pre>
      * 
-     * @param options Database configuration
+     * @param settings Database configuration
      * @return Loaded strategy instance
      */
-    private IH2OrgStorageStrategy loadOrganismStorageStrategy(Config options) {
-        if (options.hasPath("h2OrganismStrategy")) {
-            Config strategyConfig = options.getConfig("h2OrganismStrategy");
+    private IH2OrgStorageStrategy loadOrganismStorageStrategy(Config settings) {
+        if (settings.hasPath("h2OrganismStrategy")) {
+            Config strategyConfig = settings.getConfig("h2OrganismStrategy");
             String strategyClassName = strategyConfig.getString("className");
             
-            // Extract options for strategy (defaults to empty config if missing)
-            Config strategyOptions = strategyConfig.hasPath("options")
-                ? strategyConfig.getConfig("options")
+            // Extract settings for strategy (defaults to empty config if missing)
+            Config strategySettings = strategyConfig.hasPath("settings")
+                ? strategyConfig.getConfig("settings")
                 : ConfigFactory.empty();
             
-            IH2OrgStorageStrategy strategy = createOrgStorageStrategy(strategyClassName, strategyOptions);
-            log.debug("Loaded organism storage strategy: {} with options: {}", 
-                     strategyClassName, strategyOptions.hasPath("compression.codec") 
-                         ? strategyOptions.getString("compression.codec") 
+            IH2OrgStorageStrategy strategy = createOrgStorageStrategy(strategyClassName, strategySettings);
+            log.debug("Loaded organism storage strategy: {} with settings: {}", 
+                     strategyClassName, strategySettings.hasPath("compression.codec") 
+                         ? strategySettings.getString("compression.codec") 
                          : "none");
             return strategy;
         } else {
@@ -312,11 +312,11 @@ public class H2Database extends AbstractDatabaseResource
         }
     }
 
-    private String getJdbcUrl(Config options) {
-        if (!options.hasPath("jdbcUrl")) {
+    private String getJdbcUrl(Config settings) {
+        if (!settings.hasPath("jdbcUrl")) {
             throw new IllegalArgumentException("'jdbcUrl' must be configured for H2Database.");
         }
-        return options.getString("jdbcUrl");
+        return settings.getString("jdbcUrl");
     }
 
     @Override

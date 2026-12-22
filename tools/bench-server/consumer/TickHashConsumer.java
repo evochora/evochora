@@ -31,7 +31,7 @@ import com.typesafe.config.Config;
  * tick, which makes this the work a run performed, independent of how its population grew.
  * Wall time divided by {@code orgticks} compares two runs whose populations differ.</p>
  *
- * <p>When the optional {@code dumpDir} option is set, the normalized bytes of every
+ * <p>When the optional {@code dumpDir} setting is set, the normalized bytes of every
  * chunk (run id and capture times cleared) are additionally written to that directory
  * as one file per chunk, named {@code chunk_<seq>_<lastTick>.pb}. Two runs can then
  * be compared file by file to locate the first divergent chunk and decode it.</p>
@@ -52,11 +52,11 @@ public final class TickHashConsumer extends AbstractService {
     private boolean accountingWarned = false;
 
     @SuppressWarnings("unchecked")
-    public TickHashConsumer(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public TickHashConsumer(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.input = (IInputQueueResource<TickDataChunk>) getRequiredResource("input", IInputQueueResource.class);
-        if (options.hasPath("dumpDir")) {
-            this.dumpDir = Path.of(options.getString("dumpDir"));
+        if (settings.hasPath("dumpDir")) {
+            this.dumpDir = Path.of(settings.getString("dumpDir"));
             try {
                 Files.createDirectories(this.dumpDir);
             } catch (IOException e) {

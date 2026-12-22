@@ -74,7 +74,7 @@ class H2DatabaseEnvIntegrationTest {
             jdbcUrl = "jdbc:h2:mem:test-custom-strategy-%s"
             h2EnvironmentStrategy {
                 className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
-                options {
+                settings {
                     chunkDirectory = "%s/env-chunks"
                     compression {
                         codec = "zstd"

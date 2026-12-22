@@ -60,8 +60,8 @@ class AbstractIndexerTest {
     private static class TestIndexer<T extends Message, ACK> extends AbstractIndexer<T, ACK> {
         private String indexedRunId = null;
 
-        protected TestIndexer(String name, Config options, Map<String, List<IResource>> resources) {
-            super(name, options, resources);
+        protected TestIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
         }
 
         @Override
@@ -214,8 +214,8 @@ class AbstractIndexerTest {
 
     /** An indexer whose indexing waits without checking for a stop, as waiting for metadata does. */
     private static class WaitingIndexer extends AbstractIndexer<MetadataInfo, Object> {
-        WaitingIndexer(Config options, Map<String, List<IResource>> resources) {
-            super("waiting", options, resources);
+        WaitingIndexer(Config settings, Map<String, List<IResource>> resources) {
+            super("waiting", settings, resources);
         }
 
         @Override

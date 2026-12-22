@@ -90,7 +90,7 @@ class RunLookupTest {
         static volatile int runs;
 
         @Override
-        public void initialize(Config options) {
+        public void initialize(Config settings) {
             runs++;
         }
     }
@@ -98,7 +98,7 @@ class RunLookupTest {
     /** An initializer that fails when it runs. */
     public static class FailingInitializer implements IResourceInitializer {
         @Override
-        public void initialize(Config options) {
+        public void initialize(Config settings) {
             throw new IllegalStateException("test-induced initializer failure");
         }
     }
@@ -122,7 +122,7 @@ class RunLookupTest {
     /** The definition of {@link #storage()} with an initializer of the given class. */
     private ResourceDefinition storageWithInitializer(final Class<? extends IResourceInitializer> initializer) {
         ResourceDefinition storage = storage();
-        return new ResourceDefinition(storage.name(), storage.className(), storage.options(),
+        return new ResourceDefinition(storage.name(), storage.className(), storage.settings(),
             Optional.of(new ResourceDefinition.Initializer(initializer.getName(), ConfigFactory.empty())));
     }
 
@@ -134,7 +134,7 @@ class RunLookupTest {
      */
     private ResourceDefinition storage() {
         return new ResourceDefinition("tick-storage", FileSystemStorageResource.class.getName(),
-            FileSystemStorageConfigs.options(storageDir.toAbsolutePath()),
+            FileSystemStorageConfigs.settings(storageDir.toAbsolutePath()),
             Optional.empty());
     }
 
@@ -147,7 +147,7 @@ class RunLookupTest {
     private void writeMetadata(final String runId) throws IOException {
         Files.createDirectories(storageDir);
         FileSystemStorageResource storage = new FileSystemStorageResource("tick-storage",
-            FileSystemStorageConfigs.options(storageDir.toAbsolutePath()));
+            FileSystemStorageConfigs.settings(storageDir.toAbsolutePath()));
         storage.writeMetadata(SimulationMetadata.newBuilder().setSimulationRunId(runId).build());
     }
 }

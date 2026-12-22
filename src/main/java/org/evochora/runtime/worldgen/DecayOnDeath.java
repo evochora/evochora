@@ -18,7 +18,7 @@ import org.evochora.runtime.spi.IRandomProvider;
  * <pre>{@code
  * {
  *   className = "org.evochora.runtime.worldgen.DecayOnDeath"
- *   options {
+ *   settings {
  *     replacement = "ENERGY:100"
  *   }
  * }

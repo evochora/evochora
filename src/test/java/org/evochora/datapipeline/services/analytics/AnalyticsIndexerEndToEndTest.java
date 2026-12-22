@@ -43,7 +43,7 @@ import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
-import org.evochora.datapipeline.resources.analytics.AnalyticsStoreOptions;
+import org.evochora.datapipeline.resources.analytics.AnalyticsStoreSettings;
 import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
 import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
@@ -85,7 +85,7 @@ class AnalyticsIndexerEndToEndTest {
         {
             className = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
             metric-id = "population"
-            options { analysis-interval = 1 }
+            settings { analysis-interval = 1 }
         }""";
 
     private H2Database testDatabase;
@@ -100,7 +100,7 @@ class AnalyticsIndexerEndToEndTest {
     @BeforeEach
     void setup() {
         testStorage = new FileSystemStorageResource("test-storage",
-            FileSystemStorageConfigs.options(tempStorageDir.toAbsolutePath()));
+            FileSystemStorageConfigs.settings(tempStorageDir.toAbsolutePath()));
 
         testDatabase = new H2Database("test-db", ConfigFactory.parseString(
             "jdbcUrl = \"jdbc:h2:mem:test-analytics-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n"
@@ -111,7 +111,7 @@ class AnalyticsIndexerEndToEndTest {
                 + "username = \"sa\"\npassword = \"\"\nclaimTimeout = 300\npollIntervalMs = 10"));
 
         store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
-            AnalyticsStoreOptions.duckDb(DuckDbAnalyticsResource.IN_MEMORY, tempStorageDir.resolve("analytics-tmp"))));
+            AnalyticsStoreSettings.duckDb(DuckDbAnalyticsResource.IN_MEMORY, tempStorageDir.resolve("analytics-tmp"))));
     }
 
     @AfterEach
@@ -220,7 +220,7 @@ class AnalyticsIndexerEndToEndTest {
             {
                 className = "org.evochora.datapipeline.services.analytics.WrongTickTestPlugin"
                 metric-id = "wrong"
-                options { analysis-interval = 1, step = %d }
+                settings { analysis-interval = 1, step = %d }
             }""".formatted(STEP);
         AnalyticsIndexer<?> indexer = start(runId, 1, POPULATION_PLUGIN + "," + wrong, store.getWrappedResource(binding()));
 
@@ -365,7 +365,7 @@ class AnalyticsIndexerEndToEndTest {
             {
                 className = "org.evochora.datapipeline.services.analytics.plugins.GenomePopulationPlugin"
                 metric-id = "population"
-                options {
+                settings {
                     analysis-interval = 1
                     lineage-metric-id = "genome_lineage"
                     mutation-summary-metric-id = "mutation_summary"
@@ -386,7 +386,7 @@ class AnalyticsIndexerEndToEndTest {
             {
                 className = "org.evochora.datapipeline.services.analytics.plugins.BirthsPlugin"
                 metric-id = "births"
-                options { }
+                settings { }
             }""";
         AnalyticsIndexer<?> oneChunk = indexer(newRunId(), 1, births, store);
         AnalyticsIndexer<?> threeChunks = indexer(newRunId(), 3, births, store);
@@ -422,13 +422,13 @@ class AnalyticsIndexerEndToEndTest {
 
     // ---------------------------------------------------------------- helpers
 
-    private static String counted(String options) {
+    private static String counted(String settings) {
         return """
             {
                 className = "org.evochora.datapipeline.services.analytics.SummedCountsTestPlugin"
                 metric-id = "counted"
-                options { analysis-interval = 1, %s }
-            }""".formatted(options);
+                settings { analysis-interval = 1, %s }
+            }""".formatted(settings);
     }
 
     private static String population(int analysisInterval) {
@@ -436,7 +436,7 @@ class AnalyticsIndexerEndToEndTest {
             {
                 className = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
                 metric-id = "population"
-                options { analysis-interval = %d }
+                settings { analysis-interval = %d }
             }""".formatted(analysisInterval);
     }
 

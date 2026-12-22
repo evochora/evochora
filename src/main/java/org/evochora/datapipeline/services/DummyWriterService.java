@@ -37,7 +37,7 @@ public class DummyWriterService extends AbstractService {
     /**
      * Constructs the writer, resolves the storage resource and reads its configuration.
      * <p>
-     * Configuration keys read from {@code options}: {@code intervalMs} (pause between write
+     * Configuration keys read from {@code settings}: {@code intervalMs} (pause between write
      * cycles, default 1000), {@code chunksPerWrite} (chunks written per cycle, default 10),
      * {@code ticksPerChunk} (ticks contained in one chunk, default 10), {@code maxWrites}
      * (number of write cycles after which the service stops, values below 1 mean unlimited,
@@ -45,20 +45,20 @@ public class DummyWriterService extends AbstractService {
      * {@code _run}, default "test").
      *
      * @param name      The name of the service instance.
-     * @param options   The configuration for this service.
+     * @param settings  The configuration for this service.
      * @param resources A map of resource ports to lists of resources; the {@code storage} port is
      *                  required.
      * @throws IllegalStateException if the {@code storage} port is missing, carries more than one
      *                               resource, or carries a resource of the wrong type.
      */
-    public DummyWriterService(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public DummyWriterService(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.storage = getRequiredResource("storage", IBatchStorageWrite.class);
-        this.intervalMs = options.hasPath("intervalMs") ? options.getInt("intervalMs") : 1000;
-        this.chunksPerWrite = options.hasPath("chunksPerWrite") ? options.getInt("chunksPerWrite") : 10;
-        this.ticksPerChunk = options.hasPath("ticksPerChunk") ? options.getInt("ticksPerChunk") : 10;
-        this.maxWrites = options.hasPath("maxWrites") ? options.getInt("maxWrites") : -1;
-        this.runIdPrefix = options.hasPath("runIdPrefix") ? options.getString("runIdPrefix") : "test";
+        this.intervalMs = settings.hasPath("intervalMs") ? settings.getInt("intervalMs") : 1000;
+        this.chunksPerWrite = settings.hasPath("chunksPerWrite") ? settings.getInt("chunksPerWrite") : 10;
+        this.ticksPerChunk = settings.hasPath("ticksPerChunk") ? settings.getInt("ticksPerChunk") : 10;
+        this.maxWrites = settings.hasPath("maxWrites") ? settings.getInt("maxWrites") : -1;
+        this.runIdPrefix = settings.hasPath("runIdPrefix") ? settings.getString("runIdPrefix") : "test";
     }
 
     @Override

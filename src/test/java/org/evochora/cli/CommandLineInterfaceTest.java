@@ -58,25 +58,25 @@ public class CommandLineInterfaceTest {
 
     /**
      * Writes a configuration whose commands are the probe, under the name {@code probe}, with the
-     * given options, and the group, under the name {@code group}, and whose logging writes the lines
+     * given settings, and the group, under the name {@code group}, and whose logging writes the lines
      * of the loading.
      *
-     * @param probeOptions the options of the probe, as HOCON
+     * @param probeSettings the settings of the probe, as HOCON
      * @return the file
      */
-    private Path configuration(String probeOptions) throws IOException {
+    private Path configuration(String probeSettings) throws IOException {
         Path file = dir.resolve("experiment.conf");
         Files.writeString(file, """
             logging { format = "PLAIN", levels { "org.evochora.cli.CommandLineInterface" = "INFO" } }
             commandline {
               commands = null
               commands {
-                probe { className = "%s", options { %s } }
-                group { className = "%s", options { greeting = hi } }
+                probe { className = "%s", settings { %s } }
+                group { className = "%s", settings { greeting = hi } }
               }
               help-order = [probe, group]
             }
-            """.formatted(ProbeCommand.class.getName(), probeOptions, ProbeGroup.class.getName()));
+            """.formatted(ProbeCommand.class.getName(), probeSettings, ProbeGroup.class.getName()));
         return file;
     }
 
@@ -138,7 +138,7 @@ public class CommandLineInterfaceTest {
         Path file = configuration("greeting = hello");
 
         CliCall call = CliCall.of("-c", file.toString(), "probe",
-            "--override", "commandline.commands.probe.options.greeting = again");
+            "--override", "commandline.commands.probe.settings.greeting = again");
 
         assertEquals(0, call.exitCode(), call.all());
         assertThat(call.out()).contains("greeting=hello").contains("greeting=again");
@@ -178,7 +178,7 @@ public class CommandLineInterfaceTest {
         assertThat(call.systemErr()).contains("Project: ").contains("Configuration: ");
     }
 
-    /** A fault in the options of a command ends every call with one line, the help included. */
+    /** A fault in the settings of a command ends every call with one line, the help included. */
     @Test
     public void aFaultOfACommandIsReportedAsOneLineAlsoForTheHelp() throws IOException {
         Path file = configuration("salutation = hello");
@@ -203,7 +203,7 @@ public class CommandLineInterfaceTest {
         Path file = configuration("greeting = hello");
 
         CliCall call = CliCall.of("-c", file.toString(), "probe",
-            "--override", "commandline.commands.probe.options.greeting = null");
+            "--override", "commandline.commands.probe.settings.greeting = null");
 
         assertEquals(1, call.exitCode(), call.all());
         assertThat(call.out()).isEqualTo("greeting=hello" + System.lineSeparator());
@@ -216,7 +216,7 @@ public class CommandLineInterfaceTest {
         Files.writeString(file, """
             commandline {
               commands = null
-              commands { broken { className = "org.evochora.NoSuchCommand", options {} } }
+              commands { broken { className = "org.evochora.NoSuchCommand", settings {} } }
               help-order = [broken]
             }
             """);
@@ -240,13 +240,13 @@ public class CommandLineInterfaceTest {
         assertThat(call.err()).contains("nothing");
     }
 
-    /** {@code --set} ranks above the file in the first load, and above the settings a command lays over the configuration in a reload. */
+    /** {@code --set} ranks above the file in the first load, and above the overrides a command lays over the configuration in a reload. */
     @Test
     public void aSettingOfSetIsLaidOverTheFirstLoadAndOverAReload() throws IOException {
         Path file = configuration("greeting = hello");
 
-        CliCall call = CliCall.of("-c", file.toString(), "--set", "commandline.commands.probe.options.greeting=set",
-            "probe", "--override", "commandline.commands.probe.options.greeting = again");
+        CliCall call = CliCall.of("-c", file.toString(), "--set", "commandline.commands.probe.settings.greeting=set",
+            "probe", "--override", "commandline.commands.probe.settings.greeting = again");
 
         assertEquals(0, call.exitCode(), call.all());
         assertThat(call.out().lines()).containsExactly("greeting=set", "greeting=set");
@@ -257,8 +257,8 @@ public class CommandLineInterfaceTest {
         Path file = configuration("greeting = hello");
 
         CliCall call = CliCall.of("-c", file.toString(),
-            "--set", "commandline.commands.probe.options.greeting=first",
-            "--set", "commandline.commands.probe.options.greeting=second", "probe");
+            "--set", "commandline.commands.probe.settings.greeting=first",
+            "--set", "commandline.commands.probe.settings.greeting=second", "probe");
 
         assertEquals(0, call.exitCode(), call.all());
         assertThat(call.out().lines()).containsExactly("greeting=second");
@@ -295,14 +295,14 @@ public class CommandLineInterfaceTest {
             }
             commandline {
               commands = null
-              commands { probe { className = "%s", options { greeting = hello } } }
+              commands { probe { className = "%s", settings { greeting = hello } } }
               help-order = [probe]
             }
             """.formatted(ProbeCommand.class.getName()));
         String applied = "Logging configuration applied successfully.";
 
         CliCall unchanged = CliCall.of("-c", file.toString(), "probe",
-            "--override", "commandline.commands.probe.options.greeting = again");
+            "--override", "commandline.commands.probe.settings.greeting = again");
         CliCall changed = CliCall.of("-c", file.toString(), "probe",
             "--override", "logging.levels.\"org.evochora.cli.ProbeLevel\" = \"TRACE\"");
 

@@ -204,11 +204,11 @@ class UniversalThermodynamicPolicyTest {
     // ===================================================================================
 
     @Test
-    void anUnknownOptionKeyIsRejected() {
+    void anUnknownSettingKeyIsRejected() {
         assertThatThrownBy(() -> policy("base-energy = 1\nbase-enrtopy = 1\n"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("base-enrtopy")
-                .hasMessageContaining("options");
+                .hasMessageContaining("settings");
     }
 
     @Test

@@ -16,14 +16,14 @@ import picocli.CommandLine;
 @Tag("unit")
 public class RenderVideoCommandTest {
 
-    /** Options of the video command whose storage is defined but never built. */
-    private static final String OPTIONS = """
-        resources { tick-storage { className = "a.Storage", options {} } }
+    /** Settings of the video command whose storage is defined but never built. */
+    private static final String SETTINGS = """
+        resources { tick-storage { className = "a.Storage", settings {} } }
         storage = "tick-storage"
         """;
 
     private static RenderVideoCommand command() {
-        return new RenderVideoCommand(TestCommandContext.withOptions("video", OPTIONS));
+        return new RenderVideoCommand(TestCommandContext.withSettings("video", SETTINGS));
     }
 
     @Test

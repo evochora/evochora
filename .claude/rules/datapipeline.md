@@ -20,7 +20,7 @@ paths:
 - **Dual-Mode Deployment**: Services share nothing but resources, and which implementation stands behind a resource is configuration: in the process of the node, or reached over the network
 - **Service Lifecycle**: All services implement `IService` with states: STOPPED, RUNNING, PAUSED, ERROR
 - **Resource Abstraction**: Resources implement `IResource` with usage-specific states (ACTIVE, WAITING, FAILED)
-- **Constructor DI**: Services receive `(String serviceName, Map<String, List<IResource>> resources, Config options)`
+- **Constructor DI**: Services receive `(String serviceName, Map<String, List<IResource>> resources, Config settings)`
 - **Abstract Base**: Services extend `AbstractService` for common lifecycle, thread management, error tracking
 - **Resource Helpers**: Use `getRequiredResource()` and `getOptionalResource()` from AbstractService
 - **Config Validation**: Validate all config parameters in constructor with clear error messages

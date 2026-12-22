@@ -26,7 +26,7 @@ import picocli.CommandLine.Option;
     description = "Records a tick window of a run again as a new run",
     mixinStandardHelpOptions = true
 )
-public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommandOptions> {
+public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommandSettings> {
 
     @Option(
         names = {"-r", "--run"},
@@ -66,7 +66,7 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
 
     @Option(
         names = {"-s", "--storage"},
-        description = "Storage resource the run is read from (default: the option storage of the command)"
+        description = "Storage resource the run is read from (default: the setting storage of the command)"
     )
     private String storageName;
 
@@ -77,15 +77,15 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
             throw wrongCall(rangeError);
         }
 
-        final NodeCommandOptions options = options();
-        final String profileError = profileError(options.profiles());
+        final NodeCommandSettings settings = settings();
+        final String profileError = profileError(settings.profiles());
         if (profileError != null) {
             throw wrongCall(profileError);
         }
 
-        final ResourceDefinition storage = storageName == null ? options.storage()
-            : options.resources().definition(storageName)
-                .orElseThrow(() -> wrongCall("--storage: " + options.resources().unknown(storageName)));
+        final ResourceDefinition storage = storageName == null ? settings.storage()
+            : settings.resources().definition(storageName)
+                .orElseThrow(() -> wrongCall("--storage: " + settings.resources().unknown(storageName)));
 
         final String parentRunId;
         try {
@@ -97,7 +97,7 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
             return 1;
         }
 
-        return NodeLauncher.run(command(), optionsWith(overrides(parentRunId, storage.name())).node());
+        return NodeLauncher.run(command(), settingsWith(overrides(parentRunId, storage.name())).node());
     }
 
     /**
@@ -122,7 +122,7 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
 
     /**
      * Checks the recording profile the command line asks for against the profiles of the command's
-     * option {@code profiles}, so that a mistyped name is reported before a node is built rather
+     * setting {@code profiles}, so that a mistyped name is reported before a node is built rather
      * than as a failed substitution.
      *
      * @param profiles the recording profiles, keyed by their names
@@ -160,7 +160,7 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
             .append("pipeline.startup.auto-start = true\n")
             .append("pipeline.services.\"simulation-engine\".resources.resumeStorage = ")
             .append(ConfigUtil.quoteString("storage-read:" + storage)).append("\n")
-            .append("pipeline.services.\"simulation-engine\".options.resume {\n")
+            .append("pipeline.services.\"simulation-engine\".settings.resume {\n")
             .append("  enabled = true\n")
             .append("  runId = ").append(ConfigUtil.quoteString(parentRunId)).append("\n")
             .append("  fork {\n")

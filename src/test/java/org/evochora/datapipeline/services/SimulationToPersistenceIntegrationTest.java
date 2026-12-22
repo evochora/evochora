@@ -164,7 +164,7 @@ class SimulationToPersistenceIntegrationTest {
 
     private Config createIntegrationConfig() {
         return ConfigFactory.parseString("""
-            services.simulation-engine.options {
+            services.simulation-engine.settings {
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -188,19 +188,19 @@ class SimulationToPersistenceIntegrationTest {
                 "resources", Map.of(
                     "storage-main", Map.of(
                         "className", "org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
-                        "options", FileSystemStorageConfigs.options(tempStorageDir).root().unwrapped()
+                        "settings", FileSystemStorageConfigs.settings(tempStorageDir).root().unwrapped()
                     ),
                     "raw-tick-data", Map.of(
                         "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
-                        "options", Map.of("capacity", 1000, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
+                        "settings", Map.of("capacity", 1000, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
                     ),
                     "metadata-queue", Map.of(
                         "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
-                        "options", Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
+                        "settings", Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
                     ),
                     "persistence-idempotency", Map.of(
                         "className", "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker",
-                        "options", Map.of(
+                        "settings", Map.of(
                             "maxKeys", 1000,
                             "initialCapacity", 1000
                         )
@@ -213,7 +213,7 @@ class SimulationToPersistenceIntegrationTest {
                             "tickData", "queue-out:raw-tick-data",
                             "metadataOutput", "queue-out:metadata-queue"
                         ),
-                        "options", Map.of(
+                        "settings", Map.of(
                             "runtime", Map.of(
                                 "organism", Map.of(
                                     "max-energy", 32767,
@@ -223,7 +223,7 @@ class SimulationToPersistenceIntegrationTest {
                                 "thermodynamics", Map.of(
                                     "default", Map.of(
                                         "className", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                                        "options", Map.of(
+                                        "settings", Map.of(
                                             "base-energy", 1,
                                             "base-entropy", 1
                                         )
@@ -259,7 +259,7 @@ class SimulationToPersistenceIntegrationTest {
                             "topic", "topic-write:batch-topic",
                             "idempotencyTracker", "persistence-idempotency"
                         ),
-                        "options", Map.of(
+                        "settings", Map.of(
                             "maxBatchSize", 50,
                             "batchTimeoutSeconds", 2,
                             "maxRetries", 2,
@@ -271,7 +271,7 @@ class SimulationToPersistenceIntegrationTest {
         )).withFallback(ConfigFactory.parseString("""
             resources.batch-topic {
               className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
-              options {
+              settings {
                 jdbcUrl = "jdbc:h2:mem:test-batch-topic-%s"
                 username = "sa"
                 password = ""
@@ -292,7 +292,7 @@ class SimulationToPersistenceIntegrationTest {
                     "topic", "topic-write:batch-topic",
                     "idempotencyTracker", "persistence-idempotency"
                 ),
-                "options", Map.of(
+                "settings", Map.of(
                     "maxBatchSize", 50,
                     "batchTimeoutSeconds", 2,
                     "maxRetries", 2,

@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <strong>Memory Usage:</strong> {@link #estimateWorstCaseMemory(SimulationParameters)} reports
  * the memory the tracker takes with {@code maxKeys} keys tracked.
  * <p>
- * <strong>Configuration Options:</strong>
+ * <strong>Configuration Settings:</strong>
  * <ul>
  *   <li><b>maxKeys</b>: Maximum number of keys to track (required, at least 1)</li>
  *   <li><b>initialCapacity</b>: Initial HashSet capacity (required, at least 1)</li>
@@ -83,14 +83,14 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
      * This constructor is used by ServiceManager for resource instantiation.
      *
      * @param name    The resource name from configuration.
-     * @param options The TypeSafe Config object containing tracker options.
+     * @param settings The TypeSafe Config object containing tracker settings.
      * @throws IllegalArgumentException if {@code maxKeys} or {@code initialCapacity} is missing
      *                                  or smaller than 1
      */
-    public InMemoryIdempotencyTracker(String name, Config options) {
-        super(name, options);
+    public InMemoryIdempotencyTracker(String name, Config settings) {
+        super(name, settings);
 
-        ConfigReader reader = new ConfigReader("Idempotency tracker '" + name + "'", options);
+        ConfigReader reader = new ConfigReader("Idempotency tracker '" + name + "'", settings);
         this.maxKeys = reader.requiredInt("maxKeys", 1);
         int initialCapacity = reader.requiredInt("initialCapacity", 1);
 

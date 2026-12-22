@@ -29,7 +29,7 @@ final class NodeLauncher {
      * as one line; nothing more is written, and the exit code is 1. Any other failure of the start
      * is passed on.
      *
-     * @param command   the command {@code node}, which prints the welcome message where its options
+     * @param command   the command {@code node}, which prints the welcome message where its settings
      *                  and the console ask for it
      * @param nodeBlock the block {@code node} the node is built from
      * @return the exit code of the subcommand: 0 once the wait is interrupted, 1 if the node did not

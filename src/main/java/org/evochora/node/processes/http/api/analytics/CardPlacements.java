@@ -19,7 +19,7 @@ import java.util.Map;
  * laid out like one indexed today, and a regrouping in the configuration shows at once. The
  * source is the plugin list the analytics indexer is configured with, read through
  * {@link AnalyticsPluginEntry}: an entry's block {@code card} with its {@code group} and
- * {@code full-width}, read through {@link CardOptions}, and the entry's position in the list. A
+ * {@code full-width}, read through {@link CardSettings}, and the entry's position in the list. A
  * manifest entry belongs to the plugin whose {@code metric-id} is its {@link ManifestEntry#tableId},
  * so the entries of a plugin that writes several share its placement. Among themselves they stand
  * in the order {@code card.cards} names their ids in; those it does not name follow in the order
@@ -43,7 +43,7 @@ final class CardPlacements {
      * Reads the placements from a plugin list as the analytics indexer is configured with.
      *
      * @param plugins the entries of the plugin list, each read through {@link AnalyticsPluginEntry}
-     *                and its block {@code card}, where it has one, through {@link CardOptions}
+     *                and its block {@code card}, where it has one, through {@link CardSettings}
      * @throws IllegalArgumentException if an entry or its block {@code card} lacks a key it
      *                                  requires or holds one it does not know, or if two entries
      *                                  share a metric id; the message names the entry or the metric
@@ -57,7 +57,7 @@ final class CardPlacements {
             AnalyticsPluginEntry entry = entries.get(index);
             Placement placement;
             if (entry.card().isPresent()) {
-                CardOptions card = CardOptions.fromConfig(entry.metricId(), entry.card().get());
+                CardSettings card = CardSettings.fromConfig(entry.metricId(), entry.card().get());
                 // Without a named order, every card of the plugin follows in the order it arrived in
                 placement = new Placement(card.group(), card.fullWidth(), index, card.cards().orElse(List.of()));
             } else {

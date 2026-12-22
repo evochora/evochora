@@ -84,7 +84,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
     private volatile boolean topicInitialized = false;
 
     /**
-     * Constructs a PersistenceService with the given name, options, and resources.
+     * Constructs a PersistenceService with the given name, settings, and resources.
      * <p>
      * <strong>Required resources:</strong>
      * <ul>
@@ -99,7 +99,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * </ul>
      *
      * @param name      the service name
-     * @param options   HOCON config with {@code maxBatchSize}, {@code batchTimeoutSeconds},
+     * @param settings  HOCON config with {@code maxBatchSize}, {@code batchTimeoutSeconds},
      *                  {@code retryBackoffMs} and {@code maxRetryBackoffMs}, all required
      * @param resources the resource map
      * @throws IllegalArgumentException if {@code maxBatchSize} or {@code batchTimeoutSeconds} is
@@ -108,8 +108,8 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      *                                  second is smaller than the first
      * @throws IllegalStateException    if required resources are missing
      */
-    public PersistenceService(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public PersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
 
         // Required resources
         @SuppressWarnings("unchecked")
@@ -127,7 +127,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         IIdempotencyTracker<Long> tracker = (IIdempotencyTracker<Long>) getOptionalResource("idempotencyTracker", IIdempotencyTracker.class).orElse(null);
         this.idempotencyTracker = tracker;
 
-        ConfigReader reader = new ConfigReader("Persistence service '" + name + "'", options);
+        ConfigReader reader = new ConfigReader("Persistence service '" + name + "'", settings);
         this.maxBatchSize = reader.requiredInt("maxBatchSize");
         this.batchTimeoutSeconds = reader.requiredInt("batchTimeoutSeconds");
         this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);

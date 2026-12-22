@@ -41,7 +41,7 @@ class NodeResumeCommandTest {
 
         assertThat(overrides.getString("shared.runId")).isEqualTo("20260101-12000000-a-run");
         assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
-        assertThat(overrides.getBoolean("pipeline.services.simulation-engine.options.resume.enabled")).isTrue();
+        assertThat(overrides.getBoolean("pipeline.services.simulation-engine.settings.resume.enabled")).isTrue();
     }
 
     @Test
@@ -60,9 +60,9 @@ class NodeResumeCommandTest {
 
         Config config = resolve(command.overrides("20260101-12000000-a-run", "tick-storage"));
 
-        assertThat(config.getString("pipeline.services.simulation-engine.options.resume.runId"))
+        assertThat(config.getString("pipeline.services.simulation-engine.settings.resume.runId"))
             .isEqualTo("20260101-12000000-a-run");
-        assertThat(config.getString("pipeline.services.environment-indexer-1.options.runId"))
+        assertThat(config.getString("pipeline.services.environment-indexer-1.settings.runId"))
             .isEqualTo("20260101-12000000-a-run");
         assertThat(config.getBoolean("pipeline.startup.auto-start")).isTrue();
         assertThat(config.getString("pipeline.services.simulation-engine.resources.resumeStorage"))
@@ -84,7 +84,7 @@ class NodeResumeCommandTest {
         String usage = new CommandLine(new NodeResumeCommand()).getUsageMessage(CommandLine.Help.Ansi.OFF);
 
         assertThat(usage.replaceAll("\\s+", " ")).contains("--run").contains("--storage")
-            .contains("the option storage of the command");
+            .contains("the setting storage of the command");
     }
 
     /**

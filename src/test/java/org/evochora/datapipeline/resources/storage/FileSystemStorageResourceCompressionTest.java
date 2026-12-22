@@ -98,7 +98,7 @@ class FileSystemStorageResourceCompressionTest {
                   level = 3
                 }
                 """, tempDir.toString().replace("\\", "\\\\")))
-                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+                .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
             storage = new FileSystemStorageResource("test-storage", config);
             
             // Determine compression extension dynamically from config (future-proof for gzip, lz4, etc.)
@@ -292,7 +292,7 @@ class FileSystemStorageResourceCompressionTest {
             Config uncompressedConfig = ConfigFactory.parseString(String.format("""
                 root-directory = "%s"
                 """, tempDir.toString().replace("\\", "\\\\")))
-                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+                .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
             FileSystemStorageResource uncompressedStorage =
                 new FileSystemStorageResource("uncompressed", uncompressedConfig);
 
@@ -320,7 +320,7 @@ class FileSystemStorageResourceCompressionTest {
             Config uncompressedConfig = ConfigFactory.parseString(String.format("""
                 root-directory = "%s"
                 """, tempDir.toString().replace("\\", "\\\\")))
-                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+                .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
             FileSystemStorageResource uncompressedStorage =
                 new FileSystemStorageResource("uncompressed", uncompressedConfig);
 
@@ -338,7 +338,7 @@ class FileSystemStorageResourceCompressionTest {
                   level = 3
                 }
                 """, tempDir.toString().replace("\\", "\\\\")))
-                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+                .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
             FileSystemStorageResource compressedStorage =
                 new FileSystemStorageResource("compressed", compressedConfig);
 
@@ -363,7 +363,7 @@ class FileSystemStorageResourceCompressionTest {
                   enabled = false
                 }
                 """, tempDir.toString().replace("\\", "\\\\")))
-                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+                .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
             FileSystemStorageResource storage = new FileSystemStorageResource("test", config);
 
             String key = "runs/test-run/metadata.pb";
@@ -389,7 +389,7 @@ class FileSystemStorageResourceCompressionTest {
                   level = 1
                 }
                 """, tempDir.resolve("level1").toString().replace("\\", "\\\\")))
-                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+                .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
             FileSystemStorageResource storageLevel1 = new FileSystemStorageResource("level1", configLevel1);
 
             // Level 9 (slower, better ratio)
@@ -401,7 +401,7 @@ class FileSystemStorageResourceCompressionTest {
                   level = 9
                 }
                 """, tempDir.resolve("level9").toString().replace("\\", "\\\\")))
-                .withFallback(FileSystemStorageConfigs.optionsWithoutRootDirectory());
+                .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
             FileSystemStorageResource storageLevel9 = new FileSystemStorageResource("level9", configLevel9);
 
             // Arrange: 50 chunks (testing compression ratio with meaningful data volume)

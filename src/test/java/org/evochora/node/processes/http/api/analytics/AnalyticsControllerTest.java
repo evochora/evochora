@@ -23,7 +23,7 @@ import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataReader;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
-import org.evochora.datapipeline.resources.analytics.AnalyticsStoreOptions;
+import org.evochora.datapipeline.resources.analytics.AnalyticsStoreSettings;
 import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
 import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.junit.extensions.logging.ExpectLog;
@@ -75,7 +75,7 @@ class AnalyticsControllerTest {
     @BeforeEach
     void openStore() {
         store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
-            AnalyticsStoreOptions.duckDb(DuckDbAnalyticsResource.IN_MEMORY, tempDirectory())));
+            AnalyticsStoreSettings.duckDb(DuckDbAnalyticsResource.IN_MEMORY, tempDirectory())));
     }
 
     @AfterEach
@@ -156,13 +156,13 @@ class AnalyticsControllerTest {
         store.describeTable(RUN, POP, List.of(card("age_distribution", "pop"), card("population", "pop")));
 
         // The plugin list names population first and gives the age distribution a row of its own
-        Config options = ConfigFactory.parseString("""
+        Config settings = ConfigFactory.parseString("""
             plugins = [
-              { className = "P", metric-id = "pop", options { }
+              { className = "P", metric-id = "pop", settings { }
                 card { group = "Population", full-width = false, cards = ["population", "age_distribution"] } }
             ]
             """);
-        JavalinTest.test(app(options), (server, client) -> {
+        JavalinTest.test(app(settings), (server, client) -> {
             JsonArray metrics = JsonParser.parseString(client.get("/api/manifest?runId=" + RUN).body().string())
                 .getAsJsonObject().getAsJsonArray("metrics");
             JsonObject first = metrics.get(0).getAsJsonObject();
@@ -304,12 +304,12 @@ class AnalyticsControllerTest {
         return dir.resolve("analytics-tmp");
     }
 
-    /** The controller over the store; options that name no manifest cache lifetime get one. */
-    private Javalin app(Config options) {
+    /** The controller over the store; settings that name no manifest cache lifetime get one. */
+    private Javalin app(Config settings) {
         ServiceRegistry registry = new ServiceRegistry();
         registry.register(IAnalyticsDataReader.class, store);
         AnalyticsController controller = new AnalyticsController(registry,
-            options.withFallback(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 30))));
+            settings.withFallback(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 30))));
         return JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
     }
 

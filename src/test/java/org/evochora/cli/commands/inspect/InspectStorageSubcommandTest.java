@@ -30,8 +30,8 @@ public class InspectStorageSubcommandTest {
 
     @Test
     public void anUnknownFormatIsRejectedAsAnInvalidCommandLine() {
-        InspectCommand inspect = new InspectCommand(TestCommandContext.withOptions("inspect", """
-            resources { tick-storage { className = "a.Storage", options {} } }
+        InspectCommand inspect = new InspectCommand(TestCommandContext.withSettings("inspect", """
+            resources { tick-storage { className = "a.Storage", settings {} } }
             storage = "tick-storage"
             """));
 
@@ -86,7 +86,7 @@ public class InspectStorageSubcommandTest {
                     "thermodynamics": {
                         "default": {
                             "className": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                            "options": {
+                            "settings": {
                                 "base-energy": 1,
                                 "base-entropy": 1
                             }

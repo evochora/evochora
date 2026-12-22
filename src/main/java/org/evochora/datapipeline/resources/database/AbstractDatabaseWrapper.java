@@ -48,7 +48,7 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
     /**
      * Length in seconds of the sliding windows subclasses size their latency and throughput metrics
      * with. Taken from the binding's {@code metricsWindowSeconds} URI parameter, otherwise from the
-     * database resource option of that name, otherwise 60.
+     * database resource setting of that name, otherwise 60.
      */
     protected final int metricsWindowSeconds;
     
@@ -62,16 +62,16 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
      * @param context Resource context (service name, usage type)
      */
     protected AbstractDatabaseWrapper(AbstractDatabaseResource db, ResourceContext context) {
-        super(db.getResourceName() + "-" + context.usageType(), db.getOptions());
+        super(db.getResourceName() + "-" + context.usageType(), db.getSettings());
         this.database = db;
         this.context = context;
         
-        // Configuration hierarchy: URI parameter > Resource option > Default
+        // Configuration hierarchy: URI parameter > Resource setting > Default
         // Allows per-service override: database = "db-meta-read:indexDatabase?metricsWindowSeconds=30"
         this.metricsWindowSeconds = context.parameters().containsKey("metricsWindowSeconds")
             ? Integer.parseInt(context.parameters().get("metricsWindowSeconds"))
-            : (db.getOptions().hasPath("metricsWindowSeconds")
-                ? db.getOptions().getInt("metricsWindowSeconds")
+            : (db.getSettings().hasPath("metricsWindowSeconds")
+                ? db.getSettings().getInt("metricsWindowSeconds")
                 : 30);
     }
     

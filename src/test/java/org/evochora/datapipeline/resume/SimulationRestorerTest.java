@@ -612,9 +612,9 @@ class SimulationRestorerTest {
     @Test
     void restore_PluginConfiguredTwice_Rejected() {
         String twice = "[{ \"className\": \"" + DecayOnDeath.class.getName()
-                     + "\", \"options\": { \"replacement\": \"ENERGY:100\" } },"
+                     + "\", \"settings\": { \"replacement\": \"ENERGY:100\" } },"
                      + " { \"className\": \"" + DecayOnDeath.class.getName()
-                     + "\", \"options\": { \"replacement\": \"ENERGY:100\" } }]";
+                     + "\", \"settings\": { \"replacement\": \"ENERGY:100\" } }]";
         SimulationMetadata metadata = createMinimalMetadata(twice);
         TickData snapshot = snapshotWith(createOrganismState(1, 500)).toBuilder()
             .addPluginStates(pluginState(DecayOnDeath.class))
@@ -639,7 +639,7 @@ class SimulationRestorerTest {
     void restore_UnreadablePluginState_NamesTheStateNotTheClass() {
         String geyser = org.evochora.runtime.worldgen.GeyserCreator.class.getName();
         SimulationMetadata metadata = createMinimalMetadata(
-                "[{ \"className\": \"" + geyser + "\", \"options\": "
+                "[{ \"className\": \"" + geyser + "\", \"settings\": "
                 + "{ \"fraction\": 0.0001, \"interval\": 100, \"energy-amount\": 10000, \"safety-radius\": 3 } }]");
         TickData snapshot = snapshotWith(createOrganismState(1, 500)).toBuilder()
             .addPluginStates(org.evochora.datapipeline.api.contracts.PluginState.newBuilder()
@@ -1219,7 +1219,7 @@ class SimulationRestorerTest {
     private SimulationMetadata metadataWithDecayOnDeathPlugin() {
         return createMinimalMetadata(
                 "[{\"className\": \"" + DecayOnDeath.class.getName()
-                        + "\", \"options\": {\"replacement\": \"ENERGY:100\"}}]");
+                        + "\", \"settings\": {\"replacement\": \"ENERGY:100\"}}]");
     }
 
     /** Metadata carrying one program whose token map holds exactly the given token. */
@@ -1294,7 +1294,7 @@ class SimulationRestorerTest {
                 "thermodynamics": {
                   "default": {
                     "className": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
-                    "options": {
+                    "settings": {
                       "base-energy": 1,
                       "base-entropy": 1
                     }

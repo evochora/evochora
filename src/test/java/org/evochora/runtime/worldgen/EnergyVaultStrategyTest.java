@@ -331,12 +331,12 @@ public class EnergyVaultStrategyTest {
     @Test
     @Tag("unit")
     void anUnknownKeyIsRejected() {
-        java.util.Map<String, Object> options = new java.util.HashMap<>(java.util.Map.of(
+        java.util.Map<String, Object> settings = new java.util.HashMap<>(java.util.Map.of(
                 "fraction", 0.01, "core-radius", 0, "wall-thickness", 1, "energy-amount", 10,
                 "structure-value", 1, "structure-owner", -1, "interval", 5, "safety-radius", 0));
-        options.put("energyAmount", 10);
+        settings.put("energyAmount", 10);
         assertThatThrownBy(() -> new EnergyVaultCreator(new SeededRandomProvider(0L),
-                com.typesafe.config.ConfigFactory.parseMap(options)))
+                com.typesafe.config.ConfigFactory.parseMap(settings)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("energyAmount")
                 .hasMessageContaining("energy-amount");

@@ -13,21 +13,21 @@ import picocli.CommandLine;
  * Smoke tests for the cleanup command.
  * Tests command parsing and validation.
  * <p>
- * The command is built from options of the test; none of the calls here reaches the data directory
+ * The command is built from settings of the test; none of the calls here reaches the data directory
  * or the database they name, nor builds the storage, whose class does not exist.
  */
 @Tag("unit")
 public class CleanupCommandTest {
 
-    private static final String OPTIONS = """
-        resources { tick-storage { className = "org.example.NoStorage", options { } } }
+    private static final String SETTINGS = """
+        resources { tick-storage { className = "org.example.NoStorage", settings { } } }
         storage = "tick-storage"
         data-directory = "/no/such/directory"
         database { jdbcUrl = "jdbc:h2:mem:cleanup-command-test", username = "sa", password = "" }
         """;
 
     private static CleanupCommand command() {
-        return new CleanupCommand(TestCommandContext.withOptions("cleanup", OPTIONS));
+        return new CleanupCommand(TestCommandContext.withSettings("cleanup", SETTINGS));
     }
 
     @Test

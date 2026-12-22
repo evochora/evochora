@@ -18,11 +18,11 @@ import java.util.function.BiFunction;
  * Subclasses can use {@link #getDependency(String, Class)} for type-safe access to required
  * dependencies, or {@link #getOptionalDependency(String, Class)} for optional ones.</p>
  *
- * <p>A process with an options class reads its options through {@link #readOptions(BiFunction)},
+ * <p>A process with a settings class reads its settings through {@link #readSettings(BiFunction)},
  * with the owner {@code process '<name of the entry>'}: a fault the reader reports, an
  * {@link IllegalArgumentException} whose message names that owner or a {@link ConfigException}, is
  * a fault of the configuration and ends the start of the node with a {@link ProcessStartException}
- * whose message names the process. The base knows no option of any process.</p>
+ * whose message names the process. The base knows no setting of any process.</p>
  */
 public abstract class AbstractProcess implements IProcess {
 
@@ -40,23 +40,23 @@ public abstract class AbstractProcess implements IProcess {
      */
     protected final Map<String, Object> dependencies;
     /**
-     * The {@code options} block of this process instance's configuration entry, holding the
+     * The {@code settings} block of this process instance's configuration entry, holding the
      * settings that belong to this instance alone. Every entry of a process has this block; it may
      * be empty.
      */
-    protected final Config options;
+    protected final Config settings;
 
     /**
      * Constructs a new AbstractProcess.
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies A map of dependency names to their instances, as declared in the configuration.
-     * @param options  The HOCON configuration specific to this process instance.
+     * @param settings The HOCON configuration specific to this process instance.
      */
-    public AbstractProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
+    public AbstractProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
         this.processName = processName;
         this.dependencies = dependencies != null ? dependencies : Collections.emptyMap();
-        this.options = options;
+        this.settings = settings;
     }
 
     /**
@@ -123,21 +123,21 @@ public abstract class AbstractProcess implements IProcess {
     }
 
     /**
-     * Reads the options of this process through the reader of its options class.
+     * Reads the settings of this process through the reader of its settings class.
      *
-     * @param reader the reader of the options class, which takes the owner the messages name,
-     *               {@code process '<name>'}, and the options of this process; it reports a fault
+     * @param reader the reader of the settings class, which takes the owner the messages name,
+     *               {@code process '<name>'}, and the settings of this process; it reports a fault
      *               as an {@link IllegalArgumentException} whose message names the owner, or as a
      *               {@link ConfigException}
-     * @param <O> the type of the options
-     * @return the options as read
-     * @throws ProcessStartException if the options cannot be read; the message names the process
+     * @param <O> the type of the settings
+     * @return the settings as read
+     * @throws ProcessStartException if the settings cannot be read; the message names the process
      *                               and the setting
      */
-    protected final <O> O readOptions(final BiFunction<String, Config, O> reader) {
+    protected final <O> O readSettings(final BiFunction<String, Config, O> reader) {
         final String owner = "process '" + processName + "'";
         try {
-            return reader.apply(owner, options);
+            return reader.apply(owner, settings);
         } catch (final IllegalArgumentException e) {
             throw new ProcessStartException(e.getMessage(), e);
         } catch (final ConfigException e) {

@@ -24,7 +24,7 @@ import picocli.CommandLine.Option;
     description = "Continues a simulation run from its latest checkpoint",
     mixinStandardHelpOptions = true
 )
-public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeCommandOptions> {
+public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeCommandSettings> {
 
     @Option(
         names = {"-r", "--run"},
@@ -34,16 +34,16 @@ public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeComma
 
     @Option(
         names = {"-s", "--storage"},
-        description = "Storage resource the run is read from (default: the option storage of the command)"
+        description = "Storage resource the run is read from (default: the setting storage of the command)"
     )
     private String storageName;
 
     @Override
     public Integer call() {
-        final NodeCommandOptions options = options();
-        final ResourceDefinition storage = storageName == null ? options.storage()
-            : options.resources().definition(storageName)
-                .orElseThrow(() -> wrongCall("--storage: " + options.resources().unknown(storageName)));
+        final NodeCommandSettings settings = settings();
+        final ResourceDefinition storage = storageName == null ? settings.storage()
+            : settings.resources().definition(storageName)
+                .orElseThrow(() -> wrongCall("--storage: " + settings.resources().unknown(storageName)));
 
         final String targetRunId;
         try {
@@ -55,7 +55,7 @@ public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeComma
             return 1;
         }
 
-        return NodeLauncher.run(command(), optionsWith(overrides(targetRunId, storage.name())).node());
+        return NodeLauncher.run(command(), settingsWith(overrides(targetRunId, storage.name())).node());
     }
 
     /**
@@ -75,7 +75,7 @@ public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeComma
         return ConfigFactory.parseString("""
             shared.runId = %s
             pipeline.startup.auto-start = true
-            pipeline.services."simulation-engine".options.resume.enabled = true
+            pipeline.services."simulation-engine".settings.resume.enabled = true
             pipeline.services."simulation-engine".resources.resumeStorage = %s
             """.formatted(ConfigUtil.quoteString(targetRunId), ConfigUtil.quoteString("storage-read:" + storage)));
     }

@@ -38,18 +38,18 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
      * that bounds the wait for the metadata notification.
      *
      * @param name      The name of the service instance.
-     * @param options   The configuration for this indexer; {@code topicPollTimeoutMs} bounds the
+     * @param settings  The configuration for this indexer; {@code topicPollTimeoutMs} bounds the
      *                  wait for the metadata notification and defaults to 30000.
      * @param resources A map of resource ports to lists of resources; the {@code database} port
      *                  is required in addition to the ports required by the base class.
      * @throws IllegalStateException if the {@code database} port is missing, carries more than
      *                               one resource, or carries a resource of the wrong type.
      */
-    public MetadataIndexer(String name, Config options, Map<String, List<IResource>> resources) {
-        super(name, options, resources);
+    public MetadataIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
+        super(name, settings, resources);
         this.database = getRequiredResource("database", IResourceSchemaAwareMetadataWriter.class);
-        this.topicPollTimeoutMs = options.hasPath("topicPollTimeoutMs") 
-            ? options.getInt("topicPollTimeoutMs") 
+        this.topicPollTimeoutMs = settings.hasPath("topicPollTimeoutMs") 
+            ? settings.getInt("topicPollTimeoutMs") 
             : 30000;  // Default: 30 seconds
     }
 

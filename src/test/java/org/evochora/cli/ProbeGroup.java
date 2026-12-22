@@ -8,7 +8,7 @@ import org.evochora.util.ConfigReader;
 import picocli.CommandLine.Command;
 
 /**
- * A command group of the tests of the command line: it has one option, {@code greeting}, and one
+ * A command group of the tests of the command line: it has one setting, {@code greeting}, and one
  * subcommand, {@code member}, which writes the greeting.
  */
 @Command(name = "group", mixinStandardHelpOptions = true, description = "Groups its member",
@@ -24,7 +24,7 @@ public class ProbeGroup extends AbstractCommandGroup<String> {
      * @param context the context of the group
      */
     public ProbeGroup(ICommandContext context) {
-        super(context, (owner, options) -> new ConfigReader(owner, options, KEYS).requiredString(GREETING));
+        super(context, (owner, settings) -> new ConfigReader(owner, settings, KEYS).requiredString(GREETING));
     }
 
     /** The member of the group, which writes the group's greeting. */
@@ -33,7 +33,7 @@ public class ProbeGroup extends AbstractCommandGroup<String> {
 
         @Override
         public Integer call() {
-            out().println("member of greeting=" + options());
+            out().println("member of greeting=" + settings());
             return 0;
         }
     }

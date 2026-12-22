@@ -103,35 +103,35 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * </ul>
      *
      * @param name The resource name.
-     * @param options The configuration options.
+     * @param settings The configuration settings.
      * @throws RuntimeException if database initialization fails.
      */
-    public H2TopicResource(String name, Config options) {
-        super(name, options, options.hasPath("metricsWindowSeconds")
-            ? options.getInt("metricsWindowSeconds")
+    public H2TopicResource(String name, Config settings) {
+        super(name, settings, settings.hasPath("metricsWindowSeconds")
+            ? settings.getInt("metricsWindowSeconds")
             : 30);
         
         // Get JDBC URL with variable expansion (same as H2Database)
-        if (!options.hasPath("jdbcUrl")) {
+        if (!settings.hasPath("jdbcUrl")) {
             throw new IllegalArgumentException("'jdbcUrl' must be configured for H2TopicResource.");
         }
-        String jdbcUrl = options.getString("jdbcUrl");
+        String jdbcUrl = settings.getString("jdbcUrl");
         
         // What the connection pool and the page cache are set up with
-        String username = options.hasPath("username") ? options.getString("username") : "sa";
-        String password = options.hasPath("password") ? options.getString("password") : "";
-        int maxPoolSize = options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10;
-        int minIdle = options.hasPath("minIdle") ? options.getInt("minIdle") : 2;
-        OptionalInt cacheSizeMb = options.hasPath("cacheSizeMb")
-            ? OptionalInt.of(options.getInt("cacheSizeMb"))
+        String username = settings.hasPath("username") ? settings.getString("username") : "sa";
+        String password = settings.hasPath("password") ? settings.getString("password") : "";
+        int maxPoolSize = settings.hasPath("maxPoolSize") ? settings.getInt("maxPoolSize") : 10;
+        int minIdle = settings.hasPath("minIdle") ? settings.getInt("minIdle") : 2;
+        OptionalInt cacheSizeMb = settings.hasPath("cacheSizeMb")
+            ? OptionalInt.of(settings.getInt("cacheSizeMb"))
             : OptionalInt.empty();
         
-        this.claimTimeoutSeconds = options.hasPath("claimTimeout")
-            ? options.getInt("claimTimeout")
+        this.claimTimeoutSeconds = settings.hasPath("claimTimeout")
+            ? settings.getInt("claimTimeout")
             : 300;  // Default: 5 minutes
 
-        this.pollIntervalMs = options.hasPath("pollIntervalMs")
-            ? options.getLong("pollIntervalMs")
+        this.pollIntervalMs = settings.hasPath("pollIntervalMs")
+            ? settings.getLong("pollIntervalMs")
             : 500;
         if (pollIntervalMs <= 0) {
             throw new IllegalArgumentException(String.format(
@@ -387,7 +387,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        int poolSize = options.hasPath("maxPoolSize") ? options.getInt("maxPoolSize") : 10;
+        int poolSize = settings.hasPath("maxPoolSize") ? settings.getInt("maxPoolSize") : 10;
         
         // Topic connections are lighter (no BLOB reads), ~5 MB per connection
         long connectionOverhead = (long) poolSize * 5 * 1024 * 1024;

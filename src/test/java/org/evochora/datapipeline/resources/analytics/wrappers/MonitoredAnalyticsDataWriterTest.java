@@ -36,8 +36,8 @@ class MonitoredAnalyticsDataWriterTest {
 
     private static final String RUN = "run";
 
-    /** The one option of a store the wrapper reads. */
-    private static final Config STORE_OPTIONS = ConfigFactory.parseMap(Map.of("metricsWindowSeconds", 30));
+    /** The one setting of a store the wrapper reads. */
+    private static final Config STORE_SETTINGS = ConfigFactory.parseMap(Map.of("metricsWindowSeconds", 30));
 
     /** A writer that remembers what it was handed and fails when told to. */
     private static final class RecordingWriter extends AbstractResource implements IAnalyticsDataWriter {
@@ -97,7 +97,7 @@ class MonitoredAnalyticsDataWriterTest {
     @Test
     void everyCallReachesTheStoreAndIsCounted() throws Exception {
         RecordingWriter store = new RecordingWriter();
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_OPTIONS, binding(Map.of()));
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_SETTINGS, binding(Map.of()));
 
         wrapper.describeTable(RUN, table(), List.of(new ManifestEntry()));
         wrapper.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9), new TickRange(10, 19)), rows(3));
@@ -117,7 +117,7 @@ class MonitoredAnalyticsDataWriterTest {
     void aFailedCallIsCountedAndPassedOnAsItCame() {
         RecordingWriter store = new RecordingWriter();
         store.failure = new IOException("store cannot be written");
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_OPTIONS, binding(Map.of()));
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_SETTINGS, binding(Map.of()));
 
         assertThatThrownBy(() -> wrapper.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9)), rows(1)))
             .isSameAs(store.failure);
@@ -134,7 +134,7 @@ class MonitoredAnalyticsDataWriterTest {
     @Test
     void theWrapperIsNamedAfterTheStoreAndTheUse() {
         MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(new RecordingWriter(),
-            STORE_OPTIONS, binding(Map.of()));
+            STORE_SETTINGS, binding(Map.of()));
 
         assertThat(wrapper.getResourceName()).isEqualTo("analytics-store-analytics-write");
         assertThat(wrapper.getContext().serviceName()).isEqualTo("indexer");
@@ -143,7 +143,7 @@ class MonitoredAnalyticsDataWriterTest {
     @Test
     void theStateAndTheHealthAreThoseOfTheStore() {
         RecordingWriter store = new RecordingWriter();
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_OPTIONS, binding(Map.of()));
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_SETTINGS, binding(Map.of()));
         assertThat(wrapper.getUsageState("analytics-write")).isEqualTo(IResource.UsageState.ACTIVE);
         assertThat(wrapper.isHealthy()).isTrue();
 

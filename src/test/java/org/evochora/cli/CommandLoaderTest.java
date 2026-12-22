@@ -47,15 +47,18 @@ class CommandLoaderTest {
     }
 
     private static String probe(String name, String greeting) {
-        return name + " { className = \"" + ProbeCommand.class.getName() + "\", options { greeting = " + greeting + " } }";
+        return name + " { className = \"" + ProbeCommand.class.getName() + "\", settings { greeting = " + greeting + " } }";
     }
 
     private static Config commandline(String commands, String helpOrder) {
         return ConfigFactory.parseString("commands { " + commands + " }\nhelp-order = " + helpOrder);
     }
 
-    /** Gives every entry a context with its name and options; nothing lays settings over them here. */
-    private static ICommandContext context(String name, Config options) {
+    /**
+     * Gives every entry a context with its name and settings; nothing lays overrides over them
+     * here.
+     */
+    private static ICommandContext context(String name, Config settings) {
         return new ICommandContext() {
             @Override
             public String name() {
@@ -63,18 +66,18 @@ class CommandLoaderTest {
             }
 
             @Override
-            public Config options() {
-                return options;
+            public Config settings() {
+                return settings;
             }
 
             @Override
-            public String optionsPath() {
-                return "commandline." + CommandLineOptions.optionsPathOf(name);
+            public String settingsPath() {
+                return "commandline." + CommandLineSettings.settingsPathOf(name);
             }
 
             @Override
-            public Config optionsWith(Config overrides) {
-                throw new UnsupportedOperationException("no settings are laid over the options in these tests");
+            public Config settingsWith(Config overrides) {
+                throw new UnsupportedOperationException("no overrides are laid over the settings in these tests");
             }
 
             @Override
@@ -91,7 +94,7 @@ class CommandLoaderTest {
     }
 
     @Test
-    void aCommandIsRegisteredUnderTheNameOfItsEntryAndReceivesItsOptions() {
+    void aCommandIsRegisteredUnderTheNameOfItsEntryAndReceivesItsSettings() {
         CommandLine root = load(commandline(probe("renamed", "hello"), "[renamed]"));
 
         CommandLine renamed = root.getSubcommands().get("renamed");
@@ -128,14 +131,14 @@ class CommandLoaderTest {
 
     @Test
     void anUnknownClassIsAFault() {
-        assertThatThrownBy(() -> load(commandline("broken { className = \"org.evochora.NoSuchCommand\", options {} }", "[]")))
+        assertThatThrownBy(() -> load(commandline("broken { className = \"org.evochora.NoSuchCommand\", settings {} }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'broken' (org.evochora.NoSuchCommand) cannot be loaded: the class is not found");
     }
 
     @Test
     void aClassThatIsNoCommandIsAFault() {
-        assertThatThrownBy(() -> load(commandline("text { className = \"java.lang.String\", options {} }", "[]")))
+        assertThatThrownBy(() -> load(commandline("text { className = \"java.lang.String\", settings {} }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'text' (java.lang.String) is no command: the class does not implement "
                 + ICommand.class.getName());
@@ -145,7 +148,7 @@ class CommandLoaderTest {
     void aClassWithoutTheConstructorIsAFault() {
         String className = WithoutContextConstructor.class.getName();
 
-        assertThatThrownBy(() -> load(commandline("lacking { className = \"" + className + "\", options {} }", "[]")))
+        assertThatThrownBy(() -> load(commandline("lacking { className = \"" + className + "\", settings {} }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'lacking' (" + className + ") cannot be built: the class has no public constructor"
                 + " that takes an " + ICommandContext.class.getName());
@@ -154,33 +157,33 @@ class CommandLoaderTest {
     @Test
     void aKeyAnEntryDoesNotKnowIsAFault() {
         assertThatThrownBy(() -> load(commandline(
-                "probe { className = \"" + ProbeCommand.class.getName() + "\", options { greeting = hi }, description = x }",
+                "probe { className = \"" + ProbeCommand.class.getName() + "\", settings { greeting = hi }, description = x }",
                 "[]")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Command 'probe': unknown setting 'description' (");
     }
 
     @Test
-    void anEntryWithoutOptionsIsAFault() {
+    void anEntryWithoutSettingsIsAFault() {
         assertThatThrownBy(() -> load(commandline("probe { className = \"" + ProbeCommand.class.getName() + "\" }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'probe': setting 'options' is missing");
+            .hasMessage("Command 'probe': setting 'settings' is missing");
     }
 
     @Test
-    void aCommandWhoseOptionsAreFaultyReportsItsFault() {
+    void aCommandWhoseSettingsAreFaultyReportsItsFault() {
         assertThatThrownBy(() -> load(commandline(
-                "probe { className = \"" + ProbeCommand.class.getName() + "\", options { salutation = hi } }", "[]")))
+                "probe { className = \"" + ProbeCommand.class.getName() + "\", settings { salutation = hi } }", "[]")))
             .isInstanceOf(CommandConfigurationException.class)
             .hasMessageStartingWith("Command 'probe': unknown setting 'salutation' (");
     }
 
     @Test
-    void theOptionsOfAnEntryAreReadAsTheLoaderReadsThem() {
+    void theSettingsOfAnEntryAreReadAsTheLoaderReadsThem() {
         Config commandline = commandline(probe("probe", "hello"), "[probe]");
 
-        assertThat(CommandLoader.optionsOf(commandline, "probe").getString("greeting")).isEqualTo("hello");
-        assertThatThrownBy(() -> CommandLoader.optionsOf(commandline, "other"))
+        assertThat(CommandLoader.settingsOf(commandline, "probe").getString("greeting")).isEqualTo("hello");
+        assertThatThrownBy(() -> CommandLoader.settingsOf(commandline, "other"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command line: setting 'commands.other' is missing");
     }

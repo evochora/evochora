@@ -58,22 +58,22 @@ class NodeIntegrationTest {
               resources {
                 test-queue {
                   className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  options { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                  settings { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
                 }
                 test-consumer-dlq {
                   className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
-                  options {}
+                  settings {}
                 }
                 test-idempotency-tracker {
                   className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
-                  options { maxKeys = 1000, initialCapacity = 1000 }
+                  settings { maxKeys = 1000, initialCapacity = 1000 }
                 }
               }
 
               services {
                 test-consumer {
                   className = "org.evochora.datapipeline.services.DummyConsumerService"
-                  options {}
+                  settings {}
                   resources {
                     input = "queue-in:test-queue"
                     idempotencyTracker = "tracker:test-idempotency-tracker"
@@ -83,7 +83,7 @@ class NodeIntegrationTest {
                 test-producer {
                   className = "org.evochora.datapipeline.services.DummyProducerService"
                   resources { output = "queue-out:test-queue" }
-                  options { intervalMs = 1000 }
+                  settings { intervalMs = 1000 }
                 }
               }
             }
@@ -93,19 +93,19 @@ class NodeIntegrationTest {
               processes {
                 pipeline {
                   className = "org.evochora.node.processes.pipeline.ServiceManagerProcess"
-                  options = ${pipeline}
+                  settings = ${pipeline}
                 }
                 httpServer {
                   className = "org.evochora.node.processes.http.HttpServerProcess"
                   require = { serviceManager = "pipeline" }
-                  options {
+                  settings {
                     network { host = "127.0.0.1", port = %d }
                     routes {
                       pipeline {
                         api {
                           "$controller" {
                             className = "org.evochora.node.processes.http.api.pipeline.PipelineController"
-                            options {}
+                            settings {}
                           }
                         }
                       }

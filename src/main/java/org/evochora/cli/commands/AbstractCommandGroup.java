@@ -11,16 +11,16 @@ import com.typesafe.config.Config;
  * Carried out without a subcommand, it reports the wrong call "Missing required subcommand", which
  * PicoCLI answers with the usage of the command and exit code 2.
  *
- * @param <O> the type of the command's options
+ * @param <O> the type of the command's settings
  */
 public abstract class AbstractCommandGroup<O> extends AbstractCommand<O> {
 
     /**
-     * Creates the command and reads its options.
+     * Creates the command and reads its settings.
      *
-     * @param context the context of the command, from which its options are read
-     * @param reader the reader of the command's options class
-     * @throws org.evochora.cli.spi.CommandConfigurationException if the options cannot be read
+     * @param context the context of the command, from which its settings are read
+     * @param reader the reader of the command's settings class
+     * @throws org.evochora.cli.spi.CommandConfigurationException if the settings cannot be read
      */
     protected AbstractCommandGroup(ICommandContext context, BiFunction<String, Config, O> reader) {
         super(context, reader);

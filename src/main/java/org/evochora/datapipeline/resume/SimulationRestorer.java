@@ -96,9 +96,9 @@ public class SimulationRestorer {
      *
      * @param plugin the plugin instance created from the checkpoint's configuration, with the
      *               state stored for its class already loaded into it
-     * @param config the {@code options} block the instance was constructed with, taken from the
+     * @param config the {@code settings} block the instance was constructed with, taken from the
      *               plugin's entry in the configuration the checkpoint carries; empty if that entry
-     *               declares no options
+     *               declares no settings
      */
     public record PluginWithConfig(ITickPlugin plugin, Config config) {}
 
@@ -112,9 +112,9 @@ public class SimulationRestorer {
      *
      * @param interceptor the plugin instance created from the checkpoint's configuration, with
      *                    the state stored for its class already loaded into it
-     * @param config      the {@code options} block the instance was constructed with, taken from
+     * @param config      the {@code settings} block the instance was constructed with, taken from
      *                    the plugin's entry in the configuration the checkpoint carries; empty if
-     *                    that entry declares no options
+     *                    that entry declares no settings
      */
     public record InterceptorWithConfig(IInstructionInterceptor interceptor, Config config) {}
 
@@ -128,9 +128,9 @@ public class SimulationRestorer {
      *
      * @param handler the plugin instance created from the checkpoint's configuration, with the
      *                state stored for its class already loaded into it
-     * @param config  the {@code options} block the instance was constructed with, taken from the
+     * @param config  the {@code settings} block the instance was constructed with, taken from the
      *                plugin's entry in the configuration the checkpoint carries; empty if that
-     *                entry declares no options
+     *                entry declares no settings
      */
     public record DeathHandlerWithConfig(IDeathHandler handler, Config config) {}
 
@@ -144,9 +144,9 @@ public class SimulationRestorer {
      *
      * @param handler the plugin instance created from the checkpoint's configuration, with the
      *                state stored for its class already loaded into it
-     * @param config  the {@code options} block the instance was constructed with, taken from the
+     * @param config  the {@code settings} block the instance was constructed with, taken from the
      *                plugin's entry in the configuration the checkpoint carries; empty if that
-     *                entry declares no options
+     *                entry declares no settings
      */
     public record BirthHandlerWithConfig(IBirthHandler handler, Config config) {}
 
@@ -926,15 +926,15 @@ public class SimulationRestorer {
         for (Config pluginConfig : pluginConfigs) {
             String className = pluginConfig.getString("className");
             try {
-                // Get plugin options (may be empty)
-                Config options = pluginConfig.hasPath("options")
-                    ? pluginConfig.getConfig("options")
+                // Get plugin settings (may be empty)
+                Config settings = pluginConfig.hasPath("settings")
+                    ? pluginConfig.getConfig("settings")
                     : ConfigFactory.empty();
 
                 // Instantiate via reflection - plugin must implement ISimulationPlugin
                 Object plugin = Class.forName(className)
                     .getConstructor(IRandomProvider.class, Config.class)
-                    .newInstance(randomProvider, options);
+                    .newInstance(randomProvider, settings);
 
                 // Restore saved state (ISimulationPlugin extends ISerializable). An empty blob is the
                 // legitimate value for a plugin that had not initialized itself when the snapshot was
@@ -970,16 +970,16 @@ public class SimulationRestorer {
 
                 // Classify by interface - a plugin can implement multiple interfaces
                 if (plugin instanceof ITickPlugin tickPlugin) {
-                    tickPlugins.add(new PluginWithConfig(tickPlugin, options));
+                    tickPlugins.add(new PluginWithConfig(tickPlugin, settings));
                 }
                 if (plugin instanceof IInstructionInterceptor interceptor) {
-                    interceptors.add(new InterceptorWithConfig(interceptor, options));
+                    interceptors.add(new InterceptorWithConfig(interceptor, settings));
                 }
                 if (plugin instanceof IDeathHandler deathHandler) {
-                    deathHandlers.add(new DeathHandlerWithConfig(deathHandler, options));
+                    deathHandlers.add(new DeathHandlerWithConfig(deathHandler, settings));
                 }
                 if (plugin instanceof IBirthHandler birthHandler) {
-                    birthHandlers.add(new BirthHandlerWithConfig(birthHandler, options));
+                    birthHandlers.add(new BirthHandlerWithConfig(birthHandler, settings));
                 }
 
                 // Warn if plugin implements no known interface

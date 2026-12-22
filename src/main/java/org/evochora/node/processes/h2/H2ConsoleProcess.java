@@ -31,7 +31,7 @@ import com.typesafe.config.Config;
  * <pre>
  * h2-console {
  *   className = "org.evochora.node.processes.h2.H2ConsoleProcess"
- *   options {
+ *   settings {
  *     network {
  *       port = 8082
  *     }
@@ -64,8 +64,8 @@ import com.typesafe.config.Config;
 public class H2ConsoleProcess extends AbstractProcess {
     private static final Logger LOGGER = LoggerFactory.getLogger(H2ConsoleProcess.class);
 
-    /** The options of this process, read when it is built. */
-    private final H2ConsoleOptions consoleOptions;
+    /** The settings of this process, read when it is built. */
+    private final H2ConsoleSettings consoleSettings;
     private Server webServer;
 
     /**
@@ -73,13 +73,13 @@ public class H2ConsoleProcess extends AbstractProcess {
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param options The configuration for this process, as {@link H2ConsoleOptions} reads it.
-     * @throws ProcessStartException if an option is missing, unknown or of the wrong type; the
-     *                               message names the process and the option
+     * @param settings The configuration for this process, as {@link H2ConsoleSettings} reads it.
+     * @throws ProcessStartException if a setting is missing, unknown or of the wrong type; the
+     *                               message names the process and the setting
      */
-    public H2ConsoleProcess(final String processName, final Map<String, Object> dependencies, final Config options) {
-        super(processName, dependencies, options);
-        this.consoleOptions = readOptions(H2ConsoleOptions::fromConfig);
+    public H2ConsoleProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
+        super(processName, dependencies, settings);
+        this.consoleSettings = readSettings(H2ConsoleSettings::fromConfig);
     }
 
     /**
@@ -98,7 +98,7 @@ public class H2ConsoleProcess extends AbstractProcess {
             return;
         }
 
-        final int port = consoleOptions.port();
+        final int port = consoleSettings.port();
 
         // Build H2 server arguments
         final List<String> args = new ArrayList<>();
@@ -107,21 +107,21 @@ public class H2ConsoleProcess extends AbstractProcess {
         args.add(String.valueOf(port));
 
         // Allow remote connections (security consideration!)
-        final boolean allowOthers = consoleOptions.allowOthers();
+        final boolean allowOthers = consoleSettings.allowOthers();
         if (allowOthers) {
             args.add("-webAllowOthers");
             LOGGER.warn("H2 console allows remote connections - this is a security risk!");
         }
-        H2ServerNetwork.apply("H2 web console", consoleOptions.reachableFromNetwork(), allowOthers);
+        H2ServerNetwork.apply("H2 web console", consoleSettings.reachableFromNetwork(), allowOthers);
 
         // Enable SSL if configured
-        final boolean useSsl = consoleOptions.useSsl();
+        final boolean useSsl = consoleSettings.useSsl();
         if (useSsl) {
             args.add("-webSSL");
         }
 
         // Enable trace output
-        if (consoleOptions.trace()) {
+        if (consoleSettings.trace()) {
             args.add("-trace");
         }
 
@@ -131,11 +131,11 @@ public class H2ConsoleProcess extends AbstractProcess {
 
             final String consoleAddress = addressOf(webServer.getPort(), useSsl, allowOthers);
 
-            final String username = consoleOptions.username();
-            final String password = consoleOptions.password();
+            final String username = consoleSettings.username();
+            final String password = consoleSettings.password();
             // The console connects to the database the node has open, so the settings the URL
             // carries after the path are not needed to log in
-            final String jdbcUrl = consoleOptions.jdbcUrl();
+            final String jdbcUrl = consoleSettings.jdbcUrl();
             final int settings = jdbcUrl.indexOf(';');
             LOGGER.info("H2 web console: {} - JDBC URL: {}, user: {}, password: {}",
                 consoleAddress,

@@ -15,18 +15,18 @@ import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueType;
 
 /**
- * Tests that {@link CallLayer} lays the settings of a command and the switches a call gives over a
+ * Tests that {@link CallLayer} lays the overrides of a command and the switches a call gives over a
  * configuration as {@code --set} with the same settings would: each kind of switch, two switches in
- * the order given, the settings of a command of every kind of value, and a setting of a command that
- * refers to a setting the same call changes.
+ * the order given, the overrides of a command of every kind of value, and an override of a command
+ * that refers to a setting the same call changes.
  * <p>
- * The configuration is a small one of the test: a few settings under {@code shared} and the options
+ * The configuration is a small one of the test: a few settings under {@code shared} and the settings
  * of the command {@code node} at the path the command line keeps them at.
  */
 @Tag("unit")
 class CallLayerTest {
 
-    private static final String OPTIONS_PATH = "commandline.commands.node.options";
+    private static final String SETTINGS_PATH = "commandline.commands.node.settings";
 
     private static final Config BASE = ConfigFactory.parseString("""
         shared {
@@ -41,8 +41,8 @@ class CallLayerTest {
             quiet = false
           }
         }
-        commandline.commands.node.options {
-          resources { s { className = "a.Storage", options {} } }
+        commandline.commands.node.settings {
+          resources { s { className = "a.Storage", settings {} } }
           storage = "s"
           profiles {}
           node { processes {} }
@@ -60,7 +60,7 @@ class CallLayerTest {
             sized {
               description = "s"
               switches = [environment]
-              settings {
+              overrides {
                 shared.run.label = "text"
                 shared.run.list = [a, b]
                 shared.run.nothing = null
@@ -74,8 +74,8 @@ class CallLayerTest {
         }
         """);
 
-    private static final NodeCommandOptions OPTIONS =
-        NodeCommandOptions.fromConfig("Command 'node'", BASE.resolve().getConfig(OPTIONS_PATH));
+    private static final NodeCommandSettings SETTINGS =
+        NodeCommandSettings.fromConfig("Command 'node'", BASE.resolve().getConfig(SETTINGS_PATH));
 
     @Test
     void aChoiceIsLaidOverTheSettingAndMergesWithWhatLiesBelow() {
@@ -108,7 +108,7 @@ class CallLayerTest {
     }
 
     @Test
-    void theSettingsOfACommandAreLaidOverWithEveryKindOfValue() {
+    void theOverridesOfACommandAreLaidOverWithEveryKindOfValue() {
         Config call = call("sized");
 
         assertThat(call.getString("shared.run.label")).isEqualTo("text");
@@ -119,7 +119,7 @@ class CallLayerTest {
     }
 
     @Test
-    void aSettingOfACommandThatRefersToAnotherSettingTakesTheValueTheSameCallGivesIt() {
+    void anOverrideOfACommandThatRefersToAnotherSettingTakesTheValueTheSameCallGivesIt() {
         assertThat(call("sized").getInt("shared.run.size")).isEqualTo(2);
         assertThat(call("sized", given("environment", "L")).getInt("shared.run.size")).isEqualTo(8);
     }
@@ -163,14 +163,14 @@ class CallLayerTest {
 
     /** A switch given with its argument, or without one where the argument is {@code null}. */
     private static CallLayer.GivenSwitch given(String name, String argument) {
-        return new CallLayer.GivenSwitch(OPTIONS.switches().get(name), Optional.ofNullable(argument));
+        return new CallLayer.GivenSwitch(SETTINGS.switches().get(name), Optional.ofNullable(argument));
     }
 
     /** The configuration of a call of a command with the given switches, resolved. */
     private static Config call(String command, CallLayer.GivenSwitch... given) {
-        NodeCommandOptions.CommandEntry entry = OPTIONS.commands().stream()
+        NodeCommandSettings.CommandEntry entry = SETTINGS.commands().stream()
             .filter(candidate -> candidate.name().equals(command)).findFirst().orElseThrow();
-        return CallLayer.build(OPTIONS_PATH, entry, new ArrayList<>(List.of(given))).withFallback(BASE).resolve();
+        return CallLayer.build(SETTINGS_PATH, entry, new ArrayList<>(List.of(given))).withFallback(BASE).resolve();
     }
 
     /** The configuration with a line laid over it as {@code --set} lays it, resolved. */
