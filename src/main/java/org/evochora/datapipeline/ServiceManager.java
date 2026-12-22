@@ -829,7 +829,7 @@ public class ServiceManager implements IMonitorable {
             // Check if this is a configuration error (IllegalArgumentException or ConfigException)
             if (cause instanceof IllegalArgumentException || cause instanceof ConfigException) {
                 // Service remains in stopped state.
-                return Optional.of("Configuration error for service '" + name + "': " + cause.getMessage());
+                return Optional.of("service '" + name + "': " + cause.getMessage());
             }
 
             // Any other cause is unknown to the manager: a defect, passed on for whoever handles it

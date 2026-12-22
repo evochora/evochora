@@ -100,7 +100,7 @@ class NodeTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: Node: setting 'processes' is missing")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: Node: setting 'processes' is missing")
     @DisplayName("Should end the construction when its block holds no processes")
     void constructor_shouldHandleMissingProcessConfiguration() {
         Config blockWithoutProcesses = ConfigFactory.parseString("startup-sequence = []");
@@ -112,7 +112,7 @@ class NodeTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: Node: unknown setting 'node' .*")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: Node: unknown setting 'node' .*")
     @DisplayName("Should take the processes from its own block, not from a block node within the configuration")
     void constructor_shouldTakeTheProcessesFromItsOwnBlock() {
         Config wholeConfiguration = ConfigFactory.parseString("node { startup-sequence = [], processes { } }");
@@ -124,7 +124,7 @@ class NodeTest {
 
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "The node cannot start: Node, process 'no-class': setting 'className' is missing")
+        messagePattern = "Failed to start node: Node, process 'no-class': setting 'className' is missing")
     @DisplayName("Should end the construction at a process whose definition cannot be read")
     void constructor_shouldEndAtAProcessWhoseDefinitionCannotBeRead() {
         Config config = ConfigFactory.parseString("""
@@ -146,7 +146,7 @@ class NodeTest {
      * the setting, and nothing is started.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: Node: .*startup-sequence.*")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: Node: .*startup-sequence.*")
     void constructor_endsTheStartAtASettingOfTheWrongType() {
         Config config = ConfigFactory.parseString("startup-sequence = 1, processes {}");
 
@@ -300,7 +300,7 @@ class NodeTest {
      * and says by its exception that it did not start.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: test-induced known cause")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: test-induced known cause")
     @DisplayName("Should end the construction at a process that ends the start for a known cause")
     void constructor_endsTheStartForAKnownCauseWithOneLineAndStopsTheProcessesStartedBefore() {
         OrderRecordingProcess.EVENTS.clear();
@@ -329,7 +329,7 @@ class NodeTest {
 
     /** A known cause thrown by the start of a process ends the start the same way. */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: test-induced known cause at start")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: test-induced known cause at start")
     void constructor_endsTheStartForAKnownCauseThrownByTheStartOfAProcess() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""
@@ -392,7 +392,7 @@ class NodeTest {
      */
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "The node cannot start: Node: setting 'startup-sequence' names 'missing', which is no entry of 'processes'")
+        messagePattern = "Failed to start node: Node: setting 'startup-sequence' names 'missing', which is no entry of 'processes'")
     void constructor_endsTheStartAtAFaultOfTheBlockWithOneLineAndStartsNothing() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""
@@ -421,7 +421,7 @@ class NodeTest {
      * process and the setting, without a stack trace; the processes started before it are stopped.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The node cannot start: process 'reading': setting 'size' is missing")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: process 'reading': setting 'size' is missing")
     void constructor_endsTheStartAtAFaultOfTheOptionsOfAProcessWithOneLine() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""

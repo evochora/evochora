@@ -48,7 +48,7 @@ public final class Node {
      * The node reads its block as {@link NodeOptions} describes it before it builds anything. A
      * fault of the block, such as a missing setting, a name of {@code startup-sequence} without an
      * entry or a process that requires one that does not stand before it, is reported as the one
-     * line {@code The node cannot start: <message>} at ERROR without a stack trace, and nothing is
+     * line {@code Failed to start node: <message>} at ERROR without a stack trace, and nothing is
      * built.
      * <p>
      * The processes are built and started in the order of {@code startup-sequence}, each started
@@ -107,7 +107,7 @@ public final class Node {
      * @return the exception to throw
      */
     private static NodeStartException cannotStart(final String reason, final Throwable cause) {
-        LOGGER.error("The node cannot start: {}", reason);
+        LOGGER.error("Failed to start node: {}", reason);
         return new NodeStartException(reason, cause);
     }
 

@@ -411,7 +411,7 @@ public class ServiceManagerTest {
     @CsvSource(delimiter = '|', value = {
         "memory        | Failed to start service 'broken': out of memory \\(heap [^)]+\\): start again with a larger heap \\(-Xmx\\)",
         "resume        | Resume failed for service 'broken': test-induced unusable checkpoint",
-        "configuration | Configuration error for service 'broken': test-induced rejected setting"})
+        "configuration | service 'broken': test-induced rejected setting"})
     void aServiceOfTheSequenceThatCannotStartForAKnownCauseEndsTheStartWithItsExplanation(String cause, String explanation) {
         Config config = ConfigFactory.parseString("""
             startup { auto-start = true, sequence = ["first", "broken", "last"], excluded-resources = [] }
@@ -485,7 +485,7 @@ public class ServiceManagerTest {
      * has always logged, and the manager goes on: it starts another service afterwards.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Configuration error for service 'broken': test-induced rejected setting")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "service 'broken': test-induced rejected setting")
     void aStartThroughTheApiThatFailsForAKnownCauseIsLoggedAndTheManagerGoesOn() {
         Config config = ConfigFactory.parseString("""
             services.broken {
@@ -804,7 +804,7 @@ public class ServiceManagerTest {
      * compiled or allocated, and the manager reports it as an error of the configuration.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Configuration error for service 'simulation-engine': "
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "service 'simulation-engine': "
             + "Environment too large: more than 2147483647 cells\\. Reduce environment dimensions\\. "
             + "Shape: \\[524256, 524256, 524256, 524256, 524256\\]")
     void anEnvironmentTooLargeForTheEngineIsReportedAsAConfigurationError() {
