@@ -205,7 +205,7 @@ public class CommandLineInterface implements Callable<Integer> {
         } catch (IllegalArgumentException | CommandConfigurationException e) {
             LOGGER.error("{} [{}]", e.getMessage(), texts(cli.loadingMessages));
             return 1;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             LOGGER.error("The commands of the command line cannot be built [{}]", texts(cli.loadingMessages), e);
             return 1;
         }
@@ -283,7 +283,7 @@ public class CommandLineInterface implements Callable<Integer> {
      * @throws IllegalArgumentException if the configuration has no block {@code commandline}
      */
     private static Config commandlineBlock(final Config configuration) {
-        return new ConfigReader("Configuration", configuration).freeBlock(COMMANDLINE_BLOCK);
+        return ConfigReader.namedWithoutKeyCheck("Configuration", configuration).freeBlock(COMMANDLINE_BLOCK);
     }
 
     /** The context of the command of an entry. */
@@ -403,22 +403,22 @@ public class CommandLineInterface implements Callable<Integer> {
         try {
             reloaded = resolve(overrides, new ArrayList<>()).config();
         } catch (IllegalArgumentException | ConfigException e) {
-            throw new CommandConfigurationException("Command '" + name
-                + "': the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
+            throw new CommandConfigurationException(CommandLineSettings.ownerOf(name)
+                + ": the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
         }
         if (!Objects.equals(reloaded.root().get(LOGGING_BLOCK), loggingInForce)) {
             try {
                 setUpLogging(reloaded);
             } catch (IllegalArgumentException e) {
-                throw new CommandConfigurationException("Command '" + name
-                    + "': the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
+                throw new CommandConfigurationException(CommandLineSettings.ownerOf(name)
+                    + ": the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
             }
         }
         try {
             return CommandLoader.settingsOf(commandlineBlock(reloaded), name);
         } catch (IllegalArgumentException e) {
-            throw new CommandConfigurationException("Command '" + name
-                + "': the configuration with the overrides laid over it holds no readable entry of the command: "
+            throw new CommandConfigurationException(CommandLineSettings.ownerOf(name)
+                + ": the configuration with the overrides laid over it holds no readable entry of the command: "
                 + e.getMessage(), e);
         }
     }

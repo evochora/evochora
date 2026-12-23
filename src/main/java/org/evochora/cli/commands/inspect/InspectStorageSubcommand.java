@@ -156,7 +156,8 @@ public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand,
             
         } catch (ResourceBuildException e) {
             // The cause is known and the message says it: one line, no stack trace
-            err().println(e.getMessage());
+            err().println((storageName == null ? owner() + ", setting '" + InspectCommandSettings.STORAGE + "': " : "--storage: ")
+                + e.getMessage());
             return 1;
         } catch (Exception e) {
             err().println("Error inspecting storage: " + e.getMessage());

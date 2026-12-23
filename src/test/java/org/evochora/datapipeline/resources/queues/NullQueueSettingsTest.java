@@ -33,7 +33,7 @@ class NullQueueSettingsTest {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
                 COMPLETE.withoutPath("metrics-window-seconds")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'tick-queue-null': setting 'metrics-window-seconds' is missing");
+            .hasMessage("setting 'metrics-window-seconds' is missing");
     }
 
     @ParameterizedTest
@@ -42,7 +42,7 @@ class NullQueueSettingsTest {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
                 ConfigFactory.parseString("metrics-window-seconds = " + seconds)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'tick-queue-null': setting 'metrics-window-seconds' must be at least 1, but was "
+            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
     }
 
@@ -51,11 +51,11 @@ class NullQueueSettingsTest {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
                 ConfigFactory.parseString("metricsWindowSeconds = 1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Queue resource 'tick-queue-null': unknown setting 'metricsWindowSeconds' (")
+            .hasMessageStartingWith("unknown setting 'metricsWindowSeconds'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
     }
 
     private static NullQueue.Settings read(Config config) {
-        return new NullQueue.Settings(new ConfigReader("Queue resource 'tick-queue-null'", config));
+        return new NullQueue.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

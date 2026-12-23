@@ -41,7 +41,7 @@ class ResourceContextTest {
     void anyOtherValueIsRejected(String value) {
         assertThatThrownBy(() -> binding(Map.of("metricsWindowSeconds", value)).positiveIntParameter("metricsWindowSeconds"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding of service "
-                + "'test-service' to resource 'test-resource', but is '" + value + "'.");
+            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding "
+                + "to resource 'test-resource', but is '" + value + "'.");
     }
 }

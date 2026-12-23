@@ -38,7 +38,8 @@ public class ServiceManagerProcess extends AbstractProcess implements IServicePr
      * brings the pipeline up.
      * <p>
      * A pipeline that cannot start for a known cause ends the start of the node: the service
-     * manager has taken down what it started, and its message is passed on unchanged.
+     * manager has taken down what it started, and its message, which names the block, the resource
+     * or the service at fault, is reported as it stands.
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
@@ -53,7 +54,7 @@ public class ServiceManagerProcess extends AbstractProcess implements IServicePr
         try {
             this.serviceManager = new ServiceManager(settings);
         } catch (final PipelineStartException e) {
-            throw new ProcessStartException(e.getMessage(), e);
+            throw ProcessStartException.ofNamedEntry(e.getMessage(), e);
         }
         LOGGER.debug("ServiceManagerProcess '{}' initialized.", processName);
     }

@@ -75,7 +75,7 @@ public class H2ConsoleProcess extends AbstractProcess {
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param settings The configuration for this process, as {@link H2ConsoleSettings} reads it.
      * @throws ProcessStartException if a setting is missing, unknown or of the wrong type; the
-     *                               message names the process and the setting
+     *                               message names the setting
      */
     public H2ConsoleProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
         super(processName, dependencies, settings);
@@ -87,8 +87,8 @@ public class H2ConsoleProcess extends AbstractProcess {
      * <p>
      * Starts the H2 web console on its port.
      *
-     * @throws ProcessStartException if the port cannot be opened; the message names the process,
-     *                               the port and the reason
+     * @throws ProcessStartException if the port cannot be opened; the message names the port and the
+     *                               reason
      * @throws RuntimeException if the console cannot be started for any other cause
      */
     @Override
@@ -146,7 +146,7 @@ public class H2ConsoleProcess extends AbstractProcess {
         } catch (final SQLException e) {
             final BindException portFailure = H2ServerNetwork.portFailureOf(e);
             if (portFailure != null) {
-                throw new ProcessStartException("process '" + processName + "': cannot open port " + port + ": "
+                throw new ProcessStartException("cannot open port " + port + ": "
                     + portFailure.getMessage(), e);
             }
             // Known ground: the address or the database the console is configured for; the causes

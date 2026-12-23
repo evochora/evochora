@@ -345,7 +345,7 @@ class AbstractBatchStorageRunNamesTest {
         final TreeMap<String, byte[]> content = new TreeMap<>();
 
         MemoryStorage(int nameEntryTimeoutMs) {
-            super("memory", new Settings(new ConfigReader("Storage resource 'memory'", ConfigFactory.parseString("""
+            super("memory", new Settings(ConfigReader.ofEntry(ConfigFactory.parseString("""
                 compression { enabled = false }
                 folder-structure { levels = [1000] }
                 metrics-window-seconds = 1

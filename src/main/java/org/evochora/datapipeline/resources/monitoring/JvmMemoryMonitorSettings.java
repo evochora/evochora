@@ -27,30 +27,20 @@ record JvmMemoryMonitorSettings(int windowSeconds, int sampleIntervalSeconds, do
     /**
      * Reads and checks the settings of a monitor resource.
      *
-     * @param resourceName the resource's name, for the messages
      * @param config the resource's settings
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range; the message
-     *                                  names the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown, of the wrong type or out of
+     *                                  its range; the message names the setting
      */
-    static JvmMemoryMonitorSettings fromConfig(String resourceName, Config config) {
-        ConfigReader reader = new ConfigReader("JVM memory monitor '" + resourceName + "'", config, KEYS);
-        JvmMemoryMonitorSettings settings = new JvmMemoryMonitorSettings(
-            reader.requiredInt(WINDOW_SECONDS), reader.requiredInt(SAMPLE_INTERVAL_SECONDS),
-            reader.requiredDouble(GC_TIME_WARN_THRESHOLD));
-        requireNotNegative(settings.windowSeconds(), WINDOW_SECONDS, resourceName);
-        requireNotNegative(settings.sampleIntervalSeconds(), SAMPLE_INTERVAL_SECONDS, resourceName);
-        if (!(settings.gcTimeWarnThreshold() > 0.0 && settings.gcTimeWarnThreshold() < 1.0)) {
-            throw new IllegalArgumentException(GC_TIME_WARN_THRESHOLD
-                + " must lie between 0 and 1, both excluded, for resource '" + resourceName + "'.");
+    static JvmMemoryMonitorSettings fromConfig(Config config) {
+        ConfigReader reader = ConfigReader.ofEntry(config, KEYS);
+        int windowSeconds = reader.requiredInt(WINDOW_SECONDS, 0);
+        int sampleIntervalSeconds = reader.requiredInt(SAMPLE_INTERVAL_SECONDS, 0);
+        double gcTimeWarnThreshold = reader.requiredDouble(GC_TIME_WARN_THRESHOLD);
+        if (!(gcTimeWarnThreshold > 0.0 && gcTimeWarnThreshold < 1.0)) {
+            throw reader.invalid(GC_TIME_WARN_THRESHOLD,
+                "must lie between 0 and 1, both excluded, but was " + gcTimeWarnThreshold);
         }
-        return settings;
-    }
-
-    private static void requireNotNegative(int value, String setting, String resourceName) {
-        if (value < 0) {
-            throw new IllegalArgumentException(setting + " cannot be negative for resource '" + resourceName + "'.");
-        }
+        return new JvmMemoryMonitorSettings(windowSeconds, sampleIntervalSeconds, gcTimeWarnThreshold);
     }
 }

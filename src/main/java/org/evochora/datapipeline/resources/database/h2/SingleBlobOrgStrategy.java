@@ -62,9 +62,8 @@ public class SingleBlobOrgStrategy extends AbstractH2OrgStorageStrategy {
          * Reads the settings from the block of the strategy.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
-         *                                  names the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
+         *                                  range; the message names the setting
          */
         Settings(ConfigReader reader) {
             base = new AbstractH2OrgStorageStrategy.Settings(reader);
@@ -78,11 +77,11 @@ public class SingleBlobOrgStrategy extends AbstractH2OrgStorageStrategy {
      * Creates the strategy from its settings.
      *
      * @param config the strategy's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown, of the wrong type or out of
+     *                                  its range
      */
     public SingleBlobOrgStrategy(Config config) {
-        this(new Settings(new ConfigReader("Organism strategy", config, Settings.KEYS)));
+        this(new Settings(ConfigReader.named("organism strategy", config, Settings.KEYS)));
     }
 
     private SingleBlobOrgStrategy(Settings settings) {

@@ -7,8 +7,6 @@ import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
 
-import com.typesafe.config.ConfigException;
-
 /**
  * The setting {@code resources} of a command: the definitions of the resources of the pipeline,
  * keyed by their names, of which the command reads only the one it names.
@@ -23,13 +21,11 @@ import com.typesafe.config.ConfigException;
 public final class CommandResources {
 
     private final ConfigReader reader;
-    private final String owner;
     private final String key;
     private final List<String> names;
 
-    private CommandResources(ConfigReader reader, String owner, String key, List<String> names) {
+    private CommandResources(ConfigReader reader, String key, List<String> names) {
         this.reader = reader;
-        this.owner = owner;
         this.key = key;
         this.names = names;
     }
@@ -38,16 +34,14 @@ public final class CommandResources {
      * Takes the setting {@code resources} of a command, without reading any of its entries.
      *
      * @param reader the reader of the command's settings
-     * @param owner the owner the messages name, the command by its entry
      * @param key the key of the setting, {@code resources}
      * @return the setting
-     * @throws IllegalArgumentException if the setting is missing or {@code null}; the message names
-     *                                  the owner and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if the setting is not a block
+     * @throws IllegalArgumentException if the setting is missing, of the wrong type or {@code null};
+     *                                  the message names the owner and the setting
      */
-    public static CommandResources read(ConfigReader reader, String owner, String key) {
+    public static CommandResources read(ConfigReader reader, String key) {
         List<String> names = reader.freeBlock(key).root().keySet().stream().sorted().toList();
-        return new CommandResources(reader, owner, key, names);
+        return new CommandResources(reader, key, names);
     }
 
     /**
@@ -58,16 +52,13 @@ public final class CommandResources {
      *         that name or the entry is {@code null}
      * @throws CommandConfigurationException if the entry is no block, lacks a setting, holds an
      *                                       unknown one or one of the wrong type; the message names
-     *                                       the owner, the resource and the setting, as a fault of
-     *                                       the settings read when the command is built does
+     *                                       the resource and the setting
      */
     public Optional<ResourceDefinition> definition(String name) {
         try {
-            return ResourceDefinition.readEntry(reader, owner, key, name);
+            return ResourceDefinition.readEntry(reader, key, name);
         } catch (IllegalArgumentException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
-        } catch (ConfigException e) {
-            throw new CommandConfigurationException(owner + ": " + e.getMessage(), e);
         }
     }
 
@@ -79,13 +70,13 @@ public final class CommandResources {
      * @param name the name the setting gives
      * @return the definition of the resource
      * @throws IllegalArgumentException if the setting {@code resources} holds no entry of that
-     *                                  name; the message names the owner and the setting
+     *                                  name; the message names the command and the setting
      * @throws CommandConfigurationException if the entry cannot be read; the message names the
-     *                                       owner, the resource and the setting
+     *                                       resource and the setting
      */
     public ResourceDefinition required(String setting, String name) {
-        return definition(name).orElseThrow(() -> new IllegalArgumentException(owner + ": setting '" + setting
-            + "' names '" + name + "', which is no entry of '" + key + "'"));
+        return definition(name).orElseThrow(() -> reader.invalid(setting,
+            "names '" + name + "', which is no entry of '" + key + "'"));
     }
 
     /**

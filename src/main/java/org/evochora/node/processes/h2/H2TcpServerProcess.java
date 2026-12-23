@@ -70,7 +70,7 @@ public class H2TcpServerProcess extends AbstractProcess {
      * @param settings The configuration for this process, as {@link H2TcpServerSettings} reads it.
      * @throws ProcessStartException if a setting is missing, unknown or of the wrong type, or
      *                               {@code database.jdbc-url} is not the URL of an H2 database
-     *                               file; the message names the process and the setting
+     *                               file; the message names the setting
      */
     public H2TcpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
         super(processName, dependencies, settings);
@@ -82,8 +82,8 @@ public class H2TcpServerProcess extends AbstractProcess {
      * <p>
      * Starts the H2 TCP server on its port.
      *
-     * @throws ProcessStartException if the port cannot be opened; the message names the process,
-     *                               the port and the reason
+     * @throws ProcessStartException if the port cannot be opened; the message names the port and the
+     *                               reason
      * @throws RuntimeException if the server cannot be started for any other cause
      */
     @Override
@@ -118,7 +118,7 @@ public class H2TcpServerProcess extends AbstractProcess {
         } catch (final SQLException e) {
             final BindException portFailure = H2ServerNetwork.portFailureOf(e);
             if (portFailure != null) {
-                throw new ProcessStartException("process '" + processName + "': cannot open port " + tcpPort + ": "
+                throw new ProcessStartException("cannot open port " + tcpPort + ": "
                     + portFailure.getMessage(), e);
             }
             

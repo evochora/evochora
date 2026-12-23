@@ -32,10 +32,10 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Configuration:</strong> the process itself reads no setting. Its {@code settings} block
  * belongs to the broker: the process has it read by
- * {@link EmbeddedBrokerRegistry#readSettings(String, Config)} when it is built, which rejects a key
+ * {@link EmbeddedBrokerRegistry#readSettings(Config)} when it is built, which rejects a key
  * the broker does not know, and starts the broker with what was read;
  * {@code reference.conf} holds the blocks of the two brokers a node starts. A fault of the
- * settings ends the start of the node with a {@link ProcessStartException} that names the process.
+ * settings ends the start of the node with a {@link ProcessStartException} that names the setting.
  * <p>
  * A broker whose data directory is held by another broker, such as the broker of a second node on
  * the same data, ends the start of the node with a {@link ProcessStartException} once its wait for
@@ -74,7 +74,7 @@ public class EmbeddedBrokerProcess extends AbstractProcess {
      *
      * @throws ProcessStartException if the broker's data directory is held by another broker after
      *                               the broker has waited for it as long as its settings say; the
-     *                               message names the process and the directory
+     *                               message names the directory
      * @throws RuntimeException if the broker cannot be started for any other cause
      */
     @Override
@@ -82,7 +82,7 @@ public class EmbeddedBrokerProcess extends AbstractProcess {
         try {
             serverId = EmbeddedBrokerRegistry.ensureStarted(broker);
         } catch (final BrokerDataDirectoryInUseException e) {
-            throw new ProcessStartException("process '" + processName + "': its data directory "
+            throw new ProcessStartException("its data directory "
                 + e.dataDirectory() + " is in use by another node", e);
         }
     }

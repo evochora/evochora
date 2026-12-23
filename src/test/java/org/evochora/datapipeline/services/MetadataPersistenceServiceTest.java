@@ -123,7 +123,7 @@ class MetadataPersistenceServiceTest {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", config, resources));
 
-        assertEquals("'maxRetries' is required for service 'test-metadata-persistence' because a dead letter queue is bound to it",
+        assertEquals("'maxRetries' is required because a dead letter queue is bound to the service",
             exception.getMessage());
     }
 

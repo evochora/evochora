@@ -34,7 +34,7 @@ class HttpServerProcessResourceBindingTest {
                 ConfigFactory.parseString("resourceBindings { \"" + IDatabaseReaderProvider.class.getName()
                     + "\" = \"index-database\" }\nroutes {}")))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("process 'http': resource 'index-database' cannot be bound to "
+            .hasMessage("resource 'index-database' cannot be bound to "
                 + IDatabaseReaderProvider.class.getName() + ": Resource 'index-database' is not built in this node");
     }
 
@@ -43,7 +43,7 @@ class HttpServerProcessResourceBindingTest {
         assertThatThrownBy(() -> new HttpServerProcess("http", Map.of("serviceManager", mock(ServiceManager.class)),
                 ConfigFactory.parseString("resourceBindings { \"org.example.NoInterface\" = \"index-database\" }\nroutes {}")))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("process 'http': resource 'index-database' cannot be bound to org.example.NoInterface: "
+            .hasMessage("resource 'index-database' cannot be bound to org.example.NoInterface: "
                 + "the interface is not found");
     }
 }

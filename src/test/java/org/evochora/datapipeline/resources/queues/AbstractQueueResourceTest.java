@@ -73,8 +73,8 @@ class AbstractQueueResourceTest {
 
         assertThatThrownBy(() -> queue.getWrappedResource(binding))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding of service "
-                + "'test-service' to resource 'test-queue', but is '" + window + "'.");
+            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding "
+                + "to resource 'test-queue', but is '" + window + "'.");
     }
 
     @ParameterizedTest
@@ -84,7 +84,7 @@ class AbstractQueueResourceTest {
 
         assertThatThrownBy(() -> new NullQueue<String>("test-queue", settings))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'test-queue': setting 'metrics-window-seconds' must be at least 1, but was "
+            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
     }
 
@@ -130,7 +130,7 @@ class AbstractQueueResourceTest {
     /** A queue that hands out counting bindings; a binding for writing fails to release. */
     private static final class BindingQueue extends AbstractQueueResource<String> {
         BindingQueue() {
-            super("binding-queue", new Settings(new ConfigReader("Queue resource 'binding-queue'", SETTINGS, Settings.KEYS)));
+            super("binding-queue", new Settings(ConfigReader.ofEntry(SETTINGS, Settings.KEYS)));
         }
 
         @Override

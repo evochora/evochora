@@ -1,6 +1,6 @@
 package org.evochora.node.processes.http;
 
-import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.net.BindException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,10 +15,12 @@ import org.evochora.node.spi.IController;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.node.spi.ServiceRegistry;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigObject;
 import com.typesafe.config.ConfigValue;
@@ -32,6 +34,7 @@ import io.javalin.compression.Zstd;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.HandlerType;
 import io.javalin.http.HttpStatus;
+import io.javalin.util.JavalinException;
 
 /**
  * A manageable process that runs a Javalin HTTP server. It dynamically configures its routes
@@ -40,7 +43,8 @@ import io.javalin.http.HttpStatus;
  *
  * <p>The controllers get what they work with from a {@link ServiceRegistry} this process fills:
  * the service manager and the resources its {@code resourceBindings} name. A binding that cannot be
- * made ends the start of the node.</p>
+ * made ends the start of the node, and so does a route that does not work: a static route whose
+ * directory is not found, or a controller that cannot be built.</p>
  *
  * <p>If its port cannot be opened, the process ends the start of the node with a
  * {@link ProcessStartException} that names the port and the reason.</p>
@@ -75,7 +79,7 @@ public class HttpServerProcess extends AbstractProcess {
      * @param settings The configuration for this process, including network settings and routes.
      * @throws ProcessStartException if a binding of {@code resourceBindings} cannot be made: its
      *                               interface is not found, or the service manager has no such
-     *                               resource of that type; the message names the process, the
+     *                               resource of that type; the message names the
      *                               resource, the interface and the reason
      */
     public HttpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
@@ -121,16 +125,6 @@ public class HttpServerProcess extends AbstractProcess {
     }
 
     /**
-     * {@inheritDoc}
-     * <p>
-     * Starts the HTTP server on its host and port, with the routes of its settings.
-     *
-     * @throws ProcessStartException if the server cannot bind its port, as when the port is in
-     *                               use; the server and the controllers it created are closed
-     *                               again, and the message names the process, the port and the
-     *                               reason the bind failed with
-     */
-    /**
      * Says that a resource binding of this server cannot be made, which ends the start of the node.
      *
      * @param resourceName the resource the binding names
@@ -141,10 +135,22 @@ public class HttpServerProcess extends AbstractProcess {
      */
     private ProcessStartException cannotBind(final String resourceName, final String interfaceName, final String reason,
                                              final Exception cause) {
-        return new ProcessStartException("process '" + processName + "': resource '" + resourceName
+        return new ProcessStartException("resource '" + resourceName
             + "' cannot be bound to " + interfaceName + ": " + reason, cause);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Starts the HTTP server on its host and port, with the routes of its settings.
+     *
+     * @throws ProcessStartException if the server cannot bind its port, as when the port is in
+     *                               use; the server and the controllers it created are closed
+     *                               again, and the message names the port and the reason the
+     *                               bind failed with; also if a static route cannot be
+     *                               set up or a controller cannot be built for a known cause, where
+     *                               the message names the route
+     */
     @Override
     public void start() {
         if (app != null) {
@@ -155,7 +161,42 @@ public class HttpServerProcess extends AbstractProcess {
         final String host = settings.getString("network.host");
         final int port = settings.getInt("network.port");
 
-        app = JavalinFactory.create(config -> {
+        try {
+            app = createServer();
+        } catch (final RuntimeException | Error e) {
+            // A route that does not work ends the start: the controllers built before it are closed
+            closeControllers();
+            throw e;
+        }
+
+        try {
+            app.start(host, port);
+        } catch (final RuntimeException e) {
+            final BindException portFailure = CauseChain.find(e, BindException.class);
+            if (portFailure == null) {
+                throw e;
+            }
+            stop();
+            throw new ProcessStartException("cannot open port " + port + ": " + portFailure.getMessage(), e);
+        }
+        if (servesRootPage()) {
+            LOGGER.debug("HTTP server started on {}:{}", host, port);
+            LOGGER.info(WEB_INTERFACE_LINE, webInterfaceUrl(host, port));
+        } else {
+            LOGGER.info("HTTP server started on {}:{}", host, port);
+        }
+    }
+
+    /**
+     * Creates the server with its thread pool, its static files and its controllers, not yet
+     * started.
+     *
+     * @return the server
+     * @throws ProcessStartException if a static route cannot be set up or a controller cannot be
+     *                               built for a known cause; the message names the route
+     */
+    private Javalin createServer() {
+        return JavalinFactory.create(config -> {
             config.startup.showJavalinBanner = false;
 
             // Compression runs on the machine that simulates. zstd costs a fraction of gzip's CPU
@@ -207,7 +248,7 @@ public class HttpServerProcess extends AbstractProcess {
             for (final RouteDefinition def : routeDefinitions) {
                 if (def.type == RouteType.STATIC) {
                     try {
-                        final String classpathDir = (String) def.configValue.unwrapped();
+                        final String classpathDir = def.configValue.unwrapped().toString();
                         LOGGER.debug("Configuring static files from classpath '{}' at URL path '{}'", classpathDir, def.basePath);
                         config.staticFiles.add(staticFiles -> {
                             staticFiles.hostedPath = def.basePath;
@@ -217,8 +258,8 @@ public class HttpServerProcess extends AbstractProcess {
                         if (!"/".equals(def.basePath)) {
                             redirectEntryToDirectory(config.routes, def.basePath);
                         }
-                    } catch (final Exception e) {
-                        LOGGER.error("Failed to configure static route at path '{}'", def.basePath, e);
+                    } catch (final JavalinException e) {
+                        throw new ProcessStartException("route '" + def.basePath + "': " + e.getMessage(), e);
                     }
                 }
             }
@@ -232,24 +273,6 @@ public class HttpServerProcess extends AbstractProcess {
             });
             registerControllers(config.routes);
         });
-
-        try {
-            app.start(host, port);
-        } catch (final RuntimeException e) {
-            final BindException portFailure = CauseChain.find(e, BindException.class);
-            if (portFailure == null) {
-                throw e;
-            }
-            stop();
-            throw new ProcessStartException("process '" + processName + "': cannot open port " + port + ": "
-                + portFailure.getMessage(), e);
-        }
-        if (servesRootPage()) {
-            LOGGER.debug("HTTP server started on {}:{}", host, port);
-            LOGGER.info(WEB_INTERFACE_LINE, webInterfaceUrl(host, port));
-        } else {
-            LOGGER.info("HTTP server started on {}:{}", host, port);
-        }
     }
 
     /**
@@ -309,30 +332,35 @@ public class HttpServerProcess extends AbstractProcess {
             return;
         }
         final Config routesConfig = settings.getConfig(ROUTES_CONFIG_KEY);
-        parseConfigLevel(routesConfig.root(), "/");
+        try {
+            parseConfigLevel(routesConfig.root(), "/");
+        } catch (final IllegalArgumentException e) {
+            throw new ProcessStartException(e.getMessage(), e);
+        }
     }
 
+    /**
+     * Collects the routes of one level of the block {@code routes} and of the levels below it.
+     *
+     * @throws IllegalArgumentException if a controller is no block or a static directory no string;
+     *                                  the message names the route
+     */
     private void parseConfigLevel(final ConfigObject configObject, final String currentPath) {
+        final ConfigReader route = ConfigReader.namedWithoutKeyCheck("route '" + currentPath + "'", configObject.toConfig());
         for (final Map.Entry<String, ConfigValue> entry : configObject.entrySet()) {
             final String key = entry.getKey();
             final ConfigValue value = entry.getValue();
 
             // Check for the unquoted key for parsing, as Typesafe Config unnquotes it.
             if (key.equals(CONTROLLER_ACTION_KEY.replace("\"", ""))) {
-                if (value.valueType() == ConfigValueType.OBJECT) {
-                    routeDefinitions.add(new RouteDefinition(currentPath, RouteType.CONTROLLER, value));
-                } else {
-                    LOGGER.error("Invalid config for '$controller' at path '{}'. Expected an object.", currentPath);
-                }
+                route.freeBlock(CONTROLLER_ACTION_KEY);
+                routeDefinitions.add(new RouteDefinition(currentPath, RouteType.CONTROLLER, value));
             } else if (key.equals(STATIC_ACTION_KEY.replace("\"", ""))) {
-                if (value.valueType() == ConfigValueType.STRING) {
-                    final String staticBasePath = currentPath.endsWith("/") && currentPath.length() > 1 
-                        ? currentPath.substring(0, currentPath.length() - 1) 
-                        : currentPath;
-                    routeDefinitions.add(new RouteDefinition(staticBasePath, RouteType.STATIC, value));
-                } else {
-                    LOGGER.error("Invalid config for '$static' at path '{}'. Expected a string.", currentPath);
-                }
+                route.requiredString(STATIC_ACTION_KEY);
+                final String staticBasePath = currentPath.endsWith("/") && currentPath.length() > 1
+                    ? currentPath.substring(0, currentPath.length() - 1)
+                    : currentPath;
+                routeDefinitions.add(new RouteDefinition(staticBasePath, RouteType.STATIC, value));
             } else {
                 if (value.valueType() == ConfigValueType.OBJECT) {
                     final String nextPath = (currentPath + key + "/").replaceAll("//", "/");
@@ -376,24 +404,28 @@ public class HttpServerProcess extends AbstractProcess {
         // Register all controllers
         for (final RouteDefinition def : routeDefinitions) {
             if (def.type == RouteType.CONTROLLER) {
-                try {
-                    registerController(def, routes);
-                } catch (final Exception e) {
-                    // Extract root cause message for clean error output (no stack trace)
-                    Throwable cause = CauseChain.root(e);
-                    String causeMsg = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
-                    LOGGER.error("Failed to register controller at path '{}': {}", def.basePath, causeMsg);
-                }
+                registerController(def, routes);
             }
         }
     }
 
-    private void registerController(final RouteDefinition def, final RoutesConfig routes) throws Exception {
-        final Config controllerConfig = ((ConfigObject) def.configValue).toConfig();
-        final String className = controllerConfig.getString("className");
-        Config controllerSettings = controllerConfig.hasPath("settings")
-            ? controllerConfig.getConfig("settings")
-            : ConfigFactory.empty();
+    /**
+     * Builds a controller and registers its routes.
+     *
+     * @throws ProcessStartException if the controller cannot be built for a known cause: its class is
+     *                               not found or is no controller, or it rejects its settings
+     */
+    private void registerController(final RouteDefinition def, final RoutesConfig routes) {
+        final ConfigReader.ClassName named = classNameOf(def);
+        final String className = named.name();
+        final Class<? extends IController> controllerClass;
+        Config controllerSettings;
+        try {
+            controllerSettings = readerOf(def).optionalFreeBlock("settings").orElse(ConfigFactory.empty());
+            controllerClass = named.load(IController.class);
+        } catch (final IllegalArgumentException e) {
+            throw new ProcessStartException(e.getMessage(), e);
+        }
 
         // OpenAPI-specific: Inject basePaths into OpenApiController settings (non-operational)
         // This is an exception to the plugin pattern, required for OpenAPI documentation generation.
@@ -403,16 +435,57 @@ public class HttpServerProcess extends AbstractProcess {
 
         LOGGER.debug("Registering controller '{}' at base path '{}'", className, def.basePath);
 
-        final Class<?> controllerClass = Class.forName(className);
-        if (!IController.class.isAssignableFrom(controllerClass)) {
-            throw new IllegalArgumentException("Class " + className + " does not implement IController.");
+        try {
+            final IController controller = controllerClass.getConstructor(ServiceRegistry.class, Config.class)
+                .newInstance(controllerRegistry, controllerSettings);
+            controllers.add(controller);
+
+            controller.registerRoutes(routes, def.basePath);
+        } catch (final IllegalArgumentException | ConfigException e) {
+            throw cannotBuild(def, e.getMessage(), e);
+        } catch (final InvocationTargetException e) {
+            final Throwable cause = e.getCause();
+            if (cause instanceof IllegalArgumentException || cause instanceof ConfigException) {
+                throw cannotBuild(def, cause.getMessage(), cause);
+            }
+            if (cause instanceof RuntimeException unknown) {
+                throw unknown;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Cannot construct the controller class " + className, cause);
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot construct the controller class " + className, e);
         }
+    }
 
-        final Constructor<?> constructor = controllerClass.getConstructor(ServiceRegistry.class, Config.class);
-        final IController controller = (IController) constructor.newInstance(controllerRegistry, controllerSettings);
-        controllers.add(controller);
+    /** What the messages call a controller. */
+    private static String ownerOf(final RouteDefinition def) {
+        return "controller '" + def.basePath + "'";
+    }
 
-        controller.registerRoutes(routes, def.basePath);
+    private static ConfigReader readerOf(final RouteDefinition def) {
+        return ConfigReader.namedWithoutKeyCheck(ownerOf(def), ((ConfigObject) def.configValue).toConfig());
+    }
+
+    /**
+     * Reads the name of the class of a controller, without loading it.
+     *
+     * @throws ProcessStartException if the setting is missing or no string; the message names the
+     *                               controller
+     */
+    private static ConfigReader.ClassName classNameOf(final RouteDefinition def) {
+        try {
+            return readerOf(def).requiredClassName("className");
+        } catch (final IllegalArgumentException e) {
+            throw new ProcessStartException(e.getMessage(), e);
+        }
+    }
+
+    /** Says that a controller cannot be built for a known cause, which ends the start of the node. */
+    private static ProcessStartException cannotBuild(final RouteDefinition def, final String reason, final Throwable cause) {
+        return new ProcessStartException(ownerOf(def) + ": " + reason, cause);
     }
 
     /**
@@ -429,13 +502,7 @@ public class HttpServerProcess extends AbstractProcess {
     private void collectControllerBasePathsForOpenApi() {
         for (final RouteDefinition def : routeDefinitions) {
             if (def.type == RouteType.CONTROLLER) {
-                try {
-                    final Config controllerConfig = ((ConfigObject) def.configValue).toConfig();
-                    final String className = controllerConfig.getString("className");
-                    controllerBasePaths.put(className, def.basePath);
-                } catch (final Exception e) {
-                    LOGGER.warn("Failed to extract controller class name from route definition at path '{}'", def.basePath);
-                }
+                controllerBasePaths.put(classNameOf(def).name(), def.basePath);
             }
         }
     }

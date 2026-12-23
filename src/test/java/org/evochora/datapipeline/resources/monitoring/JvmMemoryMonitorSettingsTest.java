@@ -26,7 +26,7 @@ class JvmMemoryMonitorSettingsTest {
 
     @Test
     void readsEverySetting() {
-        JvmMemoryMonitorSettings settings = JvmMemoryMonitorSettings.fromConfig("jvm-memory", COMPLETE);
+        JvmMemoryMonitorSettings settings = JvmMemoryMonitorSettings.fromConfig(COMPLETE);
 
         assertThat(settings.windowSeconds()).isEqualTo(30);
         assertThat(settings.sampleIntervalSeconds()).isEqualTo(5);
@@ -36,34 +36,35 @@ class JvmMemoryMonitorSettingsTest {
     @ParameterizedTest
     @ValueSource(strings = {"window-seconds", "sample-interval-seconds", "gc-time-warn-threshold"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig("jvm-memory", COMPLETE.withoutPath(setting)))
+        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("JVM memory monitor 'jvm-memory': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"window-seconds", "sample-interval-seconds"})
     void aNegativeValueIsRejected(String setting) {
-        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig("jvm-memory",
+        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(setting + " cannot be negative for resource 'jvm-memory'.");
+            .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "1", "-0.1", "1.5"})
     void theThresholdHasToBeAShareOfTheTime(String threshold) {
-        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig("jvm-memory",
+        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
                 ConfigFactory.parseString("gc-time-warn-threshold = " + threshold).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("gc-time-warn-threshold must lie between 0 and 1, both excluded, for resource 'jvm-memory'.");
+            .hasMessage("setting 'gc-time-warn-threshold' must lie between 0 and 1, both excluded, but was "
+                + Double.parseDouble(threshold));
     }
 
     @Test
     void anUnknownSettingIsNamed() {
-        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig("jvm-memory",
+        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
                 ConfigFactory.parseString("windowSeconds = 1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("JVM memory monitor 'jvm-memory': unknown setting 'windowSeconds' (");
+            .hasMessageStartingWith("unknown setting 'windowSeconds'. Known settings: ");
     }
 }

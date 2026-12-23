@@ -354,8 +354,8 @@ class FileSystemStorageResourceTest {
             IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
                 () -> resource.getWrappedResource(new ResourceContext("test-service", "storage-port", usageType,
                     "test-storage", Map.of("metricsWindowSeconds", window))));
-            assertEquals("metricsWindowSeconds must be a positive whole number in the binding of service "
-                + "'test-service' to resource 'test-storage', but is '" + window + "'.", thrown.getMessage());
+            assertEquals("metricsWindowSeconds must be a positive whole number in the binding "
+                + "to resource 'test-storage', but is '" + window + "'.", thrown.getMessage());
         }
         assertFalse(Files.exists(missing), "A writer that is refused must not prepare the storage: " + missing);
     }

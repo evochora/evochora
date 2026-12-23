@@ -70,11 +70,11 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, the root directory is not absolute,
-         *                                  or a setting every batch storage has is refused as
-         *                                  {@link AbstractBatchStorageResource.Settings} describes; the
+         * @throws IllegalArgumentException if a setting is missing or of the wrong type, the root
+         *                                  directory is not absolute, or a setting every batch storage
+         *                                  has is refused as {@link
+         *                                  AbstractBatchStorageResource.Settings} describes; the
          *                                  message names the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
          */
         Settings(ConfigReader reader) {
             rootDirectory = readRootDirectory(reader);
@@ -85,7 +85,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
             String path = reader.requiredString(ROOT_DIRECTORY);
             File rootDirectory = new File(path);
             if (!rootDirectory.isAbsolute()) {
-                throw reader.invalid(ROOT_DIRECTORY, "must be an absolute path, but was " + path);
+                throw reader.invalid(ROOT_DIRECTORY, "must be an absolute path, but was \"" + path + "\"");
             }
             return rootDirectory;
         }
@@ -105,7 +105,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * @throws IllegalStateException    if the compression codec cannot run in this environment
      */
     public FileSystemStorageResource(String name, Config config) {
-        this(name, new Settings(new ConfigReader("Storage resource '" + name + "'", config, Settings.KEYS)));
+        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
     }
 
     private FileSystemStorageResource(String name, Settings settings) {

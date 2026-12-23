@@ -44,9 +44,8 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
-         *                                  names the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
+         *                                  range; the message names the setting
          */
         Settings(ConfigReader reader) {
             base = new AbstractQueueResource.Settings(reader);
@@ -62,11 +61,10 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
      *
      * @param name   resource name from the configuration
      * @param config the resource's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing or out of its range
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its range
      */
     public NullQueue(String name, Config config) {
-        this(name, new Settings(new ConfigReader("Queue resource '" + name + "'", config, Settings.KEYS)));
+        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
     }
 
     private NullQueue(String name, Settings settings) {

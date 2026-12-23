@@ -64,7 +64,7 @@ class ArtemisQueueResourceSettingsTest {
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue", COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'tick-queue': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @Test
@@ -88,7 +88,7 @@ class ArtemisQueueResourceSettingsTest {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("max-size-bytes = 0").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'tick-queue': setting 'max-size-bytes' must be at least 1, but was 0");
+            .hasMessage("setting 'max-size-bytes' must be at least 1, but was 0");
     }
 
     @ParameterizedTest
@@ -97,7 +97,7 @@ class ArtemisQueueResourceSettingsTest {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("metrics-refresh-interval-ms = " + millis).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'tick-queue': setting 'metrics-refresh-interval-ms' must be at least 1, but was "
+            .hasMessage("setting 'metrics-refresh-interval-ms' must be at least 1, but was "
                 + millis);
     }
 
@@ -107,7 +107,7 @@ class ArtemisQueueResourceSettingsTest {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'tick-queue': setting '" + setting + "' must be at least 0, but was -1");
+            .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
     }
 
     @Test
@@ -115,7 +115,7 @@ class ArtemisQueueResourceSettingsTest {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("maxSizeBytes = 1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Queue resource 'tick-queue': unknown setting 'maxSizeBytes' (")
+            .hasMessageStartingWith("unknown setting 'maxSizeBytes'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
     }
 
@@ -124,10 +124,10 @@ class ArtemisQueueResourceSettingsTest {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("compression.algorithm = zstd").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Queue resource 'tick-queue': unknown setting 'compression.algorithm' (");
+            .hasMessageStartingWith("unknown setting 'compression.algorithm'. Known settings: ");
     }
 
     private static ArtemisQueueResource.Settings read(Config config) {
-        return new ArtemisQueueResource.Settings(new ConfigReader("Queue resource 'tick-queue'", config));
+        return new ArtemisQueueResource.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

@@ -92,17 +92,15 @@ public class MonitoredAnalyticsDataWriter extends AbstractResource implements IA
                 seconds = Integer.parseInt(parameter.trim());
             } catch (NumberFormatException e) {
                 throw new IllegalArgumentException("Binding parameter " + METRICS_WINDOW_SECONDS
-                    + " of service '" + context.serviceName() + "' must be a whole number, got '" + parameter + "'", e);
+                    + " must be a whole number, got '" + parameter + "'", e);
             }
         } else if (storeSettings.hasPath(METRICS_WINDOW_SECONDS)) {
             seconds = storeSettings.getInt(METRICS_WINDOW_SECONDS);
         } else {
-            throw new IllegalArgumentException("Neither the binding of service '" + context.serviceName()
-                + "' nor the settings of its store give " + METRICS_WINDOW_SECONDS);
+            throw new IllegalArgumentException("Neither the binding nor the settings of its store give " + METRICS_WINDOW_SECONDS);
         }
         if (seconds < 1) {
-            throw new IllegalArgumentException(METRICS_WINDOW_SECONDS + " for service '" + context.serviceName()
-                + "' must be at least 1, got " + seconds);
+            throw new IllegalArgumentException(METRICS_WINDOW_SECONDS + " must be at least 1, got " + seconds);
         }
         return seconds;
     }

@@ -91,15 +91,13 @@ public record EstimateAssumptions(
      * Reads the assumptions from the {@value #BLOCK} block of a simulation engine's settings. Every
      * one of them is required; the shipped values stand in {@code reference.conf}.
      *
-     * @param owner The simulation engine the settings belong to, as the messages name it
      * @param engineSettings The settings of the simulation engine
      * @return the assumptions the settings state
-     * @throws IllegalArgumentException if a setting is missing or out of its range; the message
-     *                                  names the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting is not a number
+     * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its range;
+     *                                  the message names the setting
      */
-    public static EstimateAssumptions fromConfig(String owner, Config engineSettings) {
-        ConfigReader reader = new ConfigReader(owner, engineSettings);
+    public static EstimateAssumptions fromConfig(Config engineSettings) {
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(engineSettings);
         return new EstimateAssumptions(
             reader.requiredDouble(ORGANISM_DENSITY_FACTOR),
             reader.requiredDouble(CELL_OCCUPANCY),

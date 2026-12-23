@@ -41,24 +41,23 @@ public class CompressionCodecFactory {
      * @return the codec the block names, or a {@link NoneCodec} where {@code enabled} is false
      * @throws IllegalArgumentException if the block or {@code enabled} is missing, if {@code codec} or
      *                                  {@code level} is missing where {@code enabled} is true, if the
-     *                                  block holds a key it does not know, or if the codec or its level
-     *                                  is not one a codec has
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     *                                  block holds a key it does not know or a setting of the wrong
+     *                                  type, or if the codec or its level is not one a codec has; the
+     *                                  message names the setting
      */
     public static ICompressionCodec read(ConfigReader reader, String key) {
         ConfigReader compression = reader.block(key, KEYS);
         if (!compression.requiredBoolean(ENABLED)) {
             return new NoneCodec();
         }
-        return create(compression.requiredString(CODEC), compression.requiredInt(LEVEL));
-    }
-
-    private static ICompressionCodec create(String codecName, int level) {
+        String codecName = compression.requiredString(CODEC);
         return switch (codecName.toLowerCase(Locale.ROOT)) {
-            case "zstd" -> new ZstdCodec(level);
-            case "none" -> new NoneCodec();
-            default -> throw new IllegalArgumentException(
-                "Unknown compression codec: '" + codecName + "'. Supported codecs: 'zstd', 'none'");
+            case "zstd" -> new ZstdCodec(compression.requiredInt(LEVEL, ZstdCodec.MIN_LEVEL, ZstdCodec.MAX_LEVEL));
+            case "none" -> {
+                compression.requiredInt(LEVEL);
+                yield new NoneCodec();
+            }
+            default -> throw compression.invalid(CODEC, "must be 'zstd' or 'none', but was '" + codecName + "'");
         };
     }
 

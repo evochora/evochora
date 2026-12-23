@@ -24,7 +24,8 @@ record InspectCommandSettings(CommandResources resources, ResourceDefinition sto
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String RESOURCES = KEYS.add("resources");
-    private static final String STORAGE = KEYS.add("storage");
+    /** The key of the setting that names the storage. */
+    static final String STORAGE = KEYS.add("storage");
 
     /**
      * Reads the settings of the command.
@@ -32,15 +33,14 @@ record InspectCommandSettings(CommandResources resources, ResourceDefinition sto
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, the setting
-     *                                  {@code storage} names no entry of {@code resources}, or that
-     *                                  entry cannot be read; the message names the owner and the
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, the
+     *                                  setting {@code storage} names no entry of {@code resources}, or
+     *                                  that entry cannot be read; the message names the owner and the
      *                                  setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
     static InspectCommandSettings fromConfig(String owner, Config settings) {
-        ConfigReader reader = new ConfigReader(owner, settings, KEYS);
-        CommandResources resources = CommandResources.read(reader, owner, RESOURCES);
+        ConfigReader reader = ConfigReader.named(owner, settings, KEYS);
+        CommandResources resources = CommandResources.read(reader, RESOURCES);
         ResourceDefinition storage = resources.required(STORAGE, reader.requiredString(STORAGE));
         return new InspectCommandSettings(resources, storage);
     }

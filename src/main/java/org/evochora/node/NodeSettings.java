@@ -2,6 +2,7 @@ package org.evochora.node;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,7 +30,7 @@ import com.typesafe.config.ConfigUtil;
 record NodeSettings(List<ProcessEntry> startupSequence) {
 
     /** The owner the messages name. */
-    static final String OWNER = "Node";
+    private static final String OWNER = "Node";
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String STARTUP_SEQUENCE = KEYS.add("startup-sequence");
@@ -40,26 +41,26 @@ record NodeSettings(List<ProcessEntry> startupSequence) {
      *
      * @param node the block {@code node}
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, an entry of
-     *                                  {@code processes} is no block, lacks a setting or holds an
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, an entry
+     *                                  of {@code processes} is no block, lacks a setting or holds an
      *                                  unknown one, {@code startup-sequence} names a process twice or
      *                                  one that has no entry, or a process of the sequence requires a
      *                                  process that does not stand before it in the sequence; the
      *                                  message names the setting, and the process where there is one
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
     static NodeSettings fromConfig(Config node) {
-        ConfigReader reader = new ConfigReader(OWNER, node, KEYS);
+        ConfigReader reader = ConfigReader.named(OWNER, node, KEYS);
         List<String> sequence = reader.requiredStringList(STARTUP_SEQUENCE);
         Set<String> named = new HashSet<>();
         for (String name : sequence) {
             if (!named.add(name)) {
-                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP_SEQUENCE + "' names '" + name
-                    + "' twice");
+                throw reader.invalid(STARTUP_SEQUENCE, "names '" + name + "' twice");
             }
         }
+        Map<String, ConfigReader> readers = new HashMap<>();
         Map<String, ProcessEntry> processes = new LinkedHashMap<>();
         for (ConfigReader.Entry entry : reader.entries(PROCESSES, ProcessEntry::ownerOf, ProcessEntry.KEYS)) {
+            readers.put(entry.name(), entry.reader());
             processes.put(entry.name(), ProcessEntry.read(entry.name(), entry.reader()));
         }
 
@@ -68,15 +69,13 @@ record NodeSettings(List<ProcessEntry> startupSequence) {
         for (String name : sequence) {
             ProcessEntry process = processes.get(name);
             if (process == null) {
-                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP_SEQUENCE + "' names '" + name
-                    + "', which is no entry of '" + PROCESSES + "'");
+                throw reader.invalid(STARTUP_SEQUENCE, "names '" + name + "', which is no entry of '" + PROCESSES + "'");
             }
             for (Map.Entry<String, String> required : process.requires().entrySet()) {
                 if (!before.contains(required.getValue())) {
-                    throw new IllegalArgumentException(ProcessEntry.ownerOf(name) + ": setting '"
-                        + ConfigUtil.joinPath(ProcessEntry.REQUIRE, required.getKey()) + "' names '"
-                        + required.getValue() + "', which does not stand before '" + name + "' in '"
-                        + STARTUP_SEQUENCE + "'");
+                    throw readers.get(name).invalid(ConfigUtil.joinPath(ProcessEntry.REQUIRE, required.getKey()),
+                        "names '" + required.getValue() + "', which does not stand before '" + name + "' in '"
+                            + STARTUP_SEQUENCE + "'");
                 }
             }
             startupSequence.add(process);
@@ -97,28 +96,33 @@ record NodeSettings(List<ProcessEntry> startupSequence) {
      *                 name set to {@code null} is not required and is left out; empty when the
      *                 entry has no {@code require}
      */
-    record ProcessEntry(String name, String className, Config settings, Map<String, String> requires) {
+    record ProcessEntry(String name, ConfigReader.ClassName className, Config settings, Map<String, String> requires) {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String CLASS_NAME = KEYS.add("className");
         private static final String SETTINGS = KEYS.add("settings");
         private static final String REQUIRE = KEYS.add("require");
 
-        /** The owner the messages of a process name. */
-        private static String ownerOf(String name) {
-            return OWNER + ", process '" + name + "'";
+        /**
+         * Returns what the messages call a process, whether they are about its entry or about
+         * building or starting it.
+         *
+         * @param name the name of the process, its key in {@code processes}
+         * @return the kind and the name of the entry
+         */
+        static String ownerOf(String name) {
+            return "Process '" + name + "'";
         }
 
         /**
          * Reads one entry of {@code processes}.
          *
-         * @throws IllegalArgumentException if a setting is missing, or {@code require} is no block;
-         *                                  the message names the process and the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a name under {@code require} is
-         *                                                       no string
+         * @throws IllegalArgumentException if a setting is missing or of the wrong type, {@code require}
+         *                                  is no block or a name under it no string; the message
+         *                                  names the process and the setting
          */
         private static ProcessEntry read(String name, ConfigReader entry) {
-            String className = entry.requiredString(CLASS_NAME);
+            ConfigReader.ClassName className = entry.requiredClassName(CLASS_NAME);
             Config settings = entry.freeBlock(SETTINGS);
             Map<String, String> requires = new LinkedHashMap<>();
             for (String localName : entry.optionalEntryNames(REQUIRE).orElse(List.of())) {

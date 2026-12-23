@@ -52,9 +52,14 @@ class NodeCommandSettingsTest {
         NodeCommandSettings settings = NodeCommandSettings.fromConfig(OWNER, COMPLETE);
 
         assertThat(settings.storage().name()).isEqualTo("any.storage");
-        assertThat(settings.storage().className()).isEqualTo("a.Storage");
+        assertThat(settings.storage().className().name()).isEqualTo("a.Storage");
         assertThat(settings.storage().settings().getString("rootDirectory")).isEqualTo("/x");
-        assertThat(settings.resources().definition("any.storage")).hasValue(settings.storage());
+        assertThat(settings.resources().definition("any.storage")).hasValueSatisfying(definition -> {
+            assertThat(definition.name()).isEqualTo(settings.storage().name());
+            assertThat(definition.className().name()).isEqualTo(settings.storage().className().name());
+            assertThat(definition.settings()).isEqualTo(settings.storage().settings());
+            assertThat(definition.initializer()).isEmpty();
+        });
         assertThat(settings.profiles().root().keySet()).containsExactlyInAnyOrder("sparse", "dense");
         assertThat(settings.node().getString("processes.http.className")).isEqualTo("a.Process");
         assertThat(settings.showWelcomeMessage()).isFalse();
@@ -101,7 +106,7 @@ class NodeCommandSettingsTest {
         assertThatThrownBy(() -> NodeCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("environment {}").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ": unknown setting 'environment' (");
+            .hasMessageStartingWith(OWNER + ": unknown setting 'environment'. Known settings: ");
     }
 
     @Test
@@ -125,7 +130,7 @@ class NodeCommandSettingsTest {
         assertThatThrownBy(() -> NodeCommandSettings.fromConfig(OWNER,
                 COMPLETE.withoutPath("resources.\"any.storage\".settings")))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessage(OWNER + ", resource 'any.storage': setting 'settings' is missing");
+            .hasMessage("Resource 'any.storage': setting 'settings' is missing");
     }
 
     @Test
@@ -147,7 +152,7 @@ class NodeCommandSettingsTest {
     void anUnknownSettingOfASwitchIsNamedWithTheSwitch() {
         assertThatThrownBy(() -> read("switches.name.default = x"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ", switch 'name': unknown setting 'default' (");
+            .hasMessageStartingWith(OWNER + ", switch 'name': unknown setting 'default'. Known settings: ");
     }
 
     @Test
@@ -161,7 +166,7 @@ class NodeCommandSettingsTest {
     void aSwitchWithChoicesAndAValueIsNamedWithTheReason() {
         assertThatThrownBy(() -> read("switches.recording.value = sparse"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ", switch 'recording': settings 'choices' and 'value' exclude each other:"
+            .hasMessage(OWNER + ", switch 'recording': setting 'value' excludes 'choices':"
                 + " the value a switch sets comes either from the entry the call chooses or is fixed");
     }
 
@@ -176,7 +181,7 @@ class NodeCommandSettingsTest {
     void choicesThatAreNoBlockAreNamed() {
         assertThatThrownBy(() -> read("switches.recording.choices = [sparse, dense]"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ", switch 'recording': setting 'choices' must be a block of named entries, but is list");
+            .hasMessage(OWNER + ", switch 'recording': setting 'choices' must be a block of named entries, but was a list");
     }
 
     @ParameterizedTest
@@ -184,7 +189,7 @@ class NodeCommandSettingsTest {
     void aSwitchWhoseNameIsNotAllowedIsNamed(String name) {
         assertThatThrownBy(() -> read("switches.\"" + name + "\" { description = x, sets = y }"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ", switch '" + name + "': the name of a switch consists of lower-case letters,"
+            .hasMessage(OWNER + ": setting 'switches." + name + "' is no name of a switch: it consists of lower-case letters,"
                 + " digits and hyphens and is none of help, version");
     }
 
@@ -200,7 +205,7 @@ class NodeCommandSettingsTest {
     void anUnknownSettingOfACommandIsNamedWithTheCommand() {
         assertThatThrownBy(() -> read("commands.run.className = x"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ", command 'run': unknown setting 'className' (");
+            .hasMessageStartingWith(OWNER + ", command 'run': unknown setting 'className'. Known settings: ");
     }
 
     @Test
@@ -223,7 +228,7 @@ class NodeCommandSettingsTest {
     void aCommandWithTheNameOfAnotherCommandOfTheNodeIsNamed(String name) {
         assertThatThrownBy(() -> read("commands." + name + " { description = x, switches = [] }"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ", command '" + name + "': the name of a command is none of fork, help, resume");
+            .hasMessage(OWNER + ": setting 'commands." + name + "' is no name of a command: it is none of fork, help, resume");
     }
 
     @Test

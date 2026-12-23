@@ -60,7 +60,8 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String RESOURCES = KEYS.add("resources");
-    private static final String STORAGE = KEYS.add("storage");
+    /** The key of the setting that names the storage. */
+    static final String STORAGE = KEYS.add("storage");
     private static final String PROFILES = KEYS.add("profiles");
     private static final String NODE = KEYS.add("node");
     private static final String SHOW_WELCOME_MESSAGE = KEYS.add("show-welcome-message");
@@ -86,19 +87,17 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, the setting
-     *                                  {@code storage} names no entry of {@code resources} or one
-     *                                  that cannot be read,
-     *                                  {@code node} holds no {@code processes}, an entry under
-     *                                  {@code switches} or {@code commands} is no block or breaks a
-     *                                  rule of its own, or {@code help-order} names a command that
-     *                                  has no entry or one twice; the message names the owner, the
-     *                                  entry where there is one, and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, the
+     *                                  setting {@code storage} names no entry of {@code resources} or
+     *                                  one that cannot be read, {@code node} holds no {@code
+     *                                  processes}, an entry under {@code switches} or {@code commands}
+     *                                  is no block or breaks a rule of its own, or {@code help-order}
+     *                                  names a command that has no entry or one twice; the message
+     *                                  names the owner, the entry where there is one, and the setting
      */
     static NodeCommandSettings fromConfig(String owner, Config settings) {
-        ConfigReader reader = new ConfigReader(owner, settings, KEYS);
-        CommandResources resources = CommandResources.read(reader, owner, RESOURCES);
+        ConfigReader reader = ConfigReader.named(owner, settings, KEYS);
+        CommandResources resources = CommandResources.read(reader, RESOURCES);
         ResourceDefinition storage = resources.required(STORAGE, reader.requiredString(STORAGE));
         Config profiles = reader.freeBlock(PROFILES);
         Config node = reader.freeBlock(NODE);
@@ -107,15 +106,14 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
 
         Map<String, SwitchEntry> switches = new LinkedHashMap<>();
         for (ConfigReader.Entry entry : reader.entries(SWITCHES, name -> SwitchEntry.ownerOf(owner, name), SwitchEntry.KEYS)) {
-            switches.put(entry.name(), SwitchEntry.read(SwitchEntry.ownerOf(owner, entry.name()), entry.name(), entry.reader()));
+            switches.put(entry.name(), SwitchEntry.read(reader, entry));
         }
         Map<String, CommandEntry> commands = new LinkedHashMap<>();
         for (ConfigReader.Entry entry : reader.entries(COMMANDS, name -> CommandEntry.ownerOf(owner, name), CommandEntry.KEYS)) {
-            commands.put(entry.name(),
-                CommandEntry.read(CommandEntry.ownerOf(owner, entry.name()), entry.name(), entry.reader(), switches.keySet()));
+            commands.put(entry.name(), CommandEntry.read(reader, entry, switches.keySet()));
         }
         List<CommandEntry> ordered = new ArrayList<>();
-        for (String name : helpOrder(owner, reader.requiredStringList(HELP_ORDER), commands.keySet())) {
+        for (String name : helpOrder(reader, commands.keySet())) {
             ordered.add(commands.get(name));
         }
         return new NodeCommandSettings(resources, storage, profiles, node, showWelcomeMessage,
@@ -129,16 +127,16 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
      * @throws IllegalArgumentException if {@code help-order} names a command that has no entry, or
      *                                  one twice
      */
-    private static List<String> helpOrder(String owner, List<String> helpOrder, Set<String> entries) {
+    private static List<String> helpOrder(ConfigReader reader, Set<String> entries) {
         List<String> order = new ArrayList<>();
-        for (String name : helpOrder) {
+        for (String name : reader.requiredStringList(HELP_ORDER)) {
             if (!entries.contains(name)) {
-                throw new IllegalArgumentException(owner + ": setting '" + HELP_ORDER + "' names '" + name
+                throw reader.invalid(HELP_ORDER, "names '" + name
                     + "', which has no entry under " + COMMANDS + ". Entries: "
                     + String.join(", ", new TreeSet<>(entries)));
             }
             if (order.contains(name)) {
-                throw new IllegalArgumentException(owner + ": setting '" + HELP_ORDER + "' names '" + name + "' twice");
+                throw reader.invalid(HELP_ORDER, "names '" + name + "' twice");
             }
             order.add(name);
         }
@@ -181,28 +179,28 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
          * @throws IllegalArgumentException if a setting is missing or unknown, or a rule of a switch
          *                                  is broken; the message names the switch and the setting
          */
-        private static SwitchEntry read(String owner, String name, ConfigReader entry) {
+        private static SwitchEntry read(ConfigReader command, ConfigReader.Entry block) {
+            String name = block.name();
+            ConfigReader entry = block.reader();
             if (!SWITCH_NAME.matcher(name).matches() || RESERVED_SWITCH_NAMES.contains(name)) {
-                throw new IllegalArgumentException(owner + ": the name of a switch consists of lower-case letters,"
-                    + " digits and hyphens and is none of " + String.join(", ", new TreeSet<>(RESERVED_SWITCH_NAMES)));
+                throw command.invalid(ConfigUtil.joinPath(SWITCHES, name), "is no name of a switch: it consists of"
+                    + " lower-case letters, digits and hyphens and is none of " + String.join(", ", new TreeSet<>(RESERVED_SWITCH_NAMES)));
             }
             String description = entry.requiredString(DESCRIPTION);
             String sets = entry.requiredString(SETS);
             try {
                 ConfigUtil.splitPath(sets);
             } catch (ConfigException e) {
-                throw new IllegalArgumentException(owner + ": setting '" + SETS + "' is no path of a setting: "
-                    + e.getMessage(), e);
+                throw entry.invalid(SETS, "is no path of a setting: " + e.getMessage());
             }
             Optional<List<String>> choices = entry.optionalEntryNames(CHOICES);
             Optional<ConfigValue> value = entry.optionalValue(VALUE);
             if (choices.isPresent() && value.isPresent()) {
-                throw new IllegalArgumentException(owner + ": settings '" + CHOICES + "' and '" + VALUE
-                    + "' exclude each other: the value a switch sets comes either from the entry the call chooses"
-                    + " or is fixed");
+                throw entry.invalid(VALUE, "excludes '" + CHOICES + "': the value a switch sets comes either from"
+                    + " the entry the call chooses or is fixed");
             }
             if (choices.isPresent() && choices.get().isEmpty()) {
-                throw new IllegalArgumentException(owner + ": setting '" + CHOICES + "' holds no entry");
+                throw entry.invalid(CHOICES, "holds no entry");
             }
             return new SwitchEntry(name, description, sets, choices, value);
         }
@@ -257,9 +255,11 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
          *                                  command is broken; the message names the command and the
          *                                  setting
          */
-        private static CommandEntry read(String owner, String name, ConfigReader entry, Set<String> switchNames) {
+        private static CommandEntry read(ConfigReader command, ConfigReader.Entry block, Set<String> switchNames) {
+            String name = block.name();
+            ConfigReader entry = block.reader();
             if (RESERVED_COMMAND_NAMES.contains(name)) {
-                throw new IllegalArgumentException(owner + ": the name of a command is none of "
+                throw command.invalid(ConfigUtil.joinPath(COMMANDS, name), "is no name of a command: it is none of "
                     + String.join(", ", new TreeSet<>(RESERVED_COMMAND_NAMES)));
             }
             String description = entry.requiredString(DESCRIPTION);
@@ -267,13 +267,12 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
             Set<String> named = new HashSet<>();
             for (String switchName : switches) {
                 if (!switchNames.contains(switchName)) {
-                    throw new IllegalArgumentException(owner + ": setting '" + SWITCHES_OF_COMMAND + "' names '"
+                    throw entry.invalid(SWITCHES_OF_COMMAND, "names '"
                         + switchName + "', which has no entry under " + SWITCHES + ". Entries: "
                         + String.join(", ", new TreeSet<>(switchNames)));
                 }
                 if (!named.add(switchName)) {
-                    throw new IllegalArgumentException(owner + ": setting '" + SWITCHES_OF_COMMAND + "' names '"
-                        + switchName + "' twice");
+                    throw entry.invalid(SWITCHES_OF_COMMAND, "names '" + switchName + "' twice");
                 }
             }
             return new CommandEntry(name, description, List.copyOf(switches), entry.optionalFreeBlock(OVERRIDES));

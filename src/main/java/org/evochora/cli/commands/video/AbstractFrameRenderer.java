@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.cli.spi.CommandConfigurationException;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDelta;
@@ -292,6 +294,8 @@ public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVid
      * define is a wrong call.
      *
      * @return Exit code (0 for success, non-zero for failure).
+     * @throws CommandConfigurationException if the storage cannot be built; the message names the
+     *                                       setting or the switch that names it, and the resource
      * @throws Exception if rendering fails.
      */
     @Override
@@ -301,7 +305,13 @@ public abstract class AbstractFrameRenderer extends AbstractSubcommand<RenderVid
         ResourceDefinition storage = storageSwitch == null ? settings.storage()
             : settings.resources().definition(storageSwitch)
                 .orElseThrow(() -> wrongCall("--storage: " + settings.resources().unknown(storageSwitch)));
-        return new VideoRenderEngine(videoOptions, this, () -> command().storage(storage), out(), err(),
-            this::wrongCall).execute();
+        return new VideoRenderEngine(videoOptions, this, () -> {
+            try {
+                return command().storage(storage);
+            } catch (ResourceBuildException e) {
+                throw new CommandConfigurationException((storageSwitch == null
+                    ? owner() + ", setting '" + RenderVideoCommandSettings.STORAGE + "': " : "--storage: ") + e.getMessage(), e);
+            }
+        }, out(), err(), this::wrongCall).execute();
     }
 }

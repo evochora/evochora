@@ -30,6 +30,7 @@ paths:
 - Single-line logs only (no multi-line output). This is strict for every message without a stack trace; a stack trace is multi-line by nature and is the one exception
 - No phase/version prefixes in log messages
 - Include context: service name, resource name, consumer group, relevant parameters
+- A fault that ends the building or the start of an entry of the configuration — a resource, a service, a process, a command — is one line: `<Kind> '<name>': <part>: <what is wrong> (<file>: <line>)`, the part and the place only where there are any. The place that builds the entry writes the kind and the name, the class of the entry only the rest: in its constructor a class does not name itself. No piece describes an inner step, such as `cannot be built`. The interface a class named in the configuration has to implement is the one case in which such a line names a class of Evochora
 
 **Stack Traces:**
 A stack trace exists to find out what went wrong. When the system already knows, it is noise: it hides

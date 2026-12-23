@@ -12,15 +12,15 @@ import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests that {@link CommandResources} reads the one entry of the setting {@code resources} a command
- * names and no other, reports an entry that cannot be read as a fault of the command's configuration,
- * and describes a name it does not define with the names it does define.
+ * names and no other, reports an entry that cannot be read as a fault of the configuration, and
+ * describes a name it does not define with the names it does define.
  */
 @Tag("unit")
 class CommandResourcesTest {
 
     private static final String OWNER = "Command 'inspect'";
 
-    private static final CommandResources RESOURCES = CommandResources.read(new ConfigReader(OWNER,
+    private static final CommandResources RESOURCES = CommandResources.read(ConfigReader.namedWithoutKeyCheck(OWNER,
         ConfigFactory.parseString("""
             resources {
               "a.storage" { className = "a.Storage", settings { rootDirectory = "/x" } }
@@ -28,13 +28,13 @@ class CommandResourcesTest {
               faulty { colour = red }
               wrong-type { className = "a.Storage", settings = 3 }
             }
-            """)), OWNER, "resources");
+            """)), "resources");
 
     @Test
     void readsTheEntryOfTheNameItIsAskedFor() {
         assertThat(RESOURCES.definition("a.storage")).hasValueSatisfying(definition -> {
             assertThat(definition.name()).isEqualTo("a.storage");
-            assertThat(definition.className()).isEqualTo("a.Storage");
+            assertThat(definition.className().name()).isEqualTo("a.Storage");
             assertThat(definition.settings().getString("rootDirectory")).isEqualTo("/x");
         });
         assertThat(RESOURCES.definition("absent")).isEmpty();
@@ -44,16 +44,15 @@ class CommandResourcesTest {
     void anEntryThatCannotBeReadIsAFaultOfTheConfigurationOfTheCommand() {
         assertThatThrownBy(() -> RESOURCES.definition("faulty"))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessageStartingWith(OWNER + ", resource 'faulty': unknown setting 'colour' (");
+            .hasMessageStartingWith("Resource 'faulty': unknown setting 'colour'. Known settings: ");
         assertThatThrownBy(() -> RESOURCES.definition("wrong-type"))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessageStartingWith(OWNER + ": ")
-            .hasMessageContaining("settings");
+            .hasMessage("Resource 'wrong-type': setting 'settings' must be a block, but was 3");
     }
 
     @Test
     void aSettingThatNamesNoEntryIsNamed() {
-        assertThat(RESOURCES.required("storage", "other").className()).isEqualTo("b.Storage");
+        assertThat(RESOURCES.required("storage", "other").className().name()).isEqualTo("b.Storage");
         assertThatThrownBy(() -> RESOURCES.required("storage", "absent"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage(OWNER + ": setting 'storage' names 'absent', which is no entry of 'resources'");
@@ -64,8 +63,8 @@ class CommandResourcesTest {
         assertThat(RESOURCES.unknown("c"))
             .isEqualTo("Resource 'c' is not configured in the setting resources of the command; configured: "
                 + "a.storage, faulty, other, wrong-type.");
-        assertThat(CommandResources.read(new ConfigReader(OWNER, ConfigFactory.parseString("resources {}")), OWNER,
-                "resources").unknown("c"))
+        assertThat(CommandResources.read(
+                ConfigReader.namedWithoutKeyCheck(OWNER, ConfigFactory.parseString("resources {}")), "resources").unknown("c"))
             .isEqualTo("Resource 'c' is not configured in the setting resources of the command; configured: none.");
     }
 }

@@ -258,7 +258,7 @@ class InMemoryRetryTrackerTest {
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("initialCapacity = 10")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Retry tracker 'indexer-retry': setting 'maxKeys' is missing");
+            .hasMessage("setting 'maxKeys' is missing");
     }
 
     @Test
@@ -266,6 +266,6 @@ class InMemoryRetryTrackerTest {
         assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry",
                 ConfigFactory.parseString("maxKeys = 10, initialCapacity = 0")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Retry tracker 'indexer-retry': setting 'initialCapacity' must be at least 1, but was 0");
+            .hasMessage("setting 'initialCapacity' must be at least 1, but was 0");
     }
 }

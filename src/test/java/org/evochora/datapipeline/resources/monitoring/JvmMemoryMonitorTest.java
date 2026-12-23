@@ -33,7 +33,7 @@ class JvmMemoryMonitorTest {
         assertThatThrownBy(() -> new JvmMemoryMonitor("jvm-memory",
                 settings(30, 0).withoutPath("gc-time-warn-threshold")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("JVM memory monitor 'jvm-memory': setting 'gc-time-warn-threshold' is missing");
+            .hasMessage("setting 'gc-time-warn-threshold' is missing");
     }
 
     @Test

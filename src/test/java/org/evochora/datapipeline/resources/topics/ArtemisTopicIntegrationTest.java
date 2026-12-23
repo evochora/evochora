@@ -129,7 +129,7 @@ class ArtemisTopicIntegrationTest {
             }
             max-disk-usage = -1
             """.formatted(networkPort, configPath, configPath));
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only topic-specific settings, no broker config
@@ -774,7 +774,7 @@ class ArtemisTopicIntegrationTest {
         messagePattern = "The broker of topic 'no-retention-test_RUN' keeps no retention journal: .*")
     void aBrokerWithoutRetentionMakesTheTopicSayThatANewGroupGetsNoEarlierMessages() throws Exception {
         String dataDirectory = new File(testDir, "no-retention").getAbsolutePath().replace("\\", "/");
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", ConfigFactory.parseString("""
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(ConfigFactory.parseString("""
             server-id = 5
             username = "tester"
             password = "secret"

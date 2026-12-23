@@ -136,8 +136,8 @@ public class MetadataPersistenceService extends AbstractService {
         }
 
         // Configuration
-        this.maxRetries = dlq != null ? requiredMaxRetries(name, settings) : 0;
-        ConfigReader reader = new ConfigReader("Metadata persistence service '" + name + "'", settings);
+        this.maxRetries = dlq != null ? requiredMaxRetries(settings) : 0;
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
         this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);
         this.maxRetryBackoffMs = reader.requiredInt("maxRetryBackoffMs", 1);
 
@@ -156,15 +156,13 @@ public class MetadataPersistenceService extends AbstractService {
     /**
      * Reads the setting {@code maxRetries}, which a bound dead letter queue requires.
      *
-     * @param name the service's name, for the message
      * @param settings the service's settings
      * @return how often writing the metadata may fail before it is given up
      * @throws IllegalArgumentException if the setting is not set
      */
-    private static int requiredMaxRetries(String name, Config settings) {
+    private static int requiredMaxRetries(Config settings) {
         if (!settings.hasPath("maxRetries")) {
-            throw new IllegalArgumentException(String.format(
-                "'maxRetries' is required for service '%s' because a dead letter queue is bound to it", name));
+            throw new IllegalArgumentException("'maxRetries' is required because a dead letter queue is bound to the service");
         }
         return settings.getInt("maxRetries");
     }

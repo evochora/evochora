@@ -74,4 +74,19 @@ public class CleanupCommandTest {
 
         assertThat(run.exitCode()).isNotEqualTo(0);
     }
+
+    /** {@code cleanup} has no switch that names a storage, so its name always comes from the setting. */
+    @Test
+    void aStorageWithoutTheInterfaceIsReportedWithTheSettingThatNamesIt() {
+        CommandRun run = CommandRun.of(new CleanupCommand(TestCommandContext.withSettings("cleanup", """
+            resources { any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} } }
+            storage = any-queue
+            data-directory = "/no/such/directory"
+            database { jdbcUrl = "jdbc:h2:mem:unused", username = sa, password = "" }
+            """)), "--delete", "x", "--storage");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err().strip()).isEqualTo(
+            "Error: Command 'cleanup', setting 'storage': Resource 'any-queue': does not implement IRunCleanup");
+    }
 }

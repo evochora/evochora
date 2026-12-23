@@ -40,7 +40,7 @@ record ServiceManagerSettings(boolean autoStart, List<String> startupSequence, S
                              List<ResourceDefinition> resources, List<ServiceEntry> services) {
 
     /** The owner the messages name. */
-    static final String OWNER = "Pipeline";
+    private static final String OWNER = "Pipeline";
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String STARTUP = KEYS.add("startup");
@@ -57,44 +57,45 @@ record ServiceManagerSettings(boolean autoStart, List<String> startupSequence, S
      *
      * @param pipeline the block {@code pipeline}
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, {@code startup.sequence}
-     *                                  names a service twice, {@code startup.excluded-resources}
-     *                                  names a resource twice or one that has no entry, or an entry of
-     *                                  {@code resources} or {@code services} is no block, lacks a
-     *                                  setting or holds an unknown one; the message names the
-     *                                  setting, and the entry where there is one
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, {@code
+     *                                  startup.sequence} names a service twice, {@code
+     *                                  startup.excluded-resources} names a resource twice or one that
+     *                                  has no entry, or an entry of {@code resources} or {@code
+     *                                  services} is no block, lacks a setting or holds an unknown one;
+     *                                  the message names the setting, and the entry where there is one
      */
     static ServiceManagerSettings fromConfig(Config pipeline) {
-        ConfigReader reader = new ConfigReader(OWNER, pipeline, KEYS);
+        ConfigReader reader = ConfigReader.named(OWNER, pipeline, KEYS);
         ConfigReader startup = reader.block(STARTUP, STARTUP_KEYS);
         boolean autoStart = startup.requiredBoolean(AUTO_START);
         List<String> sequence = startup.requiredStringList(SEQUENCE);
         Set<String> named = new HashSet<>();
         for (String name : sequence) {
             if (!named.add(name)) {
-                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP + "." + SEQUENCE + "' names '" + name
-                    + "' twice");
+                throw startup.invalid(SEQUENCE, "names '" + name + "' twice");
             }
         }
         List<String> excluded = startup.requiredStringList(EXCLUDED_RESOURCES);
-        List<ResourceDefinition> resources = ResourceDefinition.readEntries(reader, OWNER, RESOURCES);
+        List<ResourceDefinition> resources = ResourceDefinition.readEntries(reader, RESOURCES);
         Set<String> defined = new HashSet<>();
         resources.forEach(resource -> defined.add(resource.name()));
         Set<String> excludedResources = new LinkedHashSet<>();
         for (String name : excluded) {
             if (!excludedResources.add(name)) {
-                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP + "." + EXCLUDED_RESOURCES
-                    + "' names '" + name + "' twice");
+                throw startup.invalid(EXCLUDED_RESOURCES, "names '" + name + "' twice");
             }
             if (!defined.contains(name)) {
-                throw new IllegalArgumentException(OWNER + ": setting '" + STARTUP + "." + EXCLUDED_RESOURCES
-                    + "' names '" + name + "', which is no entry of '" + RESOURCES + "'");
+                throw startup.invalid(EXCLUDED_RESOURCES, "names '" + name + "', which is no entry of '" + RESOURCES + "'");
             }
         }
         List<ServiceEntry> services = new ArrayList<>();
         for (ConfigReader.Entry entry : reader.entries(SERVICES, ServiceEntry::ownerOf, ServiceEntry.KEYS)) {
             services.add(ServiceEntry.read(entry.name(), entry.reader()));
+        }
+        for (String name : sequence) {
+            if (services.stream().noneMatch(service -> service.name().equals(name))) {
+                throw startup.invalid(SEQUENCE, "names '" + name + "', which is no entry of '" + SERVICES + "'");
+            }
         }
         return new ServiceManagerSettings(autoStart, sequence, Collections.unmodifiableSet(excludedResources),
             List.copyOf(resources), List.copyOf(services));
@@ -113,27 +114,32 @@ record ServiceManagerSettings(boolean autoStart, List<String> startupSequence, S
      *                 {@code queue-in:tick-queue}; a binding set to {@code null} is not bound and is
      *                 left out
      */
-    record ServiceEntry(String name, String className, Config settings, Map<String, String> bindings) {
+    record ServiceEntry(String name, ConfigReader.ClassName className, Config settings, Map<String, String> bindings) {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String CLASS_NAME = KEYS.add("className");
         private static final String SETTINGS = KEYS.add("settings");
         private static final String BINDINGS = KEYS.add("resources");
 
-        /** The owner the messages of a service name. */
-        private static String ownerOf(String name) {
-            return OWNER + ", service '" + name + "'";
+        /**
+         * Returns what the messages call a service, whether they are about its entry or about
+         * building or starting it.
+         *
+         * @param name the name of the service, its key in {@code services}
+         * @return the kind and the name of the entry
+         */
+        static String ownerOf(String name) {
+            return "Service '" + name + "'";
         }
 
         /**
          * Reads one entry of {@code services}.
          *
-         * @throws IllegalArgumentException if a setting is missing; the message names the service and
-         *                                  the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a binding is no string
+         * @throws IllegalArgumentException if a setting is missing or of the wrong type; the message
+         *                                  names the service and the setting
          */
         private static ServiceEntry read(String name, ConfigReader entry) {
-            String className = entry.requiredString(CLASS_NAME);
+            ConfigReader.ClassName className = entry.requiredClassName(CLASS_NAME);
             Config settings = entry.freeBlock(SETTINGS);
             entry.freeBlock(BINDINGS);
             Map<String, String> bindings = new LinkedHashMap<>();

@@ -81,20 +81,19 @@ class EmbeddedBrokerProcessTest {
 
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker-disabled", Map.of(), settings))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("process 'test-broker-disabled': unknown setting 'enabled'");
+            .hasMessageStartingWith("unknown setting 'enabled'");
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
     }
 
     /**
-     * A fault of the broker's settings ends the start when the process is built, naming the process
-     * and the setting.
+     * A fault of the broker's settings ends the start when the process is built, naming the setting.
      */
     @Test
     @DisplayName("Should reject settings that lack a setting of the broker")
     void shouldRejectSettingsThatLackASetting() {
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), ConfigFactory.empty()))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("process 'test-broker': setting 'server-id' is missing");
+            .hasMessage("setting 'server-id' is missing");
     }
 
     @Test
@@ -104,18 +103,17 @@ class EmbeddedBrokerProcessTest {
 
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), settings))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("process 'test-broker': ")
-            .hasMessageContaining("server-id");
+            .hasMessage("setting 'server-id' must be an integer, but was \"first\"");
     }
 
     @Test
-    @DisplayName("Should reject settings of the broker that do not fit together, naming the process")
+    @DisplayName("Should reject settings of the broker that do not fit together")
     void shouldRejectSettingsThatDoNotFitTogether() {
         Config settings = ConfigFactory.parseString("force-writes-to-disk = false").withFallback(brokerSettings(0, "broker", true));
 
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), settings))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("process 'test-broker': journal-retention.enabled=true requires force-writes-to-disk=true");
+            .hasMessageStartingWith("setting 'journal-retention.enabled' is true and requires 'force-writes-to-disk' = true (broker server-id=0): ");
     }
 
     @Test
@@ -146,7 +144,7 @@ class EmbeddedBrokerProcessTest {
         String dataDirectory = testDir.getAbsolutePath().replace("\\", "/") + "/shared";
         assertThatThrownBy(second::start)
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("process 'second-node-broker': its data directory " + dataDirectory + " is in use by another node");
+            .hasMessage("its data directory " + dataDirectory + " is in use by another node");
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(1)).as("the second broker does not run").isFalse();
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).as("the first broker runs on").isTrue();
 

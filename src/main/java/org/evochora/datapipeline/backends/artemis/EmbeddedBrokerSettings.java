@@ -7,10 +7,8 @@ import com.typesafe.config.Config;
 /**
  * The settings of an embedded broker, read and checked once before the broker starts.
  * <p>
- * {@link #fromConfig(String, Config)} reads every setting the broker uses; a missing setting, or
- * settings that do not fit together, fail there with a message that names the owner it is given,
- * such as the process that starts the broker, and the setting. The
- * settings that only a persistent broker or only a broker with journal retention uses are read
+ * {@link #fromConfig(Config)} reads every setting the broker uses; a missing setting, or settings
+ * that do not fit together, fail there with a message that names the setting. The settings that only a persistent broker or only a broker with journal retention uses are read
  * only for such a broker.
  * <p>
  * <strong>Thread Safety:</strong> immutable.
@@ -54,55 +52,50 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
     /**
      * Reads and checks the settings of a broker.
      *
-     * @param owner the owner the messages name, such as the process that starts the broker
      * @param config the broker's settings
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, if journal retention or the
-     *                                  network is enabled for a broker without persistence or
-     *                                  for one that does not force its writes to disk, or if
-     *                                  the wait for the lock on the data directory is below 1;
-     *                                  the message names the owner and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, if
+     *                                  journal retention or the network is enabled for a broker without
+     *                                  persistence or for one that does not force its writes to disk,
+     *                                  or if the wait for the lock on the data directory is below 1;
+     *                                  the message names the setting
      */
-    static EmbeddedBrokerSettings fromConfig(String owner, Config config) {
-        ConfigReader reader = new ConfigReader(owner, config, KEYS);
+    static EmbeddedBrokerSettings fromConfig(Config config) {
+        ConfigReader reader = ConfigReader.ofEntry(config, KEYS);
         int serverId = reader.requiredInt(SERVER_ID);
 
         boolean persistenceEnabled = reader.requiredBoolean(PERSISTENCE_ENABLED);
         String dataDirectory = persistenceEnabled ? reader.requiredString(DATA_DIRECTORY) : null;
         int dataDirectoryLockTimeoutMs = persistenceEnabled ? reader.requiredInt(DATA_DIRECTORY_LOCK_TIMEOUT_MS, 1) : 0;
         boolean forceWritesToDisk = persistenceEnabled && reader.requiredBoolean(FORCE_WRITES_TO_DISK);
+        String broker = " (broker " + SERVER_ID + "=" + serverId + ")";
         JournalRetention journalRetention = JournalRetention.read(reader);
         if (journalRetention != null && !persistenceEnabled) {
             // Starting without retention instead would lose data silently and late: only much
             // later would a newly added consumer group receive nothing but new messages, because
             // the history it should replay was never kept.
-            throw new IllegalArgumentException(owner + ": "
-                + JournalRetention.ENABLED_PATH + "=true requires " + PERSISTENCE_ENABLED + "=true "
-                + "(broker " + SERVER_ID + "=" + serverId + "). Retention keeps the message history "
-                + "that new consumer groups replay; without persistence there is none.");
+            throw reader.invalid(JournalRetention.ENABLED_PATH, "is true and requires '" + PERSISTENCE_ENABLED
+                + "' = true" + broker + ": retention keeps the message history that new consumer groups replay, and without "
+                + "persistence there is none");
         }
 
         if (journalRetention != null && !forceWritesToDisk) {
-            throw new IllegalArgumentException(owner + ": "
-                + JournalRetention.ENABLED_PATH + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
-                + "(broker " + SERVER_ID + "=" + serverId + "). A consumer group that joins later replays the "
-                + "kept messages; a message lost when the machine fails would be missing from them.");
+            throw reader.invalid(JournalRetention.ENABLED_PATH, "is true and requires '" + FORCE_WRITES_TO_DISK
+                + "' = true" + broker + ": a consumer group that joins later replays the kept messages, and a message lost when the "
+                + "machine fails would be missing from them");
         }
 
         Network network = Network.read(reader);
         if (network != null && !persistenceEnabled) {
-            throw new IllegalArgumentException(owner + ": "
-                + Network.ENABLED_PATH + "=true requires " + PERSISTENCE_ENABLED + "=true "
-                + "(broker " + SERVER_ID + "=" + serverId + "). A node that uses the broker over the network goes on "
-                + "running when the broker's node restarts; without persistence the messages the broker held are gone.");
+            throw reader.invalid(Network.ENABLED_PATH, "is true and requires '" + PERSISTENCE_ENABLED
+                + "' = true" + broker + ": a node that uses the broker over the network goes on running when the broker's node "
+                + "restarts, and without persistence the messages the broker held are gone");
         }
         if (network != null && !forceWritesToDisk) {
-            throw new IllegalArgumentException(owner + ": "
-                + Network.ENABLED_PATH + "=true requires " + FORCE_WRITES_TO_DISK + "=true "
-                + "(broker " + SERVER_ID + "=" + serverId + "). A node that uses the broker over the network goes on "
-                + "running when the broker's machine fails; a message the broker confirmed and had not yet "
-                + "written would be missing, and nobody sends it again.");
+            throw reader.invalid(Network.ENABLED_PATH, "is true and requires '" + FORCE_WRITES_TO_DISK
+                + "' = true" + broker + ": a node that uses the broker over the network goes on running when the broker's machine "
+                + "fails, and a message the broker confirmed and had not yet written would be missing, and nobody sends "
+                + "it again");
         }
 
         return new EmbeddedBrokerSettings(serverId, reader.requiredString(USERNAME), reader.requiredString(PASSWORD),

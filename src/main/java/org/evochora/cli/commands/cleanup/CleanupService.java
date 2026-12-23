@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.datapipeline.api.resources.IRunCleanup;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 
 import com.typesafe.config.Config;
@@ -27,6 +29,7 @@ public class CleanupService {
     private static final String STORAGE_AREA = "Storage";
 
     private final ResourceDefinition storage;
+    private final String storageOrigin;
     private final DatabaseCleaner databaseCleaner;
     private final TopicCleaner topicCleaner;
     private final List<ResourceDefinition> definitions;
@@ -64,13 +67,17 @@ public class CleanupService {
      * @param definitions the same definitions, read; the analytics resources among them are cleaned
      * @param storage the definition of the storage whose runs are listed and deleted; it is built
      *                only when the storage is cleaned
+     * @param storageOrigin where the name of the storage comes from, such as {@code Command 'cleanup',
+     *                      setting 'storage'}, which stands before the message of a storage that
+     *                      cannot be built
      * @param dataDirectory the directory in which the topics of the runs lie
      * @param database the block of the database whose runs are listed and deleted, with
      *                 {@code jdbcUrl}, {@code username} and {@code password}
      */
     public CleanupService(Config resources, List<ResourceDefinition> definitions, ResourceDefinition storage,
-                          String dataDirectory, Config database) {
+                          String storageOrigin, String dataDirectory, Config database) {
         this.storage = storage;
+        this.storageOrigin = storageOrigin;
         this.databaseCleaner = new DatabaseCleaner(database, resources);
         this.topicCleaner = new TopicCleaner(dataDirectory);
         this.definitions = definitions;
@@ -88,8 +95,9 @@ public class CleanupService {
      * @param force if true, execute deletion; if false, dry-run only
      * @param out output writer for progress information
      * @return cleanup result with statistics
-     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if the storage or an
-     *         analytics resource cannot be built; the message names it
+     * @throws CommandConfigurationException if the storage cannot be built; the message names the
+     *                                       setting and the resource
+     * @throws ResourceBuildException if an analytics resource cannot be built; the message names it
      * @throws Exception if cleanup fails
      */
     public CleanupResult cleanup(
@@ -101,9 +109,7 @@ public class CleanupService {
             boolean doAnalytics,
             boolean force,
             PrintWriter out) throws Exception {
-        ResourceCleaner storageCleaner = doStorage
-            ? new ResourceCleaner(STORAGE_AREA, storage.name(), storage.initializeAndBuild(IRunCleanup.class))
-            : null;
+        ResourceCleaner storageCleaner = doStorage ? buildStorageCleaner() : null;
         try (AnalyticsCleaner analyticsCleaner = new AnalyticsCleaner(definitions)) {
             return cleanup(pattern, keepMode, storageCleaner, doDatabase, doTopics,
                 doAnalytics ? analyticsCleaner : null, force, out);
@@ -111,6 +117,14 @@ public class CleanupService {
             if (storageCleaner != null) {
                 storageCleaner.close();
             }
+        }
+    }
+
+    private ResourceCleaner buildStorageCleaner() {
+        try {
+            return new ResourceCleaner(STORAGE_AREA, storage.name(), storage.initializeAndBuild(IRunCleanup.class));
+        } catch (ResourceBuildException e) {
+            throw new CommandConfigurationException(storageOrigin + ": " + e.getMessage(), e);
         }
     }
 

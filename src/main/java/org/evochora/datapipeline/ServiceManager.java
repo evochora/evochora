@@ -201,8 +201,6 @@ public class ServiceManager implements IMonitorable {
             return ServiceManagerSettings.fromConfig(pipelineConfig);
         } catch (IllegalArgumentException e) {
             throw new PipelineStartException(e.getMessage(), e);
-        } catch (ConfigException e) {
-            throw new PipelineStartException(ServiceManagerSettings.OWNER + ": " + e.getMessage(), e);
         }
     }
 
@@ -230,7 +228,7 @@ public class ServiceManager implements IMonitorable {
         Map<String, ResourceDefinition> declaringResourceByClass = new LinkedHashMap<>();
         for (ResourceDefinition definition : definitions) {
             definition.initializer().ifPresent(
-                    initializer -> declaringResourceByClass.putIfAbsent(initializer.className(), definition));
+                    initializer -> declaringResourceByClass.putIfAbsent(initializer.className().name(), definition));
         }
 
         if (declaringResourceByClass.isEmpty()) {
@@ -240,7 +238,7 @@ public class ServiceManager implements IMonitorable {
         // Run each initializer once, collect executed ones for summary log
         List<String> executedInitializers = new ArrayList<>();
         for (ResourceDefinition definition : declaringResourceByClass.values()) {
-            String className = definition.initializer().orElseThrow().className();
+            String className = definition.initializer().orElseThrow().className().name();
             log.debug("Running resource initializer: {}", className);
             try {
                 definition.runInitializer();
@@ -268,7 +266,7 @@ public class ServiceManager implements IMonitorable {
             } catch (ResourceBuildException e) {
                 throw new PipelineStartException(e.getMessage(), e);
             }
-            log.debug("Instantiated resource '{}' of type {}", definition.name(), definition.className());
+            log.debug("Instantiated resource '{}' of type {}", definition.name(), definition.className().name());
         }
     }
 
@@ -289,16 +287,14 @@ public class ServiceManager implements IMonitorable {
         log.debug("\u001B[34m========== Service Initialization ==========\u001B[0m");
         for (ServiceManagerSettings.ServiceEntry entry : entries) {
             String serviceName = entry.name();
-            String className = entry.className();
-            Constructor<?> constructor;
+            String className = entry.className().name();
+            Constructor<? extends IService> constructor;
             try {
-                constructor = Class.forName(className).getConstructor(String.class, Config.class, Map.class);
-            } catch (ClassNotFoundException e) {
-                throw new PipelineStartException(
-                        "service '" + serviceName + "' names class " + className + ", which is not found", e);
+                constructor = entry.className().load(IService.class).getConstructor(String.class, Config.class, Map.class);
+            } catch (IllegalArgumentException e) {
+                throw new PipelineStartException(e.getMessage(), e);
             } catch (NoSuchMethodException e) {
-                throw new PipelineStartException("service '" + serviceName + "' names class " + className
-                        + ", which has no constructor (String, Config, Map)", e);
+                throw new IllegalStateException("Cannot construct the service class " + className, e);
             }
 
             List<PendingBinding> pendingBindings = new ArrayList<>();
@@ -306,8 +302,8 @@ public class ServiceManager implements IMonitorable {
                 String portName = binding.getKey();
                 ResourceContext context = parseResourceUri(binding.getValue(), serviceName, portName);
                 if (!defined.contains(context.resourceName())) {
-                    throw new PipelineStartException(String.format("service '%s' references unknown resource '%s' for port '%s'",
-                            serviceName, context.resourceName(), portName));
+                    throw new PipelineStartException(String.format("%s: references unknown resource '%s' for port '%s'",
+                            ServiceManagerSettings.ServiceEntry.ownerOf(serviceName), context.resourceName(), portName));
                 }
                 // An excluded resource is not built: the binding holds no resource, and a start of
                 // the service is refused
@@ -327,7 +323,7 @@ public class ServiceManager implements IMonitorable {
                     if (injectableResources == null) {
                         throw new IllegalStateException("No wrapped resources prepared for service: " + serviceName);
                     }
-                    return (IService) constructor.newInstance(serviceName, settings, injectableResources);
+                    return constructor.newInstance(serviceName, settings, injectableResources);
                 } catch (Exception e) {
                     throw new RuntimeException("Failed to create an instance of service '" + serviceName + "'", e);
                 }
@@ -373,7 +369,7 @@ public class ServiceManager implements IMonitorable {
      * @return the message, as one line
      */
     private static String notBuilt(String serviceName, ResourceContext context) {
-        return "service '" + serviceName + "' binds resource '" + context.resourceName() + "' for port '"
+        return ServiceManagerSettings.ServiceEntry.ownerOf(serviceName) + ": binds resource '" + context.resourceName() + "' for port '"
             + context.portName() + "', which this node does not build";
     }
 
@@ -417,17 +413,14 @@ public class ServiceManager implements IMonitorable {
      * Starts the services of the startup sequence for the constructor, in that order, and ends at
      * the first that cannot start.
      *
-     * @throws PipelineStartException if a name of the sequence is not defined, or a service cannot
-     *                                start for a cause the manager recognises; the message is the
-     *                                explanation {@link #startService(String)} logs for it
+     * @throws PipelineStartException if a service cannot start for a cause the manager recognises;
+     *                                the message is the explanation {@link #startService(String)}
+     *                                logs for it
      * @throws ServiceStartException if a service cannot start for a cause the manager does not
      *                               recognise
      */
     private void startStartupSequence() {
         for (String name : startupSequence) {
-            if (!serviceFactories.containsKey(name)) {
-                throw new PipelineStartException("startup.sequence names service '" + name + "', which is not defined");
-            }
             Optional<String> knownCause = startInstance(name);
             if (knownCause.isPresent()) {
                 throw new PipelineStartException(knownCause.get());
@@ -827,9 +820,12 @@ public class ServiceManager implements IMonitorable {
             }
 
             // Check if this is a configuration error (IllegalArgumentException or ConfigException)
-            if (cause instanceof IllegalArgumentException || cause instanceof ConfigException) {
-                // Service remains in stopped state.
-                return Optional.of("service '" + name + "': " + cause.getMessage());
+            if (isConfigurationError(cause)) {
+                // The outermost such error of the chain, not the root: where a service passes on the
+                // error of one of its parts, that error names the part. Service remains in stopped state.
+                String fault = CauseChain.links(e).stream().filter(ServiceManager::isConfigurationError)
+                    .findFirst().orElseThrow().getMessage();
+                return Optional.of(ServiceManagerSettings.ServiceEntry.ownerOf(name) + ": " + fault);
             }
 
             // Any other cause is unknown to the manager: a defect, passed on for whoever handles it
@@ -837,6 +833,11 @@ public class ServiceManager implements IMonitorable {
             throw new ServiceStartException(name, e);
         }
         return Optional.empty();
+    }
+
+    /** Whether a failure says that a configuration is rejected. */
+    private static boolean isConfigurationError(Throwable failure) {
+        return failure instanceof IllegalArgumentException || failure instanceof ConfigException;
     }
 
     /**

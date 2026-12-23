@@ -27,7 +27,7 @@ class AbstractQueueResourceSettingsTest {
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> read(""))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'any': setting 'metrics-window-seconds' is missing");
+            .hasMessage("setting 'metrics-window-seconds' is missing");
     }
 
     @ParameterizedTest
@@ -35,11 +35,11 @@ class AbstractQueueResourceSettingsTest {
     void theMetricsWindowHasToBeAtLeastOneSecond(int seconds) {
         assertThatThrownBy(() -> read("metrics-window-seconds = " + seconds))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'any': setting 'metrics-window-seconds' must be at least 1, but was " + seconds);
+            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was " + seconds);
     }
 
     private static AbstractQueueResource.Settings read(String settings) {
-        return new AbstractQueueResource.Settings(new ConfigReader("Queue resource 'any'", ConfigFactory.parseString(settings),
+        return new AbstractQueueResource.Settings(ConfigReader.ofEntry(ConfigFactory.parseString(settings),
             AbstractQueueResource.Settings.KEYS));
     }
 }

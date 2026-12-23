@@ -4,7 +4,7 @@ import com.typesafe.config.Config;
 
 /**
  * The read and checked settings of one embedded broker, which carry them from
- * {@link EmbeddedBrokerRegistry#readSettings(String, Config)} to
+ * {@link EmbeddedBrokerRegistry#readSettings(Config)} to
  * {@link EmbeddedBrokerRegistry#ensureStarted(EmbeddedBrokerDefinition)}.
  * <p>
  * Reading and starting are two steps, so that whoever starts a broker finds a fault of its settings

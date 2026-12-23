@@ -141,11 +141,10 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or out of its range, the longest
-         *                                  redelivery delay is smaller than the first, or the page size
-         *                                  is greater than the memory limit; the message names the
-         *                                  setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
+         *                                  range, the longest redelivery delay is smaller than the
+         *                                  first, or the page size is greater than the memory limit;
+         *                                  the message names the setting
          */
         Settings(ConfigReader reader) {
             brokerUrl = reader.requiredString(BROKER_URL);
@@ -225,7 +224,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
      */
     public ArtemisTopicResource(String name, Config config) {
-        this(name, new Settings(new ConfigReader("Topic resource '" + name + "'", config, Settings.KEYS)));
+        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
     }
 
     private ArtemisTopicResource(String name, Settings settings) {
@@ -249,7 +248,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         // misconfiguration or a wrong startup order: the broker process has to start before the
         // pipeline. The check names that cause, where the failed connection alone would not.
         if (serverId >= 0 && !EmbeddedBrokerRegistry.isBrokerStarted(serverId)) {
-            throw new IllegalStateException("Resource '" + name + "' is configured for the embedded broker at '"
+            throw new IllegalStateException("configured for the embedded broker at '"
                 + brokerUrl + "', but no broker with server-id=" + serverId + " is running. "
                 + "The broker process must start before the pipeline.");
         }

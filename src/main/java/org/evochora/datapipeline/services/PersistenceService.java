@@ -127,7 +127,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         IIdempotencyTracker<Long> tracker = (IIdempotencyTracker<Long>) getOptionalResource("idempotencyTracker", IIdempotencyTracker.class).orElse(null);
         this.idempotencyTracker = tracker;
 
-        ConfigReader reader = new ConfigReader("Persistence service '" + name + "'", settings);
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
         this.maxBatchSize = reader.requiredInt("maxBatchSize");
         this.batchTimeoutSeconds = reader.requiredInt("batchTimeoutSeconds");
         this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);

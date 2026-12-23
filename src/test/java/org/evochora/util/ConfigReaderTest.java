@@ -6,16 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigFactory;
 
 /**
  * The reader of a component's required settings: it returns a setting that is given, and fails for
- * one that is missing with a message that names the component and the setting. Built with the keys
+ * one that is missing or of another type with a message that names the owner and the setting. Built with the keys
  * its block knows, it rejects every other key of the block, and of a nested block it reads; a key
  * is entered into such a list once. An optional setting is returned when it is given, checked like
  * a required one, and is empty when it is missing.
@@ -33,7 +33,7 @@ class ConfigReaderTest {
         block { nested = 7 }
         """);
 
-    private final ConfigReader reader = new ConfigReader("Broker 'queue'", CONFIG);
+    private final ConfigReader reader = ConfigReader.namedWithoutKeyCheck("Broker 'queue'", CONFIG);
 
     @Test
     void returnsASettingOfEveryType() {
@@ -114,13 +114,82 @@ class ConfigReaderTest {
     }
 
     @Test
-    void aSettingOfTheWrongTypeIsReportedByTheConfigurationLibrary() {
-        assertThatThrownBy(() -> reader.requiredInt("name")).isInstanceOf(ConfigException.WrongType.class);
+    void aSettingOfTheWrongTypeFailsNamingTheOwnerTheSettingTheTypeAndTheValue() {
+        assertFault(() -> reader.requiredBoolean("count"), "Broker 'queue': setting 'count' must be a boolean, but was 3");
+        assertFault(() -> reader.requiredInt("name"), "Broker 'queue': setting 'name' must be an integer, but was \"queue\"");
+        assertFault(() -> reader.requiredLong("flag"), "Broker 'queue': setting 'flag' must be an integer, but was true");
+        assertFault(() -> reader.requiredDouble("name"), "Broker 'queue': setting 'name' must be a number, but was \"queue\"");
+        assertFault(() -> reader.requiredString("block"), "Broker 'queue': setting 'block' must be a string, but was a block");
+        assertFault(() -> reader.freeBlock("flag"), "Broker 'queue': setting 'flag' must be a block, but was true");
+        assertFault(() -> reader.block("name", keys("nested")),
+            "Broker 'queue': setting 'name' must be a block, but was \"queue\"");
+        assertFault(() -> reader.entries("count", name -> name, keys("nested")),
+            "Broker 'queue': setting 'count' must be a block, but was 3");
+        assertFault(() -> reader.block("block", keys("nested")).requiredBoolean("nested"),
+            "Broker 'queue': setting 'block.nested' must be a boolean, but was 7");
+    }
+
+    @Test
+    void anIntegerIsReadFromANumberWithoutAFractionAndFromAStringThatHoldsOne() {
+        ConfigReader numbers = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("point = 2.0, power = 1e3, text = \"12\""));
+
+        assertThat(numbers.requiredInt("point")).isEqualTo(2);
+        assertThat(numbers.requiredLong("power")).isEqualTo(1000);
+        assertThat(numbers.requiredInt("text")).isEqualTo(12);
+    }
+
+    @Test
+    void aNumberWithAFractionIsNoInteger() {
+        assertFault(() -> reader.requiredInt("factor"), "Broker 'queue': setting 'factor' must be an integer, but was 2.5");
+        assertFault(() -> reader.requiredLong("factor"), "Broker 'queue': setting 'factor' must be an integer, but was 2.5");
+        assertFault(() -> reader.optionalInt("factor"), "Broker 'queue': setting 'factor' must be an integer, but was 2.5");
+    }
+
+    @Test
+    void anIntegerOutsideTheRangeOfItsTypeFailsNamingTheRange() {
+        ConfigReader numbers = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("""
+            limits = [-2147483648, 2147483647]
+            tooLong = 1e19
+            outside = [1, 99999999999]
+            """));
+
+        assertThat(numbers.requiredIntList("limits")).containsExactly(Integer.MIN_VALUE, Integer.MAX_VALUE);
+        assertFault(() -> reader.requiredInt("bytes"), "Broker 'queue': setting 'bytes' must be an integer "
+            + "between -2147483648 and 2147483647, but was 5000000000");
+        assertFault(() -> numbers.requiredLong("tooLong"), "setting 'tooLong' must be an integer "
+            + "between -9223372036854775808 and 9223372036854775807, but was 1e19");
+        assertFault(() -> numbers.requiredIntList("outside"), "setting 'outside' must be a list of integers "
+            + "between -2147483648 and 2147483647, but was a list with 99999999999");
+    }
+
+    @Test
+    void aListWithAnElementOfTheWrongTypeFailsWithoutShowingWhatABlockOrAListHolds() {
+        ConfigReader lists = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("""
+            blocks = [a, { password = secret }]
+            lists = [1, [2]]
+            fractions = [1, 2.5]
+            """));
+
+        assertFault(() -> lists.requiredStringList("blocks"),
+            "setting 'blocks' must be a list of strings, but was a list with a block");
+        assertFault(() -> lists.requiredIntList("lists"), "setting 'lists' must be a list of integers, but was a list with a list");
+        assertFault(() -> lists.requiredLongList("fractions"),
+            "setting 'fractions' must be a list of integers, but was a list with 2.5");
+    }
+
+    @Test
+    void aReaderWithoutAnOwnerBeginsItsMessagesWithTheSetting() {
+        assertFault(() -> ConfigReader.ofEntryWithoutKeyCheck(CONFIG).requiredString("absent"), "setting 'absent' is missing");
+        assertFault(() -> ConfigReader.ofEntryWithoutKeyCheck(CONFIG).requiredInt("count", 4), "setting 'count' must be at least 4, but was 3");
+        assertFault(() -> ConfigReader.ofEntryWithoutKeyCheck(CONFIG).block("block", keys("other")),
+            "unknown setting 'block.nested'. Known settings: other");
+        assertFault(() -> ConfigReader.ofEntry(ConfigFactory.parseString("zeta = 1"), keys("flag", "count")),
+            "unknown setting 'zeta'. Known settings: count, flag");
     }
 
     @Test
     void aReaderWithKnownKeysAcceptsABlockOfKnownKeys() {
-        ConfigReader strict = new ConfigReader("Broker 'queue'", ConfigFactory.parseString("""
+        ConfigReader strict = ConfigReader.named("Broker 'queue'", ConfigFactory.parseString("""
             flag = true
             count = 3
             """), keys("flag", "count", "absent"));
@@ -137,21 +206,19 @@ class ConfigReaderTest {
             alpha = 2
             """);
 
-        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'", config, keys("flag", "count")))
+        assertThatThrownBy(() -> ConfigReader.named("Broker 'queue'", config, keys("flag", "count")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Broker 'queue': unknown setting 'alpha' (")
-            .hasMessageEndingWith("). Known settings: count, flag")
-            .hasMessageContaining(config.root().get("alpha").origin().description());
+            .hasMessage("Broker 'queue': unknown setting 'alpha'. Known settings: count, flag");
     }
 
     @Test
     void aKeySetToNullIsCheckedLikeAnyKey() {
         Config config = ConfigFactory.parseString("unset = null");
 
-        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'", config, keys("flag")))
+        assertThatThrownBy(() -> ConfigReader.named("Broker 'queue'", config, keys("flag")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Broker 'queue': unknown setting 'unset' (");
-        ConfigReader strict = new ConfigReader("Broker 'queue'", config, keys("unset"));
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'unset'. Known settings: ");
+        ConfigReader strict = ConfigReader.named("Broker 'queue'", config, keys("unset"));
         assertThatThrownBy(() -> strict.requiredString("unset"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Broker 'queue': setting 'unset' is missing");
@@ -160,7 +227,7 @@ class ConfigReaderTest {
     @Test
     void aNestedBlockIsReadByAReaderThatNamesItsSettingsByTheirFullPath() {
         ConfigReader.Keys known = keys("flag", "count", "bytes", "factor", "name", "unset", "block");
-        ConfigReader nested = new ConfigReader("Broker 'queue'", CONFIG, known).block("block", keys("nested", "absent"));
+        ConfigReader nested = ConfigReader.named("Broker 'queue'", CONFIG, known).block("block", keys("nested", "absent"));
 
         assertThat(nested.requiredInt("nested")).isEqualTo(7);
         assertThatThrownBy(() -> nested.requiredInt("absent"))
@@ -175,8 +242,7 @@ class ConfigReaderTest {
     void aNestedBlockWithAnUnknownKeyIsRejectedNamingTheKeyByItsFullPath() {
         assertThatThrownBy(() -> reader.block("block", keys("other")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Broker 'queue': unknown setting 'block.nested' (")
-            .hasMessageEndingWith("). Known settings: other");
+            .hasMessage("Broker 'queue': unknown setting 'block.nested'. Known settings: other");
     }
 
     @Test
@@ -202,7 +268,7 @@ class ConfigReaderTest {
             }
             """);
 
-        ConfigReader strict = new ConfigReader("Broker 'queue'", config, keys("flag", "block"));
+        ConfigReader strict = ConfigReader.named("Broker 'queue'", config, keys("flag", "block"));
 
         assertThat(strict.requiredBoolean("flag")).isTrue();
         assertThat(strict.block("block", keys("nested")).requiredInt("nested")).isEqualTo(7);
@@ -210,24 +276,24 @@ class ConfigReaderTest {
 
     @Test
     void aKeyThatContainsXHyphenElsewhereOrBeginsWithXAloneIsRejected() {
-        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'",
+        assertThatThrownBy(() -> ConfigReader.named("Broker 'queue'",
                 ConfigFactory.parseString("size-x-1 = 1"), keys("flag")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Broker 'queue': unknown setting 'size-x-1' (");
-        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'",
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'size-x-1'. Known settings: ");
+        assertThatThrownBy(() -> ConfigReader.named("Broker 'queue'",
                 ConfigFactory.parseString("xsize = 1"), keys("flag")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Broker 'queue': unknown setting 'xsize' (");
-        ConfigReader outer = new ConfigReader("Broker 'queue'",
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'xsize'. Known settings: ");
+        ConfigReader outer = ConfigReader.named("Broker 'queue'",
                 ConfigFactory.parseString("block { nested = 7, xnested = 1 }"), keys("block"));
         assertThatThrownBy(() -> outer.block("block", keys("nested")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Broker 'queue': unknown setting 'block.xnested' (");
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'block.xnested'. Known settings: ");
     }
 
     @Test
     void readsARequiredListOfStringsAndAcceptsAnEmptyOne() {
-        ConfigReader lists = new ConfigReader("Pipeline", ConfigFactory.parseString("""
+        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Pipeline", ConfigFactory.parseString("""
             names = [a, b]
             none = []
             unset = null
@@ -245,7 +311,7 @@ class ConfigReaderTest {
 
     @Test
     void readsARequiredListOfIntsAndAcceptsAnEmptyOne() {
-        ConfigReader lists = new ConfigReader("Compile", ConfigFactory.parseString("""
+        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Compile", ConfigFactory.parseString("""
             shape = [64, 32]
             none = []
             unset = null
@@ -260,13 +326,13 @@ class ConfigReaderTest {
         assertThatThrownBy(() -> lists.requiredIntList("unset"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Compile: setting 'unset' is missing");
-        assertThatThrownBy(() -> lists.requiredIntList("words"))
-            .isInstanceOf(com.typesafe.config.ConfigException.WrongType.class);
+        assertFault(() -> lists.requiredIntList("words"),
+            "Compile: setting 'words' must be a list of integers, but was a list with \"a\"");
     }
 
     @Test
     void readsARequiredListOfLongsAndAcceptsAnEmptyOne() {
-        ConfigReader lists = new ConfigReader("Storage", ConfigFactory.parseString("""
+        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Storage", ConfigFactory.parseString("""
             levels = [10000000000, 100000]
             none = []
             unset = null
@@ -281,8 +347,8 @@ class ConfigReaderTest {
         assertThatThrownBy(() -> lists.requiredLongList("unset"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Storage: setting 'unset' is missing");
-        assertThatThrownBy(() -> lists.requiredLongList("words"))
-            .isInstanceOf(com.typesafe.config.ConfigException.WrongType.class);
+        assertFault(() -> lists.requiredLongList("words"),
+            "Storage: setting 'words' must be a list of integers, but was a list with \"a\"");
     }
 
     @Test
@@ -291,7 +357,7 @@ class ConfigReaderTest {
             services { any-name { className = x }, other { } }
             empty { }
             """);
-        ConfigReader strict = new ConfigReader("Pipeline", config, keys("services", "empty"));
+        ConfigReader strict = ConfigReader.named("Pipeline", config, keys("services", "empty"));
 
         assertThat(strict.freeBlock("services").root().keySet()).containsExactlyInAnyOrder("any-name", "other");
         assertThat(strict.freeBlock("services").getString("any-name.className")).isEqualTo("x");
@@ -300,7 +366,7 @@ class ConfigReaderTest {
 
     @Test
     void aMissingFreeBlockFailsLikeAMissingSetting() {
-        ConfigReader nested = new ConfigReader("Pipeline", ConfigFactory.parseString("""
+        ConfigReader nested = ConfigReader.named("Pipeline", ConfigFactory.parseString("""
             outer { unset = null }
             """), keys("outer")).block("outer", keys("unset", "absent"));
 
@@ -314,7 +380,7 @@ class ConfigReaderTest {
 
     @Test
     void aReaderWithoutKnownKeysAcceptsAnyKey() {
-        ConfigReader lenient = new ConfigReader("Broker 'queue'", ConfigFactory.parseString("anything = 1"));
+        ConfigReader lenient = ConfigReader.namedWithoutKeyCheck("Broker 'queue'", ConfigFactory.parseString("anything = 1"));
 
         assertThat(lenient.requiredInt("anything")).isEqualTo(1);
     }
@@ -334,29 +400,30 @@ class ConfigReaderTest {
         assertThat(reader.optionalInt("count")).hasValue(3);
         assertThat(reader.optionalInt("absent")).isEmpty();
         assertThat(reader.optionalInt("unset")).isEmpty();
-        assertThatThrownBy(() -> reader.optionalInt("name")).isInstanceOf(ConfigException.WrongType.class);
+        assertFault(() -> reader.optionalInt("name"), "Broker 'queue': setting 'name' must be an integer, but was \"queue\"");
     }
 
     @Test
     void anOptionalListOfStringsIsReturnedWhenPresentAndEmptyWhenMissing() {
-        ConfigReader lists = new ConfigReader("Card", ConfigFactory.parseString("ids = [\"a\", \"b\"], none = []"));
+        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Card", ConfigFactory.parseString("ids = [\"a\", \"b\"], none = []"));
 
         assertThat(lists.optionalStringList("ids")).hasValue(List.of("a", "b"));
         assertThat(lists.optionalStringList("none")).hasValue(List.of());
         assertThat(lists.optionalStringList("absent")).isEmpty();
-        assertThatThrownBy(() -> reader.optionalStringList("block")).isInstanceOf(ConfigException.WrongType.class);
+        assertFault(() -> reader.optionalStringList("block"),
+            "Broker 'queue': setting 'block' must be a list of strings, but was a block");
     }
 
     @Test
     void anOptionalFreeBlockIsReturnedAsItStandsWhenPresentAndEmptyWhenMissing() {
         assertThat(reader.optionalFreeBlock("block")).hasValueSatisfying(block -> assertThat(block.getInt("nested")).isEqualTo(7));
         assertThat(reader.optionalFreeBlock("absent")).isEmpty();
-        assertThatThrownBy(() -> reader.optionalFreeBlock("count")).isInstanceOf(ConfigException.WrongType.class);
+        assertFault(() -> reader.optionalFreeBlock("count"), "Broker 'queue': setting 'count' must be a block, but was 3");
     }
 
     @Test
     void anOptionalValueOfAnyTypeIsReturnedAsItStandsWhenPresentAndEmptyWhenMissingOrNull() {
-        ConfigReader values = new ConfigReader("Switch", ConfigFactory.parseString(
+        ConfigReader values = ConfigReader.namedWithoutKeyCheck("Switch", ConfigFactory.parseString(
             "text = fast, number = 3, list = [a, b], block { nested = 7 }, unset = null"));
 
         assertThat(values.optionalValue("text")).hasValueSatisfying(value -> assertThat(value.unwrapped()).isEqualTo("fast"));
@@ -369,7 +436,7 @@ class ConfigReaderTest {
 
     @Test
     void theEntriesOfABlockUnderFreeNamesAreReadInAlphabeticalOrderAndAnEntrySetToNullIsLeftOut() {
-        ConfigReader commands = new ConfigReader("Command 'node'", ConfigFactory.parseString("""
+        ConfigReader commands = ConfigReader.namedWithoutKeyCheck("Command 'node'", ConfigFactory.parseString("""
             commands {
               show { description = "Shows" }
               run { description = "Runs", x-note = "kept" }
@@ -385,34 +452,34 @@ class ConfigReaderTest {
         assertThatThrownBy(() -> entries.get(1).reader().requiredString("switches"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'node', command 'show': setting 'switches' is missing");
-        assertThat(new ConfigReader("Command 'node'", ConfigFactory.parseString("commands {}"))
+        assertThat(ConfigReader.namedWithoutKeyCheck("Command 'node'", ConfigFactory.parseString("commands {}"))
             .entries("commands", name -> name, keys("description"))).isEmpty();
     }
 
     @Test
     void anEntryWithAKeyItDoesNotKnowIsRejectedNamingTheEntrysOwner() {
-        ConfigReader commands = new ConfigReader("Command 'node'", ConfigFactory.parseString(
+        ConfigReader commands = ConfigReader.namedWithoutKeyCheck("Command 'node'", ConfigFactory.parseString(
             "commands { run { description = Runs, colour = red } }"));
 
         assertThatThrownBy(() -> commands.entries("commands", name -> "Command 'node', command '" + name + "'",
                 keys("description")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Command 'node', command 'run': unknown setting 'colour' (");
+            .hasMessageStartingWith("Command 'node', command 'run': unknown setting 'colour'. Known settings: ");
     }
 
     @Test
     void anEntryThatIsNoBlockIsRejectedNamingTheEntrysOwner() {
-        ConfigReader commands = new ConfigReader("Command 'node'", ConfigFactory.parseString("commands { run = text }"));
+        ConfigReader commands = ConfigReader.namedWithoutKeyCheck("Command 'node'", ConfigFactory.parseString("commands { run = text }"));
 
         assertThatThrownBy(() -> commands.entries("commands", name -> "Command 'node', command '" + name + "'",
                 keys("description")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Command 'node', command 'run': the entry is no block but string (");
+            .hasMessage("Command 'node', command 'run': the entry must be a block, but was \"text\"");
     }
 
     @Test
     void theNamesOfTheEntriesOfAnOptionalBlockAreReadInAlphabeticalOrderAndAnEntrySetToNullIsLeftOut() {
-        ConfigReader switches = new ConfigReader("Command 'node', switch 'pipeline'", ConfigFactory.parseString("""
+        ConfigReader switches = ConfigReader.namedWithoutKeyCheck("Command 'node', switch 'pipeline'", ConfigFactory.parseString("""
             choices { standard = [a, b], none = [], dense { interval = 5 }, gone = null }
             empty {}
             list = [a, b]
@@ -423,12 +490,12 @@ class ConfigReaderTest {
         assertThat(switches.optionalEntryNames("absent")).isEmpty();
         assertThatThrownBy(() -> switches.optionalEntryNames("list"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'node', switch 'pipeline': setting 'list' must be a block of named entries, but is list");
+            .hasMessage("Command 'node', switch 'pipeline': setting 'list' must be a block of named entries, but was a list");
     }
 
     @Test
     void aMissingOrNullBlockOfEntriesFailsLikeAMissingSetting() {
-        ConfigReader empty = new ConfigReader("Command 'node'", ConfigFactory.parseString("commands = null"));
+        ConfigReader empty = ConfigReader.namedWithoutKeyCheck("Command 'node'", ConfigFactory.parseString("commands = null"));
 
         assertThatThrownBy(() -> empty.entries("commands", name -> name, keys("description")))
             .isInstanceOf(IllegalArgumentException.class)
@@ -440,7 +507,7 @@ class ConfigReaderTest {
 
     @Test
     void theOneEntryOfAGivenNameIsReadWithoutLookingAtTheOthers() {
-        ConfigReader resources = new ConfigReader("Command 'inspect'", ConfigFactory.parseString("""
+        ConfigReader resources = ConfigReader.namedWithoutKeyCheck("Command 'inspect'", ConfigFactory.parseString("""
             resources {
               "a.storage" { className = "a.Storage" }
               faulty { colour = red }
@@ -459,7 +526,7 @@ class ConfigReaderTest {
 
     @Test
     void theOneEntryOfAGivenNameNamesItsOwnerInItsMessages() {
-        ConfigReader resources = new ConfigReader("Command 'inspect'", ConfigFactory.parseString("""
+        ConfigReader resources = ConfigReader.namedWithoutKeyCheck("Command 'inspect'", ConfigFactory.parseString("""
             resources { storage { settings {} }, faulty { colour = red }, broken = text }
             """));
 
@@ -470,16 +537,16 @@ class ConfigReaderTest {
         assertThatThrownBy(() -> resources.entry("resources", "faulty", "Command 'inspect', resource 'faulty'",
                 keys("className")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Command 'inspect', resource 'faulty': unknown setting 'colour' (");
+            .hasMessageStartingWith("Command 'inspect', resource 'faulty': unknown setting 'colour'. Known settings: ");
         assertThatThrownBy(() -> resources.entry("resources", "broken", "Command 'inspect', resource 'broken'",
                 keys("className")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Command 'inspect', resource 'broken': the entry is no block but string (");
+            .hasMessage("Command 'inspect', resource 'broken': the entry must be a block, but was \"text\"");
     }
 
     @Test
     void theOneEntryOfAMissingOrNullBlockFailsLikeAMissingSetting() {
-        ConfigReader empty = new ConfigReader("Command 'inspect'", ConfigFactory.parseString("resources = null"));
+        ConfigReader empty = ConfigReader.namedWithoutKeyCheck("Command 'inspect'", ConfigFactory.parseString("resources = null"));
 
         assertThatThrownBy(() -> empty.entry("resources", "storage", "owner", keys("className")))
             .isInstanceOf(IllegalArgumentException.class)
@@ -506,13 +573,13 @@ class ConfigReaderTest {
         extended.add("count");
         Config config = ConfigFactory.parseString("flag = true, count = 3");
 
-        ConfigReader strict = new ConfigReader("Broker 'queue'", config, extended);
+        ConfigReader strict = ConfigReader.named("Broker 'queue'", config, extended);
 
         assertThat(strict.requiredBoolean("flag")).isTrue();
         assertThat(strict.requiredInt("count")).isEqualTo(3);
-        assertThatThrownBy(() -> new ConfigReader("Broker 'queue'", config, base))
+        assertThatThrownBy(() -> ConfigReader.named("Broker 'queue'", config, base))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Broker 'queue': unknown setting 'count' (");
+            .hasMessageStartingWith("Broker 'queue': unknown setting 'count'. Known settings: ");
     }
 
     @Test
@@ -522,6 +589,42 @@ class ConfigReaderTest {
         assertThatThrownBy(() -> extended.add("flag"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("Key 'flag' is entered twice");
+    }
+
+    @Test
+    void theNameOfAClassIsReadWithoutLoadingTheClass() {
+        ConfigReader names = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("className = org.example.Missing"));
+
+        assertThat(names.requiredClassName("className").name()).isEqualTo("org.example.Missing");
+        assertFault(() -> names.requiredClassName("absent"), "setting 'absent' is missing");
+    }
+
+    @Test
+    void aClassThatIsNotFoundOrOfTheWrongKindIsAFaultOfTheSettingByItsFullPath() {
+        ConfigReader init = reader("init { className = org.example.Missing, other = java.lang.String }")
+            .block("init", keys("className", "other"));
+
+        assertFault(() -> init.requiredClassName("className").load(Runnable.class),
+            "Resource 'storage': setting 'init.className' names 'org.example.Missing', which is not found");
+        assertFault(() -> init.requiredClassName("other").load(Runnable.class),
+            "Resource 'storage': setting 'init.other' names 'java.lang.String', which does not implement java.lang.Runnable");
+        assertThat(init.requiredClassName("other").load(CharSequence.class)).isEqualTo(String.class);
+    }
+
+    @Test
+    void aRuleBrokenByAMissingSettingIsReportedWithoutFailingItself() {
+        assertThat(reader.invalid("absent", "is needed here"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Broker 'queue': setting 'absent' is needed here");
+    }
+
+    private static ConfigReader reader(String settings) {
+        return ConfigReader.namedWithoutKeyCheck("Resource 'storage'", ConfigFactory.parseString(settings));
+    }
+
+    /** Asserts that a call fails for a fault of the configuration with exactly the given message. */
+    private static void assertFault(ThrowingCallable call, String message) {
+        assertThatThrownBy(call).isExactlyInstanceOf(IllegalArgumentException.class).hasMessage(message);
     }
 
     /** The keys a block knows, entered in the order given. */

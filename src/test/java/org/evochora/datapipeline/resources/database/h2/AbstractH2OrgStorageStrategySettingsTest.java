@@ -28,7 +28,7 @@ class AbstractH2OrgStorageStrategySettingsTest {
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> read(""))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Organism strategy: setting 'compression' is missing");
+            .hasMessage("organism strategy: setting 'compression' is missing");
     }
 
     @Test
@@ -39,7 +39,7 @@ class AbstractH2OrgStorageStrategySettingsTest {
     }
 
     private static AbstractH2OrgStorageStrategy.Settings read(String settings) {
-        return new AbstractH2OrgStorageStrategy.Settings(new ConfigReader("Organism strategy",
+        return new AbstractH2OrgStorageStrategy.Settings(ConfigReader.named("organism strategy",
             ConfigFactory.parseString(settings), AbstractH2OrgStorageStrategy.Settings.KEYS));
     }
 }

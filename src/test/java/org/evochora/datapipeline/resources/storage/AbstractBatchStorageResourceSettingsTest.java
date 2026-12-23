@@ -46,7 +46,7 @@ class AbstractBatchStorageResourceSettingsTest {
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> read(COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Storage resource 'any': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @ParameterizedTest
@@ -55,11 +55,11 @@ class AbstractBatchStorageResourceSettingsTest {
     void aValueBelowOneIsRejected(String setting, int value) {
         assertThatThrownBy(() -> read(ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Storage resource 'any': setting '" + setting + "' must be at least 1, but was " + value);
+            .hasMessage("setting '" + setting + "' must be at least 1, but was " + value);
     }
 
     private static AbstractBatchStorageResource.Settings read(Config settings) {
-        return new AbstractBatchStorageResource.Settings(new ConfigReader("Storage resource 'any'", settings,
+        return new AbstractBatchStorageResource.Settings(ConfigReader.ofEntry(settings,
             AbstractBatchStorageResource.Settings.KEYS));
     }
 }

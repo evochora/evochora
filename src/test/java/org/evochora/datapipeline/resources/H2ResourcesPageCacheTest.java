@@ -108,8 +108,7 @@ class H2ResourcesPageCacheTest {
 
         assertThatThrownBy(() -> new H2TopicResource<BatchInfo>("batch-topic", settings("shared", "cacheSizeMb = 32")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("index-database")
-            .hasMessageContaining("batch-topic");
+            .hasMessageStartingWith("sets cacheSizeMb = 32 and 'index-database' sets cacheSizeMb = 64 for database ");
 
         database.close();
         database = null;

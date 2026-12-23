@@ -26,7 +26,7 @@ class ServiceManagerProcessTest {
                 services {}
                 """)))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("resource 'missing' cannot be built: class org.example.NoResource is not found")
+            .hasMessage("Resource 'missing': setting 'className' names 'org.example.NoResource', which is not found")
             .hasCauseInstanceOf(PipelineStartException.class);
     }
 }

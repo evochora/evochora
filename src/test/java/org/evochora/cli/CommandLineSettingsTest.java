@@ -51,14 +51,14 @@ class CommandLineSettingsTest {
         assertThatThrownBy(() -> CommandLineSettings.fromConfig(
                 ConfigFactory.parseString("resources {}").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Command line: unknown setting 'resources' (");
+            .hasMessageStartingWith("Command line: unknown setting 'resources'. Known settings: ");
     }
 
     @Test
     void anEntryIsReadWithItsSettingsAsTheyStand() {
         CommandLineSettings.Entry entry = CommandLineSettings.fromConfig(withInspect(ENTRY)).commands().get("inspect");
 
-        assertThat(entry.className()).isEqualTo("a.Command");
+        assertThat(entry.className().name()).isEqualTo("a.Command");
         assertThat(entry.settings().getString("storage")).isEqualTo("s");
         assertThat(entry.settings().getString("resources.r.className")).isEqualTo("a.Resource");
     }
@@ -76,7 +76,7 @@ class CommandLineSettingsTest {
         assertThatThrownBy(() -> CommandLineSettings.fromConfig(
                 withInspect(ConfigFactory.parseString("resources {}").withFallback(ENTRY))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Command 'inspect': unknown setting 'resources' (");
+            .hasMessageStartingWith("Command 'inspect': unknown setting 'resources'. Known settings: ");
     }
 
     /** A block {@code commandline} whose one command is the given entry, under the name {@code inspect}. */

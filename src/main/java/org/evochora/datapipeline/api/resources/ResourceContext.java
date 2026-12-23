@@ -55,8 +55,8 @@ public record ResourceContext(
         }
         if (number <= 0) {
             throw new IllegalArgumentException(String.format(
-                "%s must be a positive whole number in the binding of service '%s' to resource '%s', but is '%s'.",
-                name, serviceName, resourceName, value));
+                "%s must be a positive whole number in the binding to resource '%s', but is '%s'.",
+                name, resourceName, value));
         }
         return OptionalInt.of(number);
     }

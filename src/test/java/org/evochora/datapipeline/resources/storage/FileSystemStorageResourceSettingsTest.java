@@ -9,10 +9,10 @@ import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
 
@@ -57,7 +57,7 @@ class FileSystemStorageResourceSettingsTest {
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage", COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Storage resource 'tick-storage': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @Test
@@ -89,7 +89,7 @@ class FileSystemStorageResourceSettingsTest {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("root-directory = \"relative/data\"").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Storage resource 'tick-storage': setting 'root-directory' must be an absolute path, but was relative/data");
+            .hasMessage("setting 'root-directory' must be an absolute path, but was \"relative/data\"");
     }
 
     @Test
@@ -122,7 +122,7 @@ class FileSystemStorageResourceSettingsTest {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("metrics-window-seconds = " + seconds).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Storage resource 'tick-storage': setting 'metrics-window-seconds' must be at least 1, but was "
+            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
     }
 
@@ -132,19 +132,27 @@ class FileSystemStorageResourceSettingsTest {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("name-entry-timeout-ms = " + milliseconds).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Storage resource 'tick-storage': setting 'name-entry-timeout-ms' must be at least 1, but was "
+            .hasMessage("setting 'name-entry-timeout-ms' must be at least 1, but was "
                 + milliseconds);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"root-directory = [a]", "folder-structure = 1", "folder-structure.levels = [a]",
-        "metrics-window-seconds = many", "compression = true", "compression.enabled = maybe",
-        "compression.codec = [zstd]", "compression.level = high", "name-entry-timeout-ms = soon",
-        "create-if-missing = perhaps"})
-    void aSettingOfTheWrongTypeIsRejected(String setting) {
+    @CsvSource(delimiter = '|', quoteCharacter = '~', value = {
+        "root-directory = [a]           | 'root-directory' must be a string, but was a list",
+        "folder-structure = 1           | 'folder-structure' must be a block, but was 1",
+        "folder-structure.levels = [a]  | 'folder-structure.levels' must be a list of integers, but was a list with \"a\"",
+        "metrics-window-seconds = many  | 'metrics-window-seconds' must be an integer, but was \"many\"",
+        "compression = true             | 'compression' must be a block, but was true",
+        "compression.enabled = maybe    | 'compression.enabled' must be a boolean, but was \"maybe\"",
+        "compression.codec = [zstd]     | 'compression.codec' must be a string, but was a list",
+        "compression.level = high       | 'compression.level' must be an integer, but was \"high\"",
+        "name-entry-timeout-ms = soon   | 'name-entry-timeout-ms' must be an integer, but was \"soon\"",
+        "create-if-missing = perhaps    | 'create-if-missing' must be a boolean, but was \"perhaps\""})
+    void aSettingOfTheWrongTypeIsRejected(String setting, String fault) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString(setting).withFallback(COMPLETE)))
-            .isInstanceOf(ConfigException.WrongType.class);
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("setting " + fault);
     }
 
     @Test
@@ -152,7 +160,7 @@ class FileSystemStorageResourceSettingsTest {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("rootDirectory = \"/data\"").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Storage resource 'tick-storage': unknown setting 'rootDirectory' (")
+            .hasMessageStartingWith("unknown setting 'rootDirectory'. Known settings: ")
             .hasMessageContaining("name-entry-timeout-ms");
     }
 
@@ -161,7 +169,7 @@ class FileSystemStorageResourceSettingsTest {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.depth = 2").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Storage resource 'tick-storage': unknown setting 'folder-structure.depth' (");
+            .hasMessageStartingWith("unknown setting 'folder-structure.depth'. Known settings: ");
     }
 
     @Test
@@ -169,10 +177,10 @@ class FileSystemStorageResourceSettingsTest {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("compression.algorithm = zstd").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Storage resource 'tick-storage': unknown setting 'compression.algorithm' (");
+            .hasMessageStartingWith("unknown setting 'compression.algorithm'. Known settings: ");
     }
 
     private static FileSystemStorageResource.Settings read(Config config) {
-        return new FileSystemStorageResource.Settings(new ConfigReader("Storage resource 'tick-storage'", config));
+        return new FileSystemStorageResource.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

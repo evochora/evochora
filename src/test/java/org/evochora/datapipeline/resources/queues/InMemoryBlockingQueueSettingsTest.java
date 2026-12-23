@@ -44,7 +44,7 @@ class InMemoryBlockingQueueSettingsTest {
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue", COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'metadata-queue': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @ParameterizedTest
@@ -53,7 +53,7 @@ class InMemoryBlockingQueueSettingsTest {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString("capacity = " + capacity).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'metadata-queue': setting 'capacity' must be at least 1, but was " + capacity);
+            .hasMessage("setting 'capacity' must be at least 1, but was " + capacity);
     }
 
     @ParameterizedTest
@@ -62,7 +62,7 @@ class InMemoryBlockingQueueSettingsTest {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Queue resource 'metadata-queue': setting '" + setting + "' must be at least 0, but was -1");
+            .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
     }
 
     @Test
@@ -70,11 +70,11 @@ class InMemoryBlockingQueueSettingsTest {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString("coalescingDelayMs = 1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Queue resource 'metadata-queue': unknown setting 'coalescingDelayMs' (")
+            .hasMessageStartingWith("unknown setting 'coalescingDelayMs'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
     }
 
     private static InMemoryBlockingQueue.Settings read(Config config) {
-        return new InMemoryBlockingQueue.Settings(new ConfigReader("Queue resource 'metadata-queue'", config));
+        return new InMemoryBlockingQueue.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

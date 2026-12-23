@@ -146,7 +146,7 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
 
             assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
                 .as(setting).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("analytics-store").hasMessageContaining(setting);
+                .hasMessage("setting '" + setting + "' is required");
         }
     }
 
@@ -158,9 +158,8 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
 
         assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("analytics-store").hasMessageContaining("retryBackoffMs")
-            .hasMessageContaining(String.valueOf(DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1))
-            .hasMessageContaining(String.valueOf(DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS));
+            .hasMessage("retryBackoffMs must not exceed " + DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS
+                + ", the longest pause between two attempts, got " + (DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1));
     }
 
     @Test

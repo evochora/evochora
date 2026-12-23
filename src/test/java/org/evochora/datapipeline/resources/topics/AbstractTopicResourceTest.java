@@ -36,8 +36,7 @@ class AbstractTopicResourceTest {
         private WriterWithFailingSetup writer;
 
         TopicWithFailingSetup(int failures) {
-            super("topic-under-test", new Settings(new ConfigReader("Topic resource 'topic-under-test'",
-                ConfigFactory.parseString("metrics-window-seconds = 30"), Settings.KEYS)));
+            super("topic-under-test", new Settings(ConfigReader.ofEntry(ConfigFactory.parseString("metrics-window-seconds = 30"), Settings.KEYS)));
             this.failuresLeft = failures;
         }
 
@@ -169,8 +168,8 @@ class AbstractTopicResourceTest {
 
         assertThatThrownBy(() -> topic.getWrappedResource(binding))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding of service "
-                + "'test-service' to resource 'topic-under-test', but is '" + window + "'.");
+            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding "
+                + "to resource 'topic-under-test', but is '" + window + "'.");
     }
 
     @Test

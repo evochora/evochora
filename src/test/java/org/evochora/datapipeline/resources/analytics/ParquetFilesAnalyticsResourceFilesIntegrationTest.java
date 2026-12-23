@@ -127,7 +127,7 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
 
             assertThatThrownBy(() -> new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
                 .as(setting).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("analytics-store").hasMessageContaining(named);
+                .hasMessage("setting '" + named + "' is required");
         }
     }
 

@@ -44,11 +44,10 @@ final class CardPlacements {
      *
      * @param plugins the entries of the plugin list, each read through {@link AnalyticsPluginEntry}
      *                and its block {@code card}, where it has one, through {@link CardSettings}
-     * @throws IllegalArgumentException if an entry or its block {@code card} lacks a key it
-     *                                  requires or holds one it does not know, or if two entries
-     *                                  share a metric id; the message names the entry or the metric
-     *                                  and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if an entry or its block {@code card} lacks a key it requires or
+     *                                  holds one it does not know or of the wrong type, or if two
+     *                                  entries share a metric id; the message names the entry or the
+     *                                  metric and the setting
      */
     CardPlacements(List<? extends Config> plugins) {
         List<AnalyticsPluginEntry> entries = AnalyticsPluginEntry.readAll(plugins);

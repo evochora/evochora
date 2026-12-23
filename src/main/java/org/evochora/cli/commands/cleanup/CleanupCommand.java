@@ -104,7 +104,7 @@ public class CleanupCommand extends AbstractCommand<CleanupCommandSettings> {
         try {
             var settings = settings();
             var service = new CleanupService(settings.resources(), settings.definitions(), settings.storage(),
-                settings.dataDirectory(), settings.database());
+                owner() + ", setting '" + CleanupCommandSettings.STORAGE + "'", settings.dataDirectory(), settings.database());
 
             // Handle --compact only mode (no pattern specified)
             if (patternOptions == null) {

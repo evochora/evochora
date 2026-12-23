@@ -207,7 +207,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     ) {}
 
     private RunSettings readRunSettings(Config config) {
-        EstimateAssumptions assumptions = EstimateAssumptions.fromConfig("Simulation engine '" + serviceName + "'", config);
+        EstimateAssumptions assumptions = EstimateAssumptions.fromConfig(config);
         int samplingInterval = readPositiveInt(config, "samplingInterval", 1);
         int accumulatedDeltaInterval = readPositiveInt(config, "accumulatedDeltaInterval", SimulationParameters.DEFAULT_ACCUMULATED_DELTA_INTERVAL);
         int snapshotInterval = readPositiveInt(config, "snapshotInterval", SimulationParameters.DEFAULT_SNAPSHOT_INTERVAL);

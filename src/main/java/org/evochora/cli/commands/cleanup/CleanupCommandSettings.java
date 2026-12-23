@@ -34,7 +34,8 @@ record CleanupCommandSettings(Config resources, List<ResourceDefinition> definit
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String RESOURCES = KEYS.add("resources");
-    private static final String STORAGE = KEYS.add("storage");
+    /** The key of the setting that names the storage. */
+    static final String STORAGE = KEYS.add("storage");
     private static final String DATA_DIRECTORY = KEYS.add("data-directory");
     private static final String DATABASE = KEYS.add("database");
 
@@ -44,18 +45,16 @@ record CleanupCommandSettings(Config resources, List<ResourceDefinition> definit
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, an entry of
-     *                                  {@code resources} cannot be read, or the setting
-     *                                  {@code storage} names no entry of {@code resources}; the
-     *                                  message names the owner, the resource where there is one,
-     *                                  and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, an entry
+     *                                  of {@code resources} cannot be read, or the setting {@code
+     *                                  storage} names no entry of {@code resources}; the message names
+     *                                  the owner, the resource where there is one, and the setting
      */
     static CleanupCommandSettings fromConfig(String owner, Config settings) {
-        ConfigReader reader = new ConfigReader(owner, settings, KEYS);
+        ConfigReader reader = ConfigReader.named(owner, settings, KEYS);
         Config resources = reader.freeBlock(RESOURCES);
-        List<ResourceDefinition> definitions = List.copyOf(ResourceDefinition.readEntries(reader, owner, RESOURCES));
-        ResourceDefinition storage = CommandResources.read(reader, owner, RESOURCES)
+        List<ResourceDefinition> definitions = List.copyOf(ResourceDefinition.readEntries(reader, RESOURCES));
+        ResourceDefinition storage = CommandResources.read(reader, RESOURCES)
             .required(STORAGE, reader.requiredString(STORAGE));
         return new CleanupCommandSettings(resources, definitions, storage,
             reader.requiredString(DATA_DIRECTORY), reader.freeBlock(DATABASE));

@@ -1,6 +1,5 @@
 package org.evochora.cli;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.function.BiFunction;
 
@@ -9,7 +8,6 @@ import org.evochora.cli.spi.ICommand;
 import org.evochora.cli.spi.ICommandContext;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigException;
 
 import picocli.CommandLine;
 
@@ -19,7 +17,7 @@ import picocli.CommandLine;
  * <p>
  * Every entry under {@code commandline.commands} names the class of a command, an
  * {@link ICommand}, and the settings it reads. The loader loads the class, checks that it is an
- * {@link ICommand} with a public constructor that takes an {@link ICommandContext}, builds it with
+ * {@link ICommand}, builds it through its public constructor that takes an {@link ICommandContext}, with
  * the context of its entry, and registers it under the name of the entry. The commands are
  * registered in the order of the help, which {@link CommandLineSettings} reads from
  * {@code commandline.help-order} and checks, then {@code help}, which the loader always registers.
@@ -44,7 +42,7 @@ final class CommandLoader {
      *                                  entry; the message names the setting
      */
     CommandLoader(Config commandline, BiFunction<String, Config, ICommandContext> contexts) {
-        this.settings = readSettings(commandline);
+        this.settings = CommandLineSettings.fromConfig(commandline);
         this.contexts = contexts;
     }
 
@@ -53,23 +51,17 @@ final class CommandLoader {
      * help, and {@code help} after them.
      *
      * @param commandLine the command line of the root command
-     * @throws IllegalArgumentException if the class of an entry cannot be loaded, is no {@link ICommand}, has no public
-     *                                  constructor that takes an {@link ICommandContext} or is no
-     *                                  command of PicoCLI; the message names the entry and the class
+     * @throws IllegalArgumentException if the class of an entry is not found, is no {@link ICommand}
+     *                                  or is no command of PicoCLI; the message names the entry and the
+     *                                  class
      * @throws CommandConfigurationException if a command finds a fault in its settings
-     * @throws IllegalStateException if a command fails to be built for a cause it does not know
+     * @throws IllegalStateException if a command fails to be built for a cause it does not know, or
+     *                               its class has no public constructor that takes an
+     *                               {@link ICommandContext}
      */
     void registerCommands(CommandLine commandLine) {
         settings.commands().forEach((name, entry) -> commandLine.addSubcommand(name, commandLine(name, build(name, entry))));
         commandLine.addSubcommand(HELP_COMMAND, new CommandLine.HelpCommand());
-    }
-
-    private static CommandLineSettings readSettings(Config commandline) {
-        try {
-            return CommandLineSettings.fromConfig(commandline);
-        } catch (ConfigException e) {
-            throw new IllegalArgumentException("Command line: " + e.getMessage(), e);
-        }
     }
 
     /**
@@ -83,7 +75,7 @@ final class CommandLoader {
      *                                  the entry cannot be read; the message names the setting
      */
     static Config settingsOf(Config commandline, String name) {
-        CommandLineSettings.Entry entry = readSettings(commandline).commands().get(name);
+        CommandLineSettings.Entry entry = CommandLineSettings.fromConfig(commandline).commands().get(name);
         if (entry == null) {
             throw new IllegalArgumentException("Command line: setting 'commands." + name + "' is missing");
         }
@@ -92,33 +84,16 @@ final class CommandLoader {
 
     /** Builds the command of an entry through its public constructor that takes an {@link ICommandContext}. */
     private ICommand build(String name, CommandLineSettings.Entry entry) {
-        String described = "Command '" + name + "' (" + entry.className() + ")";
-        Class<?> type;
+        Class<? extends ICommand> type = entry.className().load(ICommand.class);
         try {
-            type = Class.forName(entry.className());
-        } catch (ClassNotFoundException | LinkageError e) {
-            throw new IllegalArgumentException(described + " cannot be loaded: the class is not found", e);
-        }
-        if (!ICommand.class.isAssignableFrom(type)) {
-            throw new IllegalArgumentException(described + " is no command: the class does not implement "
-                + ICommand.class.getName());
-        }
-        Constructor<?> constructor;
-        try {
-            constructor = type.getConstructor(ICommandContext.class);
-        } catch (NoSuchMethodException e) {
-            throw new IllegalArgumentException(described
-                + " cannot be built: the class has no public constructor that takes an " + ICommandContext.class.getName(), e);
-        }
-        try {
-            return (ICommand) constructor.newInstance(contexts.apply(name, entry.settings()));
+            return type.getConstructor(ICommandContext.class).newInstance(contexts.apply(name, entry.settings()));
         } catch (InvocationTargetException e) {
             if (e.getCause() instanceof CommandConfigurationException fault) {
                 throw fault;
             }
-            throw new IllegalStateException(described + " failed to be built", e.getCause());
+            throw new IllegalStateException("Cannot construct the command class " + type.getName(), e.getCause());
         } catch (ReflectiveOperationException e) {
-            throw new IllegalArgumentException(described + " cannot be built: " + e.getMessage(), e);
+            throw new IllegalStateException("Cannot construct the command class " + type.getName(), e);
         }
     }
 
@@ -131,8 +106,8 @@ final class CommandLoader {
         try {
             commandLine = new CommandLine(command);
         } catch (CommandLine.InitializationException e) {
-            throw new IllegalArgumentException("Command '" + name + "' (" + command.getClass().getName()
-                + ") is no command of PicoCLI: " + e.getMessage(), e);
+            throw new IllegalArgumentException(CommandLineSettings.ownerOf(name) + ": class " + command.getClass().getName()
+                + " is no command of PicoCLI: " + e.getMessage(), e);
         }
         commandLine.setCommandName(name);
         return commandLine;

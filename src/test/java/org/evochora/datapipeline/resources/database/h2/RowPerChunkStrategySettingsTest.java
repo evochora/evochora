@@ -42,7 +42,7 @@ class RowPerChunkStrategySettingsTest {
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new RowPerChunkStrategy(COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Environment strategy: setting '" + setting + "' is missing");
+            .hasMessage("environment strategy: setting '" + setting + "' is missing");
     }
 
     @ParameterizedTest
@@ -51,7 +51,7 @@ class RowPerChunkStrategySettingsTest {
         assertThatThrownBy(() -> new RowPerChunkStrategy(
                 ConfigFactory.parseString("max-files-per-directory = " + files).withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Environment strategy: setting 'max-files-per-directory' must be at least 1, but was " + files);
+            .hasMessage("environment strategy: setting 'max-files-per-directory' must be at least 1, but was " + files);
     }
 
     @Test
@@ -59,10 +59,10 @@ class RowPerChunkStrategySettingsTest {
         assertThatThrownBy(() -> new RowPerChunkStrategy(
                 ConfigFactory.parseString("chunkDirectory = \"data\"").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Environment strategy: unknown setting 'chunkDirectory' (");
+            .hasMessageStartingWith("environment strategy: unknown setting 'chunkDirectory'. Known settings: ");
     }
 
     private static RowPerChunkStrategy.Settings read(Config config) {
-        return new RowPerChunkStrategy.Settings(new ConfigReader("Environment strategy", config));
+        return new RowPerChunkStrategy.Settings(ConfigReader.namedWithoutKeyCheck("environment strategy", config));
     }
 }

@@ -22,8 +22,6 @@ import com.typesafe.config.ConfigFactory;
 class EmbeddedBrokerSettingsTest {
 
     /** The owner the messages name. */
-    private static final String OWNER = "process 'test-broker'";
-
     /** The complete settings of a persistent broker with journal retention. */
     private static final Config COMPLETE = ConfigFactory.parseString("""
         server-id = 4
@@ -49,7 +47,7 @@ class EmbeddedBrokerSettingsTest {
 
     @Test
     void readsEverySetting() {
-        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(OWNER, COMPLETE);
+        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(COMPLETE);
 
         assertThat(settings.serverId()).isEqualTo(4);
         assertThat(settings.persistenceEnabled()).isTrue();
@@ -69,21 +67,21 @@ class EmbeddedBrokerSettingsTest {
         "journal-retention.enabled", "journal-retention.directory", "journal-retention.period-days",
         "journal-retention.max-bytes"})
     void aMissingSettingFailsNamingTheBrokerAndTheSetting(String setting) {
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, COMPLETE.withoutPath(setting)))
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ": setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @Test
     void aMissingServerIdFailsNamingIt() {
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, COMPLETE.withoutPath("server-id")))
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(COMPLETE.withoutPath("server-id")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ": setting 'server-id' is missing");
+            .hasMessage("setting 'server-id' is missing");
     }
 
     @Test
     void aBrokerThatAcceptsNoNetworkConnectionsNeedsNeitherHostNorPort() {
-        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(OWNER, 
+        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(
             ConfigFactory.parseString("network { enabled = false }").withFallback(COMPLETE.withoutPath("network")));
 
         assertThat(settings.network()).isNull();
@@ -91,27 +89,27 @@ class EmbeddedBrokerSettingsTest {
 
     @Test
     void aBrokerThatAcceptsNetworkConnectionsHasToForceItsWritesToDisk() {
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, 
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(
                 ConfigFactory.parseString("force-writes-to-disk = false, journal-retention.enabled = false")
                     .withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("network.enabled=true requires force-writes-to-disk=true")
+            .hasMessageStartingWith("setting 'network.enabled' is true and requires 'force-writes-to-disk' = true (broker server-id=4): ")
             .hasMessageContaining("server-id=4");
     }
 
     @Test
     void aBrokerThatAcceptsNetworkConnectionsHasToBePersistent() {
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, 
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(
                 ConfigFactory.parseString("persistence-enabled = false, journal-retention.enabled = false")
                     .withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("network.enabled=true requires persistence-enabled=true")
+            .hasMessageStartingWith("setting 'network.enabled' is true and requires 'persistence-enabled' = true (broker server-id=4): ")
             .hasMessageContaining("server-id=4");
     }
 
     @Test
     void theNetworkBlockNamesTheInterfaceAndThePort() {
-        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(OWNER, COMPLETE);
+        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(COMPLETE);
 
         assertThat(settings.username()).isEqualTo("tester");
         assertThat(settings.password()).isEqualTo("secret");
@@ -123,7 +121,7 @@ class EmbeddedBrokerSettingsTest {
         Config withoutRetention = COMPLETE.withoutPath("journal-retention")
             .withFallback(ConfigFactory.parseString("journal-retention { enabled = false }"));
 
-        assertThat(EmbeddedBrokerSettings.fromConfig(OWNER, withoutRetention).journalRetention()).isNull();
+        assertThat(EmbeddedBrokerSettings.fromConfig(withoutRetention).journalRetention()).isNull();
     }
 
     @Test
@@ -132,7 +130,7 @@ class EmbeddedBrokerSettingsTest {
             .withFallback(ConfigFactory.parseString("journal-retention { enabled = false }, network { enabled = false }"))
             .withValue("force-writes-to-disk", ConfigFactory.parseString("v = false").getValue("v"));
 
-        assertThat(EmbeddedBrokerSettings.fromConfig(OWNER, notForcing).forceWritesToDisk()).isFalse();
+        assertThat(EmbeddedBrokerSettings.fromConfig(notForcing).forceWritesToDisk()).isFalse();
     }
 
     @Test
@@ -140,9 +138,9 @@ class EmbeddedBrokerSettingsTest {
         Config contradictory = COMPLETE
             .withValue("force-writes-to-disk", ConfigFactory.parseString("v = false").getValue("v"));
 
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, contradictory))
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(contradictory))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("journal-retention.enabled=true requires force-writes-to-disk=true")
+            .hasMessageStartingWith("setting 'journal-retention.enabled' is true and requires 'force-writes-to-disk' = true (broker server-id=4): ")
             .hasMessageContaining("server-id=4");
     }
 
@@ -153,7 +151,7 @@ class EmbeddedBrokerSettingsTest {
             .withFallback(ConfigFactory.parseString("journal-retention { enabled = false }, network { enabled = false }"))
             .withValue("persistence-enabled", ConfigFactory.parseString("v = false").getValue("v"));
 
-        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(OWNER, inMemory);
+        EmbeddedBrokerSettings settings = EmbeddedBrokerSettings.fromConfig(inMemory);
 
         assertThat(settings.persistenceEnabled()).isFalse();
         assertThat(settings.dataDirectory()).isNull();
@@ -167,9 +165,9 @@ class EmbeddedBrokerSettingsTest {
         Config noWait = COMPLETE
             .withValue("data-directory-lock-timeout-ms", ConfigFactory.parseString("v = 0").getValue("v"));
 
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, noWait))
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(noWait))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ": setting 'data-directory-lock-timeout-ms' must be at least 1, but was 0");
+            .hasMessage("setting 'data-directory-lock-timeout-ms' must be at least 1, but was 0");
     }
 
     @Test
@@ -177,9 +175,9 @@ class EmbeddedBrokerSettingsTest {
         Config contradictory = COMPLETE
             .withValue("persistence-enabled", ConfigFactory.parseString("v = false").getValue("v"));
 
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, contradictory))
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(contradictory))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("journal-retention.enabled=true requires persistence-enabled=true")
+            .hasMessageStartingWith("setting 'journal-retention.enabled' is true and requires 'persistence-enabled' = true (broker server-id=4): ")
             .hasMessageContaining("server-id=4");
     }
 
@@ -187,17 +185,17 @@ class EmbeddedBrokerSettingsTest {
     void anUnknownSettingFailsNamingIt() {
         Config unknown = ConfigFactory.parseString("persistenceEnabled = true").withFallback(COMPLETE);
 
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, unknown))
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(unknown))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ": unknown setting 'persistenceEnabled' (");
+            .hasMessageStartingWith("unknown setting 'persistenceEnabled'. Known settings: ");
     }
 
     @Test
     void anUnknownSettingOfANestedBlockFailsNamingItByItsPath() {
         Config unknown = ConfigFactory.parseString("journal-retention.periodDays = 7").withFallback(COMPLETE);
 
-        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(OWNER, unknown))
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(unknown))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ": unknown setting 'journal-retention.periodDays' (");
+            .hasMessageStartingWith("unknown setting 'journal-retention.periodDays'. Known settings: ");
     }
 }

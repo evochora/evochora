@@ -42,15 +42,13 @@ record H2ConsoleSettings(int port, boolean allowOthers, boolean useSsl, boolean 
     /**
      * Reads the settings of the console.
      *
-     * @param owner the owner the messages name, the process by its entry
      * @param settings the {@code settings} block of the process
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown; the message names the
-     *                                  owner and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type; the
+     *                                  message names the setting
      */
-    static H2ConsoleSettings fromConfig(String owner, Config settings) {
-        ConfigReader reader = new ConfigReader(owner, settings, KEYS);
+    static H2ConsoleSettings fromConfig(Config settings) {
+        ConfigReader reader = ConfigReader.ofEntry(settings, KEYS);
         ConfigReader network = reader.block(NETWORK, NETWORK_KEYS);
         ConfigReader database = reader.block(DATABASE, DATABASE_KEYS);
         return new H2ConsoleSettings(

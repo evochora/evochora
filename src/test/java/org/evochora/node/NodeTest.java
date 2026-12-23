@@ -100,7 +100,7 @@ class NodeTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: Node: setting 'processes' is missing")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Node: setting 'processes' is missing")
     @DisplayName("Should end the construction when its block holds no processes")
     void constructor_shouldHandleMissingProcessConfiguration() {
         Config blockWithoutProcesses = ConfigFactory.parseString("startup-sequence = []");
@@ -112,7 +112,7 @@ class NodeTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: Node: unknown setting 'node' .*")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Node: unknown setting 'node'\\. Known settings: processes, startup-sequence")
     @DisplayName("Should take the processes from its own block, not from a block node within the configuration")
     void constructor_shouldTakeTheProcessesFromItsOwnBlock() {
         Config wholeConfiguration = ConfigFactory.parseString("node { startup-sequence = [], processes { } }");
@@ -124,7 +124,7 @@ class NodeTest {
 
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "Failed to start node: Node, process 'no-class': setting 'className' is missing")
+        messagePattern = "Process 'no-class': setting 'className' is missing")
     @DisplayName("Should end the construction at a process whose definition cannot be read")
     void constructor_shouldEndAtAProcessWhoseDefinitionCannotBeRead() {
         Config config = ConfigFactory.parseString("""
@@ -138,7 +138,7 @@ class NodeTest {
 
         assertThatThrownBy(() -> new Node(config))
             .isInstanceOf(NodeStartException.class)
-            .hasMessage("The node did not start: Node, process 'no-class': setting 'className' is missing");
+            .hasMessage("The node did not start: Process 'no-class': setting 'className' is missing");
     }
 
     /**
@@ -146,17 +146,18 @@ class NodeTest {
      * the setting, and nothing is started.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: Node: .*startup-sequence.*")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Node: setting 'startup-sequence' must be a list of strings, but was 1")
     void constructor_endsTheStartAtASettingOfTheWrongType() {
         Config config = ConfigFactory.parseString("startup-sequence = 1, processes {}");
 
         assertThatThrownBy(() -> new Node(config))
             .isInstanceOf(NodeStartException.class)
-            .cause().isInstanceOf(com.typesafe.config.ConfigException.WrongType.class);
+            .cause().isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @ExpectLog(level = LogLevel.ERROR,
+        messagePattern = "Process 'invalid-process': setting 'className' names 'org.nonexistent.InvalidProcess', which is not found")
     @DisplayName("Should end the construction at an invalid process class name")
     void constructor_shouldHandleInvalidProcessClassName() {
         Config invalidConfig = ConfigFactory.parseString("""
@@ -170,13 +171,13 @@ class NodeTest {
             """);
 
         assertThatThrownBy(() -> new Node(invalidConfig))
-            .isInstanceOf(IllegalStateException.class)
-            .cause().hasMessage("Failed to initialize process 'invalid-process'")
-            .cause().isInstanceOf(ClassNotFoundException.class);
+            .isInstanceOf(NodeStartException.class)
+            .cause().isInstanceOf(ProcessStartException.class)
+            .hasMessage("Process 'invalid-process': setting 'className' names 'org.nonexistent.InvalidProcess', which is not found");
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'invalid-process': setting 'className' names .*")
     @DisplayName("Should end the construction at a process that doesn't implement IProcess")
     void constructor_shouldHandleProcessThatDoesNotImplementIProcess() {
         Config invalidConfig = ConfigFactory.parseString("""
@@ -190,9 +191,38 @@ class NodeTest {
             """);
 
         assertThatThrownBy(() -> new Node(invalidConfig))
+            .isInstanceOf(NodeStartException.class)
+            .cause().isInstanceOf(ProcessStartException.class)
+            .hasMessage("Process 'invalid-process': setting 'className' names 'org.evochora.node.NodeTest$InvalidProcess', "
+                + "which does not implement org.evochora.node.spi.IProcess");
+    }
+
+    /** A process without the constructor the node calls. */
+    public static final class ProcessWithoutConstructor implements IProcess {
+        @Override
+        public void start() {
+            // Never reached: the node cannot construct it
+        }
+
+        @Override
+        public void stop() {
+            // Never started
+        }
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    @DisplayName("Should report a process class without the constructor as an unknown cause")
+    void constructor_reportsAMissingConstructorAsAnUnknownCause() {
+        Config config = ConfigFactory.parseString("""
+            startup-sequence = [bare]
+            processes.bare { className = "org.evochora.node.NodeTest$ProcessWithoutConstructor", settings {} }
+            """);
+
+        assertThatThrownBy(() -> new Node(config))
             .isInstanceOf(IllegalStateException.class)
-            .cause().hasMessage("Failed to initialize process 'invalid-process'")
-            .cause().hasMessageContaining("does not implement IProcess");
+            .cause().hasMessage("Failed to initialize process 'bare'")
+            .cause().isInstanceOf(NoSuchMethodException.class);
     }
 
     @Test
@@ -274,7 +304,7 @@ class NodeTest {
         Config mixedConfig = ConfigFactory.parseString("""
             startup-sequence = [first, second, invalid-process]
             processes {
-              invalid-process { className = "org.nonexistent.InvalidProcess", settings {} }
+              invalid-process { className = "org.evochora.node.NodeTest$ProcessWithoutConstructor", settings {} }
               second { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
               first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
             }
@@ -300,7 +330,7 @@ class NodeTest {
      * and says by its exception that it did not start.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: test-induced known cause")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'ending': test-induced known cause")
     @DisplayName("Should end the construction at a process that ends the start for a known cause")
     void constructor_endsTheStartForAKnownCauseWithOneLineAndStopsTheProcessesStartedBefore() {
         OrderRecordingProcess.EVENTS.clear();
@@ -317,7 +347,7 @@ class NodeTest {
         try {
             assertThatThrownBy(() -> new Node(config))
                 .isInstanceOf(NodeStartException.class)
-                .cause().isInstanceOf(ProcessStartException.class).hasMessage("test-induced known cause");
+                .cause().isInstanceOf(ProcessStartException.class).hasMessage("Process 'ending': test-induced known cause");
         } finally {
             unwatchNodeLog(log);
         }
@@ -329,7 +359,7 @@ class NodeTest {
 
     /** A known cause thrown by the start of a process ends the start the same way. */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: test-induced known cause at start")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'ending': test-induced known cause at start")
     void constructor_endsTheStartForAKnownCauseThrownByTheStartOfAProcess() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""
@@ -392,7 +422,7 @@ class NodeTest {
      */
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "Failed to start node: Node: setting 'startup-sequence' names 'missing', which is no entry of 'processes'")
+        messagePattern = "Node: setting 'startup-sequence' names 'missing', which is no entry of 'processes'")
     void constructor_endsTheStartAtAFaultOfTheBlockWithOneLineAndStartsNothing() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""
@@ -421,7 +451,7 @@ class NodeTest {
      * process and the setting, without a stack trace; the processes started before it are stopped.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to start node: process 'reading': setting 'size' is missing")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'reading': setting 'size' is missing")
     void constructor_endsTheStartAtAFaultOfTheSettingsOfAProcessWithOneLine() {
         OrderRecordingProcess.EVENTS.clear();
         Config config = ConfigFactory.parseString("""
@@ -437,7 +467,7 @@ class NodeTest {
             assertThatThrownBy(() -> new Node(config))
                 .isInstanceOf(NodeStartException.class)
                 .cause().isInstanceOf(ProcessStartException.class)
-                .hasMessage("process 'reading': setting 'size' is missing");
+                .hasMessage("Process 'reading': setting 'size' is missing");
         } finally {
             unwatchNodeLog(log);
         }
@@ -454,7 +484,7 @@ class NodeTest {
 
         public SettingsReadingProcess(String processName, Map<String, Object> dependencies, Config config) {
             super(processName, dependencies, config);
-            readSettings((owner, settings) -> new ConfigReader(owner, settings, KEYS).requiredInt(SIZE));
+            readSettings(settings -> ConfigReader.ofEntry(settings, KEYS).requiredInt(SIZE));
         }
 
         @Override

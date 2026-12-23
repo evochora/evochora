@@ -55,9 +55,9 @@ abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
          * Reads these settings from the block of a strategy.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, or the codec or its level is not
-         *                                  one a codec has; the message names the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         * @throws IllegalArgumentException if a setting is missing or of the wrong type, or the codec
+         *                                  or its level is not one a codec has; the message names the
+         *                                  setting
          */
         Settings(ConfigReader reader) {
             compression = CompressionCodecFactory.read(reader, COMPRESSION);

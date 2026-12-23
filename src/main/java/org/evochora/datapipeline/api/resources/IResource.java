@@ -7,6 +7,11 @@ package org.evochora.datapipeline.api.resources;
  * message queues, databases, or file storage. This interface serves as a common
  * type for all resource implementations, allowing them to be managed by the
  * ServiceManager.
+ * <p>
+ * A resource is built from its entry in the configuration by {@link ResourceDefinition}, which
+ * calls the constructor {@code (String, Config)}. A resource that cannot be built throws from that
+ * constructor, with a message that says what is wrong and does not name the resource:
+ * {@link ResourceDefinition} puts {@code Resource '<name>': } before it.
  */
 public interface IResource {
 

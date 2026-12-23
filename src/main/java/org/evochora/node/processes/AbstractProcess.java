@@ -7,7 +7,7 @@ import org.evochora.node.spi.ProcessStartException;
 
 import java.util.Collections;
 import java.util.Map;
-import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * An abstract base class for {@link IProcess} implementations. It provides a consistent
@@ -18,11 +18,10 @@ import java.util.function.BiFunction;
  * Subclasses can use {@link #getDependency(String, Class)} for type-safe access to required
  * dependencies, or {@link #getOptionalDependency(String, Class)} for optional ones.</p>
  *
- * <p>A process with a settings class reads its settings through {@link #readSettings(BiFunction)},
- * with the owner {@code process '<name of the entry>'}: a fault the reader reports, an
- * {@link IllegalArgumentException} whose message names that owner or a {@link ConfigException}, is
- * a fault of the configuration and ends the start of the node with a {@link ProcessStartException}
- * whose message names the process. The base knows no setting of any process.</p>
+ * <p>A process with a settings class reads its settings through {@link #readSettings(Function)}: a
+ * fault the reader reports, an {@link IllegalArgumentException} or a {@link ConfigException}, is a
+ * fault of the configuration and ends the start of the node with a {@link ProcessStartException}.
+ * The base knows no setting of any process.</p>
  */
 public abstract class AbstractProcess implements IProcess {
 
@@ -125,23 +124,19 @@ public abstract class AbstractProcess implements IProcess {
     /**
      * Reads the settings of this process through the reader of its settings class.
      *
-     * @param reader the reader of the settings class, which takes the owner the messages name,
-     *               {@code process '<name>'}, and the settings of this process; it reports a fault
-     *               as an {@link IllegalArgumentException} whose message names the owner, or as a
+     * @param reader the reader of the settings class, which takes the settings of this process;
+     *               it reports a fault as an {@link IllegalArgumentException} or as a
      *               {@link ConfigException}
      * @param <O> the type of the settings
      * @return the settings as read
-     * @throws ProcessStartException if the settings cannot be read; the message names the process
-     *                               and the setting
+     * @throws ProcessStartException if the settings cannot be read; the message is that of the
+     *                               fault
      */
-    protected final <O> O readSettings(final BiFunction<String, Config, O> reader) {
-        final String owner = "process '" + processName + "'";
+    protected final <O> O readSettings(final Function<Config, O> reader) {
         try {
-            return reader.apply(owner, settings);
-        } catch (final IllegalArgumentException e) {
+            return reader.apply(settings);
+        } catch (final IllegalArgumentException | ConfigException e) {
             throw new ProcessStartException(e.getMessage(), e);
-        } catch (final ConfigException e) {
-            throw new ProcessStartException(owner + ": " + e.getMessage(), e);
         }
     }
 }

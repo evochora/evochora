@@ -148,7 +148,7 @@ class ArtemisQueueResourceTest {
             }
             max-disk-usage = -1
             """.formatted(networkPort, configPath));
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(brokerConfig));
         overNetwork = ConfigFactory.parseString("broker-url = \"tcp://127.0.0.1:" + networkPort + "\"");
 
         // Resource config: only queue-specific settings, no broker config

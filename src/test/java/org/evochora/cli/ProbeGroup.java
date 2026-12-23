@@ -24,7 +24,7 @@ public class ProbeGroup extends AbstractCommandGroup<String> {
      * @param context the context of the group
      */
     public ProbeGroup(ICommandContext context) {
-        super(context, (owner, settings) -> new ConfigReader(owner, settings, KEYS).requiredString(GREETING));
+        super(context, (owner, settings) -> ConfigReader.named(owner, settings, KEYS).requiredString(GREETING));
     }
 
     /** The member of the group, which writes the group's greeting. */

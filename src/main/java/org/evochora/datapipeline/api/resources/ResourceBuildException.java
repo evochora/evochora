@@ -2,14 +2,14 @@ package org.evochora.datapipeline.api.resources;
 
 /**
  * A resource that cannot be built from its {@link ResourceDefinition}: its initializer cannot be
- * run, or its class cannot be loaded, is not the resource the caller needs, has no constructor
- * {@code (String, Config)}, or its constructor fails.
+ * run, or its class cannot be loaded, is not the resource the caller needs, or its constructor
+ * fails.
  * <p>
  * The message is complete and names the resource by its name in the configuration:
- * {@code resource '<name>' cannot be built: <what failed>}, or for the initializer
- * {@code resource '<name>': its initializer cannot be run: <what failed>}. A resource that cannot be
- * built only throws, so this message is all that reports it; whoever builds the resource writes it
- * once. The failure is carried as the cause.
+ * {@code Resource '<name>': <what failed>}, or for the initializer
+ * {@code Resource '<name>': initializer: <what failed>}. A resource that cannot be built only throws,
+ * so this message is all that reports it; whoever builds the resource writes it once. The failure
+ * is carried as the cause.
  */
 public class ResourceBuildException extends RuntimeException {
 
@@ -17,6 +17,16 @@ public class ResourceBuildException extends RuntimeException {
 
     private ResourceBuildException(String message, Throwable cause) {
         super(message, cause);
+    }
+
+    /**
+     * Creates the failure to build a resource whose entry names a class that cannot be used.
+     *
+     * @param fault the fault of the entry, whose message is complete and names the resource
+     * @return the failure
+     */
+    static ResourceBuildException ofEntry(IllegalArgumentException fault) {
+        return new ResourceBuildException(fault.getMessage(), fault);
     }
 
     /**
@@ -29,7 +39,7 @@ public class ResourceBuildException extends RuntimeException {
      * @return the failure
      */
     static ResourceBuildException ofResource(String resourceName, String failure, Throwable cause) {
-        return new ResourceBuildException("resource '" + resourceName + "' cannot be built: " + failure, cause);
+        return new ResourceBuildException(ResourceDefinition.ownerOf(resourceName) + ": " + failure, cause);
     }
 
     /**
@@ -42,7 +52,6 @@ public class ResourceBuildException extends RuntimeException {
      * @return the failure
      */
     static ResourceBuildException ofInitializer(String resourceName, String failure, Throwable cause) {
-        return new ResourceBuildException(
-            "resource '" + resourceName + "': its initializer cannot be run: " + failure, cause);
+        return ofResource(resourceName, "initializer: " + failure, cause);
     }
 }

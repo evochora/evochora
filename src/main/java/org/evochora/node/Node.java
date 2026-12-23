@@ -1,6 +1,5 @@
 package org.evochora.node;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,7 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigException;
 
 import ch.qos.logback.classic.LoggerContext;
 
@@ -48,15 +46,15 @@ public final class Node {
      * The node reads its block as {@link NodeSettings} describes it before it builds anything. A
      * fault of the block, such as a missing setting, a name of {@code startup-sequence} without an
      * entry or a process that requires one that does not stand before it, is reported as the one
-     * line {@code Failed to start node: <message>} at ERROR without a stack trace, and nothing is
-     * built.
+     * line that says what is wrong, at ERROR without a stack trace, and nothing is built.
      * <p>
      * The processes are built and started in the order of {@code startup-sequence}, each started
      * before the next is built, and the first that cannot be built or started ends the
      * construction: the processes started before it are stopped in reverse order, as
      * {@link #stop()} stops them. A process that ends the start for a known cause, with a
-     * {@link ProcessStartException} from its constructor or its {@code start()}, is reported as the
-     * same one line. Any other failure is logged with its stack trace.
+     * {@link ProcessStartException} from its constructor or its {@code start()}, is reported as one
+     * such line, which begins with {@code Process '<name>': } unless the message names an entry of
+     * its own. Any other failure is logged with its stack trace.
      *
      * @param nodeBlock the resolved block {@code node} of the configuration
      * @throws NodeStartException if the block has a fault or a process ended the start for a known
@@ -70,8 +68,7 @@ public final class Node {
         } catch (final Exception | Error e) {
             // A start gives a complete node or none: what was started is stopped again
             stopProcesses();
-            final ProcessStartException knownCause = knownCauseOf(e);
-            if (knownCause != null) {
+            if (e instanceof ProcessStartException knownCause) {
                 throw cannotStart(knownCause.getMessage(), knownCause);
             }
             if (e instanceof Error error) {
@@ -93,8 +90,6 @@ public final class Node {
             return NodeSettings.fromConfig(nodeBlock);
         } catch (final IllegalArgumentException e) {
             throw cannotStart(e.getMessage(), e);
-        } catch (final ConfigException e) {
-            throw cannotStart(NodeSettings.OWNER + ": " + e.getMessage(), e);
         }
     }
 
@@ -107,7 +102,7 @@ public final class Node {
      * @return the exception to throw
      */
     private static NodeStartException cannotStart(final String reason, final Throwable cause) {
-        LOGGER.error("Failed to start node: {}", reason);
+        LOGGER.error("{}", reason);
         return new NodeStartException(reason, cause);
     }
 
@@ -219,14 +214,28 @@ public final class Node {
     }
 
     /**
+     * Loads the class of a process.
+     *
+     * @throws ProcessStartException if there is no such class or it is no {@link IProcess}; the
+     *                               message names the entry
+     */
+    private static Class<? extends IProcess> load(final NodeSettings.ProcessEntry entry) {
+        try {
+            return entry.className().load(IProcess.class);
+        } catch (final IllegalArgumentException e) {
+            throw ProcessStartException.ofNamedEntry(e.getMessage(), e);
+        }
+    }
+
+    /**
      * Builds and starts the processes of the startup sequence in its order, each started before
      * the next is built, so that the service a process exposes is there for the processes after it
      * that require it.
      *
      * @param startupSequence the processes to start, in this order
-     * @throws Exception the first failure of a process: a {@link ProcessStartException}, or the
-     *                   reflection's wrapping of one, as the process reported it; any other failure
-     *                   named with the process it belongs to
+     * @throws Exception the first failure of a process, named with the process it belongs to: a
+     *                   {@link ProcessStartException} for a known cause, whose message names its
+     *                   entry, and any other exception for any other cause
      */
     private void initializeProcesses(final List<NodeSettings.ProcessEntry> startupSequence) throws Exception {
         LOGGER.debug("Initializing processes...");
@@ -256,16 +265,8 @@ public final class Node {
                 }
 
                 // Instantiate the process
-                LOGGER.debug("Instantiating process '{}' with class '{}'", processName, def.className());
-                final Class<?> processClass = Class.forName(def.className());
-
-                if (!IProcess.class.isAssignableFrom(processClass)) {
-                    throw new IllegalArgumentException("Class " + def.className() + " does not implement IProcess.");
-                }
-
-                final Constructor<?> constructor = processClass.getConstructor(
-                    String.class, Map.class, Config.class);
-                final IProcess processInstance = (IProcess) constructor.newInstance(
+                LOGGER.debug("Instantiating process '{}' with class '{}'", processName, def.className().name());
+                final IProcess processInstance = load(def).getConstructor(String.class, Map.class, Config.class).newInstance(
                     processName, injectedDeps, def.settings());
 
                 // Start the process immediately so its services are available
@@ -288,10 +289,10 @@ public final class Node {
                 LOGGER.debug("Successfully initialized process '{}'.", processName);
 
             } catch (final Exception e) {
-                // A known cause is passed on as the process reported it; any other failure is named
-                // with the process it belongs to, for the stack trace that reports it
-                if (knownCauseOf(e) != null) {
-                    throw e;
+                final ProcessStartException knownCause = knownCauseOf(e);
+                if (knownCause != null) {
+                    throw knownCause.namesEntry() ? knownCause : ProcessStartException.ofNamedEntry(
+                        NodeSettings.ProcessEntry.ownerOf(processName) + ": " + knownCause.getMessage(), knownCause);
                 }
                 throw new IllegalStateException("Failed to initialize process '" + processName + "'", e);
             }

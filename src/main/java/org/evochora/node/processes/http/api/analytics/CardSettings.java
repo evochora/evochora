@@ -32,13 +32,12 @@ record CardSettings(String group, boolean fullWidth, Optional<List<String>> card
      * @param metricId the metric id of the entry, which the messages name
      * @param card the block {@code card}
      * @return the settings as read
-     * @throws IllegalArgumentException if {@code group} or {@code full-width} is missing, or the
-     *                                  block holds another key; the message names the metric and
-     *                                  the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if {@code group} or {@code full-width} is missing or of the
+     *                                  wrong type, or the block holds another key; the message names
+     *                                  the metric and the setting
      */
     static CardSettings fromConfig(String metricId, Config card) {
-        ConfigReader reader = new ConfigReader("Card of metric '" + metricId + "'", card, KEYS);
+        ConfigReader reader = ConfigReader.named("card of metric '" + metricId + "'", card, KEYS);
         return new CardSettings(reader.requiredString(GROUP), reader.requiredBoolean(FULL_WIDTH),
             reader.optionalStringList(CARDS).map(List::copyOf));
     }

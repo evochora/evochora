@@ -24,7 +24,7 @@ class AbstractAnalyticsPluginSettingsTest {
     void theAnalysisIntervalIsRequired() {
         assertThatThrownBy(() -> new TestPlugin().configure("test", ConfigFactory.empty()))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Metric 'test': setting 'analysis-interval' is missing");
+            .hasMessage("metric 'test': setting 'analysis-interval' is missing");
     }
 
     @Test
@@ -33,7 +33,7 @@ class AbstractAnalyticsPluginSettingsTest {
                 analysis-interval = 1, births-metric-id = "births", samplingInterval = 1
                 """)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Metric 'test': unknown setting 'samplingInterval'")
+            .hasMessageStartingWith("metric 'test': unknown setting 'samplingInterval'")
             .hasMessageEndingWith("Known settings: analysis-interval, births-metric-id, max-data-points");
     }
 
@@ -43,7 +43,7 @@ class AbstractAnalyticsPluginSettingsTest {
                 analysis-interval = 1, births-metric-id = "births"
                 """)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Metric 'test': unknown setting 'births-metric-id'");
+            .hasMessageStartingWith("metric 'test': unknown setting 'births-metric-id'");
     }
 
     @Test
@@ -60,7 +60,7 @@ class AbstractAnalyticsPluginSettingsTest {
         assertThatThrownBy(() -> new CompanionPlugin().configure("test",
                 ConfigFactory.parseString("analysis-interval = 1")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Metric 'test': setting 'births-metric-id' is missing");
+            .hasMessage("metric 'test': setting 'births-metric-id' is missing");
     }
 
     @Test
@@ -68,8 +68,8 @@ class AbstractAnalyticsPluginSettingsTest {
         assertThatThrownBy(() -> new CompanionPlugin().configure("test", ConfigFactory.parseString(
                 "analysis-interval = 1, births-metric-id = \" \"")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Metric 'test': births-metric-id names the metric holding the births of a test, and cannot be"
-                + " empty.");
+            .hasMessage("metric 'test': setting 'births-metric-id' names the metric holding the births of a test and"
+                + " cannot be empty");
     }
 
     @Test
@@ -77,8 +77,8 @@ class AbstractAnalyticsPluginSettingsTest {
         assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test",
                 ConfigFactory.parseString("analysis-interval = 1")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Metric 'test': analysis-interval is 1 for this metric and cannot be configured, because every"
-                + " recording carries what happened since the previous one. Remove it from the configuration.");
+            .hasMessage("metric 'test': setting 'analysis-interval' is 1 for this metric and cannot be configured, because every"
+                + " recording carries what happened since the previous one; remove it from the configuration");
     }
 
     @Test

@@ -47,13 +47,12 @@ record AnalyticsPluginSettings(int analysisInterval, OptionalInt maxDataPoints, 
      * @param additionalKeys the keys of the plugin's additional settings; each one once, and none
      *                       of the common settings
      * @return the settings as read
-     * @throws IllegalArgumentException if the block holds a key that is neither a common setting
-     *                                  nor one of {@code additionalKeys}, if {@code analysis-interval}
-     *                                  is missing or below 1 for a plugin that does not fix it, or
-     *                                  given for one that does; the message names the metric and
+     * @throws IllegalArgumentException if the block holds a key that is neither a common setting nor
+     *                                  one of {@code additionalKeys}, if {@code analysis-interval} is
+     *                                  missing, no integer or below 1 for a plugin that does not fix
+     *                                  it, or given for one that does; the message names the metric and
      *                                  the setting
      * @throws IllegalStateException if {@code additionalKeys} names a key twice or a common setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
     static AnalyticsPluginSettings fromConfig(String metricId, Config settings,
                                              AbstractAnalyticsPlugin.Fixed fixedAnalysisInterval,
@@ -64,8 +63,8 @@ record AnalyticsPluginSettings(int analysisInterval, OptionalInt maxDataPoints, 
         for (String key : additionalKeys) {
             keys.add(key);
         }
-        ConfigReader reader = new ConfigReader("Metric '" + metricId + "'", settings, keys);
-        return new AnalyticsPluginSettings(analysisInterval(metricId, reader, fixedAnalysisInterval),
+        ConfigReader reader = ConfigReader.named("metric '" + metricId + "'", settings, keys);
+        return new AnalyticsPluginSettings(analysisInterval(reader, fixedAnalysisInterval),
             reader.optionalInt(MAX_DATA_POINTS), reader);
     }
 
@@ -76,14 +75,14 @@ record AnalyticsPluginSettings(int analysisInterval, OptionalInt maxDataPoints, 
      * Two places stating the same number are two places that can come to differ, and the one in
      * the configuration file would then win silently over the one the code needs.
      */
-    private static int analysisInterval(String metricId, ConfigReader reader, AbstractAnalyticsPlugin.Fixed fixed) {
+    private static int analysisInterval(ConfigReader reader, AbstractAnalyticsPlugin.Fixed fixed) {
         if (fixed == null) {
             return reader.requiredInt(ANALYSIS_INTERVAL, 1);
         }
         if (reader.optionalInt(ANALYSIS_INTERVAL).isPresent()) {
-            throw new IllegalArgumentException("Metric '" + metricId + "': " + ANALYSIS_INTERVAL
-                + " is " + fixed.value() + " for this metric and cannot be configured, because "
-                + fixed.reason() + ". Remove it from the configuration.");
+            throw reader.invalid(ANALYSIS_INTERVAL, "is " + fixed.value()
+                + " for this metric and cannot be configured, because " + fixed.reason()
+                + "; remove it from the configuration");
         }
         return fixed.value();
     }

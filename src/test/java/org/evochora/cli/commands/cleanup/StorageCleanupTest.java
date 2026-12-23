@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Map;
 
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
+import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
@@ -60,7 +61,7 @@ class StorageCleanupTest {
                 "jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
                 "username", "sa",
                 "password", "")).root()));
-        return new CleanupService(settings.resources(), settings.definitions(), settings.storage(),
+        return new CleanupService(settings.resources(), settings.definitions(), settings.storage(), "Test storage",
             settings.dataDirectory(), settings.database());
     }
 
@@ -118,7 +119,8 @@ class StorageCleanupTest {
         assertThatThrownBy(() -> service
                 .cleanup("*", false, true, false, false, false, false, new PrintWriter(new StringWriter())))
             .as("the storage is built when it is cleaned")
-            .isInstanceOf(ResourceBuildException.class)
-            .hasMessageContaining("tick-storage");
+            .isInstanceOf(CommandConfigurationException.class)
+            .hasMessageStartingWith("Test storage: Resource 'tick-storage': setting '")
+            .hasCauseInstanceOf(ResourceBuildException.class);
     }
 }

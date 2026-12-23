@@ -225,7 +225,7 @@ public class CommandLineInterfaceTest {
 
         assertEquals(1, call.exitCode());
         assertThat(call.systemErr())
-            .contains("Command 'broken' (org.evochora.NoSuchCommand) cannot be loaded")
+            .contains("Command 'broken': setting 'className' names 'org.evochora.NoSuchCommand', which is not found")
             .doesNotContain("\tat ");
         assertThat(call.systemErr().strip().lines()).hasSize(1);
     }

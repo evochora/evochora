@@ -6,10 +6,20 @@ import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
+import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.datapipeline.api.resources.IResourceInitializer;
 import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.services.PersistenceService;
+import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
+import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
+import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
+import org.evochora.datapipeline.services.indexers.AnalyticsIndexer;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
@@ -23,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -33,6 +44,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
@@ -264,7 +276,7 @@ public class ServiceManagerTest {
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertEquals("resource 'b-recorder': its initializer cannot be run: test-induced initializer failure", thrown.getMessage());
+        assertEquals("Resource 'b-recorder': initializer: test-induced initializer failure", thrown.getMessage());
         assertEquals(List.of(), EVENTS, "no resource was built");
     }
 
@@ -280,7 +292,7 @@ public class ServiceManagerTest {
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertEquals("resource 'b-recorder': its initializer cannot be run: class org.example.NoInitializer is not found",
+        assertEquals("Resource 'b-recorder': setting 'init.className' names 'org.example.NoInitializer', which is not found",
                 thrown.getMessage());
     }
 
@@ -292,7 +304,7 @@ public class ServiceManagerTest {
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(unknownResource));
 
-        assertEquals("service 'first' references unknown resource 'missing' for port 'port'", thrown.getMessage());
+        assertEquals("Service 'first': references unknown resource 'missing' for port 'port'", thrown.getMessage());
         assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS);
     }
 
@@ -335,7 +347,7 @@ public class ServiceManagerTest {
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertEquals("service 'first' binds resource 'b-recorder' for port 'port', which this node does not build",
+        assertEquals("Service 'first': binds resource 'b-recorder' for port 'port', which this node does not build",
                 thrown.getMessage());
         assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS, "no service was started");
     }
@@ -347,7 +359,7 @@ public class ServiceManagerTest {
      */
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "service 'first' binds resource 'b-recorder' for port 'port', which this node does not build")
+        messagePattern = "Service 'first': binds resource 'b-recorder' for port 'port', which this node does not build")
     void aServiceOutsideTheSequenceThatBindsAnExcludedResourceIsRefusedOnlyWhenItIsStarted() {
         Config config = ConfigFactory.parseString("""
             startup { auto-start = true, sequence = ["last"], excluded-resources = [b-recorder] }
@@ -376,31 +388,31 @@ public class ServiceManagerTest {
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertEquals("service 'last' references unknown resource 'missing' for port 'port'", thrown.getMessage());
+        assertEquals("Service 'last': references unknown resource 'missing' for port 'port'", thrown.getMessage());
     }
 
     @Test
-    void aServiceClassWithoutTheConstructorOfAServiceEndsTheStart() {
+    void aServiceClassWithoutTheConstructorOfAServiceEndsTheStartForAnUnknownCause() {
         Config config = ConfigFactory.parseString("""
             services.first.className = "org.evochora.datapipeline.ServiceManagerTest$ServiceWithoutConstructor"
             """).withFallback(recordingConfig());
 
-        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> new ServiceManager(config));
 
-        assertEquals("service 'first' names class " + ServiceWithoutConstructor.class.getName()
-                + ", which has no constructor (String, Config, Map)", thrown.getMessage());
+        assertInstanceOf(NoSuchMethodException.class, thrown.getCause());
     }
 
     @Test
-    void aNameOfTheSequenceThatIsNotDefinedEndsTheStartAndTheServicesStartedBeforeAreStopped() {
+    void aNameOfTheSequenceThatIsNoServiceEndsTheStartBeforeAnythingIsBuilt() {
         Config config = ConfigFactory.parseString("""
             startup { auto-start = true, sequence = ["first", "missing", "last"], excluded-resources = [] }
             """).withFallback(recordingConfig());
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertEquals("startup.sequence names service 'missing', which is not defined", thrown.getMessage());
-        assertEquals(List.of("built a-recorder", "started first", "stopped first", "closed a-recorder"), EVENTS);
+        assertEquals("Pipeline: setting 'startup.sequence' names 'missing', which is no entry of 'services'",
+            thrown.getMessage());
+        assertEquals(List.of(), EVENTS);
     }
 
     /**
@@ -412,7 +424,7 @@ public class ServiceManagerTest {
     @CsvSource(delimiter = '|', value = {
         "memory        | Failed to start service 'broken': out of memory \\(heap [^)]+\\): start again with a larger heap \\(-Xmx\\)",
         "resume        | Resume failed for service 'broken': test-induced unusable checkpoint",
-        "configuration | service 'broken': test-induced rejected setting"})
+        "configuration | Service 'broken': test-induced rejected setting"})
     void aServiceOfTheSequenceThatCannotStartForAKnownCauseEndsTheStartWithItsExplanation(String cause, String explanation) {
         Config config = ConfigFactory.parseString("""
             startup { auto-start = true, sequence = ["first", "broken", "last"], excluded-resources = [] }
@@ -482,11 +494,101 @@ public class ServiceManagerTest {
     }
 
     /**
+     * A service whose settings lack one the service requires is reported by one line, which names the
+     * service once and then the setting.
+     */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'persistence-service-1': setting 'maxBatchSize' is missing")
+    void aServiceThatLacksASettingIsNamedOnceWithTheSetting() {
+        Config config = ConfigFactory.parseString("""
+            services.persistence-service-1 {
+              className = "org.evochora.datapipeline.services.PersistenceService"
+              settings { batchTimeoutSeconds = 1, retryBackoffMs = 1, maxRetryBackoffMs = 1 }
+              resources {}
+            }
+            """).withFallback(recordingConfig());
+        Map<String, List<IResource>> bound = Map.of(
+            "input", List.of(mock(IInputQueueResource.class)),
+            "storage", List.of(mock(IBatchStorageWrite.class)),
+            "topic", List.of(mock(ITopicWriter.class)));
+
+        ServiceManager sm = new ServiceManager(config);
+        try {
+            sm.registerCustomFactory("persistence-service-1", () -> new PersistenceService("persistence-service-1",
+                config.getConfig("services.persistence-service-1.settings"), bound));
+
+            sm.startService("persistence-service-1");
+
+            assertEquals(IService.State.STOPPED, sm.getServiceStatus("persistence-service-1").state());
+        } finally {
+            sm.shutdown();
+        }
+    }
+
+    /** A class that is no service is found when the entries are checked, before anything is started. */
+    @Test
+    void aClassThatIsNoServiceEndsTheStart() {
+        Config config = ConfigFactory.parseString("services.first.className = java.lang.String").withFallback(recordingConfig());
+
+        PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
+
+        assertEquals("Service 'first': setting 'className' names 'java.lang.String', which does not implement "
+            + IService.class.getName(), thrown.getMessage());
+    }
+
+    /** An analytics plugin without the constructor the indexer calls. */
+    public abstract static class PluginWithoutConstructor implements IAnalyticsPlugin {
+        /**
+         * Creates the plugin.
+         *
+         * @param mark not used
+         */
+        protected PluginWithoutConstructor(String mark) {
+            // Nothing to set up
+        }
+    }
+
+    /** Starts an analytics indexer whose one plugin is of the given class. */
+    private static void startIndexerWithPlugin(String pluginClass) {
+        Config settings = ConfigFactory.parseString("""
+            insertBatchSize = 1, flushTimeoutMs = 1000, metadataPollIntervalMs = 1, metadataMaxPollDurationMs = 1000
+            plugins = [{ className = "%s", metric-id = m, settings {} }]
+            """.formatted(pluginClass));
+        Map<String, List<IResource>> bound = Map.of(
+            "storage", List.of(mock(IResourceBatchStorageRead.class)),
+            "topic", List.of(mock(IResourceTopicReader.class)),
+            "metadata", List.of(mock(IResourceSchemaAwareMetadataReader.class)),
+            "analyticsOutput", List.of(mock(IAnalyticsDataWriter.class)));
+        ServiceManager sm = new ServiceManager(recordingConfig());
+        try {
+            sm.registerCustomFactory("first", () -> new AnalyticsIndexer("first", settings, bound));
+            sm.startService("first");
+        } finally {
+            sm.shutdown();
+        }
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR,
+        messagePattern = "Service 'first': analytics plugin 0: setting 'className' names 'org.example.Missing', which is not found")
+    void aPluginWhoseClassIsNotFoundIsReportedInOneLineThatNamesTheServiceAndThePlugin() {
+        startIndexerWithPlugin("org.example.Missing");
+    }
+
+    @Test
+    void aPluginWithoutTheConstructorIsAnUnknownCause() {
+        ServiceStartException thrown = assertThrows(ServiceStartException.class,
+            () -> startIndexerWithPlugin(PluginWithoutConstructor.class.getName()));
+
+        assertInstanceOf(NoSuchMethodException.class, CauseChain.root(thrown));
+    }
+
+    /**
      * A start through the API in a running manager that fails for a known cause logs the line it
      * has always logged, and the manager goes on: it starts another service afterwards.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "service 'broken': test-induced rejected setting")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'broken': test-induced rejected setting")
     void aStartThroughTheApiThatFailsForAKnownCauseIsLoggedAndTheManagerGoesOn() {
         Config config = ConfigFactory.parseString("""
             services.broken {
@@ -805,7 +907,7 @@ public class ServiceManagerTest {
      * compiled or allocated, and the manager reports it as an error of the configuration.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "service 'simulation-engine': "
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'simulation-engine': environment\\.shape: "
             + "Environment too large: more than 2147483647 cells\\. Reduce environment dimensions\\. "
             + "Shape: \\[524256, 524256, 524256, 524256, 524256\\]")
     void anEnvironmentTooLargeForTheEngineIsReportedAsAConfigurationError() {
@@ -863,7 +965,7 @@ public class ServiceManagerTest {
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertEquals("resource 'broken' cannot be built: cannot build broken", thrown.getMessage());
+        assertEquals("Resource 'broken': cannot build broken", thrown.getMessage());
         assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS);
     }
 
@@ -885,7 +987,7 @@ public class ServiceManagerTest {
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertTrue(thrown.getMessage().matches("resource 'index-database' cannot be built: jdbcUrl names CACHE_SIZE, .*"),
+        assertTrue(thrown.getMessage().matches("Resource 'index-database': jdbcUrl names CACHE_SIZE, .*"),
                 thrown.getMessage());
         assertFalse(thrown.getMessage().contains("\n"), "one line");
     }
@@ -1119,7 +1221,7 @@ public class ServiceManagerTest {
         """);
         PipelineStartException unknownResource = assertThrows(PipelineStartException.class,
                 () -> new ServiceManager(badResourceConfig));
-        assertEquals("service 'test' references unknown resource 'non-existent-queue' for port 'input'",
+        assertEquals("Service 'test': references unknown resource 'non-existent-queue' for port 'input'",
                 unknownResource.getMessage());
 
         Config badClassConfig = ConfigFactory.parseString("""
@@ -1133,7 +1235,7 @@ public class ServiceManagerTest {
         """);
         PipelineStartException unknownClass = assertThrows(PipelineStartException.class,
                 () -> new ServiceManager(badClassConfig));
-        assertEquals("service 'test' names class com.example.NonExistent, which is not found", unknownClass.getMessage());
+        assertEquals("Service 'test': setting 'className' names 'com.example.NonExistent', which is not found", unknownClass.getMessage());
     }
 
     /** A service that needs no resources and runs until it is stopped. */

@@ -151,16 +151,14 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * @param setting the key of the setting, one of {@link #additionalSettings()}
      * @param holds what the named metric holds, for the message
      * @return the metric id the setting names
-     * @throws IllegalArgumentException if the setting is missing or empty; the message names the
-     *                                  metric and the setting
+     * @throws IllegalArgumentException if the setting is missing, of the wrong type or empty; the
+     *                                  message names the metric and the setting
      * @throws IllegalStateException if the plugin has not been configured
-     * @throws com.typesafe.config.ConfigException.WrongType if the value is not a string
      */
     protected final String otherMetricId(String setting, String holds) {
         String configured = settings().requiredString(setting).trim();
         if (configured.isEmpty()) {
-            throw new IllegalArgumentException("Metric '" + metricId + "': " + setting
-                + " names the metric holding " + holds + ", and cannot be empty.");
+            throw settings().invalid(setting, "names the metric holding " + holds + " and cannot be empty");
         }
         return configured;
     }

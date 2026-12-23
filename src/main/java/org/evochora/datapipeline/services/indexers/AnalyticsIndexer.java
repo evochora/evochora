@@ -145,14 +145,9 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
         }
 
         for (AnalyticsPluginEntry entry : AnalyticsPluginEntry.readAll(settings.getConfigList("plugins"))) {
-            String className = entry.className();
+            String className = entry.className().name();
             try {
-                Class<?> clazz = Class.forName(className);
-                if (!IAnalyticsPlugin.class.isAssignableFrom(clazz)) {
-                    throw new IllegalArgumentException("Class " + className + " does not implement IAnalyticsPlugin");
-                }
-
-                IAnalyticsPlugin plugin = (IAnalyticsPlugin) clazz.getDeclaredConstructor().newInstance();
+                IAnalyticsPlugin plugin = entry.className().load(IAnalyticsPlugin.class).getDeclaredConstructor().newInstance();
                 plugin.configure(entry.metricId(), entry.settings());
 
                 // Validate schema is defined
@@ -166,8 +161,6 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
                     className, plugin.getMetricId(), schema.getColumnCount());
 
             } catch (Exception e) {
-                // A plugin that cannot be loaded is misconfigured: the cause is named, not traced
-                log.error("Failed to load analytics plugin {}: {}", className, e.getMessage());
                 throw new RuntimeException("Failed to load plugin: " + className, e);
             }
         }

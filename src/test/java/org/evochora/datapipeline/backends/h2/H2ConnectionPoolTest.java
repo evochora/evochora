@@ -134,16 +134,14 @@ class H2ConnectionPoolTest {
     }
 
     @Test
-    @DisplayName("Two sizes for one file are refused naming both, and the size in force stays")
+    @DisplayName("Two sizes for one file are refused naming both sizes and the other resource, and the size in force stays")
     void twoSizesForOneFileAreRefused() throws SQLException {
         H2ConnectionPool first = open("index-database", url("db"), OptionalInt.of(SIZE));
 
         assertThatThrownBy(() -> open("batch-topic", spelledDifferently("db"), OptionalInt.of(OTHER_SIZE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("index-database")
-            .hasMessageContaining("batch-topic")
-            .hasMessageContaining(Integer.toString(SIZE))
-            .hasMessageContaining(Integer.toString(OTHER_SIZE));
+            .hasMessageStartingWith("sets cacheSizeMb = " + OTHER_SIZE + " and 'index-database' sets cacheSizeMb = " + SIZE
+                + " for database ");
 
         assertThat(first.pageCacheMegabytes()).isEqualTo(SIZE);
     }

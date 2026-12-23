@@ -34,7 +34,7 @@ import com.typesafe.config.Config;
  * @param card the block {@code card}, which says where the plugin's cards stand in the analyzer,
  *             or an empty value for a plugin whose cards have no place of their own
  */
-public record AnalyticsPluginEntry(String className, String metricId, Config settings, Optional<Config> card) {
+public record AnalyticsPluginEntry(ConfigReader.ClassName className, String metricId, Config settings, Optional<Config> card) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
     private static final String CLASS_NAME = KEYS.add("className");
@@ -49,32 +49,26 @@ public record AnalyticsPluginEntry(String className, String metricId, Config set
      *
      * @param entries the entries of the list, in their order; must not be null
      * @return the entries as read, in the same order
-     * @throws IllegalArgumentException if an entry lacks {@code className}, {@code metric-id} or
-     *                                  {@code settings}, holds another key besides these and
-     *                                  {@code card}, or has the metric id of an earlier entry; the
-     *                                  message names the entry and the setting, or both entries and
-     *                                  the metric id
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if an entry lacks {@code className}, {@code metric-id} or {@code
+     *                                  settings}, has one of the wrong type, holds another key besides
+     *                                  these and {@code card}, or has the metric id of an earlier
+     *                                  entry; the message names the entry and the setting, or both
+     *                                  entries and the metric id
      */
     public static List<AnalyticsPluginEntry> readAll(List<? extends Config> entries) {
         List<AnalyticsPluginEntry> read = new ArrayList<>(entries.size());
         Map<String, Integer> positions = new HashMap<>();
         for (int index = 0; index < entries.size(); index++) {
-            AnalyticsPluginEntry entry = read(index, entries.get(index));
+            ConfigReader reader = ConfigReader.named("analytics plugin " + index, entries.get(index), KEYS);
+            AnalyticsPluginEntry entry = new AnalyticsPluginEntry(reader.requiredClassName(CLASS_NAME),
+                reader.requiredString(METRIC_ID), reader.freeBlock(SETTINGS), reader.optionalFreeBlock(CARD));
             Integer earlier = positions.putIfAbsent(entry.metricId(), index);
             if (earlier != null) {
-                throw new IllegalArgumentException("Analytics plugins " + earlier + " ("
-                    + read.get(earlier).className() + ") and " + index + " (" + entry.className()
-                    + ") share the metric id '" + entry.metricId() + "'; every metric id is unique in the list");
+                throw reader.invalid(METRIC_ID, "is '" + entry.metricId() + "', which analytics plugin " + earlier + " ("
+                    + read.get(earlier).className().name() + ") has as well; every metric id is unique in the list");
             }
             read.add(entry);
         }
         return List.copyOf(read);
-    }
-
-    private static AnalyticsPluginEntry read(int index, Config entry) {
-        ConfigReader reader = new ConfigReader("Analytics plugin " + index, entry, KEYS);
-        return new AnalyticsPluginEntry(reader.requiredString(CLASS_NAME), reader.requiredString(METRIC_ID),
-            reader.freeBlock(SETTINGS), reader.optionalFreeBlock(CARD));
     }
 }

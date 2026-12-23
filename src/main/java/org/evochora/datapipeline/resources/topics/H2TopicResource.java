@@ -112,7 +112,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * @throws RuntimeException if database initialization fails.
      */
     public H2TopicResource(String name, Config settings) {
-        super(name, baseSettings(name, Objects.requireNonNull(settings, "Resource settings cannot be null")));
+        super(name, baseSettings(Objects.requireNonNull(settings, "Resource settings cannot be null")));
         this.settings = settings;
         
         // Get JDBC URL with variable expansion (same as H2Database)
@@ -138,8 +138,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
             ? settings.getLong("pollIntervalMs")
             : 500;
         if (pollIntervalMs <= 0) {
-            throw new IllegalArgumentException(String.format(
-                "'pollIntervalMs' must be positive for H2TopicResource '%s', but was %d", name, pollIntervalMs));
+            throw new IllegalArgumentException("'pollIntervalMs' must be positive, but was " + pollIntervalMs);
         }
         
         this.connectionPool = H2ConnectionPool.open(name, jdbcUrl, username, password, maxPoolSize, minIdle, cacheSizeMb);
@@ -156,13 +155,13 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
     }
     
     /** Hands the metrics window of this topic, 30 seconds where it names none, to the settings every topic resource has. */
-    private static AbstractTopicResource.Settings baseSettings(String name, Config settings) {
+    private static AbstractTopicResource.Settings baseSettings(Config settings) {
         int metricsWindowSeconds = settings.hasPath("metricsWindowSeconds")
             ? settings.getInt("metricsWindowSeconds")
             : 30;
         Config base = ConfigFactory.parseMap(Map.of("metrics-window-seconds", metricsWindowSeconds));
         return new AbstractTopicResource.Settings(
-            new ConfigReader("Topic resource '" + name + "'", base, AbstractTopicResource.Settings.KEYS));
+            ConfigReader.ofEntry(base, AbstractTopicResource.Settings.KEYS));
     }
 
     /**

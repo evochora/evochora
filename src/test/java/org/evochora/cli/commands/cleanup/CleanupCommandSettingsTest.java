@@ -36,11 +36,11 @@ class CleanupCommandSettingsTest {
         assertThat(settings.resources().getString("any-storage.className")).isEqualTo("a.Storage");
         assertThat(settings.definitions()).singleElement().satisfies(definition -> {
             assertThat(definition.name()).isEqualTo("any-storage");
-            assertThat(definition.className()).isEqualTo("a.Storage");
+            assertThat(definition.className().name()).isEqualTo("a.Storage");
             assertThat(definition.settings().getString("rootDirectory")).isEqualTo("/x");
         });
         assertThat(settings.storage().name()).isEqualTo("any-storage");
-        assertThat(settings.storage().className()).isEqualTo("a.Storage");
+        assertThat(settings.storage().className().name()).isEqualTo("a.Storage");
         assertThat(settings.dataDirectory()).isEqualTo("/data");
         assertThat(settings.database().getString("jdbcUrl")).isEqualTo("jdbc:h2:/data/db");
         assertThat(settings.database().getInt("maxPoolSize")).isEqualTo(3);
@@ -50,7 +50,7 @@ class CleanupCommandSettingsTest {
     void anEntryOfTheResourcesThatCannotBeReadIsNamedWithTheResource() {
         assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.settings")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ", resource 'any-storage': setting 'settings' is missing");
+            .hasMessage("Resource 'any-storage': setting 'settings' is missing");
     }
 
     @ParameterizedTest
@@ -66,7 +66,7 @@ class CleanupCommandSettingsTest {
         assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("storage-directory = x").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ": unknown setting 'storage-directory' (");
+            .hasMessageStartingWith(OWNER + ": unknown setting 'storage-directory'. Known settings: ");
     }
 
     @Test

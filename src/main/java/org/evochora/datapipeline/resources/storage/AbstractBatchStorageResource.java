@@ -170,12 +170,12 @@ abstract class AbstractBatchStorageResource extends AbstractResource
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, the folder levels break a rule of
-         *                                  {@link FolderLevels#FolderLevels(String, java.util.List)}, the
+         * @throws IllegalArgumentException if a setting is missing or of the wrong type, the folder
+         *                                  levels break a rule of {@link
+         *                                  FolderLevels#FolderLevels(String, java.util.List)}, the
          *                                  metrics window or the wait for an entry is below 1, or the
          *                                  codec or its level is not one a codec has; the message names
          *                                  the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
          */
         Settings(ConfigReader reader) {
             compression = CompressionCodecFactory.read(reader, COMPRESSION);
@@ -315,7 +315,7 @@ abstract class AbstractBatchStorageResource extends AbstractResource
                     name, codec.getName(), codec.getLevel());
             }
         } catch (org.evochora.datapipeline.utils.compression.CompressionException e) {
-            throw new IllegalStateException("Failed to initialize compression codec for storage '" + name + "'", e);
+            throw new IllegalStateException("Compression cannot be used: " + e.getMessage(), e);
         }
 
         this.folderStructure = settings.folderLevels;

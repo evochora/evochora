@@ -9,7 +9,6 @@ import java.util.Map;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigUtil;
 
 /**
@@ -38,20 +37,19 @@ record CommandLineSettings(Map<String, Entry> commands) {
      *
      * @param commandline the block {@code commandline}
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, an entry under
-     *                                  {@code commands} lacks a setting or holds one it does not
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, an entry
+     *                                  under {@code commands} lacks a setting or holds one it does not
      *                                  know or one of the wrong type, or {@code help-order} names a
      *                                  command that has no entry or one twice; the message names the
      *                                  setting, or the command and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
      */
     static CommandLineSettings fromConfig(Config commandline) {
-        ConfigReader reader = new ConfigReader(OWNER, commandline, KEYS);
+        ConfigReader reader = ConfigReader.named(OWNER, commandline, KEYS);
         Map<String, Entry> entries = new LinkedHashMap<>();
         for (ConfigReader.Entry entry : reader.entries(COMMANDS, CommandLineSettings::ownerOf, Entry.ENTRY_KEYS)) {
-            entries.put(entry.name(), Entry.read(entry.name(), entry.reader()));
+            entries.put(entry.name(), Entry.read(entry.reader()));
         }
-        List<String> order = helpOrder(reader.requiredStringList(HELP_ORDER), entries);
+        List<String> order = helpOrder(reader, entries);
         Map<String, Entry> commands = new LinkedHashMap<>();
         order.forEach(name -> commands.put(name, entries.get(name)));
         return new CommandLineSettings(Collections.unmodifiableMap(commands));
@@ -68,8 +66,14 @@ record CommandLineSettings(Map<String, Entry> commands) {
         return ConfigUtil.joinPath(COMMANDS, name, Entry.SETTINGS);
     }
 
-    /** The owner the messages of an entry name: the command by the name of its entry. */
-    private static String ownerOf(String name) {
+    /**
+     * Returns what the messages call a command, whether they are about its entry or about building
+     * it.
+     *
+     * @param name the name of the command, its key in {@code commands}
+     * @return the kind and the name of the entry
+     */
+    static String ownerOf(String name) {
         return "Command '" + name + "'";
     }
 
@@ -80,16 +84,15 @@ record CommandLineSettings(Map<String, Entry> commands) {
      * @throws IllegalArgumentException if {@code help-order} names a command that has no entry, or
      *                                  one twice
      */
-    private static List<String> helpOrder(List<String> helpOrder, Map<String, Entry> entries) {
+    private static List<String> helpOrder(ConfigReader reader, Map<String, Entry> entries) {
         List<String> order = new ArrayList<>();
-        for (String name : helpOrder) {
+        for (String name : reader.requiredStringList(HELP_ORDER)) {
             if (!entries.containsKey(name)) {
-                throw new IllegalArgumentException(OWNER + ": setting '" + HELP_ORDER + "' names '" + name
-                    + "', which has no entry under " + COMMANDS + ". Entries: "
+                throw reader.invalid(HELP_ORDER, "names '" + name + "', which has no entry under " + COMMANDS + ". Entries: "
                     + String.join(", ", entries.keySet().stream().sorted().toList()));
             }
             if (order.contains(name)) {
-                throw new IllegalArgumentException(OWNER + ": setting '" + HELP_ORDER + "' names '" + name + "' twice");
+                throw reader.invalid(HELP_ORDER, "names '" + name + "' twice");
             }
             order.add(name);
         }
@@ -104,7 +107,7 @@ record CommandLineSettings(Map<String, Entry> commands) {
      * @param className the fully qualified name of the class of the command
      * @param settings the settings of the command
      */
-    record Entry(String className, Config settings) {
+    record Entry(ConfigReader.ClassName className, Config settings) {
 
         private static final ConfigReader.Keys ENTRY_KEYS = new ConfigReader.Keys();
         private static final String CLASS_NAME = ENTRY_KEYS.add("className");
@@ -113,19 +116,14 @@ record CommandLineSettings(Map<String, Entry> commands) {
         /**
          * Reads one entry under {@code commands}.
          *
-         * @param name the name of the entry, which the messages name
          * @param entry the reader of the entry, which names the command in its messages
          * @return the entry as read
          * @throws IllegalArgumentException if {@code className} or {@code settings} is missing or
          *                                  has the wrong type; the message names the command and the
          *                                  setting
          */
-        private static Entry read(String name, ConfigReader entry) {
-            try {
-                return new Entry(entry.requiredString(CLASS_NAME), entry.freeBlock(SETTINGS));
-            } catch (ConfigException.WrongType e) {
-                throw new IllegalArgumentException(ownerOf(name) + ": " + e.getMessage(), e);
-            }
+        private static Entry read(ConfigReader entry) {
+            return new Entry(entry.requiredClassName(CLASS_NAME), entry.freeBlock(SETTINGS));
         }
     }
 }

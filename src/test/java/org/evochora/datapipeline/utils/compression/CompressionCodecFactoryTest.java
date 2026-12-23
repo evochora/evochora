@@ -24,7 +24,7 @@ class CompressionCodecFactoryTest {
         private static final String OWNER = "Storage 'any'";
 
         private static ICompressionCodec read(String settings) {
-            return CompressionCodecFactory.read(new ConfigReader(OWNER, ConfigFactory.parseString(settings)), "compression");
+            return CompressionCodecFactory.read(ConfigReader.namedWithoutKeyCheck(OWNER, ConfigFactory.parseString(settings)), "compression");
         }
 
         @Test
@@ -66,7 +66,7 @@ class CompressionCodecFactoryTest {
             Config complete = ConfigFactory.parseString("compression { enabled = true, codec = zstd, level = 3 }");
 
             assertThatThrownBy(() -> CompressionCodecFactory.read(
-                    new ConfigReader(OWNER, complete.withoutPath(setting)), "compression"))
+                    ConfigReader.namedWithoutKeyCheck(OWNER, complete.withoutPath(setting)), "compression"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(OWNER + ": setting '" + setting + "' is missing");
         }
@@ -75,22 +75,21 @@ class CompressionCodecFactoryTest {
         void anUnknownSettingIsNamed() {
             assertThatThrownBy(() -> read("compression { enabled = false, algorithm = zstd }"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageStartingWith(OWNER + ": unknown setting 'compression.algorithm' (");
+                .hasMessageStartingWith(OWNER + ": unknown setting 'compression.algorithm'. Known settings: ");
         }
 
         @Test
         void anUnknownCodecIsRejected() {
             assertThatThrownBy(() -> read("compression { enabled = true, codec = invalid-codec, level = 3 }"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Unknown compression codec: 'invalid-codec'")
-                .hasMessageContaining("Supported codecs: 'zstd', 'none'");
+                .hasMessage(OWNER + ": setting 'compression.codec' must be 'zstd' or 'none', but was 'invalid-codec'");
         }
 
         @Test
         void aLevelOutsideTheRangeOfTheCodecIsRejected() {
             assertThatThrownBy(() -> read("compression { enabled = true, codec = zstd, level = 99 }"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("99");
+                .hasMessage(OWNER + ": setting 'compression.level' must be at most 22, but was 99");
         }
     }
 

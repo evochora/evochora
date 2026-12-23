@@ -2,6 +2,7 @@ package org.evochora.cli.commands.node;
 
 
 import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 
 import com.typesafe.config.Config;
@@ -50,6 +51,10 @@ public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeComma
             targetRunId = runId != null
                 ? RunLookup.existing(storage, runId)
                 : RunLookup.newest(storage);
+        } catch (ResourceBuildException e) {
+            err().println((storageName == null ? owner() + ", setting '" + NodeCommandSettings.STORAGE + "': " : "--storage: ")
+                + e.getMessage());
+            return 1;
         } catch (Exception e) {
             err().println(e.getMessage());
             return 1;

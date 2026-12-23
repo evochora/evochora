@@ -3,6 +3,7 @@ package org.evochora.cli.commands.node;
 import java.util.Set;
 
 import org.evochora.cli.commands.AbstractSubcommand;
+import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 
 import com.typesafe.config.Config;
@@ -92,6 +93,10 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
             parentRunId = runId != null
                 ? RunLookup.existing(storage, runId)
                 : RunLookup.newest(storage);
+        } catch (ResourceBuildException e) {
+            err().println((storageName == null ? owner() + ", setting '" + NodeCommandSettings.STORAGE + "': " : "--storage: ")
+                + e.getMessage());
+            return 1;
         } catch (Exception e) {
             err().println(e.getMessage());
             return 1;

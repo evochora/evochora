@@ -90,7 +90,7 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
     public InMemoryIdempotencyTracker(String name, Config settings) {
         super(name);
 
-        ConfigReader reader = new ConfigReader("Idempotency tracker '" + name + "'", settings);
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
         this.maxKeys = reader.requiredInt("maxKeys", 1);
         int initialCapacity = reader.requiredInt("initialCapacity", 1);
 

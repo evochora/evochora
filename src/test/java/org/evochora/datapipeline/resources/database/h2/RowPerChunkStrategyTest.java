@@ -105,7 +105,7 @@ class RowPerChunkStrategyTest {
     void testConstructor_RequiresChunkDirectory() {
         assertThatThrownBy(() -> new RowPerChunkStrategy(configWithChunkDir().withoutPath("chunk-directory")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Environment strategy: setting 'chunk-directory' is missing");
+                .hasMessage("environment strategy: setting 'chunk-directory' is missing");
     }
 
     @Test

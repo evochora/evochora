@@ -32,12 +32,10 @@ class EstimateAssumptionsTest {
             }
             """);
 
-    private static final String OWNER = "Simulation engine 'simulation-engine'";
-
     @Test
     void readsEverySetting() {
         assertEquals(new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000),
-                EstimateAssumptions.fromConfig(OWNER, SETTINGS));
+                EstimateAssumptions.fromConfig(SETTINGS));
     }
 
     @ParameterizedTest
@@ -48,29 +46,29 @@ class EstimateAssumptionsTest {
             EstimateAssumptions.MAX_CELLS_PER_ORGANISM})
     void aMissingSettingIsNamed(String setting) {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> EstimateAssumptions.fromConfig(OWNER, SETTINGS.withoutPath(setting)));
-        assertEquals(OWNER + ": setting '" + setting + "' is missing", exception.getMessage());
+                () -> EstimateAssumptions.fromConfig(SETTINGS.withoutPath(setting)));
+        assertEquals("setting '" + setting + "' is missing", exception.getMessage());
     }
 
     @Test
     void aMissingBlockIsReportedByItsFirstSetting() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> EstimateAssumptions.fromConfig(OWNER, SETTINGS.withoutPath(EstimateAssumptions.BLOCK)));
-        assertEquals(OWNER + ": setting 'memory-estimate.organism-density-factor' is missing", exception.getMessage());
+                () -> EstimateAssumptions.fromConfig(SETTINGS.withoutPath(EstimateAssumptions.BLOCK)));
+        assertEquals("setting 'memory-estimate.organism-density-factor' is missing", exception.getMessage());
     }
 
     @Test
     void aBlockThatIsNotABlockIsReportedByItsFirstSetting() {
         Config settings = ConfigFactory.parseString("memory-estimate = 5");
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> EstimateAssumptions.fromConfig(OWNER, settings));
-        assertEquals(OWNER + ": setting 'memory-estimate.organism-density-factor' is missing", exception.getMessage());
+                () -> EstimateAssumptions.fromConfig(settings));
+        assertEquals("setting 'memory-estimate.organism-density-factor' is missing", exception.getMessage());
     }
 
     @Test
     void aValueReadOutOfRangeIsRejectedWithItsSetting() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> EstimateAssumptions.fromConfig(OWNER,
+                () -> EstimateAssumptions.fromConfig(
                         ConfigFactory.parseString("memory-estimate.cell-occupancy = 1.5").withFallback(SETTINGS)));
         assertEquals("memory-estimate.cell-occupancy must lie between 0 and 1, got 1.5", exception.getMessage());
     }

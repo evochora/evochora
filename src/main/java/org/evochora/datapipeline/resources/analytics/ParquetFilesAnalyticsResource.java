@@ -147,7 +147,7 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
      *                                  database
      */
     public ParquetFilesAnalyticsResource(String name, Config settings) {
-        this(name, settings, rootDirectorySetting(name, settings), folderLevelsSetting(name, settings));
+        this(name, settings, rootDirectorySetting(settings), folderLevelsSetting(settings));
     }
 
     private ParquetFilesAnalyticsResource(String name, Config settings, Path rootDirectory, FolderLevels folderLevels) {
@@ -164,12 +164,12 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
             name, rootDirectory, folderLevels);
     }
 
-    private static Path rootDirectorySetting(String name, Config settings) {
-        return Path.of(requiredString(name, settings, "rootDirectory")).toAbsolutePath().normalize();
+    private static Path rootDirectorySetting(Config settings) {
+        return Path.of(requiredString(settings, "rootDirectory")).toAbsolutePath().normalize();
     }
 
-    private static FolderLevels folderLevelsSetting(String name, Config settings) {
-        require(name, settings, FOLDER_LEVELS_SETTING);
+    private static FolderLevels folderLevelsSetting(Config settings) {
+        require(settings, FOLDER_LEVELS_SETTING);
         return new FolderLevels(FOLDER_LEVELS_SETTING, settings.getLongList(FOLDER_LEVELS_SETTING));
     }
 

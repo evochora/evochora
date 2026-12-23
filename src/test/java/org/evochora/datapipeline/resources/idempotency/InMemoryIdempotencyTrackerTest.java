@@ -224,7 +224,7 @@ public class InMemoryIdempotencyTrackerTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
             new InMemoryIdempotencyTracker<String>("index-idempotency", ConfigFactory.parseString("maxKeys = 10")));
 
-        assertEquals("Idempotency tracker 'index-idempotency': setting 'initialCapacity' is missing", e.getMessage());
+        assertEquals("setting 'initialCapacity' is missing", e.getMessage());
     }
 
     @Test
@@ -233,6 +233,6 @@ public class InMemoryIdempotencyTrackerTest {
             new InMemoryIdempotencyTracker<String>("index-idempotency",
                 ConfigFactory.parseString("maxKeys = 0, initialCapacity = 10")));
 
-        assertEquals("Idempotency tracker 'index-idempotency': setting 'maxKeys' must be at least 1, but was 0", e.getMessage());
+        assertEquals("setting 'maxKeys' must be at least 1, but was 0", e.getMessage());
     }
 }

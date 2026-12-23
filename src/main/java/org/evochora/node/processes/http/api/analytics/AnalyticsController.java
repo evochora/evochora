@@ -112,7 +112,7 @@ public class AnalyticsController implements IController {
     public AnalyticsController(ServiceRegistry registry, Config settings) {
         this.reader = registry.get(IAnalyticsDataReader.class);
         if (!settings.hasPath("analyticsManifestCacheTtlSeconds")) {
-            throw new IllegalArgumentException("'analyticsManifestCacheTtlSeconds' is required for the analytics controller");
+            throw new IllegalArgumentException("'analyticsManifestCacheTtlSeconds' is required");
         }
         this.cacheTtlMs = settings.getInt("analyticsManifestCacheTtlSeconds") * 1000L;
         this.placements = settings.hasPath("plugins")

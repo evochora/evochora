@@ -48,7 +48,7 @@ class H2ProcessSettingsTest {
 
     @Test
     void theConsoleReadsEverySetting() {
-        H2ConsoleSettings settings = H2ConsoleSettings.fromConfig("process 'h2-console'", CONSOLE);
+        H2ConsoleSettings settings = H2ConsoleSettings.fromConfig(CONSOLE);
 
         assertThat(settings).isEqualTo(new H2ConsoleSettings(8082, true, true, true,
             "jdbc:h2:/data/indexdb;MODE=PostgreSQL", "sa", "", true));
@@ -56,7 +56,7 @@ class H2ProcessSettingsTest {
 
     @Test
     void theTcpServerReadsEverySettingAndThePathOfTheDatabaseFile() {
-        H2TcpServerSettings settings = H2TcpServerSettings.fromConfig("process 'h2-tcp-server'", TCP_SERVER);
+        H2TcpServerSettings settings = H2TcpServerSettings.fromConfig(TCP_SERVER);
 
         assertThat(settings).isEqualTo(new H2TcpServerSettings(9092, true, "/data/indexdb", true));
     }
@@ -67,7 +67,7 @@ class H2ProcessSettingsTest {
     void theConsoleRequiresEverySetting(String setting) {
         assertThatThrownBy(() -> new H2ConsoleProcess("h2-console", Map.of(), CONSOLE.withoutPath(setting)))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("process 'h2-console': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @ParameterizedTest
@@ -76,7 +76,7 @@ class H2ProcessSettingsTest {
     void theTcpServerRequiresEverySetting(String setting) {
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), TCP_SERVER.withoutPath(setting)))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("process 'h2-tcp-server': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
     }
 
     @Test
@@ -86,17 +86,16 @@ class H2ProcessSettingsTest {
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), settings))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("process 'h2-tcp-server': setting 'database.jdbc-url' is no H2 URL: jdbc:postgresql://host/db");
+            .hasMessage("setting 'database.jdbc-url' is no H2 URL: jdbc:postgresql://host/db");
     }
 
     @Test
-    void aSettingOfTheWrongTypeEndsTheStartNamingTheProcessAndTheSetting() {
+    void aSettingOfTheWrongTypeEndsTheStartNamingTheSetting() {
         Config wrong = ConfigFactory.parseString("tcp-port = many").withFallback(TCP_SERVER);
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), wrong))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("process 'h2-tcp-server': ")
-            .hasMessageContaining("tcp-port");
+            .hasMessage("setting 'tcp-port' must be an integer, but was \"many\"");
     }
 
     /** Whether a process runs is said by the startup sequence of the node, not by a setting. */
@@ -106,10 +105,10 @@ class H2ProcessSettingsTest {
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), disabled.withFallback(TCP_SERVER)))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("process 'h2-tcp-server': unknown setting 'enabled'");
+            .hasMessageStartingWith("unknown setting 'enabled'");
         assertThatThrownBy(() -> new H2ConsoleProcess("h2-console", Map.of(), disabled.withFallback(CONSOLE)))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("process 'h2-console': unknown setting 'enabled'");
+            .hasMessageStartingWith("unknown setting 'enabled'");
     }
 
     @Test
@@ -118,6 +117,6 @@ class H2ProcessSettingsTest {
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), whole))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("process 'h2-tcp-server': unknown setting 'database.jdbcUrl'");
+            .hasMessageStartingWith("unknown setting 'database.jdbcUrl'");
     }
 }

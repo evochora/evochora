@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 
 import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
@@ -14,6 +13,7 @@ import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.IResourceInitializer;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -77,12 +77,11 @@ class RunLookupTest {
 
     @Test
     void aStorageThatCannotBeBuiltIsReportedByItsName() {
-        ResourceDefinition missingClass = new ResourceDefinition("tick-storage", "org.example.NoStorage",
-            ConfigFactory.empty(), Optional.empty());
+        ResourceDefinition missingClass = definition("org.example.NoStorage", ConfigFactory.empty(), "");
 
         assertThatThrownBy(() -> RunLookup.newest(missingClass))
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("resource 'tick-storage' cannot be built: class org.example.NoStorage is not found");
+            .hasMessage("Resource 'tick-storage': setting 'className' names 'org.example.NoStorage', which is not found");
     }
 
     /** An initializer that records that it ran, which a command runs before it builds the storage. */
@@ -116,14 +115,13 @@ class RunLookupTest {
     void aStorageWhoseInitializerFailsIsReportedByItsName() {
         assertThatThrownBy(() -> RunLookup.newest(storageWithInitializer(FailingInitializer.class)))
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("resource 'tick-storage': its initializer cannot be run: test-induced initializer failure");
+            .hasMessage("Resource 'tick-storage': initializer: test-induced initializer failure");
     }
 
     /** The definition of {@link #storage()} with an initializer of the given class. */
     private ResourceDefinition storageWithInitializer(final Class<? extends IResourceInitializer> initializer) {
-        ResourceDefinition storage = storage();
-        return new ResourceDefinition(storage.name(), storage.className(), storage.settings(),
-            Optional.of(new ResourceDefinition.Initializer(initializer.getName(), ConfigFactory.empty())));
+        return definition(FileSystemStorageResource.class.getName(), FileSystemStorageConfigs.settings(storageDir.toAbsolutePath()),
+            "init { className = \"" + initializer.getName() + "\", settings {} }");
     }
 
     /**
@@ -133,9 +131,16 @@ class RunLookupTest {
      * @return the definition a lookup builds the storage from
      */
     private ResourceDefinition storage() {
-        return new ResourceDefinition("tick-storage", FileSystemStorageResource.class.getName(),
-            FileSystemStorageConfigs.settings(storageDir.toAbsolutePath()),
-            Optional.empty());
+        return definition(FileSystemStorageResource.class.getName(),
+            FileSystemStorageConfigs.settings(storageDir.toAbsolutePath()), "");
+    }
+
+    /** The definition of the resource {@code tick-storage}, read from an entry as a command reads it. */
+    private static ResourceDefinition definition(final String className, final Config settings, final String initializer) {
+        final Config entry = ConfigFactory.parseString("className = \"" + className + "\"\n" + initializer)
+            .withValue("settings", settings.root());
+        return ResourceDefinition.readEntry(ConfigReader.ofEntryWithoutKeyCheck(entry.atPath("resources.tick-storage")),
+            "resources", "tick-storage").orElseThrow();
     }
 
     /**

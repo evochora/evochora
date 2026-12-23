@@ -45,8 +45,10 @@ import java.io.OutputStream;
  */
 public class ZstdCodec implements ICompressionCodec {
 
-    private static final int MIN_LEVEL = 1;
-    private static final int MAX_LEVEL = 22;
+    /** The lowest compression level Zstandard has. */
+    static final int MIN_LEVEL = 1;
+    /** The highest compression level Zstandard has. */
+    static final int MAX_LEVEL = 22;
     private static final int DEFAULT_LEVEL = 3;
 
     private final int level;

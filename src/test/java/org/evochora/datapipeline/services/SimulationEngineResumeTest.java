@@ -202,7 +202,7 @@ class SimulationEngineResumeTest {
         assertThat(announced.getValue().getFork().getFirstTick()).isEqualTo(1080);
         // The metadata carry the assumptions of the fork's memory estimate, not the parent's
         Config recorded = ConfigFactory.parseString(announced.getValue().getResolvedConfigJson());
-        assertThat(EstimateAssumptions.fromConfig("fork", recorded))
+        assertThat(EstimateAssumptions.fromConfig(recorded))
             .isEqualTo(new EstimateAssumptions(0.0002, 0.25, 0.3, 1.5, 4, 3, 0, 500, 1_000));
     }
 

@@ -33,7 +33,7 @@ class AnalyticsPluginEntryTest {
             """));
 
         assertThat(entries).singleElement().satisfies(entry -> {
-            assertThat(entry.className()).isEqualTo("org.example.Plugin");
+            assertThat(entry.className().name()).isEqualTo("org.example.Plugin");
             assertThat(entry.metricId()).isEqualTo("population");
             assertThat(entry.settings().getInt("analysis-interval")).isEqualTo(4);
             assertThat(entry.card())
@@ -71,7 +71,7 @@ class AnalyticsPluginEntryTest {
 
         assertThatThrownBy(() -> AnalyticsPluginEntry.readAll(List.of(entry)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Analytics plugin 0: setting '" + key + "' is missing");
+            .hasMessage("analytics plugin 0: setting '" + key + "' is missing");
     }
 
     @Test
@@ -81,7 +81,7 @@ class AnalyticsPluginEntryTest {
              { className = "org.example.Plugin", metricId = "vital_stats", metric-id = "vital_stats", settings { } }]
             """)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Analytics plugin 1: unknown setting 'metricId'")
+            .hasMessageStartingWith("analytics plugin 1: unknown setting 'metricId'")
             .hasMessageEndingWith("Known settings: card, className, metric-id, settings");
     }
 
@@ -93,7 +93,7 @@ class AnalyticsPluginEntryTest {
              { className = "C", metric-id = "vital_stats", settings { } }]
             """)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Analytics plugins 0 (A) and 2 (C) share the metric id 'vital_stats'; every metric id is"
-                + " unique in the list");
+            .hasMessage("analytics plugin 2: setting 'metric-id' is 'vital_stats', which analytics plugin 0 (A) has "
+                + "as well; every metric id is unique in the list");
     }
 }

@@ -364,8 +364,7 @@ class AbstractBatchIndexerTest {
     void constructorRejectsNonPositiveInsertBatchSize() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
             () -> createStreamingIndexer("test-run-c01", 0, 100));
-        assertTrue(ex.getMessage().contains("insertBatchSize"), ex.getMessage());
-        assertTrue(ex.getMessage().contains("test-streaming-indexer"), ex.getMessage());
+        assertEquals("'insertBatchSize' must be positive, but was 0", ex.getMessage());
     }
 
     @Test
@@ -377,7 +376,7 @@ class AbstractBatchIndexerTest {
                 metadataMaxPollDurationMs = 5000
                 flushTimeoutMs = 5000
                 """)));
-        assertEquals("Indexer 'test-streaming-indexer': setting 'insertBatchSize' is missing", ex.getMessage());
+        assertEquals("setting 'insertBatchSize' is missing", ex.getMessage());
     }
 
     @Test
@@ -389,7 +388,7 @@ class AbstractBatchIndexerTest {
                 metadataMaxPollDurationMs = 5000
                 insertBatchSize = 3
                 """)));
-        assertEquals("Indexer 'test-streaming-indexer': setting 'flushTimeoutMs' is missing", ex.getMessage());
+        assertEquals("setting 'flushTimeoutMs' is missing", ex.getMessage());
     }
 
     @Test
@@ -1078,7 +1077,7 @@ class AbstractBatchIndexerTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
             () -> new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false));
 
-        assertEquals("'maxRetries' is required for indexer 'test-streaming-indexer' because a dead letter queue is bound to it",
+        assertEquals("'maxRetries' is required because a dead letter queue is bound to the service",
             e.getMessage());
     }
 

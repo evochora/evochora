@@ -133,25 +133,25 @@ class CommandLoaderTest {
     void anUnknownClassIsAFault() {
         assertThatThrownBy(() -> load(commandline("broken { className = \"org.evochora.NoSuchCommand\", settings {} }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'broken' (org.evochora.NoSuchCommand) cannot be loaded: the class is not found");
+            .hasMessage("Command 'broken': setting 'className' names 'org.evochora.NoSuchCommand', which is not found");
     }
 
     @Test
     void aClassThatIsNoCommandIsAFault() {
         assertThatThrownBy(() -> load(commandline("text { className = \"java.lang.String\", settings {} }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'text' (java.lang.String) is no command: the class does not implement "
+            .hasMessage("Command 'text': setting 'className' names 'java.lang.String', which does not implement "
                 + ICommand.class.getName());
     }
 
     @Test
-    void aClassWithoutTheConstructorIsAFault() {
+    void aClassWithoutTheConstructorIsADefectOfTheClassAndNoFaultOfTheEntry() {
         String className = WithoutContextConstructor.class.getName();
 
         assertThatThrownBy(() -> load(commandline("lacking { className = \"" + className + "\", settings {} }", "[]")))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'lacking' (" + className + ") cannot be built: the class has no public constructor"
-                + " that takes an " + ICommandContext.class.getName());
+            .isExactlyInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(className)
+            .hasCauseInstanceOf(NoSuchMethodException.class);
     }
 
     @Test
@@ -160,7 +160,7 @@ class CommandLoaderTest {
                 "probe { className = \"" + ProbeCommand.class.getName() + "\", settings { greeting = hi }, description = x }",
                 "[]")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Command 'probe': unknown setting 'description' (");
+            .hasMessageStartingWith("Command 'probe': unknown setting 'description'. Known settings: ");
     }
 
     @Test
@@ -175,7 +175,7 @@ class CommandLoaderTest {
         assertThatThrownBy(() -> load(commandline(
                 "probe { className = \"" + ProbeCommand.class.getName() + "\", settings { salutation = hi } }", "[]")))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessageStartingWith("Command 'probe': unknown setting 'salutation' (");
+            .hasMessageStartingWith("Command 'probe': unknown setting 'salutation'. Known settings: ");
     }
 
     @Test

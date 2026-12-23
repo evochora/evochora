@@ -94,7 +94,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
     public InMemoryRetryTracker(String name, Config settings) {
         super(name);
 
-        ConfigReader reader = new ConfigReader("Retry tracker '" + name + "'", settings);
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
         this.maxKeys = reader.requiredInt("maxKeys", 1);
         int initialCapacity = reader.requiredInt("initialCapacity", 1);
         

@@ -57,6 +57,16 @@ public abstract class AbstractSubcommand<C extends AbstractCommand<O>, O> implem
     }
 
     /**
+     * Returns what the messages call the command the subcommand belongs to: {@code Command '<name of
+     * the entry>'}.
+     *
+     * @return the kind and the name of the entry of the command
+     */
+    protected final String owner() {
+        return command.owner();
+    }
+
+    /**
      * Reads the settings of the command the subcommand belongs to again, from the configuration
      * with the given overrides laid over it.
      *

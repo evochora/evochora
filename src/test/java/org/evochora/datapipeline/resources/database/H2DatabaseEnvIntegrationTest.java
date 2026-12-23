@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
+import org.evochora.datapipeline.resources.database.h2.IH2EnvStorageStrategy;
 import org.evochora.datapipeline.CellStateTestHelper;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -17,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -44,14 +45,18 @@ class H2DatabaseEnvIntegrationTest {
     }
     
     @ParameterizedTest
-    @ValueSource(strings = {"h2EnvironmentStrategy", "h2EnvironmentStrategy.settings", "h2OrganismStrategy",
-        "h2OrganismStrategy.settings"})
-    void testStrategyLoading_MissingBlockIsNamed(String block) {
-        Config config = inMemory().withFallback(H2StrategyConfigs.strategiesWithoutChunks().withoutPath(block));
+    @CsvSource({"h2EnvironmentStrategy, h2EnvironmentStrategy.className",
+        "h2EnvironmentStrategy.className, h2EnvironmentStrategy.className",
+        "h2EnvironmentStrategy.settings, h2EnvironmentStrategy.settings",
+        "h2OrganismStrategy, h2OrganismStrategy.className",
+        "h2OrganismStrategy.className, h2OrganismStrategy.className",
+        "h2OrganismStrategy.settings, h2OrganismStrategy.settings"})
+    void testStrategyLoading_WhatIsMissingIsNamed(String removed, String named) {
+        Config config = inMemory().withFallback(H2StrategyConfigs.strategiesWithoutChunks().withoutPath(removed));
 
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Database 'test-db': setting '" + block + "' is missing");
+            .hasMessage("setting '" + named + "' is missing");
     }
 
     @Test
@@ -61,7 +66,7 @@ class H2DatabaseEnvIntegrationTest {
 
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Environment strategy: setting 'chunk-directory' is missing");
+            .hasMessage("environment strategy: setting 'chunk-directory' is missing");
     }
 
     @Test
@@ -71,7 +76,7 @@ class H2DatabaseEnvIntegrationTest {
 
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Organism strategy: setting 'compression.enabled' is missing");
+            .hasMessage("organism strategy: setting 'compression.enabled' is missing");
     }
 
     private static Config inMemory() {
@@ -132,8 +137,7 @@ class H2DatabaseEnvIntegrationTest {
         // When/Then: Should throw IllegalArgumentException with clear message
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Storage strategy class not found")
-            .hasMessageContaining("NonExistentStrategy");
+            .hasMessage("setting 'h2EnvironmentStrategy.className' names 'org.evochora.NonExistentStrategy', which is not found");
     }
     
     @Test
@@ -147,22 +151,22 @@ class H2DatabaseEnvIntegrationTest {
         // When/Then: Should throw IllegalArgumentException
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Storage strategy must have public constructor(Config)")
-            .hasMessageContaining("String");
+            .hasMessage("setting 'h2EnvironmentStrategy.className' names 'java.lang.String', which does not implement "
+                + IH2EnvStorageStrategy.class.getName());
     }
     
     @Test
     void testStrategyLoading_NoValidConstructor() {
-        // Given: H2Database with class that has no Config constructor
-        // (This would require a custom test class, but we test the error path)
+        // Given: H2Database with a strategy that has no Config constructor, as the interface itself has none
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-no-constructor"
-            h2EnvironmentStrategy.className = "org.evochora.datapipeline.resources.database.H2DatabaseEnvIntegrationTest"
+            h2EnvironmentStrategy.className = "org.evochora.datapipeline.resources.database.h2.IH2EnvStorageStrategy"
             """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
         // When/Then: Should throw IllegalArgumentException
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("constructor");
+            .hasMessage("environment strategy: class must have public constructor(Config): "
+                + IH2EnvStorageStrategy.class.getName());
     }
 }

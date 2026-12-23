@@ -199,18 +199,18 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     protected AbstractAnalyticsResource(String name, Config settings, String database) {
         super(name);
         this.settings = Objects.requireNonNull(settings, "Resource settings cannot be null");
-        this.memoryLimitBytes = memoryLimit(name, settings);
-        int threads = positive(name, settings, "threads");
-        int maxConcurrentReads = positive(name, settings, "maxConcurrentReads");
-        int windowSeconds = positive(name, settings, "metricsWindowSeconds");
-        this.maxRetries = notNegative(name, settings, "maxRetries");
-        this.retryBackoffMs = notNegative(name, settings, "retryBackoffMs");
+        this.memoryLimitBytes = memoryLimit(settings);
+        int threads = positive(settings, "threads");
+        int maxConcurrentReads = positive(settings, "maxConcurrentReads");
+        int windowSeconds = positive(settings, "metricsWindowSeconds");
+        this.maxRetries = notNegative(settings, "maxRetries");
+        this.retryBackoffMs = notNegative(settings, "retryBackoffMs");
         if (retryBackoffMs > MAX_RETRY_BACKOFF_MS) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': retryBackoffMs must not exceed "
+            throw new IllegalArgumentException("retryBackoffMs must not exceed "
                 + MAX_RETRY_BACKOFF_MS + ", the longest pause between two attempts, got " + retryBackoffMs);
         }
         this.readPermits = new Semaphore(maxConcurrentReads, true);
-        this.tempDirectory = Path.of(requiredString(name, settings, "tempDirectory")).toAbsolutePath().normalize();
+        this.tempDirectory = Path.of(requiredString(settings, "tempDirectory")).toAbsolutePath().normalize();
         createDirectory(tempDirectory, "tempDirectory");
 
         this.database = database;
@@ -233,16 +233,15 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /**
      * Returns a setting that has to be given.
      *
-     * @param name    The name of the resource, for the message
      * @param settings The settings of the resource
      * @param key     The name of the setting
      * @return Its value
      * @throws IllegalArgumentException if the setting is missing or blank
      */
-    protected static String requiredString(String name, Config settings, String key) {
-        require(name, settings, key);
+    protected static String requiredString(Config settings, String key) {
+        require(settings, key);
         if (settings.getString(key).isBlank()) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': setting '" + key + "' is empty");
+            throw new IllegalArgumentException("setting '" + key + "' is empty");
         }
         return settings.getString(key);
     }
@@ -250,46 +249,45 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /**
      * Refuses a configuration that does not give a setting.
      *
-     * @param name    The name of the resource, for the message
      * @param settings The settings of the resource
      * @param key     The name of the setting
      * @throws IllegalArgumentException if the setting is missing
      */
-    protected static void require(String name, Config settings, String key) {
+    protected static void require(Config settings, String key) {
         if (!settings.hasPath(key)) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': setting '" + key + "' is required");
+            throw new IllegalArgumentException("setting '" + key + "' is required");
         }
     }
 
-    private static int notNegative(String name, Config settings, String key) {
-        require(name, settings, key);
+    private static int notNegative(Config settings, String key) {
+        require(settings, key);
         int value = settings.getInt(key);
         if (value < 0) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': " + key + " must not be negative, got " + value);
+            throw new IllegalArgumentException(key + " must not be negative, got " + value);
         }
         return value;
     }
 
-    private static int positive(String name, Config settings, String key) {
-        require(name, settings, key);
+    private static int positive(Config settings, String key) {
+        require(settings, key);
         int value = settings.getInt(key);
         if (value < 1) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': " + key + " must be at least 1, got " + value);
+            throw new IllegalArgumentException(key + " must be at least 1, got " + value);
         }
         return value;
     }
 
-    private static long memoryLimit(String name, Config settings) {
+    private static long memoryLimit(Config settings) {
         long bytes;
         try {
-            require(name, settings, "memoryLimit");
+            require(settings, "memoryLimit");
             bytes = settings.getBytes("memoryLimit");
         } catch (ConfigException.BadValue | ConfigException.WrongType e) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': memoryLimit must be a size such as "
+            throw new IllegalArgumentException("memoryLimit must be a size such as "
                 + "256MB: " + e.getMessage(), e);
         }
         if (bytes < 1) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': memoryLimit must be greater than zero");
+            throw new IllegalArgumentException("memoryLimit must be greater than zero");
         }
         return bytes;
     }

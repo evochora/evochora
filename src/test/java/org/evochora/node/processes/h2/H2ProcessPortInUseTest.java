@@ -43,7 +43,7 @@ class H2ProcessPortInUseTest {
 
             assertThatThrownBy(process::start)
                 .isInstanceOf(ProcessStartException.class)
-                .satisfies(e -> assertThat(e).hasMessage("process 'h2-tcp-server': cannot open port " + port + ": "
+                .satisfies(e -> assertThat(e).hasMessage("cannot open port " + port + ": "
                     + CauseChain.find(e, BindException.class).getMessage()));
         }
     }
@@ -58,7 +58,7 @@ class H2ProcessPortInUseTest {
 
             assertThatThrownBy(process::start)
                 .isInstanceOf(ProcessStartException.class)
-                .satisfies(e -> assertThat(e).hasMessage("process 'h2-console': cannot open port " + port + ": "
+                .satisfies(e -> assertThat(e).hasMessage("cannot open port " + port + ": "
                     + CauseChain.find(e, BindException.class).getMessage()));
         }
     }

@@ -35,20 +35,17 @@ record H2TcpServerSettings(int tcpPort, boolean tcpAllowOthers, String databaseP
     /**
      * Reads the settings of the server.
      *
-     * @param owner the owner the messages name, the process by its entry
      * @param settings the {@code settings} block of the process
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing or unknown, or {@code database.jdbc-url}
-     *                                  is no H2 URL; the message names the owner and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, or {@code
+     *                                  database.jdbc-url} is no H2 URL; the message names the setting
      */
-    static H2TcpServerSettings fromConfig(String owner, Config settings) {
-        ConfigReader reader = new ConfigReader(owner, settings, KEYS);
+    static H2TcpServerSettings fromConfig(Config settings) {
+        ConfigReader reader = ConfigReader.ofEntry(settings, KEYS);
         ConfigReader database = reader.block(DATABASE, DATABASE_KEYS);
         String jdbcUrl = database.requiredString(JDBC_URL);
         if (!jdbcUrl.startsWith(H2_PREFIX)) {
-            throw new IllegalArgumentException(owner + ": setting '" + DATABASE + "." + JDBC_URL
-                + "' is no H2 URL: " + jdbcUrl);
+            throw database.invalid(JDBC_URL, "is no H2 URL: " + jdbcUrl);
         }
         String path = jdbcUrl.substring(H2_PREFIX.length());
         int parameters = path.indexOf(';');

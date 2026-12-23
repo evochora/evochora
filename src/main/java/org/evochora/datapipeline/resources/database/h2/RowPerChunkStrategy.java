@@ -112,9 +112,8 @@ public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
          * Reads the settings from the block of the strategy.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
-         *                                  names the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
+         *                                  range; the message names the setting
          */
         Settings(ConfigReader reader) {
             chunkDirectory = Path.of(reader.requiredString(CHUNK_DIRECTORY));
@@ -182,11 +181,11 @@ public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
      * Subsequent writes and reads use this persisted value.
      *
      * @param config the strategy's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown, of the wrong type or out of
+     *                                  its range
      */
     public RowPerChunkStrategy(Config config) {
-        this(new Settings(new ConfigReader("Environment strategy", config, Settings.KEYS)));
+        this(new Settings(ConfigReader.named("environment strategy", config, Settings.KEYS)));
     }
 
     private RowPerChunkStrategy(Settings settings) {

@@ -119,16 +119,14 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         this.components = createComponents();
 
         // Initialize streaming processing
-        ConfigReader reader = new ConfigReader("Indexer '" + name + "'", settings);
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
         this.streamingInsertBatchSize = reader.requiredInt("insertBatchSize");
         this.streamingFlushTimeoutMs = reader.requiredLong("flushTimeoutMs");
         if (streamingInsertBatchSize <= 0) {
-            throw new IllegalArgumentException(String.format(
-                "'insertBatchSize' must be positive for indexer '%s', but was %d", name, streamingInsertBatchSize));
+            throw new IllegalArgumentException("'insertBatchSize' must be positive, but was " + streamingInsertBatchSize);
         }
         if (streamingFlushTimeoutMs <= 0) {
-            throw new IllegalArgumentException(String.format(
-                "'flushTimeoutMs' must be positive for indexer '%s', but was %d", name, streamingFlushTimeoutMs));
+            throw new IllegalArgumentException("'flushTimeoutMs' must be positive, but was " + streamingFlushTimeoutMs);
         }
         this.streamingTracker = new StreamingAckTracker<>();
     }
@@ -325,13 +323,11 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      */
     private int requiredMaxRetries() {
         if (!settings.hasPath("maxRetries")) {
-            throw new IllegalArgumentException(String.format(
-                "'maxRetries' is required for indexer '%s' because a dead letter queue is bound to it", serviceName));
+            throw new IllegalArgumentException("'maxRetries' is required because a dead letter queue is bound to the service");
         }
         int maxRetries = settings.getInt("maxRetries");
         if (maxRetries < 0) {
-            throw new IllegalArgumentException(String.format(
-                "'maxRetries' of indexer '%s' cannot be negative, but was %d", serviceName, maxRetries));
+            throw new IllegalArgumentException("'maxRetries' cannot be negative, but was " + maxRetries);
         }
         return maxRetries;
     }

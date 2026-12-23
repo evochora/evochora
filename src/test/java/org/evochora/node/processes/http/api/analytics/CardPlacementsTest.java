@@ -138,8 +138,8 @@ class CardPlacementsTest {
 
         assertThatThrownBy(() -> new CardPlacements(twice.getConfigList("plugins")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Analytics plugins 0 (A) and 1 (B) share the metric id 'vital_stats'; every metric id is unique"
-                + " in the list");
+            .hasMessage("analytics plugin 1: setting 'metric-id' is 'vital_stats', which analytics plugin 0 (A) has "
+                + "as well; every metric id is unique in the list");
     }
 
     @Test
@@ -170,7 +170,7 @@ class CardPlacementsTest {
 
         assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Card of metric 'vital_stats': setting '" + setting + "' is missing");
+            .hasMessage("card of metric 'vital_stats': setting '" + setting + "' is missing");
     }
 
     @Test
@@ -184,7 +184,7 @@ class CardPlacementsTest {
 
         assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Card of metric 'vital_stats': unknown setting 'fullWidth'");
+            .hasMessageStartingWith("card of metric 'vital_stats': unknown setting 'fullWidth'");
     }
 
     @Test

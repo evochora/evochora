@@ -46,13 +46,33 @@ class VideoConfigurationTest {
         CommandRun run = CommandRun.of(command(), "exact");
 
         assertThat(run.exitCode()).isEqualTo(1);
-        assertThat(run.err()).contains("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
+        assertThat(run.err()).contains("Command 'video', setting 'storage': "
+            + "Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
+    }
+
+    @Test
+    void aStorageWithoutTheInterfaceIsReportedWithWhereItsNameComesFrom() throws Exception {
+        CommandRun ofTheSetting = CommandRun.of(command("any-queue"), "exact");
+
+        assertThat(ofTheSetting.exitCode()).isEqualTo(1);
+        assertThat(ofTheSetting.err()).contains(
+            "Command 'video', setting 'storage': Resource 'any-queue': does not implement IBatchStorageRead");
+
+        CommandRun ofTheCall = CommandRun.of(command(), "exact", "--storage", "any-queue");
+
+        assertThat(ofTheCall.exitCode()).isEqualTo(1);
+        assertThat(ofTheCall.err()).contains("--storage: Resource 'any-queue': does not implement IBatchStorageRead");
     }
 
     private RenderVideoCommand command() throws IOException {
+        return command("unbuildable-storage");
+    }
+
+    private RenderVideoCommand command(String storage) throws IOException {
         String storageSettings = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
         return new RenderVideoCommand(TestCommandContext.withSettings("video", """
             resources {
+              any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
               unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
               video-test-storage {
@@ -60,7 +80,7 @@ class VideoConfigurationTest {
                 settings = %s
               }
             }
-            storage = "unbuildable-storage"
-            """.formatted(storageSettings)));
+            storage = "%s"
+            """.formatted(storageSettings, storage)));
     }
 }

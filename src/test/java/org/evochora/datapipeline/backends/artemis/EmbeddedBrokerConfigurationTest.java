@@ -37,7 +37,7 @@ class EmbeddedBrokerConfigurationTest {
 
     private static Configuration configurationWith(String overrides) throws Exception {
         return EmbeddedBrokerConfiguration.of(
-            EmbeddedBrokerSettings.fromConfig("Test broker", ConfigFactory.parseString(overrides).withFallback(SETTINGS)));
+            EmbeddedBrokerSettings.fromConfig(ConfigFactory.parseString(overrides).withFallback(SETTINGS)));
     }
 
     @Test

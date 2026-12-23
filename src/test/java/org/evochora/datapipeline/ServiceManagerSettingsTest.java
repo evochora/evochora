@@ -26,7 +26,7 @@ class ServiceManagerSettingsTest {
     private static final Config COMPLETE = ConfigFactory.parseString("""
         startup {
             auto-start = true
-            sequence = ["consumer", "producer"]
+            sequence = ["any-service-name"]
             excluded-resources = []
         }
         resources {
@@ -50,23 +50,23 @@ class ServiceManagerSettingsTest {
         ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(COMPLETE);
 
         assertThat(settings.autoStart()).isTrue();
-        assertThat(settings.startupSequence()).containsExactly("consumer", "producer");
+        assertThat(settings.startupSequence()).containsExactly("any-service-name");
         assertThat(settings.excludedResources()).isEmpty();
 
         assertThat(settings.resources()).hasSize(1);
         ResourceDefinition resource = settings.resources().get(0);
         assertThat(resource.name()).isEqualTo("any-resource-name");
-        assertThat(resource.className()).isEqualTo("a.Resource");
+        assertThat(resource.className().name()).isEqualTo("a.Resource");
         assertThat(resource.settings().getInt("size")).isEqualTo(3);
         assertThat(resource.initializer()).hasValueSatisfying(initializer -> {
-            assertThat(initializer.className()).isEqualTo("an.Initializer");
+            assertThat(initializer.className().name()).isEqualTo("an.Initializer");
             assertThat(initializer.settings().getString("directory")).isEqualTo("any");
         });
 
         assertThat(settings.services()).hasSize(1);
         ServiceManagerSettings.ServiceEntry service = settings.services().get(0);
         assertThat(service.name()).isEqualTo("any-service-name");
-        assertThat(service.className()).isEqualTo("a.Service");
+        assertThat(service.className().name()).isEqualTo("a.Service");
         assertThat(service.settings().getInt("interval")).isEqualTo(5);
         assertThat(service.bindings()).as("a binding set to null is not bound")
             .isEqualTo(Map.of("input", "queue-in:any-resource-name"));
@@ -89,6 +89,7 @@ class ServiceManagerSettingsTest {
     @Test
     void anEntrySetToNullIsNotThere() {
         ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(ConfigFactory.parseString("""
+            startup.sequence = []
             resources.any-resource-name = null
             services.any-service-name = null
             """).withFallback(COMPLETE));
@@ -119,7 +120,7 @@ class ServiceManagerSettingsTest {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
                 ConfigFactory.parseString("autoStart = true").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Pipeline: unknown setting 'autoStart' (");
+            .hasMessageStartingWith("Pipeline: unknown setting 'autoStart'. Known settings: ");
     }
 
     @Test
@@ -127,7 +128,7 @@ class ServiceManagerSettingsTest {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
                 ConfigFactory.parseString("startup.startupSequence = []").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Pipeline: unknown setting 'startup.startupSequence' (");
+            .hasMessageStartingWith("Pipeline: unknown setting 'startup.startupSequence'. Known settings: ");
     }
 
     @Test
@@ -156,6 +157,14 @@ class ServiceManagerSettingsTest {
     }
 
     @Test
+    void aNameOfTheSequenceThatIsNoServiceIsNamed() {
+        assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
+                "startup.sequence = [any-service-name, missing]").withFallback(COMPLETE)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Pipeline: setting 'startup.sequence' names 'missing', which is no entry of 'services'");
+    }
+
+    @Test
     void aServiceTheSequenceNamesTwiceIsNamed() {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
                 "startup.sequence = [consumer, producer, consumer]").withFallback(COMPLETE)))
@@ -169,7 +178,7 @@ class ServiceManagerSettingsTest {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
                 COMPLETE.withoutPath("resources.any-resource-name." + setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Pipeline, resource 'any-resource-name': setting '" + setting + "' is missing");
+            .hasMessage("Resource 'any-resource-name': setting '" + setting + "' is missing");
     }
 
     @ParameterizedTest
@@ -178,7 +187,7 @@ class ServiceManagerSettingsTest {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
                 "resources.any-resource-name." + setting + " = 1").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Pipeline, resource 'any-resource-name': unknown setting '" + setting + "' (");
+            .hasMessageStartingWith("Resource 'any-resource-name': unknown setting '" + setting + "'. Known settings: ");
     }
 
     @ParameterizedTest
@@ -187,7 +196,7 @@ class ServiceManagerSettingsTest {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
                 COMPLETE.withoutPath("services.any-service-name." + setting)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Pipeline, service 'any-service-name': setting '" + setting + "' is missing");
+            .hasMessage("Service 'any-service-name': setting '" + setting + "' is missing");
     }
 
     @Test
@@ -195,6 +204,6 @@ class ServiceManagerSettingsTest {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(ConfigFactory.parseString(
                 "services.any-service-name.init = {}").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Pipeline, service 'any-service-name': unknown setting 'init' (");
+            .hasMessageStartingWith("Service 'any-service-name': unknown setting 'init'. Known settings: ");
     }
 }

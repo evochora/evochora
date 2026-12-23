@@ -364,7 +364,7 @@ class SimulationEngineTest {
             Config config = createValidConfig().withoutPath(key);
             IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                     () -> new SimulationEngine("test-engine", config, resources));
-            assertEquals("Simulation engine 'test-engine': setting '" + key + "' is missing", exception.getMessage());
+            assertEquals("setting '" + key + "' is missing", exception.getMessage());
         }
     }
 

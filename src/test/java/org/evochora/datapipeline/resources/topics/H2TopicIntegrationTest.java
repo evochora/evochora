@@ -85,8 +85,7 @@ class H2TopicIntegrationTest {
 
         assertThatThrownBy(() -> new H2TopicResource<>("test-topic", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("pollIntervalMs")
-            .hasMessageContaining("test-topic");
+            .hasMessage("'pollIntervalMs' must be positive, but was 0");
     }
 
     @Test

@@ -83,7 +83,7 @@ class BrokerConnectionsTest {
             }
             max-disk-usage = -1
             """.formatted(SERVER_ID, port, dataDirectory.toString().replace("\\", "/")));
-        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
+        EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(brokerConfig));
         brokerUrl = "tcp://127.0.0.1:" + port + "?retryInterval=20";
     }
 
@@ -103,7 +103,7 @@ class BrokerConnectionsTest {
                 + ", data-directory = \"" + dataDirectory.toString().replace("\\", "/") + "\"")
                 .withFallback(brokerConfig);
 
-            assertThatThrownBy(() -> EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", onATakenPort)))
+            assertThatThrownBy(() -> EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(onATakenPort)))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Failed to start Embedded Artemis Broker (server-id=8)");
             assertThat(EmbeddedBrokerRegistry.isBrokerStarted(8)).isFalse();
@@ -232,7 +232,7 @@ class BrokerConnectionsTest {
             // No connection can be opened while the broker is away
             assertThatThrownBy(() -> connections.open(disturbance)).isInstanceOf(JMSException.class);
 
-            EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings("Test broker", brokerConfig));
+            EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(brokerConfig));
 
             Connection renewed = connections.open(disturbance);
             Session renewedSession = renewed.createSession(false, Session.AUTO_ACKNOWLEDGE);

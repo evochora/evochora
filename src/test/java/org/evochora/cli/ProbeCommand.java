@@ -29,7 +29,7 @@ public class ProbeCommand extends AbstractCommand<String> {
      * @param context the context of the command
      */
     public ProbeCommand(ICommandContext context) {
-        super(context, (owner, settings) -> new ConfigReader(owner, settings, KEYS).requiredString(GREETING));
+        super(context, (owner, settings) -> ConfigReader.named(owner, settings, KEYS).requiredString(GREETING));
     }
 
     @Override

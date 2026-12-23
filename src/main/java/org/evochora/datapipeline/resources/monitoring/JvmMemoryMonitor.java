@@ -103,7 +103,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
     public JvmMemoryMonitor(String name, Config settings) {
         super(name);
 
-        JvmMemoryMonitorSettings monitorSettings = JvmMemoryMonitorSettings.fromConfig(name, settings);
+        JvmMemoryMonitorSettings monitorSettings = JvmMemoryMonitorSettings.fromConfig(settings);
         this.windowSeconds = monitorSettings.windowSeconds();
         this.sampleIntervalSeconds = monitorSettings.sampleIntervalSeconds();
         this.runtime = Runtime.getRuntime();

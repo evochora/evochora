@@ -54,11 +54,11 @@ class CompileCommandSettingsTest {
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("environment.size = 3").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ": unknown setting 'environment.size' (");
+            .hasMessageStartingWith(OWNER + ": unknown setting 'environment.size'. Known settings: ");
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("resources {}").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ": unknown setting 'resources' (");
+            .hasMessageStartingWith(OWNER + ": unknown setting 'resources'. Known settings: ");
     }
 
     @ParameterizedTest
@@ -75,6 +75,6 @@ class CompileCommandSettingsTest {
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("environment.topology = ring").withFallback(COMPLETE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage(OWNER + ": setting 'environment.topology': 'ring' is no topology; torus or bound");
+            .hasMessage(OWNER + ": setting 'environment.topology' cannot be used: 'ring' is no topology; torus or bound");
     }
 }

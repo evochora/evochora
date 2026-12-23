@@ -119,7 +119,7 @@ public class H2Database extends AbstractDatabaseResource
             ? settings.getLong("readerConnectionWarningThresholdMs")
             : 30_000L;
 
-        ConfigReader reader = new ConfigReader("Database '" + name + "'", settings);
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
         this.orgStorageStrategy = loadOrganismStorageStrategy(reader);
         this.envStorageStrategy = loadEnvironmentStorageStrategy(reader);
 
@@ -164,11 +164,11 @@ public class H2Database extends AbstractDatabaseResource
      * @return Loaded strategy instance
      */
     private IH2EnvStorageStrategy loadEnvironmentStorageStrategy(ConfigReader reader) {
-        String strategyClassName = reader.freeBlock("h2EnvironmentStrategy").getString("className");
+        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2EnvironmentStrategy.className");
         Config strategySettings = reader.freeBlock("h2EnvironmentStrategy.settings");
 
         IH2EnvStorageStrategy strategy = createStorageStrategy(strategyClassName, strategySettings);
-        log.debug("Loaded environment storage strategy: {}", strategyClassName);
+        log.debug("Loaded environment storage strategy: {}", strategyClassName.name());
         return strategy;
     }
 
@@ -193,11 +193,11 @@ public class H2Database extends AbstractDatabaseResource
      * @return Loaded strategy instance
      */
     private IH2OrgStorageStrategy loadOrganismStorageStrategy(ConfigReader reader) {
-        String strategyClassName = reader.freeBlock("h2OrganismStrategy").getString("className");
+        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2OrganismStrategy.className");
         Config strategySettings = reader.freeBlock("h2OrganismStrategy.settings");
 
         IH2OrgStorageStrategy strategy = createOrgStorageStrategy(strategyClassName, strategySettings);
-        log.debug("Loaded organism storage strategy: {}", strategyClassName);
+        log.debug("Loaded organism storage strategy: {}", strategyClassName.name());
         return strategy;
     }
 
@@ -211,26 +211,18 @@ public class H2Database extends AbstractDatabaseResource
      *                                  the constructor fails; the message is then that of the
      *                                  constructor's failure
      */
-    private IH2OrgStorageStrategy createOrgStorageStrategy(String className, Config strategyConfig) {
+    private IH2OrgStorageStrategy createOrgStorageStrategy(ConfigReader.ClassName className, Config strategyConfig) {
+        Class<? extends IH2OrgStorageStrategy> strategyClass = className.load(IH2OrgStorageStrategy.class);
         try {
-            Class<?> strategyClass = Class.forName(className);
-            return (IH2OrgStorageStrategy) strategyClass
-                .getDeclaredConstructor(Config.class)
-                .newInstance(strategyConfig);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException(
-                "Organism storage strategy class not found: " + className, e);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(
-                "Organism storage strategy class must implement IH2OrgStorageStrategy: " + className, e);
+            return strategyClass.getDeclaredConstructor(Config.class).newInstance(strategyConfig);
         } catch (NoSuchMethodException e) {
             throw new IllegalArgumentException(
-                "Organism storage strategy must have public constructor(Config): " + className, e);
+                "organism strategy: class must have public constructor(Config): " + className.name(), e);
         } catch (InvocationTargetException e) {
             throw new IllegalArgumentException(CauseChain.messages(e.getCause()), e.getCause());
         } catch (Exception e) {
             throw new IllegalArgumentException(
-                "Failed to instantiate organism storage strategy: " + className, e);
+                "organism strategy: failed to instantiate " + className.name(), e);
         }
     }
 
@@ -246,29 +238,18 @@ public class H2Database extends AbstractDatabaseResource
      *                                  the constructor fails; the message is then that of the
      *                                  constructor's failure
      */
-    private IH2EnvStorageStrategy createStorageStrategy(String className, Config strategyConfig) {
+    private IH2EnvStorageStrategy createStorageStrategy(ConfigReader.ClassName className, Config strategyConfig) {
+        Class<? extends IH2EnvStorageStrategy> strategyClass = className.load(IH2EnvStorageStrategy.class);
         try {
-            Class<?> strategyClass = Class.forName(className);
-            
-            return (IH2EnvStorageStrategy) strategyClass
-                .getDeclaredConstructor(Config.class)
-                .newInstance(strategyConfig);
-            
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException(
-                "Storage strategy class not found: " + className + 
-                ". Make sure the class exists and is in the classpath.", e);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(
-                "Storage strategy class must implement IH2EnvStorageStrategy: " + className, e);
+            return strategyClass.getDeclaredConstructor(Config.class).newInstance(strategyConfig);
         } catch (NoSuchMethodException e) {
             throw new IllegalArgumentException(
-                "Storage strategy must have public constructor(Config): " + className, e);
+                "environment strategy: class must have public constructor(Config): " + className.name(), e);
         } catch (InvocationTargetException e) {
             throw new IllegalArgumentException(CauseChain.messages(e.getCause()), e.getCause());
         } catch (Exception e) {
             throw new IllegalArgumentException(
-                "Failed to instantiate storage strategy: " + className + 
+                "environment strategy: failed to instantiate " + className.name() + 
                 ". Error: " + e.getMessage(), e);
         }
     }

@@ -85,7 +85,7 @@ class AnalyticsCleanerTest {
             .withValue("storage", ConfigValueFactory.fromAnyRef("tick-storage"))
             .withValue("data-directory", ConfigValueFactory.fromAnyRef(dir.toString()))
             .withValue("database", databaseBlock().root()));
-        return new CleanupService(settings.resources(), settings.definitions(), settings.storage(), settings.dataDirectory(),
+        return new CleanupService(settings.resources(), settings.definitions(), settings.storage(), "Test storage", settings.dataDirectory(),
             settings.database());
     }
 
@@ -132,7 +132,7 @@ class AnalyticsCleanerTest {
         assertThatThrownBy(() -> service(resources)
                 .cleanup(OLD_RUN, false, false, false, false, true, false, new PrintWriter(new StringWriter())))
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("resource 'missing' cannot be built: class org.example.NoResource is not found");
+            .hasMessage("Resource 'missing': setting 'className' names 'org.example.NoResource', which is not found");
     }
 
     @Test

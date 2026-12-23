@@ -3,6 +3,12 @@ package org.evochora.node.spi;
 /**
  * Defines the contract for a long-running, manageable background process within the Node.
  * Each process must be self-contained and expose methods to control its lifecycle.
+ * <p>
+ * The node builds a process from its entry in the configuration through the constructor
+ * {@code (String, Map, Config)}. A process that cannot be built or started for a known cause throws
+ * a {@link ProcessStartException} from that constructor or from {@link #start()}, with a message
+ * that says what is wrong and does not name the process: the node puts {@code Process '<name>': }
+ * before it.
  */
 public interface IProcess {
 

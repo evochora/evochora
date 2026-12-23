@@ -39,14 +39,17 @@ import com.typesafe.config.Config;
  *       {@code fromConfig},</li>
  *   <li>reads the configuration only through {@link ConfigReader}, so that a missing setting fails
  *       in the same way and with the same message everywhere,</li>
- *   <li>builds a {@link ConfigReader} only with a {@link ConfigReader.Keys} object that names the
- *       keys its block knows, or obtains one for a nested block from {@link ConfigReader#block}, or
- *       one for each entry of a block of entries under free names from
- *       {@link ConfigReader#entries}, both of which take the keys as well, so that a key it does
- *       not know is rejected.</li>
+ *   <li>builds a {@link ConfigReader} only through {@link ConfigReader#ofEntry} or
+ *       {@link ConfigReader#named}, which take the keys its block knows, or obtains one for a nested
+ *       block from {@link ConfigReader#block}, or one for each entry of a block of entries under
+ *       free names from {@link ConfigReader#entries}, both of which take the keys as well, so that a
+ *       key it does not know is rejected,</li>
+ *   <li>creates no exception itself: a value that breaks a rule of its own is reported through
+ *       {@link ConfigReader#invalid}, so that every fault has the form of the reader and names the
+ *       place of the value.</li>
  * </ul>
- * The last two hold for the types nested in it as well, and the last one also for the class around a
- * type {@code Settings}, which builds the reader of the block.
+ * The last three hold for the types nested in it as well, and the one about the keys also for the
+ * class around a type {@code Settings}, which builds the reader of the block.
  * A class that reads its configuration without such a class is not checked here.
  * <p>
  * The import options are those of {@link PackageDependencyRulesTest}, so that the classes are
@@ -80,6 +83,14 @@ class ConfigSettingsRulesTest {
         classes().that(areSettingsClassesOrNestedInOne().or(haveATypeSettings()))
                 .should(buildTheConfigReaderOnlyWithTheKnownKeys())
                 .because("a settings class rejects a key it does not know, through ConfigReader")
+                .check(classes);
+    }
+
+    @ArchTest
+    static void aSettingsClassReportsAFaultThroughTheConfigReader(JavaClasses classes) {
+        classes().that(areSettingsClassesOrNestedInOne())
+                .should(createNoException())
+                .because("ConfigReader.invalid reports a fault with the setting and the place of its value")
                 .check(classes);
     }
 
@@ -170,10 +181,22 @@ class ConfigSettingsRulesTest {
         return new ArchCondition<>("build a ConfigReader only with the keys its block knows") {
             @Override
             public void check(JavaClass javaClass, ConditionEvents events) {
-                for (JavaConstructorCall call : javaClass.getConstructorCallsFromSelf()) {
+                for (JavaMethodCall call : javaClass.getMethodCallsFromSelf()) {
                     if (call.getTargetOwner().isEquivalentTo(ConfigReader.class)
-                            && call.getTarget().getRawParameterTypes().stream()
-                                .noneMatch(type -> type.isEquivalentTo(ConfigReader.Keys.class))) {
+                            && call.getTarget().getName().endsWith("WithoutKeyCheck")) {
+                        events.add(violated(javaClass, call.getDescription()));
+                    }
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> createNoException() {
+        return new ArchCondition<>("create no exception") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                for (JavaConstructorCall call : javaClass.getConstructorCallsFromSelf()) {
+                    if (call.getTargetOwner().isAssignableTo(Throwable.class)) {
                         events.add(violated(javaClass, call.getDescription()));
                     }
                 }

@@ -30,7 +30,7 @@ class RowPerOrganismStrategySettingsTest {
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> new RowPerOrganismStrategy(ConfigFactory.empty()))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Organism strategy: setting 'compression' is missing");
+            .hasMessage("organism strategy: setting 'compression' is missing");
     }
 
     @Test
@@ -38,11 +38,10 @@ class RowPerOrganismStrategySettingsTest {
         assertThatThrownBy(() -> new RowPerOrganismStrategy(
                 ConfigFactory.parseString("compression { enabled = false }, codec = zstd")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Organism strategy: unknown setting 'codec' (")
-            .hasMessageEndingWith("). Known settings: compression");
+            .hasMessage("organism strategy: unknown setting 'codec'. Known settings: compression");
     }
 
     private static RowPerOrganismStrategy.Settings read(Config config) {
-        return new RowPerOrganismStrategy.Settings(new ConfigReader("Organism strategy", config));
+        return new RowPerOrganismStrategy.Settings(ConfigReader.namedWithoutKeyCheck("organism strategy", config));
     }
 }

@@ -25,7 +25,7 @@ import ch.qos.logback.classic.Level;
  * for example one broker for topics with journal retention and another for queues without it.
  * What a broker is started with is built by {@link EmbeddedBrokerConfiguration}.
  * <p>
- * A broker is started in two steps: {@link #readSettings(String, Config)} reads and checks its
+ * A broker is started in two steps: {@link #readSettings(Config)} reads and checks its
  * settings, so that a fault in them is found before anything starts, and
  * {@link #ensureStarted(EmbeddedBrokerDefinition)} starts it with what was read.
  * <p>
@@ -121,15 +121,13 @@ public final class EmbeddedBrokerRegistry {
      * without starting it. The result is what {@link #ensureStarted(EmbeddedBrokerDefinition)}
      * starts the broker with.
      *
-     * @param owner the owner the messages name, such as the process that starts the broker
      * @param config the broker's settings
      * @return the definition of the broker
-     * @throws IllegalArgumentException if a setting is missing or unknown, or the settings do not fit
-     *                                  together; the message names the owner and the setting
-     * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, or the
+     *                                  settings do not fit together; the message names the setting
      */
-    public static EmbeddedBrokerDefinition readSettings(String owner, Config config) {
-        return new EmbeddedBrokerDefinition(EmbeddedBrokerSettings.fromConfig(owner, config));
+    public static EmbeddedBrokerDefinition readSettings(Config config) {
+        return new EmbeddedBrokerDefinition(EmbeddedBrokerSettings.fromConfig(config));
     }
 
     /**
@@ -139,7 +137,7 @@ public final class EmbeddedBrokerRegistry {
      * production this is called by the node process that owns the broker; tests may call it
      * directly to start one without a process lifecycle.
      *
-     * @param definition the definition of the broker, from {@link #readSettings(String, Config)}
+     * @param definition the definition of the broker, from {@link #readSettings(Config)}
      * @return the InVM server-ID of the broker
      * @throws BrokerDataDirectoryInUseException if another broker holds the data directory after the
      *                                           broker has waited for it as long as its settings

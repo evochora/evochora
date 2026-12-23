@@ -30,7 +30,8 @@ class InspectStorageSwitchTest {
         CommandRun run = CommandRun.of(command(), "storage", "-r", "no-run", "-t", "1");
 
         assertThat(run.exitCode()).isEqualTo(1);
-        assertThat(run.err()).contains("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
+        assertThat(run.err()).contains("Command 'inspect', setting 'storage': "
+                + "Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
     }
 
     @Test
@@ -39,7 +40,8 @@ class InspectStorageSwitchTest {
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.err().strip())
-            .isEqualTo("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
+            .isEqualTo("Command 'inspect', setting 'storage': "
+                + "Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
     }
 
     @Test
@@ -50,10 +52,44 @@ class InspectStorageSwitchTest {
         assertThat(run.err()).contains("Metadata not found for run no-run").doesNotContain("unbuildable-storage");
     }
 
+    @Test
+    void aStorageOfTheSettingWithoutTheInterfaceIsReportedWithTheSettingThatNamesIt() throws IOException {
+        CommandRun run = CommandRun.of(command("any-queue"), "storage", "-r", "no-run", "-t", "1");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err().strip()).isEqualTo(
+            "Command 'inspect', setting 'storage': Resource 'any-queue': does not implement IBatchStorageRead");
+    }
+
+    @Test
+    void aStorageOfTheCallWithoutTheInterfaceIsReportedWithTheSwitch() throws IOException {
+        CommandRun run = CommandRun.of(command(), "storage", "-r", "no-run", "-t", "1", "--storage", "any-queue");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err().strip()).isEqualTo("--storage: Resource 'any-queue': does not implement IBatchStorageRead");
+    }
+
+    @Test
+    void aStorageThatLacksASettingIsReportedWithWhereItsNameComesFrom() throws IOException {
+        CommandRun run = CommandRun.of(command("incomplete-storage"), "storage", "-r", "no-run", "-t", "1");
+
+        assertThat(run.exitCode()).isEqualTo(1);
+        assertThat(run.err().strip()).isEqualTo("Command 'inspect', setting 'storage': Resource 'incomplete-storage': "
+            + "setting 'root-directory' is missing");
+    }
+
     private InspectCommand command() throws IOException {
+        return command("unbuildable-storage");
+    }
+
+    private InspectCommand command(String storage) throws IOException {
         String storageSettings = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
         return new InspectCommand(TestCommandContext.withSettings("inspect", """
             resources {
+              any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
+              incomplete-storage {
+                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource", settings {}
+              }
               unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
               other-storage {
@@ -61,7 +97,7 @@ class InspectStorageSwitchTest {
                 settings = %s
               }
             }
-            storage = "unbuildable-storage"
-            """.formatted(storageSettings)));
+            storage = "%s"
+            """.formatted(storageSettings, storage)));
     }
 }

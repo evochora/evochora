@@ -104,6 +104,15 @@ public abstract class AbstractCommand<O> implements ICommand {
     }
 
     /**
+     * Returns what the messages call the command: {@code Command '<name of the entry>'}.
+     *
+     * @return the kind and the name of the entry
+     */
+    protected final String owner() {
+        return owner;
+    }
+
+    /**
      * Reads the settings of the command again, from the configuration with the given overrides laid
      * over it, with the same reader as when the command was built.
      *

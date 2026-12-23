@@ -22,7 +22,6 @@ import org.evochora.datapipeline.api.resources.analytics.AnalyticsCatalog;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsNotFoundException;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.util.CauseChain;
-import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonParseException;
 import com.typesafe.config.Config;
@@ -185,7 +184,7 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
      *                                  open the database
      */
     public DuckDbAnalyticsResource(String name, Config settings) {
-        super(name, settings, databaseSetting(name, settings));
+        super(name, settings, databaseSetting(settings));
         String target = settings.getString("database");
         this.databaseFile = IN_MEMORY.equals(target) ? null : Path.of(target).toAbsolutePath().normalize();
     }
@@ -196,10 +195,10 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
      *
      * @return {@value #IN_MEMORY} or the absolute path of the file
      */
-    private static String databaseSetting(String name, Config settings) {
-        String target = requiredString(name, settings, "database");
+    private static String databaseSetting(Config settings) {
+        String target = requiredString(settings, "database");
         if (target.contains(";")) {
-            throw new IllegalArgumentException("Analytics store '" + name + "': database '" + target
+            throw new IllegalArgumentException("database '" + target
                 + "' contains ';', which DuckDB's driver reads as the start of connection options");
         }
         if (IN_MEMORY.equals(target)) {
@@ -209,10 +208,8 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
         try {
             Files.createDirectories(file.getParent());
         } catch (IOException e) {
-            String message = String.format("Analytics store '%s' cannot create the directory %s of %s: %s",
-                name, file.getParent(), "database", CauseChain.messages(e));
-            LoggerFactory.getLogger(DuckDbAnalyticsResource.class).error(message);
-            throw new IllegalStateException(message, e);
+            throw new IllegalStateException(String.format("cannot create the directory %s of %s: %s",
+                file.getParent(), "database", CauseChain.messages(e)), e);
         }
         return file.toString();
     }

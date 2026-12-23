@@ -161,7 +161,7 @@ class PersistenceServiceTest {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
 
-        assertEquals("Persistence service 'test-persistence': setting 'maxBatchSize' is missing", exception.getMessage());
+        assertEquals("setting 'maxBatchSize' is missing", exception.getMessage());
     }
 
     @Test
@@ -171,7 +171,7 @@ class PersistenceServiceTest {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
 
-        assertEquals("Persistence service 'test-persistence': setting 'batchTimeoutSeconds' is missing",
+        assertEquals("setting 'batchTimeoutSeconds' is missing",
             exception.getMessage());
     }
 
@@ -180,10 +180,10 @@ class PersistenceServiceTest {
     void testConstructorNeedsBothSettingsOfTheWaitAndRejectsAValueBelowOne(String setting) {
         assertThatThrownBy(() -> new PersistenceService("test-persistence", config.withoutPath(setting), resources))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Persistence service 'test-persistence': setting '" + setting + "' is missing");
+            .hasMessage("setting '" + setting + "' is missing");
         assertThatThrownBy(() -> new PersistenceService("test-persistence", waiting(setting, 0), resources))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Persistence service 'test-persistence': setting '" + setting + "' must be at least 1, but was 0");
+            .hasMessage("setting '" + setting + "' must be at least 1, but was 0");
     }
 
     @Test

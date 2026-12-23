@@ -15,7 +15,6 @@ import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-
 /**
  * Base class of every queue resource that services bind to with the usage types {@code queue-in}
  * and {@code queue-out}.
@@ -61,9 +60,8 @@ abstract class AbstractQueueResource<T> extends AbstractResource implements ICon
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or out of its range; the message
-         *                                  names the setting
-         * @throws com.typesafe.config.ConfigException.WrongType if a setting has the wrong type
+         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
+         *                                  range; the message names the setting
          */
         Settings(ConfigReader reader) {
             metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);

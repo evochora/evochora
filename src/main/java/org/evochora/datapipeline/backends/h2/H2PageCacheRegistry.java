@@ -142,9 +142,9 @@ final class H2PageCacheRegistry {
                 for (Claim other : claimsByFile.getOrDefault(file, List.of())) {
                     if (other.megabytes != megabytes) {
                         throw new IllegalArgumentException(String.format(
-                            "'%s' sets cacheSizeMb = %d and '%s' sets cacheSizeMb = %d for database %s,"
+                            "sets cacheSizeMb = %d and '%s' sets cacheSizeMb = %d for database %s,"
                                 + " which has one page cache: give both the same size",
-                            resourceName, megabytes, other.resourceName, other.megabytes, file));
+                            megabytes, other.resourceName, other.megabytes, file));
                     }
                 }
                 if (megabytesInForce(statement) != megabytes) {

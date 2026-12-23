@@ -30,7 +30,7 @@ class SingleBlobOrgStrategySettingsTest {
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> new SingleBlobOrgStrategy(ConfigFactory.empty()))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Organism strategy: setting 'compression' is missing");
+            .hasMessage("organism strategy: setting 'compression' is missing");
     }
 
     @Test
@@ -38,11 +38,10 @@ class SingleBlobOrgStrategySettingsTest {
         assertThatThrownBy(() -> new SingleBlobOrgStrategy(
                 ConfigFactory.parseString("compression { enabled = false }, codec = zstd")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("Organism strategy: unknown setting 'codec' (")
-            .hasMessageEndingWith("). Known settings: compression");
+            .hasMessage("organism strategy: unknown setting 'codec'. Known settings: compression");
     }
 
     private static SingleBlobOrgStrategy.Settings read(Config config) {
-        return new SingleBlobOrgStrategy.Settings(new ConfigReader("Organism strategy", config));
+        return new SingleBlobOrgStrategy.Settings(ConfigReader.namedWithoutKeyCheck("organism strategy", config));
     }
 }

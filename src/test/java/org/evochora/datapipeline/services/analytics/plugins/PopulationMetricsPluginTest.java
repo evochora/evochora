@@ -303,7 +303,7 @@ class PopulationMetricsPluginTest {
         // refused
         assertThatThrownBy(() -> new PopulationMetricsPlugin().configure("pop", ConfigFactory.empty()))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Metric 'pop': setting 'analysis-interval' is missing");
+            .hasMessage("metric 'pop': setting 'analysis-interval' is missing");
     }
 
     /** Asserts the five energy percentile columns against the raw energies they are taken from. */

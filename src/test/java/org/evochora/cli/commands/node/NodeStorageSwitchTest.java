@@ -12,6 +12,8 @@ import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The storage in which {@code node resume} and {@code node fork} look for a run is the one
@@ -56,7 +58,22 @@ class NodeStorageSwitchTest {
 
         assertThat(run.exitCode()).isEqualTo(2);
         assertThat(run.err()).contains("--storage: Resource 'missing' is not configured")
-            .contains("node-test-storage, other-storage");
+            .contains("any-queue, faulty-entry-never-read, node-test-storage, other-storage");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"resume", "fork --from 0 --to 10"})
+    void aStorageWithoutTheInterfaceIsReportedWithWhereItsNameComesFrom(String call) throws IOException {
+        CommandRun ofTheSetting = CommandRun.of(nodeCommand("any-queue"), call.split(" "));
+
+        assertThat(ofTheSetting.exitCode()).isEqualTo(1);
+        assertThat(ofTheSetting.err().strip()).isEqualTo(
+            "Command 'node', setting 'storage': Resource 'any-queue': does not implement IBatchStorageRead");
+
+        CommandRun ofTheCall = CommandRun.of(nodeCommand(), (call + " --storage any-queue").split(" "));
+
+        assertThat(ofTheCall.exitCode()).isEqualTo(1);
+        assertThat(ofTheCall.err().strip()).isEqualTo("--storage: Resource 'any-queue': does not implement IBatchStorageRead");
     }
 
     @Test
@@ -65,7 +82,7 @@ class NodeStorageSwitchTest {
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.err())
-            .contains("resource 'unbuildable-storage' cannot be built: class org.evochora.NoSuchStorage is not found");
+            .contains("--storage: Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
     }
 
     /**
@@ -73,14 +90,19 @@ class NodeStorageSwitchTest {
      * storage that cannot be built and an entry that cannot be read.
      */
     private NodeCommand nodeCommand() throws IOException {
+        return nodeCommand("node-test-storage");
+    }
+
+    private NodeCommand nodeCommand(String storage) throws IOException {
         return new NodeCommand(TestCommandContext.withSettings("node", """
             resources {
               node-test-storage { className = "%1$s", settings = %2$s }
               other-storage { className = "%1$s", settings = %3$s }
+              any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
               unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
             }
-            storage = "node-test-storage"
+            storage = "%4$s"
             profiles { sparse {} }
             node { processes {} }
             show-welcome-message = false
@@ -88,7 +110,7 @@ class NodeStorageSwitchTest {
             commands {}
             help-order = []
             """.formatted("org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
-                storageSettings("storage"), storageSettings("other"))));
+                storageSettings("storage"), storageSettings("other"), storage)));
     }
 
     private String storageSettings(String name) throws IOException {
