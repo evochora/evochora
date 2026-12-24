@@ -122,7 +122,7 @@ public class CleanupService {
 
     private ResourceCleaner buildStorageCleaner() {
         try {
-            return new ResourceCleaner(STORAGE_AREA, storage.name(), storage.initializeAndBuild(IRunCleanup.class));
+            return new ResourceCleaner(STORAGE_AREA, storage.name(), storage.build(IRunCleanup.class));
         } catch (ResourceBuildException e) {
             throw new CommandConfigurationException(storageOrigin + ": " + e.getMessage(), e);
         }

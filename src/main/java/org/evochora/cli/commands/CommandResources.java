@@ -11,9 +11,9 @@ import org.evochora.util.ConfigReader;
  * The setting {@code resources} of a command: the definitions of the resources of the pipeline,
  * keyed by their names, of which the command reads only the one it names.
  * <p>
- * An entry is read when it is asked for, through {@link ResourceDefinition}; no other entry of the
- * block is read, so a fault in an entry the command does not name does not touch the command. The
- * settings class of a command reads the entry its setting {@code storage} names when the command
+ * An entry is read when it is asked for, through {@link ResourceDefinition.Settings}; no other entry
+ * of the block is read, so a fault in an entry the command does not name does not touch the command.
+ * The settings class of a command reads the entry its setting {@code storage} names when the command
  * line starts, and a subcommand the entry {@code --storage} names when it is carried out.
  * <p>
  * <strong>Thread Safety:</strong> immutable.
@@ -56,7 +56,8 @@ public final class CommandResources {
      */
     public Optional<ResourceDefinition> definition(String name) {
         try {
-            return ResourceDefinition.readEntry(reader, key, name);
+            return ResourceDefinition.Settings.read(reader, key, name)
+                .map(settings -> new ResourceDefinition(name, settings));
         } catch (IllegalArgumentException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
         }

@@ -95,12 +95,23 @@ public class ServiceManagerTest {
     /** What the recording parts of a test's pipeline did, in the order they did it. */
     static final List<String> EVENTS = new CopyOnWriteArrayList<>();
 
-    /** An initializer that records that it ran, with the setting {@code mark} it was given. */
-    public static class RecordingInitializer implements IResourceInitializer {
+    /**
+     * An initializer that records that it ran, with the setting {@code mark} it was given. A class of
+     * initializer runs once in the process, so a test that looks for one takes a class of its own.
+     */
+    public abstract static class RecordingInitializer implements IResourceInitializer {
         @Override
         public void initialize(Config settings) {
             EVENTS.add("initialized " + settings.getString("mark"));
         }
+    }
+
+    /** The initializer two resources of a pipeline name. */
+    public static class InitializerOfTwoResources extends RecordingInitializer {
+    }
+
+    /** The initializer of a resource that is excluded. */
+    public static class InitializerOfAnExcludedResource extends RecordingInitializer {
     }
 
     /** An initializer that fails when it runs. */
@@ -238,22 +249,22 @@ public class ServiceManagerTest {
     }
 
     /**
-     * An initializer runs before any resource is built, and once for every class, however many
-     * resources declare it: with the settings of the first resource that declares it.
+     * An initializer runs once, however many resources name it: right before the first of them is
+     * built, with the settings that one gives it.
      */
     @Test
-    void anInitializerRunsOnceBeforeTheResourcesAreBuilt() {
+    void anInitializerRunsOnceBeforeTheFirstResourceThatNamesIt() {
         Config config = ConfigFactory.parseString("""
             resources {
               b-recorder {
                 class-name = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
                 settings {}
-                init { class-name = "org.evochora.datapipeline.ServiceManagerTest$RecordingInitializer", settings { mark = b } }
+                init { class-name = "org.evochora.datapipeline.ServiceManagerTest$InitializerOfTwoResources", settings { mark = b } }
               }
               c-recorder {
                 class-name = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
                 settings {}
-                init { class-name = "org.evochora.datapipeline.ServiceManagerTest$RecordingInitializer", settings { mark = c } }
+                init { class-name = "org.evochora.datapipeline.ServiceManagerTest$InitializerOfTwoResources", settings { mark = c } }
               }
             }
             """).withFallback(recordingConfig());
@@ -261,11 +272,11 @@ public class ServiceManagerTest {
         ServiceManager sm = new ServiceManager(config);
         sm.shutdown();
 
-        assertEquals(List.of("initialized b", "built a-recorder", "built b-recorder", "built c-recorder"), EVENTS.subList(0, 4));
+        assertEquals(List.of("built a-recorder", "initialized b", "built b-recorder", "built c-recorder"), EVENTS.subList(0, 4));
     }
 
     @Test
-    void anInitializerThatFailsEndsTheStartBeforeAnyResourceIsBuilt() {
+    void anInitializerThatFailsEndsTheStartBeforeItsResourceIsBuiltAndTheResourcesBuiltAreClosed() {
         Config config = ConfigFactory.parseString("""
             resources.b-recorder {
               class-name = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
@@ -277,7 +288,7 @@ public class ServiceManagerTest {
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
         assertEquals("Resource 'b-recorder': initializer: test-induced initializer failure", thrown.getMessage());
-        assertEquals(List.of(), EVENTS, "no resource was built");
+        assertEquals(List.of("built a-recorder", "closed a-recorder"), EVENTS);
     }
 
     @Test
@@ -320,7 +331,7 @@ public class ServiceManagerTest {
             resources.b-recorder {
               class-name = "org.evochora.datapipeline.ServiceManagerTest$EventRecordingResource"
               settings {}
-              init { class-name = "org.evochora.datapipeline.ServiceManagerTest$RecordingInitializer", settings { mark = b } }
+              init { class-name = "org.evochora.datapipeline.ServiceManagerTest$InitializerOfAnExcludedResource", settings { mark = b } }
             }
             """).withFallback(recordingConfig());
 

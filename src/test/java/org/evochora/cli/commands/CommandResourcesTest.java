@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.cli.spi.CommandConfigurationException;
+import org.evochora.datapipeline.api.resources.RecordingResource;
+import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,8 +25,8 @@ class CommandResourcesTest {
     private static final CommandResources RESOURCES = CommandResources.read(ConfigReader.namedWithoutKeyCheck(OWNER,
         ConfigFactory.parseString("""
             resources {
-              "a.storage" { class-name = "a.Storage", settings { rootDirectory = "/x" } }
-              other { class-name = "b.Storage", settings {} }
+              "a.storage" { class-name = "org.evochora.datapipeline.api.resources.RecordingResource", settings { rootDirectory = "/x" } }
+              other { class-name = "org.evochora.datapipeline.api.resources.RecordingResource", settings { rootDirectory = "/y" } }
               faulty { colour = red }
               wrong-type { class-name = "a.Storage", settings = 3 }
             }
@@ -34,8 +36,7 @@ class CommandResourcesTest {
     void readsTheEntryOfTheNameItIsAskedFor() {
         assertThat(RESOURCES.definition("a.storage")).hasValueSatisfying(definition -> {
             assertThat(definition.name()).isEqualTo("a.storage");
-            assertThat(definition.className().name()).isEqualTo("a.Storage");
-            assertThat(definition.settings().getString("rootDirectory")).isEqualTo("/x");
+            assertThat(definition.build(RecordingResource.class).settings().getString("rootDirectory")).isEqualTo("/x");
         });
         assertThat(RESOURCES.definition("absent")).isEmpty();
     }
@@ -52,7 +53,9 @@ class CommandResourcesTest {
 
     @Test
     void aSettingThatNamesNoEntryIsNamed() {
-        assertThat(RESOURCES.required("storage", "other").className().name()).isEqualTo("b.Storage");
+        ResourceDefinition other = RESOURCES.required("storage", "other");
+        assertThat(other.name()).isEqualTo("other");
+        assertThat(other.build(RecordingResource.class).settings().getString("rootDirectory")).isEqualTo("/y");
         assertThatThrownBy(() -> RESOURCES.required("storage", "absent"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage(OWNER + ": setting 'storage' names 'absent', which is no entry of 'resources'");

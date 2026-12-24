@@ -139,8 +139,8 @@ class RunLookupTest {
     private static ResourceDefinition definition(final String className, final Config settings, final String initializer) {
         final Config entry = ConfigFactory.parseString("class-name = \"" + className + "\"\n" + initializer)
             .withValue("settings", settings.root());
-        return ResourceDefinition.readEntry(ConfigReader.ofEntryWithoutKeyCheck(entry.atPath("resources.tick-storage")),
-            "resources", "tick-storage").orElseThrow();
+        return new ResourceDefinition("tick-storage", ResourceDefinition.Settings.read(
+            ConfigReader.ofEntryWithoutKeyCheck(entry.atPath("resources.tick-storage")), "resources", "tick-storage").orElseThrow());
     }
 
     /**

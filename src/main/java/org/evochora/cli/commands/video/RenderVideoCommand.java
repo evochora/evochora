@@ -51,8 +51,7 @@ public class RenderVideoCommand extends AbstractCommandGroup<RenderVideoCommandS
     }
 
     /**
-     * Runs the initializer of the storage and builds it from its definition, an entry of the setting
-     * {@code resources}.
+     * Builds the storage from its definition, an entry of the setting {@code resources}.
      *
      * @param definition the definition of the storage
      * @return the storage, named as it is configured
@@ -60,6 +59,6 @@ public class RenderVideoCommand extends AbstractCommandGroup<RenderVideoCommandS
      *         storage cannot be run or the storage cannot be built; the message names it
      */
     IBatchStorageRead storage(ResourceDefinition definition) {
-        return definition.initializeAndBuild(IBatchStorageRead.class);
+        return definition.build(IBatchStorageRead.class);
     }
 }

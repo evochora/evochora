@@ -3,6 +3,7 @@ package org.evochora.cli.commands.cleanup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +24,7 @@ class CleanupCommandSettingsTest {
     private static final String OWNER = "Command 'cleanup'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { any-storage { class-name = "a.Storage", settings { rootDirectory = "/x" } } }
+        resources { any-storage { class-name = "org.evochora.datapipeline.api.resources.RecordingResource", settings { rootDirectory = "/x" } } }
         storage = "any-storage"
         data-directory = "/data"
         database { jdbcUrl = "jdbc:h2:/data/db", username = "sa", password = "", maxPoolSize = 3 }
@@ -33,14 +34,13 @@ class CleanupCommandSettingsTest {
     void readsEverySetting() {
         CleanupCommandSettings settings = CleanupCommandSettings.fromConfig(OWNER, COMPLETE);
 
-        assertThat(settings.resources().getString("any-storage.class-name")).isEqualTo("a.Storage");
+        assertThat(settings.resources().getString("any-storage.class-name")).isEqualTo(RecordingResource.class.getName());
         assertThat(settings.definitions()).singleElement().satisfies(definition -> {
             assertThat(definition.name()).isEqualTo("any-storage");
-            assertThat(definition.className().name()).isEqualTo("a.Storage");
-            assertThat(definition.settings().getString("rootDirectory")).isEqualTo("/x");
+            assertThat(definition.build(RecordingResource.class).settings().getString("rootDirectory")).isEqualTo("/x");
         });
         assertThat(settings.storage().name()).isEqualTo("any-storage");
-        assertThat(settings.storage().className().name()).isEqualTo("a.Storage");
+        assertThat(settings.storage().build(RecordingResource.class).settings().getString("rootDirectory")).isEqualTo("/x");
         assertThat(settings.dataDirectory()).isEqualTo("/data");
         assertThat(settings.database().getString("jdbcUrl")).isEqualTo("jdbc:h2:/data/db");
         assertThat(settings.database().getInt("maxPoolSize")).isEqualTo(3);

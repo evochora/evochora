@@ -83,7 +83,7 @@ public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand,
 
         try {
             // Create storage resource
-            IBatchStorageRead storage = storageToRead.initializeAndBuild(IBatchStorageRead.class);
+            IBatchStorageRead storage = storageToRead.build(IBatchStorageRead.class);
             
             // Load metadata to get totalCells for decoder
             Optional<StoragePath> metadataPath = storage.findMetadataPath(runId);

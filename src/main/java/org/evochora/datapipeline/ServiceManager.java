@@ -115,10 +115,9 @@ public class ServiceManager implements IMonitorable {
      * pipeline up: completely, or not at all.
      * <p>
      * In this order, ending at the first fault: the settings are read, every entry of
-     * {@code resources} and {@code services} among them; the initializers the resource entries
-     * declare in their {@code init} blocks are run, each class once, before any resource class is
-     * loaded, because some drivers read system properties when they are loaded; every resource is
-     * built. A resource {@code startup.excluded-resources} names is neither built nor is its
+     * {@code resources} and {@code services} among them; every resource is built, in the alphabetical
+     * order of their names, each after its initializer as {@link ResourceDefinition} describes. A
+     * resource {@code startup.excluded-resources} names is neither built nor is its
      * initializer run. Every service entry is checked: its class, its constructor, and that every
      * binding names a defined resource; a service of the startup sequence must bind only resources
      * that are built. Then, if {@code startup.auto-start} is true and
@@ -156,16 +155,8 @@ public class ServiceManager implements IMonitorable {
         this.excludedResources = settings.excludedResources();
         log.debug("Initializing ServiceManager...");
         try {
-            List<ResourceDefinition> built = settings.resources().stream()
-                    .filter(definition -> !excludedResources.contains(definition.name()))
-                    .toList();
-            // Run resource initializers BEFORE loading any resource classes
-            // This allows initializers to set system properties that drivers read at load time
-            runResourceInitializers(built);
-            instantiateResources(built);
-            Set<String> defined = settings.resources().stream().map(ResourceDefinition::name)
-                    .collect(Collectors.toSet());
-            buildServiceFactories(settings.services(), defined);
+            buildResources(settings.resources());
+            buildServiceFactories(settings.services(), settings.resources().keySet());
 
             log.debug("ServiceManager initialized with {} resources and {} service factories.", resources.size(), serviceFactories.size());
 
@@ -205,68 +196,22 @@ public class ServiceManager implements IMonitorable {
     }
 
     /**
-     * Runs resource initializers before any resource classes are loaded.
-     * <p>
-     * Initializers are used for early system-level configuration that must happen
-     * before certain drivers are loaded (e.g., H2's temp directory must be set
-     * before the H2 driver is loaded because H2 caches the value at load time).
-     * <p>
-     * The method:
-     * <ol>
-     *   <li>Collects the initializers the resource definitions declare</li>
-     *   <li>Deduplicates them by class name (each initializer runs once, with the settings of the
-     *       first resource that declares it)</li>
-     *   <li>Runs each initializer through the definition of that first resource</li>
-     * </ol>
+     * Builds every resource that is not excluded. What is built when one fails is closed by
+     * {@link #shutdown()}.
      *
-     * @param definitions the definitions of the resources
-     * @throws PipelineStartException if an initializer cannot be run; the message names the first
-     *                                resource that declares it
+     * @param settings the settings of the defined resources, by the name of the resource
+     * @throws PipelineStartException if an initializer cannot be run or a resource cannot be built;
+     *                                the message names the resource
      */
-    private void runResourceInitializers(List<ResourceDefinition> definitions) {
-        // Deduplicate by className; the first one wins, for consistent behaviour
-        Map<String, ResourceDefinition> declaringResourceByClass = new LinkedHashMap<>();
-        for (ResourceDefinition definition : definitions) {
-            definition.initializer().ifPresent(
-                    initializer -> declaringResourceByClass.putIfAbsent(initializer.className().name(), definition));
-        }
-
-        if (declaringResourceByClass.isEmpty()) {
-            return;
-        }
-
-        // Run each initializer once, collect executed ones for summary log
-        List<String> executedInitializers = new ArrayList<>();
-        for (ResourceDefinition definition : declaringResourceByClass.values()) {
-            String className = definition.initializer().orElseThrow().className().name();
-            log.debug("Running resource initializer: {}", className);
-            try {
-                definition.runInitializer();
-            } catch (ResourceBuildException e) {
-                throw new PipelineStartException(e.getMessage(), e);
-            }
-            // Extract simple class name for readable log
-            executedInitializers.add(className.substring(className.lastIndexOf('.') + 1));
-        }
-
-        log.debug("Resource initializers executed: {}", String.join(", ", executedInitializers));
-    }
-
-    /**
-     * Builds every resource.
-     *
-     * @param definitions the definitions of the resources
-     * @throws PipelineStartException if a resource cannot be built; the message names it
-     */
-    private void instantiateResources(List<ResourceDefinition> definitions) {
-        log.debug("\u001B[34m========== Resource Initialization ==========\u001B[0m");
-        for (ResourceDefinition definition : definitions) {
-            try {
-                resources.put(definition.name(), definition.build());
-            } catch (ResourceBuildException e) {
-                throw new PipelineStartException(e.getMessage(), e);
-            }
-            log.debug("Instantiated resource '{}' of type {}", definition.name(), definition.className().name());
+    private void buildResources(Map<String, ResourceDefinition.Settings> settings) {
+        List<ResourceDefinition> definitions = settings.entrySet().stream()
+                .filter(entry -> !excludedResources.contains(entry.getKey()))
+                .map(entry -> new ResourceDefinition(entry.getKey(), entry.getValue()))
+                .toList();
+        try {
+            ResourceDefinition.buildAll(definitions, resources);
+        } catch (ResourceBuildException e) {
+            throw new PipelineStartException(e.getMessage(), e);
         }
     }
 

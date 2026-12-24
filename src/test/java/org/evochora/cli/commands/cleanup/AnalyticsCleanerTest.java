@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.resources.analytics.AnalyticsStoreSettings;
@@ -17,7 +19,12 @@ import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.datapipeline.api.resources.IResourceInitializer;
+import org.evochora.datapipeline.api.resources.IRunCleanup;
+import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.evochora.datapipeline.api.resources.ResourceBuildException;
+import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
+import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -133,6 +140,79 @@ class AnalyticsCleanerTest {
                 .cleanup(OLD_RUN, false, false, false, false, true, false, new PrintWriter(new StringWriter())))
             .isInstanceOf(ResourceBuildException.class)
             .hasMessage("Resource 'missing': setting 'class-name' names 'org.example.NoResource', which is not found");
+    }
+
+    /** An analytics store that holds nothing and records that it was closed. */
+    public static class CloseRecordingStore extends RecordingResource implements IAnalyticsDataWriter, IRunCleanup, AutoCloseable {
+        static final List<String> CLOSED = new CopyOnWriteArrayList<>();
+
+        public CloseRecordingStore(String name, Config settings) {
+            super(name, settings);
+        }
+
+        @Override
+        public void describeTable(String runId, TableDescription table, List<ManifestEntry> cards) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void replaceRows(String runId, String tableId, List<TickRange> tickRanges, List<Object[]> rows) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String getLocation() {
+            return "nowhere";
+        }
+
+        @Override
+        public List<String> listRunIds() {
+            return List.of();
+        }
+
+        @Override
+        public void deleteRun(String runId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void close() {
+            CLOSED.add(getResourceName());
+        }
+    }
+
+    @Test
+    void anAnalyticsResourceBuiltBeforeOneThatCannotBeBuiltIsClosed() {
+        CloseRecordingStore.CLOSED.clear();
+        Config resources = ConfigFactory.parseString("analytics-store.class-name = \"" + CloseRecordingStore.class.getName()
+                + "\", missing { class-name = org.example.NoResource, settings {} }")
+            .withFallback(resources());
+
+        assertThatThrownBy(() -> service(resources)
+                .cleanup(OLD_RUN, false, false, false, false, true, false, new PrintWriter(new StringWriter())))
+            .isInstanceOf(ResourceBuildException.class);
+        assertThat(CloseRecordingStore.CLOSED).containsExactly("analytics-store");
+    }
+
+    /** An initializer that fails when it runs. */
+    public static class FailingInitializer implements IResourceInitializer {
+        @Override
+        public void initialize(Config settings) {
+            throw new IllegalStateException("test-induced initializer failure");
+        }
+    }
+
+    /** The initializer runs before the class is loaded: its failure is reported, and not the missing class. */
+    @Test
+    void theInitializerOfAResourceRunsBeforeItsClassIsLoaded() {
+        Config resources = ConfigFactory.parseString("missing { class-name = org.example.NoResource, settings {}, init { class-name = \""
+                + FailingInitializer.class.getName() + "\", settings {} } }")
+            .withFallback(resources());
+
+        assertThatThrownBy(() -> service(resources)
+                .cleanup(OLD_RUN, false, false, false, false, true, false, new PrintWriter(new StringWriter())))
+            .isInstanceOf(ResourceBuildException.class)
+            .hasMessage("Resource 'missing': initializer: test-induced initializer failure");
     }
 
     @Test

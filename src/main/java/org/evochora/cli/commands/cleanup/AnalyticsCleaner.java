@@ -19,8 +19,9 @@ import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
  * <p>
  * It works on every resource of the pipeline whose class takes analytics data
  * ({@link IAnalyticsDataWriter}) and removes a run ({@link IRunCleanup}), built from its
- * {@link ResourceDefinition}, with its initializer run first. Each resource is cleaned through a
- * {@link ResourceCleaner}, which knows nothing of how a resource keeps its data.
+ * {@link ResourceDefinition}. To find them, it loads the class of every resource of the pipeline,
+ * after its initializer. Each analytics resource is cleaned through a {@link ResourceCleaner}, which
+ * knows nothing of how a resource keeps its data.
  * <p>
  * Building a resource can create what it keeps its data in, such as an empty database, where
  * nothing of it exists yet. The resources are built on the first call of {@link #listRunIds()} and
@@ -87,7 +88,7 @@ public class AnalyticsCleaner implements AutoCloseable {
     }
 
     /**
-     * Closes every analytics resource that was built.
+     * Closes every analytics resource that was built, also where building the next one failed.
      */
     @Override
     public void close() {
@@ -111,11 +112,12 @@ public class AnalyticsCleaner implements AutoCloseable {
             return cleaners;
         }
         cleaners = new LinkedHashMap<>();
-        for (ResourceDefinition definition : definitions) {
-            if (definition.implementsInterface(IAnalyticsDataWriter.class) && definition.implementsInterface(IRunCleanup.class)) {
-                cleaners.put(definition.name(),
-                    new ResourceCleaner(AREA, definition.name(), definition.initializeAndBuild(IRunCleanup.class)));
-            }
+        Map<String, IRunCleanup> stores = new LinkedHashMap<>();
+        try {
+            ResourceDefinition.buildAll(definitions, stores, IRunCleanup.class, IAnalyticsDataWriter.class);
+        } finally {
+            // Also where the building fails midway, so that close() closes what was built
+            stores.forEach((name, store) -> cleaners.put(name, new ResourceCleaner(AREA, name, store)));
         }
         return cleaners;
     }

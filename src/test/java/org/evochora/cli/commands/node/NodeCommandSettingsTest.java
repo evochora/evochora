@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.evochora.cli.spi.CommandConfigurationException;
+import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,7 +29,7 @@ class NodeCommandSettingsTest {
     private static final String OWNER = "Command 'node'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { "any.storage" { class-name = "a.Storage", settings { rootDirectory = "/x" } } }
+        resources { "any.storage" { class-name = "org.evochora.datapipeline.api.resources.RecordingResource", settings { rootDirectory = "/x" } } }
         storage = "any.storage"
         profiles { sparse { sampling-interval = 10 }, dense { sampling-interval = 250 } }
         node { processes { http { class-name = "a.Process" } } }
@@ -52,13 +53,11 @@ class NodeCommandSettingsTest {
         NodeCommandSettings settings = NodeCommandSettings.fromConfig(OWNER, COMPLETE);
 
         assertThat(settings.storage().name()).isEqualTo("any.storage");
-        assertThat(settings.storage().className().name()).isEqualTo("a.Storage");
-        assertThat(settings.storage().settings().getString("rootDirectory")).isEqualTo("/x");
+        RecordingResource storage = settings.storage().build(RecordingResource.class);
+        assertThat(storage.settings().getString("rootDirectory")).isEqualTo("/x");
         assertThat(settings.resources().definition("any.storage")).hasValueSatisfying(definition -> {
             assertThat(definition.name()).isEqualTo(settings.storage().name());
-            assertThat(definition.className().name()).isEqualTo(settings.storage().className().name());
-            assertThat(definition.settings()).isEqualTo(settings.storage().settings());
-            assertThat(definition.initializer()).isEmpty();
+            assertThat(definition.build(RecordingResource.class).settings()).isEqualTo(storage.settings());
         });
         assertThat(settings.profiles().root().keySet()).containsExactlyInAnyOrder("sparse", "dense");
         assertThat(settings.node().getString("processes.http.class-name")).isEqualTo("a.Process");

@@ -22,22 +22,22 @@ import com.typesafe.config.ConfigUtil;
  * The keys of the blocks {@code resources} and {@code services} are the names the user gives the
  * resources and the services, and every entry under them is read here, so that a fault in one is
  * found before anything of the pipeline is built. An entry set to {@code null} is not there. An
- * entry of {@code resources} is read as a {@link ResourceDefinition}; an entry of {@code services}
- * holds {@code class-name}, {@code settings}, taken as it stands, and {@code resources}, the bindings
- * of the service's ports, and no other key.
+ * entry of {@code resources} is read as {@link ResourceDefinition.Settings}; an entry of
+ * {@code services} holds {@code class-name}, {@code settings}, taken as it stands, and
+ * {@code resources}, the bindings of the service's ports, and no other key.
  *
  * @param autoStart whether the service manager starts the services of the startup sequence when
  *                  it is built
  * @param startupSequence the services to start, in this order, each named once; may be empty
  * @param excludedResources the resources that are defined and not built, each an entry of
  *                          {@code resources} named once; may be empty
- * @param resources the definitions of the resources, in the alphabetical order of their names; may
- *                  be empty
+ * @param resources the settings of the resources by the name of the resource, in the alphabetical
+ *                  order of the names; may be empty
  * @param services the definitions of the services, in the alphabetical order of their names; may be
  *                 empty
  */
 record ServiceManagerSettings(boolean autoStart, List<String> startupSequence, Set<String> excludedResources,
-                             List<ResourceDefinition> resources, List<ServiceEntry> services) {
+                             Map<String, ResourceDefinition.Settings> resources, List<ServiceEntry> services) {
 
     /** The owner the messages name. */
     private static final String OWNER = "Pipeline";
@@ -76,15 +76,13 @@ record ServiceManagerSettings(boolean autoStart, List<String> startupSequence, S
             }
         }
         List<String> excluded = startup.requiredStringList(EXCLUDED_RESOURCES);
-        List<ResourceDefinition> resources = ResourceDefinition.readEntries(reader, RESOURCES);
-        Set<String> defined = new HashSet<>();
-        resources.forEach(resource -> defined.add(resource.name()));
+        Map<String, ResourceDefinition.Settings> resources = ResourceDefinition.Settings.readAll(reader, RESOURCES);
         Set<String> excludedResources = new LinkedHashSet<>();
         for (String name : excluded) {
             if (!excludedResources.add(name)) {
                 throw startup.invalid(EXCLUDED_RESOURCES, "names '" + name + "' twice");
             }
-            if (!defined.contains(name)) {
+            if (!resources.containsKey(name)) {
                 throw startup.invalid(EXCLUDED_RESOURCES, "names '" + name + "', which is no entry of '" + RESOURCES + "'");
             }
         }
@@ -98,7 +96,7 @@ record ServiceManagerSettings(boolean autoStart, List<String> startupSequence, S
             }
         }
         return new ServiceManagerSettings(autoStart, sequence, Collections.unmodifiableSet(excludedResources),
-            List.copyOf(resources), List.copyOf(services));
+            resources, List.copyOf(services));
     }
 
     /**

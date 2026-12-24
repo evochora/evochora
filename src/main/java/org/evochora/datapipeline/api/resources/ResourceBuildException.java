@@ -39,7 +39,7 @@ public class ResourceBuildException extends RuntimeException {
      * @return the failure
      */
     static ResourceBuildException ofResource(String resourceName, String failure, Throwable cause) {
-        return new ResourceBuildException(ResourceDefinition.ownerOf(resourceName) + ": " + failure, cause);
+        return new ResourceBuildException(ResourceDefinition.Settings.ownerOf(resourceName) + ": " + failure, cause);
     }
 
     /**

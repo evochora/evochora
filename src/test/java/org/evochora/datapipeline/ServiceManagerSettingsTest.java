@@ -3,8 +3,12 @@ package org.evochora.datapipeline;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.evochora.datapipeline.api.resources.IResourceInitializer;
+import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,9 +35,9 @@ class ServiceManagerSettingsTest {
         }
         resources {
             any-resource-name {
-                class-name = "a.Resource"
+                class-name = "org.evochora.datapipeline.api.resources.RecordingResource"
                 settings { size = 3 }
-                init { class-name = "an.Initializer", settings { directory = "any" } }
+                init { class-name = "org.evochora.datapipeline.ServiceManagerSettingsTest$RecordingInitializer", settings { directory = "any" } }
             }
         }
         services {
@@ -45,6 +49,33 @@ class ServiceManagerSettingsTest {
         }
         """);
 
+    /** An initializer that fails when it runs. */
+    public static class FailingInitializer implements IResourceInitializer {
+        @Override
+        public void initialize(Config settings) {
+            throw new IllegalStateException("test-induced initializer failure");
+        }
+    }
+
+    /**
+     * An initializer that records the setting {@code directory} it ran with. It runs once in the
+     * process, for the one test that builds a resource with it.
+     */
+    public static class RecordingInitializer implements IResourceInitializer {
+        static final List<String> directories = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void initialize(Config settings) {
+            directories.add(settings.getString("directory"));
+        }
+    }
+
+    /** Builds the resource {@code any-resource-name} from the settings read, which shows what they hold. */
+    private static RecordingResource build(ServiceManagerSettings settings) {
+        return new ResourceDefinition("any-resource-name", settings.resources().get("any-resource-name"))
+            .build(RecordingResource.class);
+    }
+
     @Test
     void readsEverySetting() {
         ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(COMPLETE);
@@ -53,15 +84,9 @@ class ServiceManagerSettingsTest {
         assertThat(settings.startupSequence()).containsExactly("any-service-name");
         assertThat(settings.excludedResources()).isEmpty();
 
-        assertThat(settings.resources()).hasSize(1);
-        ResourceDefinition resource = settings.resources().get(0);
-        assertThat(resource.name()).isEqualTo("any-resource-name");
-        assertThat(resource.className().name()).isEqualTo("a.Resource");
-        assertThat(resource.settings().getInt("size")).isEqualTo(3);
-        assertThat(resource.initializer()).hasValueSatisfying(initializer -> {
-            assertThat(initializer.className().name()).isEqualTo("an.Initializer");
-            assertThat(initializer.settings().getString("directory")).isEqualTo("any");
-        });
+        assertThat(settings.resources()).containsOnlyKeys("any-resource-name");
+        assertThat(build(settings).settings().getInt("size")).isEqualTo(3);
+        assertThat(RecordingInitializer.directories).containsExactly("any");
 
         assertThat(settings.services()).hasSize(1);
         ServiceManagerSettings.ServiceEntry service = settings.services().get(0);
@@ -100,10 +125,14 @@ class ServiceManagerSettingsTest {
 
     @Test
     void aResourceEntryWithoutInitHasNoInitializer() {
+        Config failing = ConfigFactory.parseString("resources.any-resource-name.init.class-name = \""
+            + FailingInitializer.class.getName() + "\"").withFallback(COMPLETE);
         ServiceManagerSettings settings = ServiceManagerSettings.fromConfig(
-            COMPLETE.withoutPath("resources.any-resource-name.init"));
+            failing.withoutPath("resources.any-resource-name.init"));
 
-        assertThat(settings.resources().get(0).initializer()).isEmpty();
+        assertThatThrownBy(() -> build(ServiceManagerSettings.fromConfig(failing)))
+            .hasMessage("Resource 'any-resource-name': initializer: test-induced initializer failure");
+        assertThat(build(settings).getResourceName()).as("built, so no initializer ran").isEqualTo("any-resource-name");
     }
 
     @ParameterizedTest

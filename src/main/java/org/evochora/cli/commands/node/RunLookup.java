@@ -69,8 +69,8 @@ final class RunLookup {
     }
 
     /**
-     * Runs the initializer of the storage resource and builds it from its definition, hands it to
-     * the lookup and closes it again, so nothing of it outlives the lookup.
+     * Builds the storage resource from its definition, hands it to the lookup and closes it again, so
+     * nothing of it outlives the lookup.
      *
      * @param definition the definition of the storage resource
      * @param lookup     what to ask the storage
@@ -80,7 +80,7 @@ final class RunLookup {
      * @throws Exception                if the storage cannot be read
      */
     private static String withStorage(final ResourceDefinition definition, final Lookup lookup) throws Exception {
-        final IBatchStorageRead storage = definition.initializeAndBuild(IBatchStorageRead.class);
+        final IBatchStorageRead storage = definition.build(IBatchStorageRead.class);
         try {
             return lookup.answer(storage);
         } finally {

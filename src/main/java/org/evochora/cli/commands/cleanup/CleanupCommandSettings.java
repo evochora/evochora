@@ -15,10 +15,10 @@ import com.typesafe.config.Config;
  * <p>
  * The keys of {@code resources} are the names of the resources of the pipeline, {@code storage}
  * names the one among them whose runs are cleaned, and {@code database} is the block the H2
- * resources connect to the database with. Every entry of {@code resources} is read as a
- * {@link ResourceDefinition}, from which the storage and the analytics resources are built; the
- * block is also taken as a whole, and so is {@code database}, for the cleaners that read what they
- * need of them.
+ * resources connect to the database with. Every entry of {@code resources} is read as
+ * {@link ResourceDefinition.Settings}, and the storage and the analytics resources are built from
+ * their definitions; the block is also taken as a whole, and so is {@code database}, for the cleaners
+ * that read what they need of them.
  *
  * @param resources the definitions of the resources of the pipeline, keyed by their names, as they
  *                  stand; may be empty
@@ -53,7 +53,9 @@ record CleanupCommandSettings(Config resources, List<ResourceDefinition> definit
     static CleanupCommandSettings fromConfig(String owner, Config settings) {
         ConfigReader reader = ConfigReader.named(owner, settings, KEYS);
         Config resources = reader.freeBlock(RESOURCES);
-        List<ResourceDefinition> definitions = List.copyOf(ResourceDefinition.readEntries(reader, RESOURCES));
+        List<ResourceDefinition> definitions = ResourceDefinition.Settings.readAll(reader, RESOURCES).entrySet().stream()
+            .map(entry -> new ResourceDefinition(entry.getKey(), entry.getValue()))
+            .toList();
         ResourceDefinition storage = CommandResources.read(reader, RESOURCES)
             .required(STORAGE, reader.requiredString(STORAGE));
         return new CleanupCommandSettings(resources, definitions, storage,

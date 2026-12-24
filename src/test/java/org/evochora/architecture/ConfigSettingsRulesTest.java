@@ -32,13 +32,15 @@ import com.typesafe.config.Config;
  * The first is recognised here by its name, the second by its name and by taking a {@link Config}. Each
  * of them
  * <ul>
- *   <li>is not public: it belongs to the one component around it or beside it,</li>
+ *   <li>is not public: it belongs to the one component around it or beside it. The type
+ *       {@code Settings} of a definition, a class whose name ends in {@code Definition}, may be: every
+ *       component whose block holds such entries reads them through it,</li>
  *   <li>reads every value itself where it is built and takes none ready-made: a type {@code Settings}
- *       has one constructor, which takes the {@link ConfigReader} of the block, and uses no
- *       {@link Config}; a class in a file of its own is built by a static method
- *       {@code fromConfig},</li>
+ *       has one constructor, which takes the {@link ConfigReader} of the block; a class in a file of
+ *       its own is built by a static method {@code fromConfig},</li>
  *   <li>reads the configuration only through {@link ConfigReader}, so that a missing setting fails
- *       in the same way and with the same message everywhere,</li>
+ *       in the same way and with the same message everywhere: it calls no method of {@link Config}. A
+ *       block that belongs to someone else it may hold unread, as a {@link Config}, and hand on,</li>
  *   <li>builds a {@link ConfigReader} only through {@link ConfigReader#ofEntry} or
  *       {@link ConfigReader#named}, which take the keys its block knows, or obtains one for a nested
  *       block from {@link ConfigReader#block}, or one for each entry of a block of entries under
@@ -64,7 +66,7 @@ class ConfigSettingsRulesTest {
     @ArchTest
     static void aSettingsClassBelongsToItsComponentAndIsBuiltFromTheConfiguration(JavaClasses classes) {
         classes().that(areSettingsClasses())
-                .should().notBePublic()
+                .should(notBePublicUnlessItBelongsToADefinition())
                 .andShould(beBuiltFromTheConfiguration())
                 .because("every settings class is built the same way, by the component it belongs to")
                 .check(classes);
@@ -136,6 +138,22 @@ class ConfigSettingsRulesTest {
             .anyMatch(dependency -> dependency.getTargetClass().isEquivalentTo(Config.class));
     }
 
+    private static boolean isSettingsOfADefinition(JavaClass javaClass) {
+        return isSettingsClass(javaClass)
+            && javaClass.getEnclosingClass().filter(outer -> outer.getSimpleName().endsWith("Definition")).isPresent();
+    }
+
+    private static ArchCondition<JavaClass> notBePublicUnlessItBelongsToADefinition() {
+        return new ArchCondition<>("not be public, unless it is the type Settings of a definition") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                if (javaClass.getModifiers().contains(JavaModifier.PUBLIC) && !isSettingsOfADefinition(javaClass)) {
+                    events.add(violated(javaClass, javaClass.getName() + " is public"));
+                }
+            }
+        };
+    }
+
     private static ArchCondition<JavaClass> beBuiltFromTheConfiguration() {
         return new ArchCondition<>("have one constructor that takes the ConfigReader, or in a file of its own "
                 + "a static method " + FACTORY) {
@@ -156,9 +174,6 @@ class ConfigSettingsRulesTest {
                 if (!constructors.equals(List.of(List.of(ConfigReader.class.getName())))) {
                     events.add(violated(javaClass, javaClass.getName()
                         + " must have one constructor, with the parameter (ConfigReader), but has " + constructors));
-                }
-                if (dependsOnTheConfiguration(javaClass)) {
-                    events.add(violated(javaClass, javaClass.getName() + " uses Config, but may only use its ConfigReader"));
                 }
             }
         };

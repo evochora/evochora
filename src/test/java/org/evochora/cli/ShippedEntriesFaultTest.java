@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 
 import org.evochora.cli.config.ConfigLoader;
 import org.evochora.cli.spi.CommandConfigurationException;
+import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.junit.extensions.logging.ExpectLog;
@@ -116,10 +117,10 @@ class ShippedEntriesFaultTest {
     @MethodSource("strictResources")
     void aResourceWithAnUnknownSettingIsNamedOnceWithTheSetting(String name) {
         Config resources = withUnknownSetting(shipped.getConfig("pipeline.resources"), name);
-        ResourceDefinition definition = ResourceDefinition.readEntry(
-            ConfigReader.ofEntryWithoutKeyCheck(resources.atKey("resources")), "resources", name).orElseThrow();
+        ResourceDefinition definition = new ResourceDefinition(name, ResourceDefinition.Settings.read(
+            ConfigReader.ofEntryWithoutKeyCheck(resources.atKey("resources")), "resources", name).orElseThrow());
 
-        assertThatThrownBy(definition::build).isInstanceOf(ResourceBuildException.class)
+        assertThatThrownBy(() -> definition.build(IResource.class)).isInstanceOf(ResourceBuildException.class)
             .satisfies(e -> assertLine(e.getMessage(), "Resource", name));
     }
 
