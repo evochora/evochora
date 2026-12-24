@@ -24,6 +24,7 @@ import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.node.spi.IController;
 import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -104,10 +105,10 @@ public class AnalyticsController implements IController {
      *                required, is how long a manifest is served from the cache; {@code plugins},
      *                when present, is the plugin list of the analytics indexer, which says where
      *                each card stands
-     * @throws IllegalArgumentException if {@code analyticsManifestCacheTtlSeconds} is missing, or if
-     *                                  an entry of {@code plugins} or its block {@code card} lacks a
-     *                                  key it requires or holds one it does not know, or two entries
-     *                                  share a metric id
+     * @throws InvalidConfigurationException if an entry of {@code plugins} or its block {@code card}
+     *                                       lacks a key it requires or holds one it does not know, or
+     *                                       two entries share a metric id
+     * @throws IllegalArgumentException if {@code analyticsManifestCacheTtlSeconds} is missing
      */
     public AnalyticsController(ServiceRegistry registry, Config settings) {
         this.reader = registry.get(IAnalyticsDataReader.class);

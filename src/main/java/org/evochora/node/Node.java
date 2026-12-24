@@ -14,6 +14,7 @@ import org.evochora.node.spi.IServiceProvider;
 import org.evochora.node.spi.ProcessDefinition;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -65,12 +66,13 @@ public final class Node {
          * Reads the settings of the node.
          *
          * @param reader the reader of the block {@code node}
-         * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, an
-         *                                  entry of {@code processes} is no block, lacks a setting or
-         *                                  holds an unknown one, or {@code startup-sequence} names a
-         *                                  process twice, one that has no entry, or one without naming a
-         *                                  process it requires before it; the message names the setting,
-         *                                  and the process where there is one
+         * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type,
+         *                                       an entry of {@code processes} is no block, lacks a
+         *                                       setting or holds an unknown one, or {@code
+         *                                       startup-sequence} names a process twice, one that has
+         *                                       no entry, or one without naming a process it requires
+         *                                       before it; the message names the setting, and the
+         *                                       process where there is one
          */
         Settings(final ConfigReader reader) {
             final List<String> sequence = reader.requiredStringList(STARTUP_SEQUENCE);
@@ -154,7 +156,7 @@ public final class Node {
     private static Settings readSettings(final Config nodeBlock) {
         try {
             return new Settings(ConfigReader.named("Node", nodeBlock, Settings.KEYS));
-        } catch (final IllegalArgumentException e) {
+        } catch (final InvalidConfigurationException e) {
             throw cannotStart(e.getMessage(), e);
         }
     }

@@ -3,6 +3,7 @@ package org.evochora.cli.commands.compile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,7 +46,7 @@ class CompileCommandSettingsTest {
     @ValueSource(strings = {"environment", "environment.shape", "environment.topology"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting '" + setting + "' is missing");
     }
 
@@ -53,11 +54,11 @@ class CompileCommandSettingsTest {
     void anUnknownSettingIsNamedByItsPath() {
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("environment.size = 3").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": unknown setting 'environment.size'. Known settings: ");
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("resources {}").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": unknown setting 'resources'. Known settings: ");
     }
 
@@ -66,7 +67,7 @@ class CompileCommandSettingsTest {
     void aShapeWithoutCellsIsRejected(String shape) {
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("environment.shape = " + shape).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": setting 'environment.shape' must name at least one dimension");
     }
 
@@ -74,7 +75,7 @@ class CompileCommandSettingsTest {
     void aTopologyThatIsNoneIsRejected() {
         assertThatThrownBy(() -> CompileCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("environment.topology = ring").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'environment.topology' cannot be used: 'ring' is no topology; torus or bound");
     }
 }

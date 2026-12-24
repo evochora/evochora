@@ -9,6 +9,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -58,7 +59,7 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      *
      * @param metricId the {@code metric-id} of the plugin's entry, unique in the plugin list
      * @param settings the block {@code settings} of the plugin's entry
-     * @throws IllegalArgumentException if a setting is missing, unknown or out of range
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of range
      */
     void configure(String metricId, Config settings);
 

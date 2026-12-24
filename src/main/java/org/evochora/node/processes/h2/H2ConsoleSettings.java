@@ -1,6 +1,7 @@
 package org.evochora.node.processes.h2;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -44,8 +45,8 @@ record H2ConsoleSettings(int port, boolean allowOthers, boolean useSsl, boolean 
      *
      * @param settings the {@code settings} block of the process
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type; the
-     *                                  message names the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type; the
+     *                                       message names the setting
      */
     static H2ConsoleSettings fromConfig(Config settings) {
         ConfigReader reader = ConfigReader.ofEntry(settings, KEYS);

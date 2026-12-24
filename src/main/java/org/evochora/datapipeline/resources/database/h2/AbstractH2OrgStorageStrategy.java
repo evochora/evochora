@@ -17,6 +17,7 @@ import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,9 +56,9 @@ abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
          * Reads these settings from the block of a strategy.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or of the wrong type, or the codec
-         *                                  or its level is not one a codec has; the message names the
-         *                                  setting
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, or the
+         *                                       codec or its level is not one a codec has; the message
+         *                                       names the setting
          */
         Settings(ConfigReader reader) {
             compression = CompressionCodecFactory.read(reader, COMPRESSION);

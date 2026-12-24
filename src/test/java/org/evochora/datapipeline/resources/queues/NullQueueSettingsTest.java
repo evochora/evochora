@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,7 +33,7 @@ class NullQueueSettingsTest {
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
                 COMPLETE.withoutPath("metrics-window-seconds")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' is missing");
     }
 
@@ -41,7 +42,7 @@ class NullQueueSettingsTest {
     void theMetricsWindowHasToBeAtLeastOneSecond(int seconds) {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
                 ConfigFactory.parseString("metrics-window-seconds = " + seconds)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
     }
@@ -50,7 +51,7 @@ class NullQueueSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
                 ConfigFactory.parseString("metricsWindowSeconds = 1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'metricsWindowSeconds'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
     }

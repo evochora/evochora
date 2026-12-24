@@ -30,6 +30,7 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.util.CauseChain;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -127,9 +128,10 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * @param name Service name
      * @param settings Configuration settings
      * @param resources Resource map (must contain "analyticsOutput", an {@link IAnalyticsDataWriter})
-     * @throws IllegalArgumentException if an entry of {@code plugins} lacks a key it requires, holds
-     *                                  one it does not know or repeats the metric id of an earlier
-     *                                  entry, as {@link AnalyticsPluginEntry#readAll} reads the list
+     * @throws InvalidConfigurationException if an entry of {@code plugins} lacks a key it requires,
+     *                                       holds one it does not know or repeats the metric id of an
+     *                                       earlier entry, as {@link AnalyticsPluginEntry#readAll}
+     *                                       reads the list
      * @throws RuntimeException if a plugin cannot be built or refuses its settings
      */
     public AnalyticsIndexer(String name, Config settings, Map<String, List<IResource>> resources) {

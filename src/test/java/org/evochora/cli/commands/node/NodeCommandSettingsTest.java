@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.datapipeline.api.resources.RecordingResource;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,7 +97,7 @@ class NodeCommandSettingsTest {
     @ValueSource(strings = {"resources", "storage", "profiles", "node", "show-welcome-message", "switches", "commands", "help-order"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> NodeCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": setting '" + setting + "'");
     }
 
@@ -104,7 +105,7 @@ class NodeCommandSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> NodeCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("environment {}").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": unknown setting 'environment'. Known settings: ");
     }
 
@@ -112,7 +113,7 @@ class NodeCommandSettingsTest {
     void aStorageThatIsNoResourceIsNamed() {
         assertThatThrownBy(() -> NodeCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("storage = other").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'storage' names 'other', which is no entry of 'resources'");
     }
 
@@ -135,7 +136,7 @@ class NodeCommandSettingsTest {
     @Test
     void aNodeWithoutProcessesIsNamed() {
         assertThatThrownBy(() -> NodeCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("node.processes")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'node.processes' is missing");
     }
 
@@ -143,28 +144,28 @@ class NodeCommandSettingsTest {
     @ValueSource(strings = {"description", "sets"})
     void aMissingSettingOfASwitchIsNamedWithTheSwitch(String setting) {
         assertThatThrownBy(() -> read(COMPLETE.withoutPath("switches.name." + setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ", switch 'name': setting '" + setting + "' is missing");
     }
 
     @Test
     void anUnknownSettingOfASwitchIsNamedWithTheSwitch() {
         assertThatThrownBy(() -> read("switches.name.default = x"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ", switch 'name': unknown setting 'default'. Known settings: ");
     }
 
     @Test
     void aSwitchWhoseSetsIsNoPathIsNamed() {
         assertThatThrownBy(() -> read("switches.name.sets = \"shared..name\""))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ", switch 'name': setting 'sets' is no path of a setting: ");
     }
 
     @Test
     void aSwitchWithChoicesAndAValueIsNamedWithTheReason() {
         assertThatThrownBy(() -> read("switches.recording.value = sparse"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ", switch 'recording': setting 'value' excludes 'choices':"
                 + " the value a switch sets comes either from the entry the call chooses or is fixed");
     }
@@ -172,14 +173,14 @@ class NodeCommandSettingsTest {
     @Test
     void aSwitchWithoutAnyChoiceIsNamed() {
         assertThatThrownBy(() -> read("switches.recording.choices = null\nswitches.recording.choices {}"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ", switch 'recording': setting 'choices' holds no entry");
     }
 
     @Test
     void choicesThatAreNoBlockAreNamed() {
         assertThatThrownBy(() -> read("switches.recording.choices = [sparse, dense]"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ", switch 'recording': setting 'choices' must be a block of named entries, but was a list");
     }
 
@@ -187,7 +188,7 @@ class NodeCommandSettingsTest {
     @ValueSource(strings = {"Name", "with_underscore", "help", "version"})
     void aSwitchWhoseNameIsNotAllowedIsNamed(String name) {
         assertThatThrownBy(() -> read("switches.\"" + name + "\" { description = x, sets = y }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'switches." + name + "' is no name of a switch: it consists of lower-case letters,"
                 + " digits and hyphens and is none of help, version");
     }
@@ -196,21 +197,21 @@ class NodeCommandSettingsTest {
     @ValueSource(strings = {"description", "switches"})
     void aMissingSettingOfACommandIsNamedWithTheCommand(String setting) {
         assertThatThrownBy(() -> read(COMPLETE.withoutPath("commands.run." + setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ", command 'run': setting '" + setting + "' is missing");
     }
 
     @Test
     void anUnknownSettingOfACommandIsNamedWithTheCommand() {
         assertThatThrownBy(() -> read("commands.run.class-name = x"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ", command 'run': unknown setting 'class-name'. Known settings: ");
     }
 
     @Test
     void aCommandThatNamesASwitchWithoutAnEntryIsNamed() {
         assertThatThrownBy(() -> read("commands.run.switches = [recording, gone]"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ", command 'run': setting 'switches' names 'gone', which has no entry under switches."
                 + " Entries: name, quiet, recording");
     }
@@ -218,7 +219,7 @@ class NodeCommandSettingsTest {
     @Test
     void aCommandThatNamesASwitchTwiceIsNamed() {
         assertThatThrownBy(() -> read("commands.run.switches = [name, recording, name]"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ", command 'run': setting 'switches' names 'name' twice");
     }
 
@@ -226,14 +227,14 @@ class NodeCommandSettingsTest {
     @ValueSource(strings = {"resume", "fork", "help"})
     void aCommandWithTheNameOfAnotherCommandOfTheNodeIsNamed(String name) {
         assertThatThrownBy(() -> read("commands." + name + " { description = x, switches = [] }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'commands." + name + "' is no name of a command: it is none of fork, help, resume");
     }
 
     @Test
     void aNameInHelpOrderWithoutAnEntryIsNamed() {
         assertThatThrownBy(() -> read("help-order = [run, stop]"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'help-order' names 'stop', which has no entry under commands."
                 + " Entries: check, run, show");
     }
@@ -241,7 +242,7 @@ class NodeCommandSettingsTest {
     @Test
     void aNameTwiceInHelpOrderIsNamed() {
         assertThatThrownBy(() -> read("help-order = [run, show, run]"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'help-order' names 'run' twice");
     }
 

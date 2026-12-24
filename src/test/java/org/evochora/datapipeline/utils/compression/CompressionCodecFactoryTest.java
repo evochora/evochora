@@ -3,6 +3,7 @@ package org.evochora.datapipeline.utils.compression;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -67,28 +68,28 @@ class CompressionCodecFactoryTest {
 
             assertThatThrownBy(() -> CompressionCodecFactory.read(
                     ConfigReader.namedWithoutKeyCheck(OWNER, complete.withoutPath(setting)), "compression"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessage(OWNER + ": setting '" + setting + "' is missing");
         }
 
         @Test
         void anUnknownSettingIsNamed() {
             assertThatThrownBy(() -> read("compression { enabled = false, algorithm = zstd }"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessageStartingWith(OWNER + ": unknown setting 'compression.algorithm'. Known settings: ");
         }
 
         @Test
         void anUnknownCodecIsRejected() {
             assertThatThrownBy(() -> read("compression { enabled = true, codec = invalid-codec, level = 3 }"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessage(OWNER + ": setting 'compression.codec' must be 'zstd' or 'none', but was 'invalid-codec'");
         }
 
         @Test
         void aLevelOutsideTheRangeOfTheCodecIsRejected() {
             assertThatThrownBy(() -> read("compression { enabled = true, codec = zstd, level = 99 }"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessage(OWNER + ": setting 'compression.level' must be at most 22, but was 99");
         }
     }

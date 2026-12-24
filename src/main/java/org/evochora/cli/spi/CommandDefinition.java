@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigUtil;
@@ -60,9 +61,10 @@ public final class CommandDefinition {
          * @param key the key of the block of commands
          * @return the settings of the commands by the name of the command, in the alphabetical order of
          *         the names, unmodifiable; empty if the block is empty
-         * @throws IllegalArgumentException if the block is missing or {@code null}, or an entry is no
-         *                                  block, lacks a setting, holds an unknown one or one of the
-         *                                  wrong type; the message names the command and the setting
+         * @throws InvalidConfigurationException if the block is missing or {@code null}, or an entry is
+         *                                       no block, lacks a setting, holds an unknown one or one
+         *                                       of the wrong type; the message names the command and
+         *                                       the setting
          */
         public static Map<String, Settings> readAll(ConfigReader reader, String key) {
             Map<String, Settings> settings = new LinkedHashMap<>();
@@ -145,7 +147,7 @@ public final class CommandDefinition {
         Class<? extends ICommand> type;
         try {
             type = settings.className.load(ICommand.class);
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
         }
         try {

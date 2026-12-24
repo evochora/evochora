@@ -7,9 +7,11 @@ import io.javalin.config.RoutesConfig;
  * provides a method to register its routes while the Javalin application is configured.
  * <p>
  * The HTTP server builds a controller through the constructor {@code (ServiceRegistry, Config)}. A
- * controller that rejects its settings throws an {@link IllegalArgumentException} from that
- * constructor, with a message that says what is wrong and does not name the controller: the server
- * puts {@code controller '<path>': } before it, and the start of the node ends.
+ * controller that rejects its settings throws an {@link org.evochora.util.InvalidConfigurationException},
+ * with which {@link org.evochora.util.ConfigReader} reports a fault, or an
+ * {@link IllegalArgumentException} from that constructor, with a message that says what is wrong and
+ * does not name the controller: the server puts {@code controller '<path>': } before it, and the start
+ * of the node ends.
  */
 public interface IController {
 

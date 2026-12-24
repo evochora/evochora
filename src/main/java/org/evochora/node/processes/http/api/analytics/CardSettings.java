@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -32,9 +33,9 @@ record CardSettings(String group, boolean fullWidth, Optional<List<String>> card
      * @param metricId the metric id of the entry, which the messages name
      * @param card the block {@code card}
      * @return the settings as read
-     * @throws IllegalArgumentException if {@code group} or {@code full-width} is missing or of the
-     *                                  wrong type, or the block holds another key; the message names
-     *                                  the metric and the setting
+     * @throws InvalidConfigurationException if {@code group} or {@code full-width} is missing or of the
+     *                                       wrong type, or the block holds another key; the message
+     *                                       names the metric and the setting
      */
     static CardSettings fromConfig(String metricId, Config card) {
         ConfigReader reader = ConfigReader.named("card of metric '" + metricId + "'", card, KEYS);

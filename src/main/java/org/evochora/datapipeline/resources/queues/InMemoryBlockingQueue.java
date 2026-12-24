@@ -19,6 +19,7 @@ import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -72,8 +73,8 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
-         *                                  range; the message names the setting
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
             capacity = reader.requiredInt(CAPACITY, 1);
@@ -102,7 +103,8 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
      *
      * @param name   The name of the resource.
      * @param config the resource's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its range
+     * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of its
+     *                                       range
      */
     public InMemoryBlockingQueue(String name, Config config) {
         this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));

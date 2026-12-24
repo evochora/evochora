@@ -45,6 +45,7 @@ import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -104,7 +105,7 @@ class RowPerChunkStrategyTest {
     @Test
     void testConstructor_RequiresChunkDirectory() {
         assertThatThrownBy(() -> new RowPerChunkStrategy(configWithChunkDir().withoutPath("chunk-directory")))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessage("environment strategy: setting 'chunk-directory' is missing");
     }
 

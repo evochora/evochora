@@ -18,6 +18,7 @@ import org.evochora.datapipeline.api.analytics.TableKind;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -302,7 +303,7 @@ class PopulationMetricsPluginTest {
         // There is no interval in the code to fall back on: without the setting the plugin is
         // refused
         assertThatThrownBy(() -> new PopulationMetricsPlugin().configure("pop", ConfigFactory.empty()))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("metric 'pop': setting 'analysis-interval' is missing");
     }
 

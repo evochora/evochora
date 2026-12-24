@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.idempotency;
 
+import org.evochora.util.InvalidConfigurationException;
 import com.typesafe.config.ConfigFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -221,7 +222,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void aMissingSettingIsNamed() {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
+        InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class, () ->
             new InMemoryIdempotencyTracker<String>("index-idempotency", ConfigFactory.parseString("maxKeys = 10")));
 
         assertEquals("setting 'initialCapacity' is missing", e.getMessage());
@@ -229,7 +230,7 @@ public class InMemoryIdempotencyTrackerTest {
 
     @Test
     void aSizeBelowOneIsRejected() {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
+        InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class, () ->
             new InMemoryIdempotencyTracker<String>("index-idempotency",
                 ConfigFactory.parseString("maxKeys = 0, initialCapacity = 10")));
 

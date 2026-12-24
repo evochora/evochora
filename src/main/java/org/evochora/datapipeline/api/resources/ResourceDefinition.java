@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,10 +88,10 @@ public final class ResourceDefinition {
          * @param key the key of the block of resources
          * @return the settings of the resources by the name of the resource, in the alphabetical order
          *         of the names, unmodifiable; empty if the block is empty
-         * @throws IllegalArgumentException if the block is missing or {@code null}, or an entry is no
-         *                                  block, lacks a setting, holds an unknown one or one of the
-         *                                  wrong type, or its {@code init} does; the message names the
-         *                                  resource and the setting
+         * @throws InvalidConfigurationException if the block is missing or {@code null}, or an entry is
+         *                                       no block, lacks a setting, holds an unknown one or one
+         *                                       of the wrong type, or its {@code init} does; the
+         *                                       message names the resource and the setting
          */
         public static Map<String, Settings> readAll(ConfigReader reader, String key) {
             Map<String, Settings> settings = new LinkedHashMap<>();
@@ -109,10 +110,10 @@ public final class ResourceDefinition {
          * @param name the name of the resource
          * @return the settings of the resource, or an empty value if the block has no entry of that
          *         name or the entry is {@code null}
-         * @throws IllegalArgumentException if the block is missing or {@code null}, or the entry is no
-         *                                  block, lacks a setting, holds an unknown one or one of the
-         *                                  wrong type, or its {@code init} does; the message names the
-         *                                  resource and the setting
+         * @throws InvalidConfigurationException if the block is missing or {@code null}, or the entry
+         *                                       is no block, lacks a setting, holds an unknown one or
+         *                                       one of the wrong type, or its {@code init} does; the
+         *                                       message names the resource and the setting
          */
         public static Optional<Settings> read(ConfigReader reader, String key, String name) {
             return reader.entry(key, name, ownerOf(name), KEYS).map(Settings::new);
@@ -308,7 +309,7 @@ public final class ResourceDefinition {
     private static <T> Class<? extends T> load(ConfigReader.ClassName className, Class<T> type) {
         try {
             return className.load(type);
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw ResourceBuildException.ofEntry(e);
         }
     }

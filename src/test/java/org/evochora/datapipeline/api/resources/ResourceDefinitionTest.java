@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -189,7 +190,7 @@ class ResourceDefinitionTest {
         assertThatThrownBy(() -> definition("org.example.Missing").build(IResource.class))
             .isInstanceOf(ResourceBuildException.class)
             .hasMessage("Resource 'storage': setting 'class-name' names 'org.example.Missing', which is not found")
-            .hasCauseInstanceOf(IllegalArgumentException.class);
+            .hasCauseInstanceOf(InvalidConfigurationException.class);
     }
 
     @Test

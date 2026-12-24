@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Map;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -78,13 +79,13 @@ class ResourceDefinitionSettingsTest {
             """));
 
         assertThatThrownBy(() -> ResourceDefinition.Settings.read(reader, "resources", "noSettings"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Resource 'noSettings': setting 'settings' is missing");
         assertThatThrownBy(() -> ResourceDefinition.Settings.read(reader, "resources", "unknownKey"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Resource 'unknownKey': unknown setting 'colour'. Known settings: ");
         assertThatThrownBy(() -> ResourceDefinition.Settings.read(reader, "resources", "initWithoutClass"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Resource 'initWithoutClass': setting 'init.class-name' is missing");
     }
 }

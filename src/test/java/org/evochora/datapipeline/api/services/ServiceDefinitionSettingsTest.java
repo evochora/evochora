@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Map;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -51,19 +52,19 @@ class ServiceDefinitionSettingsTest {
     @Test
     void anEntryThatCannotBeReadIsNamedWithTheSetting() {
         assertThatThrownBy(() -> readAll("services.x { settings {}, resources {} }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'x': setting 'class-name' is missing");
         assertThatThrownBy(() -> readAll("services.x { class-name = a.X, resources {} }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'x': setting 'settings' is missing");
         assertThatThrownBy(() -> readAll("services.x { class-name = a.X, settings {} }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'x': setting 'resources' is missing");
         assertThatThrownBy(() -> readAll("services.x { class-name = a.X, settings {}, resources { input = [a] } }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'x': setting 'resources.input' must be a string, but was a list");
         assertThatThrownBy(() -> readAll("services.x { class-name = a.X, settings {}, resources {}, init {} }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'x': unknown setting 'init'. Known settings: class-name, resources, settings");
     }
 }

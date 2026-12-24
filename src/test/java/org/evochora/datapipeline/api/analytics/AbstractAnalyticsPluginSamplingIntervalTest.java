@@ -9,6 +9,7 @@ import java.util.Map;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -96,7 +97,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     void configure_rejectsAnIntervalBelowOne() {
         assertThatThrownBy(() -> new TestPlugin().configure("test", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 0))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("'analysis-interval' must be at least 1");
     }
 
@@ -153,7 +154,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     void fixedSetting_refusesToBeConfigured() {
         assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 5))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("analysis-interval")
             .hasMessageContaining("cannot be configured")
             .hasMessageContaining("every recording carries what happened since the previous one");
@@ -165,7 +166,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
         // configuration would then quietly win over the plugin that needs the value
         assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 1))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("cannot be configured");
     }
 

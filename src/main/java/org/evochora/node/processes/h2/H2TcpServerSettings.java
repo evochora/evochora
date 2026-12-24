@@ -1,6 +1,7 @@
 package org.evochora.node.processes.h2;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -37,8 +38,9 @@ record H2TcpServerSettings(int tcpPort, boolean tcpAllowOthers, String databaseP
      *
      * @param settings the {@code settings} block of the process
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, or {@code
-     *                                  database.jdbc-url} is no H2 URL; the message names the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
+     *                                       {@code database.jdbc-url} is no H2 URL; the message names
+     *                                       the setting
      */
     static H2TcpServerSettings fromConfig(Config settings) {
         ConfigReader reader = ConfigReader.ofEntry(settings, KEYS);

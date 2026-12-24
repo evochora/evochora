@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,7 +46,7 @@ class AbstractBatchStorageResourceSettingsTest {
         "name-entry-timeout-ms", "create-if-missing"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> read(COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -54,7 +55,7 @@ class AbstractBatchStorageResourceSettingsTest {
         "name-entry-timeout-ms, -1"})
     void aValueBelowOneIsRejected(String setting, int value) {
         assertThatThrownBy(() -> read(ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least 1, but was " + value);
     }
 

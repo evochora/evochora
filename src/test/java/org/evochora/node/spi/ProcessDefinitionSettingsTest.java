@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Map;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -52,16 +53,16 @@ class ProcessDefinitionSettingsTest {
     @Test
     void anEntryThatCannotBeReadIsNamedWithTheSetting() {
         assertThatThrownBy(() -> readAll("processes.x { settings {} }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'x': setting 'class-name' is missing");
         assertThatThrownBy(() -> readAll("processes.x { class-name = a.X }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'x': setting 'settings' is missing");
         assertThatThrownBy(() -> readAll("processes.x { class-name = a.X, settings {}, require { y = [z] } }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'x': setting 'require.y' must be a string, but was a list");
         assertThatThrownBy(() -> readAll("processes.x { class-name = a.X, settings {}, enabled = true }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'x': unknown setting 'enabled'. Known settings: class-name, require, settings");
     }
 }

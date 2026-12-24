@@ -5,6 +5,7 @@ import java.util.List;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Topology;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -34,10 +35,10 @@ record CompileCommandSettings(EnvironmentProperties environment) {
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, the shape
-     *                                  has no dimension or one of less than one cell, or the topology
-     *                                  is neither {@code TORUS} nor {@code BOUND}; the message names
-     *                                  the owner and the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, the
+     *                                       shape has no dimension or one of less than one cell, or the
+     *                                       topology is neither {@code TORUS} nor {@code BOUND}; the
+     *                                       message names the owner and the setting
      */
     static CompileCommandSettings fromConfig(String owner, Config settings) {
         ConfigReader environment = ConfigReader.named(owner, settings, KEYS).block(ENVIRONMENT, ENVIRONMENT_KEYS);

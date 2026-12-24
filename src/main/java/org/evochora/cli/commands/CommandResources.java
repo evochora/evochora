@@ -6,6 +6,7 @@ import java.util.Optional;
 import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 /**
  * The setting {@code resources} of a command: the definitions of the resources of the pipeline,
@@ -36,8 +37,8 @@ public final class CommandResources {
      * @param reader the reader of the command's settings
      * @param key the key of the setting, {@code resources}
      * @return the setting
-     * @throws IllegalArgumentException if the setting is missing, of the wrong type or {@code null};
-     *                                  the message names the owner and the setting
+     * @throws InvalidConfigurationException if the setting is missing, of the wrong type or {@code
+     *                                       null}; the message names the owner and the setting
      */
     public static CommandResources read(ConfigReader reader, String key) {
         List<String> names = reader.freeBlock(key).root().keySet().stream().sorted().toList();
@@ -58,7 +59,7 @@ public final class CommandResources {
         try {
             return ResourceDefinition.Settings.read(reader, key, name)
                 .map(settings -> new ResourceDefinition(name, settings));
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
         }
     }
@@ -70,8 +71,8 @@ public final class CommandResources {
      * @param setting the key of the setting that names the resource, such as {@code storage}
      * @param name the name the setting gives
      * @return the definition of the resource
-     * @throws IllegalArgumentException if the setting {@code resources} holds no entry of that
-     *                                  name; the message names the command and the setting
+     * @throws InvalidConfigurationException if the setting {@code resources} holds no entry of that
+     *                                       name; the message names the command and the setting
      * @throws CommandConfigurationException if the entry cannot be read; the message names the
      *                                       resource and the setting
      */

@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.resources.monitoring;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -29,8 +30,8 @@ record JvmMemoryMonitorSettings(int windowSeconds, int sampleIntervalSeconds, do
      *
      * @param config the resource's settings
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing, unknown, of the wrong type or out of
-     *                                  its range; the message names the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown, of the wrong type or out
+     *                                       of its range; the message names the setting
      */
     static JvmMemoryMonitorSettings fromConfig(Config config) {
         ConfigReader reader = ConfigReader.ofEntry(config, KEYS);

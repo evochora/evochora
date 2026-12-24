@@ -10,6 +10,7 @@ import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -164,7 +165,7 @@ class GenerationDepthPluginTest {
 
         assertThatThrownBy(() -> empty.configure("depth", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 1, "population-metric-id", "genome_population", "lineage-metric-id", " "))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("lineage-metric-id");
     }
 

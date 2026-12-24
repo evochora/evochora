@@ -16,6 +16,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -152,9 +153,9 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code births-metric-id} is missing or empty, which
-     *         would leave the mutation success card looking for a table under no name and showing
-     *         nothing
+     * @throws InvalidConfigurationException if {@code births-metric-id} is missing or empty, which
+     *                                       would leave the mutation success card looking for a table
+     *                                       under no name and showing nothing
      */
     @Override
     public void configure(String metricId, Config settings) {

@@ -24,6 +24,7 @@ import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.paths.FileTrees;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,11 +71,11 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or of the wrong type, the root
-         *                                  directory is not absolute, or a setting every batch storage
-         *                                  has is refused as {@link
-         *                                  AbstractBatchStorageResource.Settings} describes; the
-         *                                  message names the setting
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, the root
+         *                                       directory is not absolute, or a setting every batch
+         *                                       storage has is refused as {@link
+         *                                       AbstractBatchStorageResource.Settings} describes; the
+         *                                       message names the setting
          */
         Settings(ConfigReader reader) {
             rootDirectory = readRootDirectory(reader);
@@ -101,7 +102,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      *
      * @param name   resource name from the configuration
      * @param config resource configuration, as {@link Settings} reads it
-     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException    if the compression codec cannot run in this environment
      */
     public FileSystemStorageResource(String name, Config config) {

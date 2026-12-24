@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,7 +64,7 @@ class ArtemisQueueResourceSettingsTest {
         "estimated-bytes-per-item", "compression.enabled", "compression.codec", "compression.level", "empty-on-start"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue", COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -79,7 +80,7 @@ class ArtemisQueueResourceSettingsTest {
     void anUnknownCodecIsRejected() {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("compression.codec = lzma").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("lzma");
     }
 
@@ -87,7 +88,7 @@ class ArtemisQueueResourceSettingsTest {
     void aSizeLimitHasToBePositive() {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("max-size-bytes = 0").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'max-size-bytes' must be at least 1, but was 0");
     }
 
@@ -96,7 +97,7 @@ class ArtemisQueueResourceSettingsTest {
     void aRefreshIntervalHasToBePositive(int millis) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("metrics-refresh-interval-ms = " + millis).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-refresh-interval-ms' must be at least 1, but was "
                 + millis);
     }
@@ -106,7 +107,7 @@ class ArtemisQueueResourceSettingsTest {
     void aNegativeValueIsRejected(String setting) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
     }
 
@@ -114,7 +115,7 @@ class ArtemisQueueResourceSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("maxSizeBytes = 1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxSizeBytes'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
     }
@@ -123,7 +124,7 @@ class ArtemisQueueResourceSettingsTest {
     void anUnknownSettingOfTheCompressionIsNamedByItsPath() {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString("compression.algorithm = zstd").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'compression.algorithm'. Known settings: ");
     }
 

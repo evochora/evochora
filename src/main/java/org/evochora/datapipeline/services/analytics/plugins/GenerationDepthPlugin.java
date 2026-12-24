@@ -10,6 +10,7 @@ import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -59,8 +60,8 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code population-metric-id} or {@code lineage-metric-id}
-     *         is missing or empty
+     * @throws InvalidConfigurationException if {@code population-metric-id} or {@code
+     *                                       lineage-metric-id} is missing or empty
      */
     @Override
     public void configure(String metricId, Config settings) {

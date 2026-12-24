@@ -6,6 +6,7 @@ import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -44,8 +45,8 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
-         *                                  range; the message names the setting
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
             base = new AbstractQueueResource.Settings(reader);
@@ -61,7 +62,8 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
      *
      * @param name   resource name from the configuration
      * @param config the resource's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its range
+     * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of its
+     *                                       range
      */
     public NullQueue(String name, Config config) {
         this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));

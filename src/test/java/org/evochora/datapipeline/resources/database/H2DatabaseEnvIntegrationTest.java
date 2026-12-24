@@ -12,6 +12,7 @@ import org.evochora.datapipeline.CellStateTestHelper;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class H2DatabaseEnvIntegrationTest {
         Config config = inMemory().withFallback(H2StrategyConfigs.strategiesWithoutChunks().withoutPath(removed));
 
         assertThatThrownBy(() -> new H2Database("test-db", config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + named + "' is missing");
     }
 
@@ -134,9 +135,9 @@ class H2DatabaseEnvIntegrationTest {
             h2EnvironmentStrategy.class-name = "org.evochora.NonExistentStrategy"
             """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
-        // When/Then: Should throw IllegalArgumentException with clear message
+        // When/Then: Should throw InvalidConfigurationException with clear message
         assertThatThrownBy(() -> new H2Database("test-db", config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'h2EnvironmentStrategy.class-name' names 'org.evochora.NonExistentStrategy', which is not found");
     }
     
@@ -148,9 +149,9 @@ class H2DatabaseEnvIntegrationTest {
             h2EnvironmentStrategy.class-name = "java.lang.String"
             """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
-        // When/Then: Should throw IllegalArgumentException
+        // When/Then: Should throw InvalidConfigurationException
         assertThatThrownBy(() -> new H2Database("test-db", config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'h2EnvironmentStrategy.class-name' names 'java.lang.String', which does not implement "
                 + IH2EnvStorageStrategy.class.getName());
     }

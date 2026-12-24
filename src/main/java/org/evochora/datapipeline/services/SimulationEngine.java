@@ -68,6 +68,7 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.Topology;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.google.protobuf.ByteString;
 import com.typesafe.config.Config;
@@ -292,6 +293,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * @throws IllegalStateException if a required resource port is missing or carries a resource
      *                               of the wrong type, or if the configured environment has more
      *                               cells than an {@code int} can address.
+     * @throws InvalidConfigurationException if a setting under {@code memory-estimate} is missing or of
+     *                                       the wrong type
      * @throws IllegalArgumentException if the configuration is invalid, for example no configured
      *                                  organism, an unknown environment topology, a shape
      *                                  component below one, a placement whose coordinate count

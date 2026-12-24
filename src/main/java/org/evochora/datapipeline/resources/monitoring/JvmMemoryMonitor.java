@@ -4,6 +4,7 @@ import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -98,7 +99,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * @param name The resource name (from configuration).
      * @param settings Configuration settings, all required, as {@link JvmMemoryMonitorSettings} reads
      *                 them.
-     * @throws IllegalArgumentException if a setting is missing or out of range.
+     * @throws InvalidConfigurationException if a setting is missing or out of range.
      */
     public JvmMemoryMonitor(String name, Config settings) {
         super(name);

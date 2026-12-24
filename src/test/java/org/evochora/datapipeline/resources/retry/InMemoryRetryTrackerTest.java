@@ -10,6 +10,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.evochora.util.InvalidConfigurationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -257,7 +258,7 @@ class InMemoryRetryTrackerTest {
     @Test
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("initialCapacity = 10")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'maxKeys' is missing");
     }
 
@@ -265,7 +266,7 @@ class InMemoryRetryTrackerTest {
     void aSizeBelowOneIsRejected() {
         assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry",
                 ConfigFactory.parseString("maxKeys = 10, initialCapacity = 0")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'initialCapacity' must be at least 1, but was 0");
     }
 }

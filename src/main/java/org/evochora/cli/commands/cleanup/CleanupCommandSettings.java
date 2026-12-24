@@ -5,6 +5,7 @@ import java.util.List;
 import org.evochora.cli.commands.CommandResources;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -45,10 +46,11 @@ record CleanupCommandSettings(Config resources, List<ResourceDefinition> definit
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, an entry
-     *                                  of {@code resources} cannot be read, or the setting {@code
-     *                                  storage} names no entry of {@code resources}; the message names
-     *                                  the owner, the resource where there is one, and the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, an
+     *                                       entry of {@code resources} cannot be read, or the setting
+     *                                       {@code storage} names no entry of {@code resources}; the
+     *                                       message names the owner, the resource where there is one,
+     *                                       and the setting
      */
     static CleanupCommandSettings fromConfig(String owner, Config settings) {
         ConfigReader reader = ConfigReader.named(owner, settings, KEYS);

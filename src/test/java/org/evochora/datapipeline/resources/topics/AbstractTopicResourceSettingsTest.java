@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,7 +27,7 @@ class AbstractTopicResourceSettingsTest {
     @Test
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> read(""))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' is missing");
     }
 
@@ -34,7 +35,7 @@ class AbstractTopicResourceSettingsTest {
     @ValueSource(ints = {0, -1})
     void theMetricsWindowHasToBeAtLeastOneSecond(int seconds) {
         assertThatThrownBy(() -> read("metrics-window-seconds = " + seconds))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was " + seconds);
     }
 

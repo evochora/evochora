@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,9 +24,11 @@ import com.typesafe.config.ConfigUtil;
  * handed on to it.
  * <p>
  * A class name that cannot be used is a {@link ProcessStartException} whose message names the process
- * and the setting. A class without that constructor is a defect of the class and an {@link
- * IllegalStateException}. What the constructor throws is not judged here: an unchecked exception is
- * passed on as it is, anything else as the cause of an {@link IllegalStateException}.
+ * and the setting. An {@link InvalidConfigurationException} of the constructor says that the process
+ * rejects its settings; it becomes a {@link ProcessStartException} with the same message, which does not
+ * name the process. A class without that constructor is a defect of the class and an {@link
+ * IllegalStateException}. Any other unchecked exception of the constructor is passed on as it is,
+ * anything else as the cause of an {@link IllegalStateException}.
  * <p>
  * <strong>Thread Safety:</strong> immutable; building may be called from any thread.
  */
@@ -74,10 +77,11 @@ public final class ProcessDefinition {
          * @param key the key of the block of processes
          * @return the settings of the processes by the name of the process, in the alphabetical order of
          *         the names, unmodifiable; empty if the block is empty
-         * @throws IllegalArgumentException if the block is missing or {@code null}, or an entry is no
-         *                                  block, lacks a setting, holds an unknown one or one of the
-         *                                  wrong type, or a name under its {@code require} is no string;
-         *                                  the message names the process and the setting
+         * @throws InvalidConfigurationException if the block is missing or {@code null}, or an entry is
+         *                                       no block, lacks a setting, holds an unknown one or one
+         *                                       of the wrong type, or a name under its {@code require}
+         *                                       is no string; the message names the process and the
+         *                                       setting
          */
         public static Map<String, Settings> readAll(ConfigReader reader, String key) {
             Map<String, Settings> settings = new LinkedHashMap<>();
@@ -136,15 +140,16 @@ public final class ProcessDefinition {
     }
 
     /**
-     * Builds the process. It is not started. A {@link RuntimeException} of the constructor is passed on
-     * as it is.
+     * Builds the process. It is not started. A {@link RuntimeException} of the constructor other than an
+     * {@link InvalidConfigurationException} is passed on as it is.
      *
      * @param dependencies the services of the required processes, by the name under which the process
      *                     takes each
      * @return the process, named by its name in the configuration
      * @throws ProcessStartException if the class is not found or is no {@link IProcess}, and then the
      *                               message names the process and the setting; or if the constructor
-     *                               throws it
+     *                               throws it; or if the constructor throws an {@link
+     *                               InvalidConfigurationException}, whose message it then has
      * @throws IllegalStateException if the class has no constructor {@code (String, Map, Config)}, or
      *                               the constructor throws an {@link Error} or a checked exception,
      *                               which is the cause
@@ -154,13 +159,16 @@ public final class ProcessDefinition {
         Class<? extends IProcess> type;
         try {
             type = settings.className.load(IProcess.class);
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw ProcessStartException.ofNamedEntry(e.getMessage(), e);
         }
         try {
             return type.getConstructor(String.class, Map.class, Config.class)
                 .newInstance(name, dependencies, settings.settings);
         } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof InvalidConfigurationException fault) {
+                throw new ProcessStartException(fault.getMessage(), fault);
+            }
             if (e.getCause() instanceof RuntimeException failure) {
                 throw failure;
             }

@@ -10,6 +10,7 @@ import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.node.spi.ProcessDefinition;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -66,14 +67,14 @@ class NodeSettingsTest {
     @Test
     void theSequenceIsRequired() {
         assertThatThrownBy(() -> settings(COMPLETE.withoutPath("startup-sequence")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'startup-sequence' is missing");
     }
 
     @Test
     void theProcessesAreRequired() {
         assertThatThrownBy(() -> settings(COMPLETE.withoutPath("processes")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'processes' is missing");
     }
 
@@ -82,7 +83,7 @@ class NodeSettingsTest {
     void anUnknownSettingOfTheBlockIsRejected() {
         assertThatThrownBy(() -> new Node(ConfigFactory.parseString("other = 1").withFallback(COMPLETE)))
             .isInstanceOf(NodeStartException.class)
-            .cause().isInstanceOf(IllegalArgumentException.class)
+            .cause().isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Node: unknown setting 'other'")
             .hasMessageEndingWith("Known settings: processes, startup-sequence");
     }
@@ -90,14 +91,14 @@ class NodeSettingsTest {
     @Test
     void theClassNameOfAProcessIsRequired() {
         assertThatThrownBy(() -> settings(COMPLETE.withoutPath("processes.unused.class-name")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'unused': setting 'class-name' is missing");
     }
 
     @Test
     void theSettingsOfAProcessAreRequired() {
         assertThatThrownBy(() -> settings(COMPLETE.withoutPath("processes.pipeline.settings")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'pipeline': setting 'settings' is missing");
     }
 
@@ -106,7 +107,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("processes.broker.enabled = true").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Process 'broker': unknown setting 'enabled'")
             .hasMessageEndingWith("Known settings: class-name, require, settings");
     }
@@ -116,7 +117,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("processes.broker = 1").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'broker': the entry must be a block, but was 1");
     }
 
@@ -125,7 +126,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("processes.http.require = \"pipeline\"").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'http': setting 'require' must be a block of named entries, "
                 + "but was \"pipeline\"");
     }
@@ -136,7 +137,7 @@ class NodeSettingsTest {
             .withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'http': setting 'require.serviceManager' must be a string, but was a list");
     }
 
@@ -145,7 +146,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("startup-sequence = [broker, pipeline, broker]").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'startup-sequence' names 'broker' twice");
     }
 
@@ -154,7 +155,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("startup-sequence = [broker, missing]").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'startup-sequence' names 'missing', which is no entry of 'processes'");
     }
 
@@ -163,7 +164,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("startup-sequence = [removed]").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'startup-sequence' names 'removed', which is no entry of 'processes'");
     }
 
@@ -172,7 +173,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("startup-sequence = [broker, http, pipeline]").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'startup-sequence' must name 'pipeline' before 'http', which requires it");
     }
 
@@ -181,7 +182,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("startup-sequence = [broker, http]").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'startup-sequence' must name 'pipeline' before 'http', which requires it");
     }
 
@@ -190,7 +191,7 @@ class NodeSettingsTest {
         Config config = ConfigFactory.parseString("processes.http.require.serviceManager = nowhere").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Node: setting 'startup-sequence' must name 'nowhere' before 'http', which requires it");
     }
 

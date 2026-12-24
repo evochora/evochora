@@ -31,6 +31,7 @@ import org.evochora.datapipeline.utils.compression.CompressionException;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.compression.NoneCodec;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -174,8 +175,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
-         *                                  range; the message names the setting
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
             brokerUrl = reader.requiredString(BROKER_URL);
@@ -228,7 +229,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      *
      * @param name   the resource's name
      * @param config the resource's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing or out of its range
+     * @throws InvalidConfigurationException if a setting is missing or out of its range
      */
     public ArtemisQueueResource(String name, Config config) {
         this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));

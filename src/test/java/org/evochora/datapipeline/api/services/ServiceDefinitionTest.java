@@ -11,6 +11,7 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -122,10 +123,10 @@ class ServiceDefinitionTest {
         String ofTheWrongKind = "Service 'engine': setting 'class-name' names 'java.lang.String', which does not implement "
             + IService.class.getName();
 
-        assertThatThrownBy(missing::checkClass).isInstanceOf(IllegalArgumentException.class).hasMessage(notFound);
-        assertThatThrownBy(() -> missing.build(Map.of())).isInstanceOf(IllegalArgumentException.class).hasMessage(notFound);
-        assertThatThrownBy(noService::checkClass).isInstanceOf(IllegalArgumentException.class).hasMessage(ofTheWrongKind);
-        assertThatThrownBy(() -> noService.build(Map.of())).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(missing::checkClass).isInstanceOf(InvalidConfigurationException.class).hasMessage(notFound);
+        assertThatThrownBy(() -> missing.build(Map.of())).isInstanceOf(InvalidConfigurationException.class).hasMessage(notFound);
+        assertThatThrownBy(noService::checkClass).isInstanceOf(InvalidConfigurationException.class).hasMessage(ofTheWrongKind);
+        assertThatThrownBy(() -> noService.build(Map.of())).isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(ofTheWrongKind);
     }
 

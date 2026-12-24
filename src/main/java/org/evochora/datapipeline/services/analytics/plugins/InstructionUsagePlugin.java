@@ -17,6 +17,7 @@ import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.isa.Instruction.InstructionInfo;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -58,7 +59,7 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code failures-metric-id} is missing or empty
+     * @throws InvalidConfigurationException if {@code failures-metric-id} is missing or empty
      */
     @Override
     public void configure(String metricId, Config settings) {

@@ -12,6 +12,7 @@ import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -83,7 +84,7 @@ class AbstractQueueResourceTest {
         Config settings = ConfigFactory.parseString("metrics-window-seconds = " + seconds);
 
         assertThatThrownBy(() -> new NullQueue<String>("test-queue", settings))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
     }

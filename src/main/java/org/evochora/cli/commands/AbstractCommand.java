@@ -6,6 +6,7 @@ import java.util.function.BiFunction;
 import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.cli.spi.ICommand;
 import org.evochora.cli.spi.ICommandContext;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
@@ -22,8 +23,8 @@ import picocli.CommandLine.Spec;
  * The settings are read at once, by the reader of the command's settings class, with the owner
  * {@code Command '<name of the entry>'}, so that a fault in them is found when the command line
  * starts and not first when the command is carried out. A fault the reader reports, an
- * {@link IllegalArgumentException} whose message names that owner or a {@link ConfigException}, is
- * turned into a {@link CommandConfigurationException} whose message names the command by its entry.
+ * {@link InvalidConfigurationException} whose message names that owner or a {@link ConfigException},
+ * is turned into a {@link CommandConfigurationException} whose message names the command by its entry.
  * <p>
  * The base knows no setting of any command: what the settings hold is the business of the command's
  * settings class.
@@ -53,7 +54,7 @@ public abstract class AbstractCommand<O> implements ICommand {
      * @param context the context of the command, from which its settings are read
      * @param reader the reader of the command's settings class, which takes the owner the messages
      *               name and the settings; it reports a fault as an
-     *               {@link IllegalArgumentException} whose message names the owner, or as a
+     *               {@link InvalidConfigurationException} whose message names the owner, or as a
      *               {@link ConfigException}
      * @throws CommandConfigurationException if the settings cannot be read; the message names the
      *                                       command by its entry
@@ -179,7 +180,7 @@ public abstract class AbstractCommand<O> implements ICommand {
     private O read(Config settingsToRead) {
         try {
             return reader.apply(owner, settingsToRead);
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
         } catch (ConfigException e) {
             throw new CommandConfigurationException(owner + ": " + e.getMessage(), e);

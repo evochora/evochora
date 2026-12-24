@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.nio.file.Path;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,7 +42,7 @@ class RowPerChunkStrategySettingsTest {
     @ValueSource(strings = {"chunk-directory", "max-files-per-directory", "compression"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new RowPerChunkStrategy(COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("environment strategy: setting '" + setting + "' is missing");
     }
 
@@ -50,7 +51,7 @@ class RowPerChunkStrategySettingsTest {
     void aDirectoryHoldsAtLeastOneFile(int files) {
         assertThatThrownBy(() -> new RowPerChunkStrategy(
                 ConfigFactory.parseString("max-files-per-directory = " + files).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("environment strategy: setting 'max-files-per-directory' must be at least 1, but was " + files);
     }
 
@@ -58,7 +59,7 @@ class RowPerChunkStrategySettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new RowPerChunkStrategy(
                 ConfigFactory.parseString("chunkDirectory = \"data\"").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("environment strategy: unknown setting 'chunkDirectory'. Known settings: ");
     }
 

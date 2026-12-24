@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.datapipeline.api.resources.RecordingResource;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -49,7 +50,7 @@ class CleanupCommandSettingsTest {
     @Test
     void anEntryOfTheResourcesThatCannotBeReadIsNamedWithTheResource() {
         assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.settings")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Resource 'any-storage': setting 'settings' is missing");
     }
 
@@ -57,7 +58,7 @@ class CleanupCommandSettingsTest {
     @ValueSource(strings = {"resources", "storage", "data-directory", "database"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting '" + setting + "' is missing");
     }
 
@@ -65,7 +66,7 @@ class CleanupCommandSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("storage-directory = x").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": unknown setting 'storage-directory'. Known settings: ");
     }
 
@@ -73,7 +74,7 @@ class CleanupCommandSettingsTest {
     void aStorageThatIsNoEntryOfTheResourcesIsNamed() {
         assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("storage = other-storage").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'storage' names 'other-storage', which is no entry of 'resources'");
     }
 }

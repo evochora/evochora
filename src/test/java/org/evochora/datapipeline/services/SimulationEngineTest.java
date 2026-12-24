@@ -40,6 +40,7 @@ import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.InvalidConfigurationException;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
 
@@ -362,7 +363,7 @@ class SimulationEngineTest {
                 "memory-estimate.avg-persistent-state-procedures", "memory-estimate.avg-data-stack-depth",
                 "memory-estimate.avg-location-stack-depth", "memory-estimate.generation-ticks", "memory-estimate.max-cells-per-organism")) {
             Config config = createValidConfig().withoutPath(key);
-            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+            InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
                     () -> new SimulationEngine("test-engine", config, resources));
             assertEquals("setting '" + key + "' is missing", exception.getMessage());
         }

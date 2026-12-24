@@ -24,6 +24,7 @@ import org.evochora.node.spi.IController;
 import org.evochora.node.spi.IServiceProvider;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -99,6 +100,27 @@ class HttpServerProcessControllerLifecycleTest {
         @Override
         public void registerRoutes(final RoutesConfig routes, final String basePath) {
             // Never reached: the server cannot build it
+        }
+    }
+
+    /** A controller that reads one setting when it is built and another when it registers its routes. */
+    public static final class SettingsReadingController implements IController {
+        private final ConfigReader reader;
+
+        /**
+         * Constructor the server calls; it requires the setting {@code limit}.
+         *
+         * @param registry Not used
+         * @param settings The settings of the controller
+         */
+        public SettingsReadingController(final ServiceRegistry registry, final Config settings) {
+            reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
+            reader.requiredInt("limit");
+        }
+
+        @Override
+        public void registerRoutes(final RoutesConfig routes, final String basePath) {
+            reader.requiredString("folder");
         }
     }
 
@@ -179,6 +201,14 @@ class HttpServerProcessControllerLifecycleTest {
             "controller '/nameless/': setting 'class-name' is missing");
         assertStartEndsWith(processWith("odd { \"$controller\" { class-name = java.lang.String, settings = 5 } }"),
             "controller '/odd/': setting 'settings' must be a block, but was 5");
+    }
+
+    @Test
+    void aFaultOfTheSettingsAControllerReadsEndsTheStartNamingItsRoute() throws IOException {
+        assertStartEndsWith(processWith(controller("built", SettingsReadingController.class, "")),
+            "controller '/built/': setting 'limit' is missing");
+        assertStartEndsWith(processWith(controller("registered", SettingsReadingController.class, "limit = 1")),
+            "controller '/registered/': setting 'folder' is missing");
     }
 
     @Test

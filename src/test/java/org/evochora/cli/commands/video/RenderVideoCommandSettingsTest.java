@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.datapipeline.api.resources.RecordingResource;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,7 +61,7 @@ class RenderVideoCommandSettingsTest {
     @ValueSource(strings = {"resources", "storage"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> RenderVideoCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": setting '");
     }
 
@@ -68,7 +69,7 @@ class RenderVideoCommandSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> RenderVideoCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("profiles {}").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith(OWNER + ": unknown setting 'profiles'. Known settings: ");
     }
 
@@ -76,7 +77,7 @@ class RenderVideoCommandSettingsTest {
     void aStorageThatIsNoResourceIsNamed() {
         assertThatThrownBy(() -> RenderVideoCommandSettings.fromConfig(OWNER,
                 ConfigFactory.parseString("storage = other").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'storage' names 'other', which is no entry of 'resources'");
     }
 }

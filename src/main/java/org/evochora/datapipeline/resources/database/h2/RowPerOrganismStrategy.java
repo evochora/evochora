@@ -20,6 +20,7 @@ import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -80,8 +81,8 @@ public class RowPerOrganismStrategy extends AbstractH2OrgStorageStrategy {
          * Reads the settings from the block of the strategy.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
-         *                                  range; the message names the setting
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
             base = new AbstractH2OrgStorageStrategy.Settings(reader);
@@ -97,8 +98,8 @@ public class RowPerOrganismStrategy extends AbstractH2OrgStorageStrategy {
      * Creates the strategy from its settings.
      *
      * @param config the strategy's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing, unknown, of the wrong type or out of
-     *                                  its range
+     * @throws InvalidConfigurationException if a setting is missing, unknown, of the wrong type or out
+     *                                       of its range
      */
     public RowPerOrganismStrategy(Config config) {
         this(new Settings(ConfigReader.named("organism strategy", config, Settings.KEYS)));

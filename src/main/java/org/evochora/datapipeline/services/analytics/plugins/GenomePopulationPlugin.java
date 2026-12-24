@@ -14,6 +14,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -68,9 +69,10 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      *
-     * @throws IllegalArgumentException if {@code lineage-metric-id} or
-     *         {@code mutation-summary-metric-id} is missing or empty, which would leave the chart
-     *         looking for a table under no name and showing nothing
+     * @throws InvalidConfigurationException if {@code lineage-metric-id} or {@code
+     *                                       mutation-summary-metric-id} is missing or empty, which
+     *                                       would leave the chart looking for a table under no name and
+     *                                       showing nothing
      */
     @Override
     public void configure(String metricId, Config settings) {

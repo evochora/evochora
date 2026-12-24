@@ -27,6 +27,7 @@ import org.evochora.datapipeline.services.indexers.components.RetryCountComponen
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -107,8 +108,9 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * @param settings Configuration for this indexer (must not be null); {@code insertBatchSize}
      *                and {@code flushTimeoutMs} are required
      * @param resources Resources for this indexer (must not be null)
-     * @throws IllegalArgumentException if {@code insertBatchSize} or {@code flushTimeoutMs} is
-     *                                  missing or not positive
+     * @throws InvalidConfigurationException if {@code insertBatchSize} or {@code flushTimeoutMs} is
+     *                                       missing or no integer
+     * @throws IllegalArgumentException if one of the two is not positive
      */
     protected AbstractBatchIndexer(String name,
                                    Config settings,

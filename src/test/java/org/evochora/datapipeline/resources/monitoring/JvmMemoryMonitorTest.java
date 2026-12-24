@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
+import org.evochora.util.InvalidConfigurationException;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class JvmMemoryMonitorTest {
     void rejectsAMissingSetting() {
         assertThatThrownBy(() -> new JvmMemoryMonitor("jvm-memory",
                 settings(30, 0).withoutPath("gc-time-warn-threshold")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'gc-time-warn-threshold' is missing");
     }
 

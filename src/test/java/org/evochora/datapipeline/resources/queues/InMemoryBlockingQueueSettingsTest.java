@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,7 +44,7 @@ class InMemoryBlockingQueueSettingsTest {
         "estimated-bytes-per-item"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue", COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -52,7 +53,7 @@ class InMemoryBlockingQueueSettingsTest {
     void theCapacityHasToBePositive(int capacity) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString("capacity = " + capacity).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'capacity' must be at least 1, but was " + capacity);
     }
 
@@ -61,7 +62,7 @@ class InMemoryBlockingQueueSettingsTest {
     void aNegativeValueIsRejected(String setting) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
     }
 
@@ -69,7 +70,7 @@ class InMemoryBlockingQueueSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString("coalescingDelayMs = 1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'coalescingDelayMs'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
     }

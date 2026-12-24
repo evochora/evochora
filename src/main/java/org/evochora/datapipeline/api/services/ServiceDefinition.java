@@ -8,6 +8,7 @@ import java.util.Map;
 
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +25,7 @@ import com.typesafe.config.ConfigUtil;
  * bound to. {@link #checkClass()} does all of that but the call, so that a class that cannot be used
  * is found before any service is built.
  * <p>
- * A class name that cannot be used is the {@link IllegalArgumentException} of the setting; a class
+ * A class name that cannot be used is the {@link InvalidConfigurationException} of the setting; a class
  * without that constructor is a defect of the class and an {@link IllegalStateException}. What the
  * constructor throws is passed on as a cause: which of it is a known one is decided by whoever has
  * the service built.
@@ -78,9 +79,10 @@ public final class ServiceDefinition {
          * @param key the key of the block of services
          * @return the settings of the services by the name of the service, in the alphabetical order of
          *         the names, unmodifiable; empty if the block is empty
-         * @throws IllegalArgumentException if the block is missing or {@code null}, or an entry is no
-         *                                  block, lacks a setting, holds an unknown one or one of the
-         *                                  wrong type; the message names the service and the setting
+         * @throws InvalidConfigurationException if the block is missing or {@code null}, or an entry is
+         *                                       no block, lacks a setting, holds an unknown one or one
+         *                                       of the wrong type; the message names the service and
+         *                                       the setting
          */
         public static Map<String, Settings> readAll(ConfigReader reader, String key) {
             Map<String, Settings> settings = new LinkedHashMap<>();
@@ -143,8 +145,8 @@ public final class ServiceDefinition {
      * Checks that a service can be built from the class the settings name: that the class is found, is an
      * {@link IService} and has the constructor of a service. No service is built.
      *
-     * @throws IllegalArgumentException if the class is not found or is no {@link IService}; the message
-     *                                  names the service and the setting
+     * @throws InvalidConfigurationException if the class is not found or is no {@link IService}; the
+     *                                       message names the service and the setting
      * @throws IllegalStateException if the class has no constructor {@code (String, Config, Map)}
      */
     public void checkClass() {
@@ -157,8 +159,8 @@ public final class ServiceDefinition {
      *
      * @param resources the resources the service works with, by the name of the port they are bound to
      * @return a new service, named by its name in the configuration
-     * @throws IllegalArgumentException if the class is not found or is no {@link IService}; the message
-     *                                  names the service and the setting
+     * @throws InvalidConfigurationException if the class is not found or is no {@link IService}; the
+     *                                       message names the service and the setting
      * @throws IllegalStateException if the class has no constructor {@code (String, Config, Map)}
      * @throws RuntimeException if the constructor fails, with its failure in the chain of the causes
      */

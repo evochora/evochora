@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 import org.evochora.cli.commands.CommandResources;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
@@ -87,13 +88,14 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, the
-     *                                  setting {@code storage} names no entry of {@code resources} or
-     *                                  one that cannot be read, {@code node} holds no {@code
-     *                                  processes}, an entry under {@code switches} or {@code commands}
-     *                                  is no block or breaks a rule of its own, or {@code help-order}
-     *                                  names a command that has no entry or one twice; the message
-     *                                  names the owner, the entry where there is one, and the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, the
+     *                                       setting {@code storage} names no entry of {@code resources}
+     *                                       or one that cannot be read, {@code node} holds no {@code
+     *                                       processes}, an entry under {@code switches} or {@code
+     *                                       commands} is no block or breaks a rule of its own, or
+     *                                       {@code help-order} names a command that has no entry or one
+     *                                       twice; the message names the owner, the entry where there
+     *                                       is one, and the setting
      */
     static NodeCommandSettings fromConfig(String owner, Config settings) {
         ConfigReader reader = ConfigReader.named(owner, settings, KEYS);
@@ -124,8 +126,8 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
      * Returns the names of the commands in the order {@code node --help} lists them: those
      * {@code help-order} names, in its order, then the others in alphabetical order.
      *
-     * @throws IllegalArgumentException if {@code help-order} names a command that has no entry, or
-     *                                  one twice
+     * @throws InvalidConfigurationException if {@code help-order} names a command that has no entry, or
+     *                                       one twice
      */
     private static List<String> helpOrder(ConfigReader reader, Set<String> entries) {
         List<String> order = new ArrayList<>();
@@ -176,8 +178,9 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
         /**
          * Reads one entry under {@code switches} and checks its rules.
          *
-         * @throws IllegalArgumentException if a setting is missing or unknown, or a rule of a switch
-         *                                  is broken; the message names the switch and the setting
+         * @throws InvalidConfigurationException if a setting is missing or unknown, or a rule of a
+         *                                       switch is broken; the message names the switch and the
+         *                                       setting
          */
         private static SwitchEntry read(ConfigReader command, ConfigReader.Entry block) {
             String name = block.name();
@@ -251,9 +254,9 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
         /**
          * Reads one entry under {@code commands} and checks its rules.
          *
-         * @throws IllegalArgumentException if a setting is missing or unknown, or a rule of a
-         *                                  command is broken; the message names the command and the
-         *                                  setting
+         * @throws InvalidConfigurationException if a setting is missing or unknown, or a rule of a
+         *                                       command is broken; the message names the command and
+         *                                       the setting
          */
         private static CommandEntry read(ConfigReader command, ConfigReader.Entry block, Set<String> switchNames) {
             String name = block.name();

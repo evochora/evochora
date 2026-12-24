@@ -20,6 +20,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -138,7 +139,7 @@ class DeathsPluginTest {
 
         assertThatThrownBy(() -> configured.configure("deaths", ConfigFactory.parseMap(
                 Map.of("births-metric-id", "births", "analysis-interval", 10))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("analysis-interval");
     }
 
@@ -189,7 +190,7 @@ class DeathsPluginTest {
 
         assertThatThrownBy(() -> unnamed.configure("deaths", ConfigFactory.parseMap(
                 Map.of("births-metric-id", ""))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("births-metric-id");
     }
 

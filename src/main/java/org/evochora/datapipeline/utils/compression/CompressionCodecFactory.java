@@ -1,8 +1,10 @@
 package org.evochora.datapipeline.utils.compression;
 
 import java.util.Locale;
+import java.util.OptionalInt;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 /**
  * Factory for creating compression codecs: from the {@code compression} block of a
@@ -28,37 +30,67 @@ import org.evochora.util.ConfigReader;
  */
 public class CompressionCodecFactory {
 
-    private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-    private static final String ENABLED = KEYS.add("enabled");
-    private static final String CODEC = KEYS.add("codec");
-    private static final String LEVEL = KEYS.add("level");
+    /**
+     * The settings of the compression, read from the block that sets it.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String ENABLED = KEYS.add("enabled");
+        private static final String CODEC = KEYS.add("codec");
+        private static final String LEVEL = KEYS.add("level");
+
+        /**
+         * The level zstd compresses with; empty where nothing is compressed, because {@code enabled} is
+         * false or the codec is {@code none}.
+         */
+        final OptionalInt zstdLevel;
+
+        /**
+         * Reads the settings; {@code codec} and {@code level} only where {@code enabled} is true.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if {@code enabled} is missing, if {@code codec} or
+         *                                       {@code level} is missing where {@code enabled} is true,
+         *                                       if a setting is of the wrong type, or if the codec or
+         *                                       its level is not one a codec has; the message names the
+         *                                       setting
+         */
+        Settings(ConfigReader reader) {
+            zstdLevel = reader.requiredBoolean(ENABLED) ? readZstdLevel(reader) : OptionalInt.empty();
+        }
+
+        private static OptionalInt readZstdLevel(ConfigReader reader) {
+            String codecName = reader.requiredString(CODEC);
+            return switch (codecName.toLowerCase(Locale.ROOT)) {
+                case "zstd" -> OptionalInt.of(reader.requiredInt(LEVEL, ZstdCodec.MIN_LEVEL, ZstdCodec.MAX_LEVEL));
+                case "none" -> {
+                    reader.requiredInt(LEVEL);
+                    yield OptionalInt.empty();
+                }
+                default -> throw reader.invalid(CODEC, "must be 'zstd' or 'none', but was '" + codecName + "'");
+            };
+        }
+    }
 
     /**
      * Reads the block that sets how a component compresses what it writes, and creates its codec.
      *
      * @param reader the reader of the settings that hold the block
      * @param key the key of the block in those settings
-     * @return the codec the block names, or a {@link NoneCodec} where {@code enabled} is false
-     * @throws IllegalArgumentException if the block or {@code enabled} is missing, if {@code codec} or
-     *                                  {@code level} is missing where {@code enabled} is true, if the
-     *                                  block holds a key it does not know or a setting of the wrong
-     *                                  type, or if the codec or its level is not one a codec has; the
-     *                                  message names the setting
+     * @return the codec the block names, or a {@link NoneCodec} where {@code enabled} is false or the
+     *         codec is {@code none}
+     * @throws InvalidConfigurationException if the block or {@code enabled} is missing, if {@code
+     *                                       codec} or {@code level} is missing where {@code enabled} is
+     *                                       true, if the block holds a key it does not know or a
+     *                                       setting of the wrong type, or if the codec or its level is
+     *                                       not one a codec has; the message names the setting
      */
     public static ICompressionCodec read(ConfigReader reader, String key) {
-        ConfigReader compression = reader.block(key, KEYS);
-        if (!compression.requiredBoolean(ENABLED)) {
-            return new NoneCodec();
-        }
-        String codecName = compression.requiredString(CODEC);
-        return switch (codecName.toLowerCase(Locale.ROOT)) {
-            case "zstd" -> new ZstdCodec(compression.requiredInt(LEVEL, ZstdCodec.MIN_LEVEL, ZstdCodec.MAX_LEVEL));
-            case "none" -> {
-                compression.requiredInt(LEVEL);
-                yield new NoneCodec();
-            }
-            default -> throw compression.invalid(CODEC, "must be 'zstd' or 'none', but was '" + codecName + "'");
-        };
+        OptionalInt zstdLevel = new Settings(reader.block(key, Settings.KEYS)).zstdLevel;
+        return zstdLevel.isPresent() ? new ZstdCodec(zstdLevel.getAsInt()) : new NoneCodec();
     }
 
     /**

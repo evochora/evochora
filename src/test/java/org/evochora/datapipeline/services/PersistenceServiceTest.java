@@ -46,6 +46,7 @@ import org.evochora.datapipeline.api.services.IService.State;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -158,7 +159,7 @@ class PersistenceServiceTest {
     void testConstructorWithoutMaxBatchSize() {
         Config incomplete = config.withoutPath("maxBatchSize");
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
 
         assertEquals("setting 'maxBatchSize' is missing", exception.getMessage());
@@ -168,7 +169,7 @@ class PersistenceServiceTest {
     void testConstructorWithoutBatchTimeout() {
         Config incomplete = config.withoutPath("batchTimeoutSeconds");
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
 
         assertEquals("setting 'batchTimeoutSeconds' is missing",
@@ -179,10 +180,10 @@ class PersistenceServiceTest {
     @ValueSource(strings = {"retryBackoffMs", "maxRetryBackoffMs"})
     void testConstructorNeedsBothSettingsOfTheWaitAndRejectsAValueBelowOne(String setting) {
         assertThatThrownBy(() -> new PersistenceService("test-persistence", config.withoutPath(setting), resources))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
         assertThatThrownBy(() -> new PersistenceService("test-persistence", waiting(setting, 0), resources))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least 1, but was 0");
     }
 

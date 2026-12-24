@@ -18,6 +18,7 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.google.protobuf.ByteString;
 import com.typesafe.config.Config;
@@ -108,7 +109,11 @@ public class MetadataPersistenceService extends AbstractService {
      *                {@code maxRetries}, which is required when a dead letter queue is bound and
      *                not read otherwise
      * @param resources resource map containing input queue, storage, and optional topic and DLQ
-     * @throws IllegalArgumentException if configuration validation fails
+     * @throws InvalidConfigurationException if {@code retryBackoffMs} or {@code maxRetryBackoffMs} is
+     *                                       missing, no integer or below 1
+     * @throws IllegalArgumentException if {@code maxRetryBackoffMs} is smaller than {@code
+     *                                  retryBackoffMs}, or a dead letter queue is bound and {@code
+     *                                  maxRetries} is missing or negative
      * @throws IllegalStateException if required resources are missing
      */
     public MetadataPersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {

@@ -8,7 +8,8 @@ package org.evochora.node.spi;
  * {@code (String, Map, Config)}. A process that cannot be built or started for a known cause throws
  * a {@link ProcessStartException} from that constructor or from {@link #start()}, with a message
  * that says what is wrong and does not name the process: the node puts {@code Process '<name>': }
- * before it.
+ * before it. An {@link org.evochora.util.InvalidConfigurationException} of the constructor, with which
+ * {@link org.evochora.util.ConfigReader} reports a fault of the settings, is a known cause as well.
  */
 public interface IProcess {
 

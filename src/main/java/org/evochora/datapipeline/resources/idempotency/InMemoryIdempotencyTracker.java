@@ -7,6 +7,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IIdempotencyTracker;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -84,8 +85,8 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
      *
      * @param name    The resource name from configuration.
      * @param settings The TypeSafe Config object containing tracker settings.
-     * @throws IllegalArgumentException if {@code maxKeys} or {@code initialCapacity} is missing
-     *                                  or smaller than 1
+     * @throws InvalidConfigurationException if {@code maxKeys} or {@code initialCapacity} is missing or
+     *                                       smaller than 1
      */
     public InMemoryIdempotencyTracker(String name, Config settings) {
         super(name);

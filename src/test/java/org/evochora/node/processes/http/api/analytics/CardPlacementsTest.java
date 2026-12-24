@@ -4,6 +4,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigRenderOptions;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -137,7 +138,7 @@ class CardPlacementsTest {
             """);
 
         assertThatThrownBy(() -> new CardPlacements(twice.getConfigList("plugins")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("analytics plugin 1: setting 'metric-id' is 'vital_stats', which analytics plugin 0 (A) has "
                 + "as well; every metric id is unique in the list");
     }
@@ -169,7 +170,7 @@ class CardPlacementsTest {
             """.formatted(card.root().render(ConfigRenderOptions.concise())));
 
         assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("card of metric 'vital_stats': setting '" + setting + "' is missing");
     }
 
@@ -183,7 +184,7 @@ class CardPlacementsTest {
             """);
 
         assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("card of metric 'vital_stats': unknown setting 'fullWidth'");
     }
 

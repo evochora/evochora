@@ -1,5 +1,7 @@
 package org.evochora.datapipeline.api.resources;
 
+import org.evochora.util.InvalidConfigurationException;
+
 /**
  * A resource that cannot be built from its {@link ResourceDefinition}: its initializer cannot be
  * run, or its class cannot be loaded, is not the resource the caller needs, or its constructor
@@ -25,7 +27,7 @@ public class ResourceBuildException extends RuntimeException {
      * @param fault the fault of the entry, whose message is complete and names the resource
      * @return the failure
      */
-    static ResourceBuildException ofEntry(IllegalArgumentException fault) {
+    static ResourceBuildException ofEntry(InvalidConfigurationException fault) {
         return new ResourceBuildException(fault.getMessage(), fault);
     }
 

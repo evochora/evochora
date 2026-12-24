@@ -7,6 +7,7 @@ import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +58,7 @@ class CommandResourcesTest {
         assertThat(other.name()).isEqualTo("other");
         assertThat(other.build(RecordingResource.class).settings().getString("rootDirectory")).isEqualTo("/y");
         assertThatThrownBy(() -> RESOURCES.required("storage", "absent"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(OWNER + ": setting 'storage' names 'absent', which is no entry of 'resources'");
     }
 

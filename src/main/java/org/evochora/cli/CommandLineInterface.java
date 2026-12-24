@@ -19,6 +19,7 @@ import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.cli.spi.CommandDefinition;
 import org.evochora.cli.spi.ICommandContext;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -285,7 +286,7 @@ public class CommandLineInterface implements Callable<Integer> {
     private static Config commandlineBlock(final Config configuration) {
         try {
             return ConfigReader.namedWithoutKeyCheck("Configuration", configuration).freeBlock(COMMANDLINE_BLOCK);
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
         }
     }

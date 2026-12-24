@@ -26,9 +26,9 @@ import com.typesafe.config.ConfigValueType;
  * missing is an error of the configuration. Every {@code required} method here fails for a missing
  * setting.
  * <p>
- * Every fault is an {@link IllegalArgumentException} whose message is one line: the owner of the
- * settings, where the reader has one, the setting by its full path from the reader's block, what is
- * wrong with it, and the file and line of the value, such as {@code environment strategy: setting
+ * Every fault is an {@link InvalidConfigurationException} whose message is one line: the owner of
+ * the settings, where the reader has one, the setting by its full path from the reader's block, what
+ * is wrong with it, and the file and line of the value, such as {@code environment strategy: setting
  * 'compression.level' must be an integer, but was "high" (/data/evochora.conf: 12)}. The file and
  * line stand there only when the value comes from a single line of a file or of a resource of the
  * class path, which is named by its name. A missing setting has none.
@@ -83,10 +83,10 @@ public final class ConfigReader {
      * @param config the configuration the settings are read from; must not be null
      * @param knownKeys the keys the block may hold directly; must not be null
      * @return the reader
-     * @throws IllegalArgumentException if the block holds a key that is not one of
-     *                                  {@code knownKeys} and does not begin with {@code x-}, a key
-     *                                  whose value is {@code null} included; the message names the
-     *                                  first such key in sorted order and the known keys
+     * @throws InvalidConfigurationException if the block holds a key that is not one of {@code
+     *                                       knownKeys} and does not begin with {@code x-}, a key whose
+     *                                       value is {@code null} included; the message names the first
+     *                                       such key in sorted order and the known keys
      */
     public static ConfigReader ofEntry(Config config, Keys knownKeys) {
         return ofEntryWithoutKeyCheck(config).checkKeys(knownKeys);
@@ -101,11 +101,11 @@ public final class ConfigReader {
      * @param config the configuration the settings are read from; must not be null
      * @param knownKeys the keys the block may hold directly; must not be null
      * @return the reader
-     * @throws IllegalArgumentException if the block holds a key that is not one of
-     *                                  {@code knownKeys} and does not begin with {@code x-}, a key
-     *                                  whose value is {@code null} included; the message names the
-     *                                  part or block, the first such key in sorted order and the known
-     *                                  keys
+     * @throws InvalidConfigurationException if the block holds a key that is not one of {@code
+     *                                       knownKeys} and does not begin with {@code x-}, a key whose
+     *                                       value is {@code null} included; the message names the part
+     *                                       or block, the first such key in sorted order and the known
+     *                                       keys
      */
     public static ConfigReader named(String name, Config config, Keys knownKeys) {
         return namedWithoutKeyCheck(name, config).checkKeys(knownKeys);
@@ -149,9 +149,9 @@ public final class ConfigReader {
      * @param key the key of the nested block
      * @param knownKeys the keys the nested block may hold directly; must not be null
      * @return the reader of the nested block
-     * @throws IllegalArgumentException if the block is missing or no block, or if it holds a
-     *                                  key that is not one of {@code knownKeys} and does not begin
-     *                                  with {@code x-}; the message names the setting
+     * @throws InvalidConfigurationException if the block is missing or no block, or if it holds a key
+     *                                       that is not one of {@code knownKeys} and does not begin
+     *                                       with {@code x-}; the message names the setting
      */
     public ConfigReader block(String key, Keys knownKeys) {
         return new ConfigReader(messagePrefix, pathOf(key) + ".", freeBlock(key)).checkKeys(knownKeys);
@@ -162,8 +162,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public boolean requiredBoolean(String key) {
         return required(key, "a boolean", config::getBoolean);
@@ -174,8 +174,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public int requiredInt(String key) {
         return (int) requiredInteger(key, Integer.MIN_VALUE, Integer.MAX_VALUE);
@@ -187,9 +187,9 @@ public final class ConfigReader {
      * @param key the key of the setting
      * @param min the smallest value the setting may have
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing, of another type or smaller than
-     *                                  {@code min}; the message names the setting and, for a value
-     *                                  that is too small, the bound and the value
+     * @throws InvalidConfigurationException if the setting is missing, of another type or smaller than
+     *                                       {@code min}; the message names the setting and, for a value
+     *                                       that is too small, the bound and the value
      */
     public int requiredInt(String key, int min) {
         int value = requiredInt(key);
@@ -206,9 +206,10 @@ public final class ConfigReader {
      * @param min the smallest value the setting may have
      * @param max the greatest value the setting may have
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing, of another type, smaller than
-     *                                  {@code min} or greater than {@code max}; the message names the
-     *                                  setting and, for a value out of bounds, the bound and the value
+     * @throws InvalidConfigurationException if the setting is missing, of another type, smaller than
+     *                                       {@code min} or greater than {@code max}; the message names
+     *                                       the setting and, for a value out of bounds, the bound and
+     *                                       the value
      */
     public int requiredInt(String key, int min, int max) {
         int value = requiredInt(key, min);
@@ -223,8 +224,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public long requiredLong(String key) {
         return requiredInteger(key, Long.MIN_VALUE, Long.MAX_VALUE);
@@ -236,9 +237,9 @@ public final class ConfigReader {
      * @param key the key of the setting
      * @param min the smallest value the setting may have
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing, of another type or smaller than
-     *                                  {@code min}; the message names the setting and, for a value
-     *                                  that is too small, the bound and the value
+     * @throws InvalidConfigurationException if the setting is missing, of another type or smaller than
+     *                                       {@code min}; the message names the setting and, for a value
+     *                                       that is too small, the bound and the value
      */
     public long requiredLong(String key, long min) {
         long value = requiredLong(key);
@@ -253,8 +254,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public double requiredDouble(String key) {
         return required(key, "a number", config::getDouble);
@@ -266,9 +267,9 @@ public final class ConfigReader {
      * @param key the key of the setting
      * @param min the smallest value the setting may have
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing, of another type or smaller than
-     *                                  {@code min}; the message names the setting and, for a value
-     *                                  that is too small, the bound and the value
+     * @throws InvalidConfigurationException if the setting is missing, of another type or smaller than
+     *                                       {@code min}; the message names the setting and, for a value
+     *                                       that is too small, the bound and the value
      */
     public double requiredDouble(String key, int min) {
         double value = requiredDouble(key);
@@ -283,8 +284,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public String requiredString(String key) {
         return required(key, "a string", config::getString);
@@ -296,8 +297,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the name of the class
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public ClassName requiredClassName(String key) {
         return new ClassName(this, key, requiredString(key));
@@ -308,8 +309,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public List<String> requiredStringList(String key) {
         for (ConfigValue element : required(key, "a list of strings", config::getList)) {
@@ -325,8 +326,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public List<Integer> requiredIntList(String key) {
         return requiredIntegerList(key, Integer.MIN_VALUE, Integer.MAX_VALUE).stream().map(Long::intValue).toList();
@@ -337,8 +338,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting
-     * @throws IllegalArgumentException if the setting is missing or of another type; the message
-     *                                  names the setting
+     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
+     *                                       names the setting
      */
     public List<Long> requiredLongList(String key) {
         return requiredIntegerList(key, Long.MIN_VALUE, Long.MAX_VALUE);
@@ -352,8 +353,8 @@ public final class ConfigReader {
      *
      * @param key the key of the block
      * @return the block; it may be empty
-     * @throws IllegalArgumentException if the block is missing, {@code null} or no block; the
-     *                                  message names the setting
+     * @throws InvalidConfigurationException if the block is missing, {@code null} or no block; the
+     *                                       message names the setting
      */
     public Config freeBlock(String key) {
         return required(key, "a block", config::getConfig);
@@ -364,7 +365,7 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting, or an empty value if the setting is missing
-     * @throws IllegalArgumentException if the value is no integer; the message names the setting
+     * @throws InvalidConfigurationException if the value is no integer; the message names the setting
      */
     public OptionalInt optionalInt(String key) {
         return config.hasPath(key) ? OptionalInt.of(requiredInt(key)) : OptionalInt.empty();
@@ -376,8 +377,8 @@ public final class ConfigReader {
      *
      * @param key the key of the setting
      * @return the value of the setting, or an empty value if the setting is missing
-     * @throws IllegalArgumentException if the value is no list of strings; the message names the
-     *                                  setting
+     * @throws InvalidConfigurationException if the value is no list of strings; the message names the
+     *                                       setting
      */
     public Optional<List<String>> optionalStringList(String key) {
         return config.hasPath(key) ? Optional.of(requiredStringList(key)) : Optional.empty();
@@ -390,8 +391,8 @@ public final class ConfigReader {
      *
      * @param key the key of the block
      * @return the block, which may be empty, or an empty value if the block is missing
-     * @throws IllegalArgumentException if the value under the key is no block; the message names
-     *                                  the setting
+     * @throws InvalidConfigurationException if the value under the key is no block; the message names
+     *                                       the setting
      */
     public Optional<Config> optionalFreeBlock(String key) {
         return config.hasPath(key) ? Optional.of(freeBlock(key)) : Optional.empty();
@@ -410,11 +411,11 @@ public final class ConfigReader {
      * @param knownKeys the keys an entry may hold directly; must not be null
      * @return the name and the reader of each entry, in the alphabetical order of the names; empty
      *         if the block is empty
-     * @throws IllegalArgumentException if the block is missing, {@code null} or no block, if an entry
-     *                                  is no block, or if an entry holds a key that is not one of
-     *                                  {@code knownKeys} and does not begin with {@code x-}; the
-     *                                  message names the owner of this reader or of the entry, where
-     *                                  there is one, and the setting
+     * @throws InvalidConfigurationException if the block is missing, {@code null} or no block, if an
+     *                                       entry is no block, or if an entry holds a key that is not
+     *                                       one of {@code knownKeys} and does not begin with {@code
+     *                                       x-}; the message names the owner of this reader or of the
+     *                                       entry, where there is one, and the setting
      */
     public List<Entry> entries(String key, Function<String, String> ownerOfEntry, Keys knownKeys) {
         ConfigObject block = freeBlock(key).root();
@@ -444,11 +445,11 @@ public final class ConfigReader {
      * @param knownKeys the keys the entry may hold directly; must not be null
      * @return the reader of the entry, or an empty value if the block has no entry of that name or
      *         the entry is {@code null}
-     * @throws IllegalArgumentException if the block is missing, {@code null} or no block, if the entry
-     *                                  is no block, or if it holds a key that is not one of {@code
-     *                                  knownKeys} and does not begin with {@code x-}; the message names
-     *                                  the owner of this reader or of the entry, where there is one,
-     *                                  and the setting
+     * @throws InvalidConfigurationException if the block is missing, {@code null} or no block, if the
+     *                                       entry is no block, or if it holds a key that is not one of
+     *                                       {@code knownKeys} and does not begin with {@code x-}; the
+     *                                       message names the owner of this reader or of the entry,
+     *                                       where there is one, and the setting
      */
     public Optional<ConfigReader> entry(String key, String name, String ownerOfEntry, Keys knownKeys) {
         ConfigValue value = freeBlock(key).root().get(name);
@@ -462,12 +463,13 @@ public final class ConfigReader {
      * Returns the reader of an entry of a block of entries, which accepts only the keys an entry
      * knows.
      *
-     * @throws IllegalArgumentException if the entry is no block, or it holds a key it does not know
+     * @throws InvalidConfigurationException if the entry is no block, or it holds a key it does not
+     *                                       know
      */
     private static ConfigReader entryReader(ConfigValue value, String ownerOfEntry, Keys knownKeys) {
         if (!(value instanceof ConfigObject entry)) {
-            throw new IllegalArgumentException(ownerOfEntry + ": the entry must be a block, but was " + shown(value)
-                + placeOf(value));
+            throw new InvalidConfigurationException(ownerOfEntry + ": the entry must be a block, but was "
+                + shown(value) + placeOf(value));
         }
         return named(ownerOfEntry, entry.toConfig(), knownKeys);
     }
@@ -481,8 +483,8 @@ public final class ConfigReader {
      * @param key the key of the block
      * @return the names of the entries in alphabetical order, which may be none, or an empty value
      *         if the block is missing
-     * @throws IllegalArgumentException if the value under the key is not a block; the message names
-     *                                  the setting
+     * @throws InvalidConfigurationException if the value under the key is not a block; the message
+     *                                       names the setting
      */
     public Optional<List<String>> optionalEntryNames(String key) {
         if (!config.hasPath(key)) {
@@ -520,8 +522,8 @@ public final class ConfigReader {
      *         followed by {@code fault} and, where the setting is present, the file and line of the
      *         value
      */
-    public IllegalArgumentException invalid(String key, String fault) {
-        return new IllegalArgumentException(messagePrefix + "setting '" + pathOf(key) + "' " + fault
+    public InvalidConfigurationException invalid(String key, String fault) {
+        return new InvalidConfigurationException(messagePrefix + "setting '" + pathOf(key) + "' " + fault
             + (config.hasPath(key) ? placeOf(config.getValue(key)) : ""));
     }
 
@@ -529,7 +531,7 @@ public final class ConfigReader {
     private ConfigReader checkKeys(Keys knownKeys) {
         for (String key : new TreeSet<>(config.root().keySet())) {
             if (!knownKeys.keys.contains(key) && !key.startsWith(WRITER_KEY_PREFIX)) {
-                throw new IllegalArgumentException(messagePrefix + "unknown setting '" + pathOf(key) + "'"
+                throw new InvalidConfigurationException(messagePrefix + "unknown setting '" + pathOf(key) + "'"
                     + placeOf(config.root().get(key)) + ". Known settings: " + String.join(", ", knownKeys.keys));
             }
         }
@@ -538,7 +540,7 @@ public final class ConfigReader {
 
     private void require(String key) {
         if (!config.hasPath(key)) {
-            throw new IllegalArgumentException(messagePrefix + "setting '" + pathOf(key) + "' is missing");
+            throw new InvalidConfigurationException(messagePrefix + "setting '" + pathOf(key) + "' is missing");
         }
     }
 
@@ -675,9 +677,9 @@ public final class ConfigReader {
          * @param <T> the type the class must implement or extend
          * @param type the type the class must implement or extend
          * @return the class
-         * @throws IllegalArgumentException if there is no such class, or it is not of the given type;
-         *                                  the message names the setting and the class, and for a
-         *                                  class of the wrong kind the type
+         * @throws InvalidConfigurationException if there is no such class, or it is not of the given
+         *                                       type; the message names the setting and the class, and
+         *                                       for a class of the wrong kind the type
          */
         public <T> Class<? extends T> load(Class<T> type) {
             Class<?> loaded;

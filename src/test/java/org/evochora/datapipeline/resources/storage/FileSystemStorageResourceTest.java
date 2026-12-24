@@ -38,6 +38,7 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -281,7 +282,7 @@ class FileSystemStorageResourceTest {
             .resolveWith(varsConfig)
             .withFallback(FileSystemStorageConfigs.settingsWithoutRootDirectory());
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
             new FileSystemStorageResource("test-storage", config);
         });
         assertTrue(exception.getMessage().contains("must be an absolute path"));
@@ -1057,7 +1058,7 @@ class FileSystemStorageResourceTest {
 
     @Test
     void testConstructor_LevelRatioTooLarge_Throws() {
-        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException thrown = assertThrows(InvalidConfigurationException.class,
             () -> new FileSystemStorageResource("too-wide-storage",
                 ConfigFactory.parseString("folder-structure { levels = [1000000, 100] }").withFallback(config)),
             "A level holding 10000 folders should be rejected");

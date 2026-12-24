@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +30,7 @@ class RowPerOrganismStrategySettingsTest {
     @Test
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> new RowPerOrganismStrategy(ConfigFactory.empty()))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("organism strategy: setting 'compression' is missing");
     }
 
@@ -37,7 +38,7 @@ class RowPerOrganismStrategySettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new RowPerOrganismStrategy(
                 ConfigFactory.parseString("compression { enabled = false }, codec = zstd")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("organism strategy: unknown setting 'codec'. Known settings: compression");
     }
 

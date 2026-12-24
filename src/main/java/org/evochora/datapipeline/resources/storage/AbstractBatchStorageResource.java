@@ -58,6 +58,7 @@ import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -138,9 +139,6 @@ abstract class AbstractBatchStorageResource extends AbstractResource
         private static final String NAME_ENTRY_TIMEOUT_MS = KEYS.add("name-entry-timeout-ms");
         private static final String CREATE_IF_MISSING = KEYS.add("create-if-missing");
 
-        private static final ConfigReader.Keys FOLDER_STRUCTURE_KEYS = new ConfigReader.Keys();
-        private static final String FOLDER_STRUCTURE_LEVELS = FOLDER_STRUCTURE_KEYS.add("levels");
-
         /**
          * The codec a file is compressed with when it is written; the codec that leaves the bytes as
          * they are where compression is switched off.
@@ -170,25 +168,19 @@ abstract class AbstractBatchStorageResource extends AbstractResource
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing or of the wrong type, the folder
-         *                                  levels break a rule of {@link
-         *                                  FolderLevels#FolderLevels(String, java.util.List)}, the
-         *                                  metrics window or the wait for an entry is below 1, or the
-         *                                  codec or its level is not one a codec has; the message names
-         *                                  the setting
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, the
+         *                                       folder levels break a rule of {@link
+         *                                       FolderLevels#read(ConfigReader, String)}, the metrics
+         *                                       window or the wait for an entry is below 1, or the
+         *                                       codec or its level is not one a codec has; the message
+         *                                       names the setting
          */
         Settings(ConfigReader reader) {
             compression = CompressionCodecFactory.read(reader, COMPRESSION);
-            folderLevels = readFolderLevels(reader);
+            folderLevels = FolderLevels.read(reader, FOLDER_STRUCTURE);
             metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
             nameEntryTimeoutMs = reader.requiredInt(NAME_ENTRY_TIMEOUT_MS, 1);
             createIfMissing = reader.requiredBoolean(CREATE_IF_MISSING);
-        }
-
-        private static FolderLevels readFolderLevels(ConfigReader reader) {
-            ConfigReader folderStructure = reader.block(FOLDER_STRUCTURE, FOLDER_STRUCTURE_KEYS);
-            return new FolderLevels(FOLDER_STRUCTURE + "." + FOLDER_STRUCTURE_LEVELS,
-                folderStructure.requiredLongList(FOLDER_STRUCTURE_LEVELS));
         }
     }
 

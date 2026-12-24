@@ -12,6 +12,7 @@ import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.IProcess;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -108,7 +109,7 @@ class NodeTest {
         assertThatThrownBy(() -> new Node(blockWithoutProcesses))
             .isInstanceOf(NodeStartException.class)
             .hasMessage("The node did not start: Node: setting 'processes' is missing")
-            .cause().isInstanceOf(IllegalArgumentException.class);
+            .cause().isInstanceOf(InvalidConfigurationException.class);
     }
 
     @Test
@@ -152,7 +153,7 @@ class NodeTest {
 
         assertThatThrownBy(() -> new Node(config))
             .isInstanceOf(NodeStartException.class)
-            .cause().isInstanceOf(IllegalArgumentException.class);
+            .cause().isInstanceOf(InvalidConfigurationException.class);
     }
 
     @Test
@@ -265,7 +266,7 @@ class NodeTest {
         }
     }
 
-    /** An {@link IllegalArgumentException} is a known cause only where the class name is at fault. */
+    /** An {@link IllegalArgumentException} of a process is an unknown cause: it says nothing about the configuration. */
     @Test
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
     void constructor_reportsAnIllegalArgumentOfAProcessConstructorAsAnUnknownCause() {
@@ -520,7 +521,7 @@ class NodeTest {
 
         public SettingsReadingProcess(String processName, Map<String, Object> dependencies, Config config) {
             super(processName, dependencies, config);
-            readSettings(settings -> ConfigReader.ofEntry(settings, KEYS).requiredInt(SIZE));
+            ConfigReader.ofEntry(config, KEYS).requiredInt(SIZE);
         }
 
         @Override

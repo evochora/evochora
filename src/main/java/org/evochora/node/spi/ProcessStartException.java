@@ -10,8 +10,12 @@ package org.evochora.node.spi;
  * not start. It puts the kind and the name of the process before the message, so the process does
  * not name itself. Only where the cause lies in an entry the process itself builds, such as a
  * resource of the pipeline, and the message already names that entry, the exception is created by
- * {@link #ofNamedEntry(String, Throwable)}, and its message is reported as it stands. Any other exception of a process is a cause the node does not know and is reported
- * with its stack trace.
+ * {@link #ofNamedEntry(String, Throwable)}, and its message is reported as it stands.
+ * <p>
+ * A process whose settings {@link org.evochora.util.ConfigReader} rejects need not throw it itself:
+ * {@link ProcessDefinition} creates it from the {@link org.evochora.util.InvalidConfigurationException}
+ * of the constructor. Any other exception of a process is a cause the node does not know and is
+ * reported with its stack trace.
  */
 public class ProcessStartException extends RuntimeException {
 

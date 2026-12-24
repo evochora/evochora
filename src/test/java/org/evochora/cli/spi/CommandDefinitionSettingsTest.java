@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Map;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -41,13 +42,13 @@ class CommandDefinitionSettingsTest {
     @Test
     void anEntryThatCannotBeReadIsNamedWithTheSetting() {
         assertThatThrownBy(() -> readAll("commands.x { settings {} }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Command 'x': setting 'class-name' is missing");
         assertThatThrownBy(() -> readAll("commands.x { class-name = a.X }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Command 'x': setting 'settings' is missing");
         assertThatThrownBy(() -> readAll("commands.x { class-name = a.X, settings {}, resources {} }"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Command 'x': unknown setting 'resources'. Known settings: class-name, settings");
     }
 

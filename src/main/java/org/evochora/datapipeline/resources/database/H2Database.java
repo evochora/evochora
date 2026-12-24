@@ -31,6 +31,7 @@ import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.protobuf.ProtobufConverter;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.h2.api.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,10 +89,13 @@ public class H2Database extends AbstractDatabaseResource
      *                {@code metadataCacheSize} (default 100) and the blocks
      *                {@code h2EnvironmentStrategy} and {@code h2OrganismStrategy}, both required with
      *                the {@code class-name} and the {@code settings} of the strategy
-     * @throws IllegalArgumentException if the JDBC URL names {@code CACHE_SIZE}, or {@code cacheSizeMb}
-     *                                  is refused as {@link H2ConnectionPool#open} describes, or if the
-     *                                  block of a strategy or its {@code settings} are missing, or a
-     *                                  strategy cannot be built, as with a setting it refuses
+     * @throws InvalidConfigurationException if the block of a strategy, its {@code class-name} or its
+     *                                       {@code settings} are missing, or the class of a strategy is
+     *                                       not found or of the wrong type
+     * @throws IllegalArgumentException if the JDBC URL is missing or names {@code CACHE_SIZE}, {@code
+     *                                  cacheSizeMb} is refused as {@link H2ConnectionPool#open}
+     *                                  describes, or a strategy cannot be built, as with a setting it
+     *                                  refuses
      * @throws RuntimeException if the database cannot be reached or the connection pool cannot be
      *                          created
      */
@@ -207,9 +211,9 @@ public class H2Database extends AbstractDatabaseResource
      * @param className Fully qualified strategy class name
      * @param strategyConfig Configuration for strategy
      * @return Strategy instance
-     * @throws IllegalArgumentException if class not found, wrong type, or missing constructor, or if
-     *                                  the constructor fails; the message is then that of the
-     *                                  constructor's failure
+     * @throws InvalidConfigurationException if the class is not found or of the wrong type
+     * @throws IllegalArgumentException if the class has no such constructor or the constructor fails;
+     *                                  the message is then that of the constructor's failure
      */
     private IH2OrgStorageStrategy createOrgStorageStrategy(ConfigReader.ClassName className, Config strategyConfig) {
         Class<? extends IH2OrgStorageStrategy> strategyClass = className.load(IH2OrgStorageStrategy.class);
@@ -234,9 +238,9 @@ public class H2Database extends AbstractDatabaseResource
      * @param className Fully qualified strategy class name
      * @param strategyConfig Configuration for strategy
      * @return Strategy instance
-     * @throws IllegalArgumentException if class not found, wrong type, or missing constructor, or if
-     *                                  the constructor fails; the message is then that of the
-     *                                  constructor's failure
+     * @throws InvalidConfigurationException if the class is not found or of the wrong type
+     * @throws IllegalArgumentException if the class has no such constructor or the constructor fails;
+     *                                  the message is then that of the constructor's failure
      */
     private IH2EnvStorageStrategy createStorageStrategy(ConfigReader.ClassName className, Config strategyConfig) {
         Class<? extends IH2EnvStorageStrategy> strategyClass = className.load(IH2EnvStorageStrategy.class);

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.OptionalInt;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -47,11 +48,11 @@ record AnalyticsPluginSettings(int analysisInterval, OptionalInt maxDataPoints, 
      * @param additionalKeys the keys of the plugin's additional settings; each one once, and none
      *                       of the common settings
      * @return the settings as read
-     * @throws IllegalArgumentException if the block holds a key that is neither a common setting nor
-     *                                  one of {@code additionalKeys}, if {@code analysis-interval} is
-     *                                  missing, no integer or below 1 for a plugin that does not fix
-     *                                  it, or given for one that does; the message names the metric and
-     *                                  the setting
+     * @throws InvalidConfigurationException if the block holds a key that is neither a common setting
+     *                                       nor one of {@code additionalKeys}, if {@code
+     *                                       analysis-interval} is missing, no integer or below 1 for a
+     *                                       plugin that does not fix it, or given for one that does;
+     *                                       the message names the metric and the setting
      * @throws IllegalStateException if {@code additionalKeys} names a key twice or a common setting
      */
     static AnalyticsPluginSettings fromConfig(String metricId, Config settings,

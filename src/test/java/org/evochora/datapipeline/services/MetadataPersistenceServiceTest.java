@@ -17,6 +17,7 @@ import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -155,7 +156,7 @@ class MetadataPersistenceServiceTest {
     void testConstructorWithInvalidRetryBackoff() {
         Config invalidConfig = ConfigFactory.parseMap(Map.of("retryBackoffMs", -1, "maxRetryBackoffMs", 1));
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
             new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources);
         });
 
@@ -200,9 +201,9 @@ class MetadataPersistenceServiceTest {
         Config withoutCap = ConfigFactory.parseMap(Map.of("retryBackoffMs", 1));
         Config withoutFirstWait = ConfigFactory.parseMap(Map.of("maxRetryBackoffMs", 1));
 
-        IllegalArgumentException noCap = assertThrows(IllegalArgumentException.class, () ->
+        InvalidConfigurationException noCap = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", withoutCap, resources));
-        IllegalArgumentException noFirstWait = assertThrows(IllegalArgumentException.class, () ->
+        InvalidConfigurationException noFirstWait = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", withoutFirstWait, resources));
 
         assertTrue(noCap.getMessage().contains("maxRetryBackoffMs"), noCap.getMessage());
@@ -213,7 +214,7 @@ class MetadataPersistenceServiceTest {
     void aFirstWaitOfZeroIsRejected() {
         Config noWait = ConfigFactory.parseMap(Map.of("retryBackoffMs", 0, "maxRetryBackoffMs", 1));
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", noWait, resources));
 
         assertTrue(exception.getMessage().contains("'retryBackoffMs' must be at least 1"), exception.getMessage());

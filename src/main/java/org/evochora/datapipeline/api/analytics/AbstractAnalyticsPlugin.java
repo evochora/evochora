@@ -5,6 +5,7 @@ import java.util.OptionalInt;
 
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -99,8 +100,8 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * {@code super.configure(metricId, settings)} first and then read them through
      * {@link #settings()} or {@link #otherMetricId(String, String)}.
      *
-     * @throws IllegalArgumentException if a setting is missing, unknown or out of range; the
-     *                                  message names the metric and the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of range; the
+     *                                       message names the metric and the setting
      * @throws IllegalStateException if {@link #additionalSettings()} names a key twice or a common
      *                               setting
      */
@@ -151,8 +152,8 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * @param setting the key of the setting, one of {@link #additionalSettings()}
      * @param holds what the named metric holds, for the message
      * @return the metric id the setting names
-     * @throws IllegalArgumentException if the setting is missing, of the wrong type or empty; the
-     *                                  message names the metric and the setting
+     * @throws InvalidConfigurationException if the setting is missing, of the wrong type or empty; the
+     *                                       message names the metric and the setting
      * @throws IllegalStateException if the plugin has not been configured
      */
     protected final String otherMetricId(String setting, String holds) {

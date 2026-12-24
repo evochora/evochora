@@ -21,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -80,19 +81,19 @@ class EmbeddedBrokerProcessTest {
         Config settings = ConfigFactory.parseString("enabled = false").withFallback(brokerSettings(0, "broker", false));
 
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker-disabled", Map.of(), settings))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'enabled'");
         assertThat(EmbeddedBrokerRegistry.isBrokerStarted(0)).isFalse();
     }
 
     /**
-     * A fault of the broker's settings ends the start when the process is built, naming the setting.
+     * A fault of the broker's settings is reported when the process is built, naming the setting.
      */
     @Test
     @DisplayName("Should reject settings that lack a setting of the broker")
     void shouldRejectSettingsThatLackASetting() {
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), ConfigFactory.empty()))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'server-id' is missing");
     }
 
@@ -102,7 +103,7 @@ class EmbeddedBrokerProcessTest {
         Config settings = ConfigFactory.parseString("server-id = first").withFallback(brokerSettings(0, "broker", false));
 
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), settings))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'server-id' must be an integer, but was \"first\"");
     }
 
@@ -112,7 +113,7 @@ class EmbeddedBrokerProcessTest {
         Config settings = ConfigFactory.parseString("force-writes-to-disk = false").withFallback(brokerSettings(0, "broker", true));
 
         assertThatThrownBy(() -> new EmbeddedBrokerProcess("test-broker", Map.of(), settings))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("setting 'journal-retention.enabled' is true and requires 'force-writes-to-disk' = true (broker server-id=0): ");
     }
 

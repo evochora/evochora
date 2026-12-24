@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
+import org.evochora.util.InvalidConfigurationException;
 
-import org.evochora.node.spi.ProcessStartException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,9 +17,9 @@ import com.typesafe.config.ConfigFactory;
 /**
  * The settings of the H2 console and the H2 TCP server, as {@link H2ConsoleSettings} and
  * {@link H2TcpServerSettings} read them: every setting is required, a key a process does not know is
- * rejected, and the TCP server takes only the URL of an H2 database file. A fault of the settings
- * ends the start of the node with a {@link ProcessStartException} that names the setting. The URL is what both tell
- * a client to connect with.
+ * rejected, and the TCP server takes only the URL of an H2 database file. A process whose settings
+ * have a fault is not built; the exception names the setting. The URL is what both tell a client to
+ * connect with.
  */
 @Tag("unit")
 class H2ProcessSettingsTest {
@@ -66,7 +66,7 @@ class H2ProcessSettingsTest {
         "database.jdbc-url", "database.username", "database.password", "database.reachable-from-network"})
     void theConsoleRequiresEverySetting(String setting) {
         assertThatThrownBy(() -> new H2ConsoleProcess("h2-console", Map.of(), CONSOLE.withoutPath(setting)))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -75,7 +75,7 @@ class H2ProcessSettingsTest {
         "database.reachable-from-network"})
     void theTcpServerRequiresEverySetting(String setting) {
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), TCP_SERVER.withoutPath(setting)))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -85,16 +85,16 @@ class H2ProcessSettingsTest {
             .withFallback(TCP_SERVER);
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), settings))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'database.jdbc-url' is no H2 URL: jdbc:postgresql://host/db");
     }
 
     @Test
-    void aSettingOfTheWrongTypeEndsTheStartNamingTheSetting() {
+    void aSettingOfTheWrongTypeIsRejectedNamingTheSetting() {
         Config wrong = ConfigFactory.parseString("tcp-port = many").withFallback(TCP_SERVER);
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), wrong))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'tcp-port' must be an integer, but was \"many\"");
     }
 
@@ -104,10 +104,10 @@ class H2ProcessSettingsTest {
         Config disabled = ConfigFactory.parseMap(Map.of("enabled", false));
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), disabled.withFallback(TCP_SERVER)))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'enabled'");
         assertThatThrownBy(() -> new H2ConsoleProcess("h2-console", Map.of(), disabled.withFallback(CONSOLE)))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'enabled'");
     }
 
@@ -116,7 +116,7 @@ class H2ProcessSettingsTest {
         Config whole = ConfigFactory.parseString("database.jdbcUrl = \"jdbc:h2:/x\"").withFallback(TCP_SERVER);
 
         assertThatThrownBy(() -> new H2TcpServerProcess("h2-tcp-server", Map.of(), whole))
-            .isInstanceOf(ProcessStartException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'database.jdbcUrl'");
     }
 }

@@ -12,6 +12,7 @@ import org.evochora.cli.spi.CommandDefinition;
 import org.evochora.cli.spi.ICommand;
 import org.evochora.cli.spi.ICommandContext;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -58,11 +59,12 @@ final class CommandLoader {
          * Reads the settings of the command line.
          *
          * @param reader the reader of the block {@code commandline}
-         * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, an
-         *                                  entry under {@code commands} lacks a setting or holds one it
-         *                                  does not know or one of the wrong type, or {@code help-order}
-         *                                  names a command that has no entry or one twice; the message
-         *                                  names the setting, or the command and the setting
+         * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type,
+         *                                       an entry under {@code commands} lacks a setting or
+         *                                       holds one it does not know or one of the wrong type, or
+         *                                       {@code help-order} names a command that has no entry or
+         *                                       one twice; the message names the setting, or the
+         *                                       command and the setting
          */
         Settings(ConfigReader reader) {
             Map<String, CommandDefinition.Settings> entries = CommandDefinition.Settings.readAll(reader, COMMANDS);
@@ -74,8 +76,8 @@ final class CommandLoader {
         /**
          * Returns the names of the commands in the order {@code --help} lists them.
          *
-         * @throws IllegalArgumentException if {@code help-order} names a command that has no entry, or
-         *                                  one twice
+         * @throws InvalidConfigurationException if {@code help-order} names a command that has no
+         *                                       entry, or one twice
          */
         private static List<String> helpOrder(ConfigReader reader, Map<String, CommandDefinition.Settings> entries) {
             List<String> order = new ArrayList<>();
@@ -167,7 +169,7 @@ final class CommandLoader {
     private static Settings readSettings(Config commandline) {
         try {
             return new Settings(ConfigReader.named("Command line", commandline, Settings.KEYS));
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
         }
     }

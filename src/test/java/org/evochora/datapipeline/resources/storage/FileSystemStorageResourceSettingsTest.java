@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.File;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,7 +57,7 @@ class FileSystemStorageResourceSettingsTest {
         "name-entry-timeout-ms", "create-if-missing"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage", COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -72,7 +73,7 @@ class FileSystemStorageResourceSettingsTest {
     void anUnknownCodecIsRejected() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("compression.codec = lzma").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("lzma");
     }
 
@@ -80,7 +81,7 @@ class FileSystemStorageResourceSettingsTest {
     void aLevelOutsideTheRangeOfTheCodecIsRejected() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("compression.level = 99").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("99");
     }
 
@@ -88,7 +89,7 @@ class FileSystemStorageResourceSettingsTest {
     void aRelativeRootDirectoryIsRejected() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("root-directory = \"relative/data\"").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'root-directory' must be an absolute path, but was \"relative/data\"");
     }
 
@@ -96,24 +97,24 @@ class FileSystemStorageResourceSettingsTest {
     void emptyFolderLevelsAreRejected() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.levels = []").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("folder-structure.levels cannot be empty");
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'folder-structure.levels' must hold at least one level, but was []");
     }
 
     @Test
     void aFolderLevelThatIsNotPositiveIsRejected() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.levels = [1000, 0]").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("folder-structure.levels [1000, 0]: all folder levels must be positive");
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'folder-structure.levels' must hold only levels of at least 1, but was [1000, 0]");
     }
 
     @Test
     void aFolderLevelThatHoldsTooManyFoldersIsRejected() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.levels = [1000, 300]").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("folder-structure.levels [1000, 300]: level 300 must divide level 1000");
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'folder-structure.levels' must hold levels that each divide the one above into at most 1000 folders, but was [1000, 300]");
     }
 
     @ParameterizedTest
@@ -121,7 +122,7 @@ class FileSystemStorageResourceSettingsTest {
     void aMetricsWindowHasToBePositive(int seconds) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("metrics-window-seconds = " + seconds).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
     }
@@ -131,7 +132,7 @@ class FileSystemStorageResourceSettingsTest {
     void theWaitForAnEntryHasToBePositive(int milliseconds) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("name-entry-timeout-ms = " + milliseconds).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'name-entry-timeout-ms' must be at least 1, but was "
                 + milliseconds);
     }
@@ -151,7 +152,7 @@ class FileSystemStorageResourceSettingsTest {
     void aSettingOfTheWrongTypeIsRejected(String setting, String fault) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString(setting).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting " + fault);
     }
 
@@ -159,7 +160,7 @@ class FileSystemStorageResourceSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("rootDirectory = \"/data\"").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'rootDirectory'. Known settings: ")
             .hasMessageContaining("name-entry-timeout-ms");
     }
@@ -168,7 +169,7 @@ class FileSystemStorageResourceSettingsTest {
     void anUnknownSettingOfTheFolderStructureIsNamedByItsPath() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("folder-structure.depth = 2").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'folder-structure.depth'. Known settings: ");
     }
 
@@ -176,7 +177,7 @@ class FileSystemStorageResourceSettingsTest {
     void anUnknownSettingOfTheCompressionIsNamedByItsPath() {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
                 ConfigFactory.parseString("compression.algorithm = zstd").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'compression.algorithm'. Known settings: ");
     }
 

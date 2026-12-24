@@ -22,6 +22,7 @@ import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -102,10 +103,12 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * @param settings  HOCON config with {@code maxBatchSize}, {@code batchTimeoutSeconds},
      *                  {@code retryBackoffMs} and {@code maxRetryBackoffMs}, all required
      * @param resources the resource map
-     * @throws IllegalArgumentException if {@code maxBatchSize} or {@code batchTimeoutSeconds} is
-     *                                  missing or not positive, {@code retryBackoffMs} or
-     *                                  {@code maxRetryBackoffMs} is missing or below 1, or the
-     *                                  second is smaller than the first
+     * @throws InvalidConfigurationException if one of the four settings is missing or no integer, or
+     *                                       {@code retryBackoffMs} or {@code maxRetryBackoffMs} is
+     *                                       below 1
+     * @throws IllegalArgumentException if {@code maxBatchSize} or {@code batchTimeoutSeconds} is not
+     *                                  positive, or {@code maxRetryBackoffMs} is smaller than {@code
+     *                                  retryBackoffMs}
      * @throws IllegalStateException    if required resources are missing
      */
     public PersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {

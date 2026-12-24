@@ -3,6 +3,7 @@ package org.evochora.datapipeline.api.memory;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,14 +46,14 @@ class EstimateAssumptionsTest {
             EstimateAssumptions.AVG_LOCATION_STACK_DEPTH, EstimateAssumptions.GENERATION_TICKS,
             EstimateAssumptions.MAX_CELLS_PER_ORGANISM})
     void aMissingSettingIsNamed(String setting) {
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
                 () -> EstimateAssumptions.fromConfig(SETTINGS.withoutPath(setting)));
         assertEquals("setting '" + setting + "' is missing", exception.getMessage());
     }
 
     @Test
     void aMissingBlockIsReportedByItsFirstSetting() {
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
                 () -> EstimateAssumptions.fromConfig(SETTINGS.withoutPath(EstimateAssumptions.BLOCK)));
         assertEquals("setting 'memory-estimate.organism-density-factor' is missing", exception.getMessage());
     }
@@ -60,7 +61,7 @@ class EstimateAssumptionsTest {
     @Test
     void aBlockThatIsNotABlockIsReportedByItsFirstSetting() {
         Config settings = ConfigFactory.parseString("memory-estimate = 5");
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
                 () -> EstimateAssumptions.fromConfig(settings));
         assertEquals("setting 'memory-estimate.organism-density-factor' is missing", exception.getMessage());
     }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,7 +60,7 @@ class ArtemisTopicResourceSettingsTest {
         "max-redelivery-delay-ms", "max-size-bytes", "page-size-bytes"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic", COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -67,7 +68,7 @@ class ArtemisTopicResourceSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("claimTimeout = 1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'claimTimeout'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
     }
@@ -84,7 +85,7 @@ class ArtemisTopicResourceSettingsTest {
     void aValueOutOfItsRangeIsRejected(String setting, String value, String bound, String shown) {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be " + bound + ", but was " + shown);
     }
 
@@ -108,7 +109,7 @@ class ArtemisTopicResourceSettingsTest {
     void aPageGreaterThanTheMemoryLimitIsRejected() {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("max-size-bytes = 1000, page-size-bytes = 1001").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'page-size-bytes' must not be greater than "
                 + "'max-size-bytes', but was 1001 and 1000");
     }
@@ -117,7 +118,7 @@ class ArtemisTopicResourceSettingsTest {
     void aLongestRedeliveryDelayBelowTheFirstIsRejected() {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("redelivery-delay-ms = 100, max-redelivery-delay-ms = 99").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'max-redelivery-delay-ms' must not be smaller than "
                 + "'redelivery-delay-ms', but was 99 and 100");
     }
@@ -127,7 +128,7 @@ class ArtemisTopicResourceSettingsTest {
     void theMetricsWindowHasToBeAtLeastOneSecond(int seconds) {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString("metrics-window-seconds = " + seconds).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
     }

@@ -14,6 +14,7 @@ import jakarta.jms.JMSException;
 
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
@@ -141,10 +142,10 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
-         *                                  range, the longest redelivery delay is smaller than the
-         *                                  first, or the page size is greater than the memory limit;
-         *                                  the message names the setting
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, the longest redelivery delay is smaller than
+         *                                       the first, or the page size is greater than the memory
+         *                                       limit; the message names the setting
          */
         Settings(ConfigReader reader) {
             brokerUrl = reader.requiredString(BROKER_URL);
@@ -221,7 +222,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      *
      * @param name   the resource's name
      * @param config the resource's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing, unknown or out of its range
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
     public ArtemisTopicResource(String name, Config config) {
         this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));

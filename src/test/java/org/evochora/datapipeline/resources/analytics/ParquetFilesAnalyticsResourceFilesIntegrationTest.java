@@ -147,7 +147,7 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
     void aFolderLevelThatDoesNotDivideTheOneAboveIsRefused() {
         assertThatThrownBy(() -> open(Map.of("folderStructure", Map.of("levels", List.of(1000, 300)))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("folderStructure.levels");
+            .hasMessage("folderStructure.levels must hold levels that each divide the one above into at most 1000 folders, but was [1000, 300]");
     }
 
     @Test

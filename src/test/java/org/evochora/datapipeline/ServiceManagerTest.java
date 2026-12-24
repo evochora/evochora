@@ -26,6 +26,7 @@ import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -191,8 +192,9 @@ public class ServiceManagerTest {
 
     /**
      * A service whose construction fails for the cause its setting {@code cause} names, one of the
-     * causes the manager recognises: {@code memory}, {@code compilation}, {@code resume} or
-     * {@code configuration}.
+     * causes the manager recognises: {@code memory}, {@code compilation}, {@code resume},
+     * {@code reader} for a fault {@link ConfigReader} reports, or {@code configuration} for one the
+     * service reports itself.
      */
     public static class KnownCauseService extends EventRecordingService {
         public KnownCauseService(String name, Config settings, java.util.Map<String, List<IResource>> resources)
@@ -205,6 +207,7 @@ public class ServiceManagerTest {
                         List.of("main.evo:1: first error", "main.evo:2: second error"));
                 case "resume" -> throw new IllegalStateException(
                         new org.evochora.datapipeline.resume.ResumeException("test-induced unusable checkpoint"));
+                case "reader" -> ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("size");
                 default -> throw new IllegalArgumentException("test-induced rejected setting");
             }
         }
@@ -436,6 +439,7 @@ public class ServiceManagerTest {
     @CsvSource(delimiter = '|', value = {
         "memory        | Failed to start service 'broken': out of memory \\(heap [^)]+\\): start again with a larger heap \\(-Xmx\\)",
         "resume        | Resume failed for service 'broken': test-induced unusable checkpoint",
+        "reader        | Service 'broken': setting 'size' is missing",
         "configuration | Service 'broken': test-induced rejected setting"})
     void aServiceOfTheSequenceThatCannotStartForAKnownCauseEndsTheStartWithItsExplanation(String cause, String explanation) {
         Config config = ConfigFactory.parseString("""

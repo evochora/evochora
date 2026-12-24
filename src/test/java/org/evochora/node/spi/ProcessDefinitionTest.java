@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -108,7 +109,17 @@ class ProcessDefinitionTest {
     }
 
     @Test
-    void anUncheckedExceptionOfTheConstructorIsPassedOnAsItIs() {
+    void aFaultOfTheSettingsTheConstructorReadsIsAKnownCauseThatDoesNotNameTheProcess() {
+        InvalidConfigurationException fault = new InvalidConfigurationException("setting 'size' is missing");
+
+        assertThatThrownBy(() -> buildFailingWith(fault))
+            .isInstanceOfSatisfying(ProcessStartException.class, e -> assertThat(e.namesEntry()).isFalse())
+            .hasMessage("setting 'size' is missing")
+            .cause().isSameAs(fault);
+    }
+
+    @Test
+    void anyOtherUncheckedExceptionOfTheConstructorIsPassedOnAsItIs() {
         for (RuntimeException thrown : List.of(new ProcessStartException("test-induced known cause", null),
                 new IllegalArgumentException("test-induced defect"))) {
             assertThatThrownBy(() -> buildFailingWith(thrown)).isSameAs(thrown);

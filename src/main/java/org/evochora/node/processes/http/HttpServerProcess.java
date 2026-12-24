@@ -17,6 +17,7 @@ import org.evochora.node.spi.ProcessStartException;
 import org.evochora.node.spi.ServiceRegistry;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -335,7 +336,7 @@ public class HttpServerProcess extends AbstractProcess {
         final Config routesConfig = settings.getConfig(ROUTES_CONFIG_KEY);
         try {
             parseConfigLevel(routesConfig.root(), "/");
-        } catch (final IllegalArgumentException e) {
+        } catch (final InvalidConfigurationException | IllegalArgumentException e) {
             throw new ProcessStartException(e.getMessage(), e);
         }
     }
@@ -345,8 +346,8 @@ public class HttpServerProcess extends AbstractProcess {
      * the alphabetical order of their names, so that the order in which the routes are registered
      * follows from the names alone.
      *
-     * @throws IllegalArgumentException if a controller is no block or a static directory no string;
-     *                                  the message names the route
+     * @throws InvalidConfigurationException if a controller is no block or a static directory no
+     *                                       string; the message names the route
      */
     private void parseConfigLevel(final ConfigObject configObject, final String currentPath) {
         final ConfigReader route = ConfigReader.namedWithoutKeyCheck("route '" + currentPath + "'", configObject.toConfig());
@@ -425,7 +426,7 @@ public class HttpServerProcess extends AbstractProcess {
         try {
             controllerSettings = readerOf(def).optionalFreeBlock("settings").orElse(ConfigFactory.empty());
             controllerClass = named.load(IController.class);
-        } catch (final IllegalArgumentException e) {
+        } catch (final InvalidConfigurationException | IllegalArgumentException e) {
             throw new ProcessStartException(e.getMessage(), e);
         }
 
@@ -443,11 +444,12 @@ public class HttpServerProcess extends AbstractProcess {
             controllers.add(controller);
 
             controller.registerRoutes(routes, def.basePath);
-        } catch (final IllegalArgumentException | ConfigException e) {
+        } catch (final InvalidConfigurationException | IllegalArgumentException | ConfigException e) {
             throw cannotBuild(def, e.getMessage(), e);
         } catch (final InvocationTargetException e) {
             final Throwable cause = e.getCause();
-            if (cause instanceof IllegalArgumentException || cause instanceof ConfigException) {
+            if (cause instanceof InvalidConfigurationException || cause instanceof IllegalArgumentException
+                    || cause instanceof ConfigException) {
                 throw cannotBuild(def, cause.getMessage(), cause);
             }
             if (cause instanceof RuntimeException unknown) {
@@ -480,7 +482,7 @@ public class HttpServerProcess extends AbstractProcess {
     private static ConfigReader.ClassName classNameOf(final RouteDefinition def) {
         try {
             return readerOf(def).requiredClassName("class-name");
-        } catch (final IllegalArgumentException e) {
+        } catch (final InvalidConfigurationException | IllegalArgumentException e) {
             throw new ProcessStartException(e.getMessage(), e);
         }
     }

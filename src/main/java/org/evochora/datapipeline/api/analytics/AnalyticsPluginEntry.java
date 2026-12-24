@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -49,11 +50,11 @@ public record AnalyticsPluginEntry(ConfigReader.ClassName className, String metr
      *
      * @param entries the entries of the list, in their order; must not be null
      * @return the entries as read, in the same order
-     * @throws IllegalArgumentException if an entry lacks {@code class-name}, {@code metric-id} or {@code
-     *                                  settings}, has one of the wrong type, holds another key besides
-     *                                  these and {@code card}, or has the metric id of an earlier
-     *                                  entry; the message names the entry and the setting, or both
-     *                                  entries and the metric id
+     * @throws InvalidConfigurationException if an entry lacks {@code class-name}, {@code metric-id} or
+     *                                       {@code settings}, has one of the wrong type, holds another
+     *                                       key besides these and {@code card}, or has the metric id of
+     *                                       an earlier entry; the message names the entry and the
+     *                                       setting, or both entries and the metric id
      */
     public static List<AnalyticsPluginEntry> readAll(List<? extends Config> entries) {
         List<AnalyticsPluginEntry> read = new ArrayList<>(entries.size());

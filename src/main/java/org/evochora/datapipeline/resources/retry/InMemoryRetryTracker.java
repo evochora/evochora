@@ -11,6 +11,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IRetryTracker;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,8 +89,8 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      * @param settings The TypeSafe Config object containing tracker settings: {@code maxKeys}, the
      *                number of ring buffer slots, and {@code initialCapacity}, the initial
      *                capacity of the map of counts; both required and at least 1.
-     * @throws IllegalArgumentException if {@code maxKeys} or {@code initialCapacity} is missing
-     *                                  or smaller than 1
+     * @throws InvalidConfigurationException if {@code maxKeys} or {@code initialCapacity} is missing or
+     *                                       smaller than 1
      */
     public InMemoryRetryTracker(String name, Config settings) {
         super(name);

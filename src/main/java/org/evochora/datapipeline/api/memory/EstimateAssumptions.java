@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.api.memory;
 
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -93,8 +94,9 @@ public record EstimateAssumptions(
      *
      * @param engineSettings The settings of the simulation engine
      * @return the assumptions the settings state
-     * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its range;
-     *                                  the message names the setting
+     * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the message
+     *                                       names the setting
+     * @throws IllegalArgumentException if a setting is out of its range; the message names the setting
      */
     public static EstimateAssumptions fromConfig(Config engineSettings) {
         ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(engineSettings);

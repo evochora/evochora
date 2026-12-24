@@ -40,6 +40,7 @@ import org.evochora.datapipeline.api.services.ServiceDefinition;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -139,13 +140,14 @@ public class ServiceManager implements IMonitorable {
          * Reads the settings of the service manager.
          *
          * @param reader the reader of the block {@code pipeline}
-         * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, {@code
-         *                                  startup.sequence} names a service twice or one that has no
-         *                                  entry, {@code startup.excluded-resources} names a resource
-         *                                  twice or one that has no entry, or an entry of {@code
-         *                                  resources} or {@code services} is no block, lacks a setting or
-         *                                  holds an unknown one; the message names the setting, and the
-         *                                  entry where there is one
+         * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type,
+         *                                       {@code startup.sequence} names a service twice or one
+         *                                       that has no entry, {@code startup.excluded-resources}
+         *                                       names a resource twice or one that has no entry, or an
+         *                                       entry of {@code resources} or {@code services} is no
+         *                                       block, lacks a setting or holds an unknown one; the
+         *                                       message names the setting, and the entry where there is
+         *                                       one
          */
         Settings(ConfigReader reader) {
             ConfigReader startup = reader.block(STARTUP, STARTUP_KEYS);
@@ -279,7 +281,7 @@ public class ServiceManager implements IMonitorable {
     private static Settings readSettings(Config pipelineConfig) {
         try {
             return new Settings(ConfigReader.named("Pipeline", pipelineConfig, Settings.KEYS));
-        } catch (IllegalArgumentException e) {
+        } catch (InvalidConfigurationException e) {
             throw new PipelineStartException(e.getMessage(), e);
         }
     }
@@ -322,7 +324,7 @@ public class ServiceManager implements IMonitorable {
             String serviceName = definition.name();
             try {
                 definition.checkClass();
-            } catch (IllegalArgumentException e) {
+            } catch (InvalidConfigurationException e) {
                 throw new PipelineStartException(e.getMessage(), e);
             }
 
@@ -798,7 +800,7 @@ public class ServiceManager implements IMonitorable {
                 return Optional.of("Resume failed for service '" + name + "': " + resumeFailure.getMessage());
             }
 
-            // Check if this is a configuration error (IllegalArgumentException or ConfigException)
+            // Check if this is a configuration error
             if (isConfigurationError(cause)) {
                 // The outermost such error of the chain, not the root: where a service passes on the
                 // error of one of its parts, that error names the part. Service remains in stopped state.
@@ -814,9 +816,14 @@ public class ServiceManager implements IMonitorable {
         return Optional.empty();
     }
 
-    /** Whether a failure says that a configuration is rejected. */
+    /**
+     * Whether a failure says that a configuration is rejected: by {@link ConfigReader}, or by a class that
+     * reads its settings without it, which says so with an {@link IllegalArgumentException} or lets a
+     * {@link ConfigException} through.
+     */
     private static boolean isConfigurationError(Throwable failure) {
-        return failure instanceof IllegalArgumentException || failure instanceof ConfigException;
+        return failure instanceof InvalidConfigurationException || failure instanceof IllegalArgumentException
+            || failure instanceof ConfigException;
     }
 
     /**

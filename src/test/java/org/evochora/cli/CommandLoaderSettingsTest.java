@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,7 +49,7 @@ class CommandLoaderSettingsTest {
     @ValueSource(strings = {"commands", "help-order"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> settings(COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Command line: setting '" + setting + "' is missing");
     }
 
@@ -72,7 +73,7 @@ class CommandLoaderSettingsTest {
     @ValueSource(strings = {"class-name", "settings"})
     void aMissingSettingOfAnEntryIsNamedWithTheCommand(String setting) {
         assertThatThrownBy(() -> settings(withInspect(ENTRY.withoutPath(setting))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Command 'inspect': setting '" + setting + "' is missing");
     }
 
@@ -80,7 +81,7 @@ class CommandLoaderSettingsTest {
     void anUnknownSettingOfAnEntryIsNamedWithTheCommand() {
         assertThatThrownBy(() -> settings(
                 withInspect(ConfigFactory.parseString("resources {}").withFallback(ENTRY))))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Command 'inspect': unknown setting 'resources'. Known settings: ");
     }
 

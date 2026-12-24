@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,7 @@ class AbstractAnalyticsPluginSettingsTest {
     @Test
     void theAnalysisIntervalIsRequired() {
         assertThatThrownBy(() -> new TestPlugin().configure("test", ConfigFactory.empty()))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("metric 'test': setting 'analysis-interval' is missing");
     }
 
@@ -32,7 +33,7 @@ class AbstractAnalyticsPluginSettingsTest {
         assertThatThrownBy(() -> new CompanionPlugin().configure("test", ConfigFactory.parseString("""
                 analysis-interval = 1, births-metric-id = "births", samplingInterval = 1
                 """)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("metric 'test': unknown setting 'samplingInterval'")
             .hasMessageEndingWith("Known settings: analysis-interval, births-metric-id, max-data-points");
     }
@@ -42,7 +43,7 @@ class AbstractAnalyticsPluginSettingsTest {
         assertThatThrownBy(() -> new TestPlugin().configure("test", ConfigFactory.parseString("""
                 analysis-interval = 1, births-metric-id = "births"
                 """)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("metric 'test': unknown setting 'births-metric-id'");
     }
 
@@ -59,7 +60,7 @@ class AbstractAnalyticsPluginSettingsTest {
     void aMissingNameOfAnotherMetricIsRefused() {
         assertThatThrownBy(() -> new CompanionPlugin().configure("test",
                 ConfigFactory.parseString("analysis-interval = 1")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("metric 'test': setting 'births-metric-id' is missing");
     }
 
@@ -67,7 +68,7 @@ class AbstractAnalyticsPluginSettingsTest {
     void anEmptyNameOfAnotherMetricIsRefused() {
         assertThatThrownBy(() -> new CompanionPlugin().configure("test", ConfigFactory.parseString(
                 "analysis-interval = 1, births-metric-id = \" \"")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("metric 'test': setting 'births-metric-id' names the metric holding the births of a test and"
                 + " cannot be empty");
     }
@@ -76,7 +77,7 @@ class AbstractAnalyticsPluginSettingsTest {
     void theForbiddenIntervalIsRefusedWithThePluginsReason() {
         assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test",
                 ConfigFactory.parseString("analysis-interval = 1")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("metric 'test': setting 'analysis-interval' is 1 for this metric and cannot be configured, because every"
                 + " recording carries what happened since the previous one; remove it from the configuration");
     }

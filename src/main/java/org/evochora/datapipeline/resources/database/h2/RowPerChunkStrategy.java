@@ -33,6 +33,7 @@ import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.datapipeline.utils.compression.CompressionCodecFactory;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -112,8 +113,8 @@ public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
          * Reads the settings from the block of the strategy.
          *
          * @param reader the reader of the block
-         * @throws IllegalArgumentException if a setting is missing, of the wrong type or out of its
-         *                                  range; the message names the setting
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
             chunkDirectory = Path.of(reader.requiredString(CHUNK_DIRECTORY));
@@ -181,8 +182,8 @@ public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
      * Subsequent writes and reads use this persisted value.
      *
      * @param config the strategy's settings, as {@link Settings} reads them
-     * @throws IllegalArgumentException if a setting is missing, unknown, of the wrong type or out of
-     *                                  its range
+     * @throws InvalidConfigurationException if a setting is missing, unknown, of the wrong type or out
+     *                                       of its range
      */
     public RowPerChunkStrategy(Config config) {
         this(new Settings(ConfigReader.named("environment strategy", config, Settings.KEYS)));

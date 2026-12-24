@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import org.evochora.util.InvalidConfigurationException;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ class AnalyticsPluginEntryTest {
             """).withoutPath("\"" + key + "\"");
 
         assertThatThrownBy(() -> AnalyticsPluginEntry.readAll(List.of(entry)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("analytics plugin 0: setting '" + key + "' is missing");
     }
 
@@ -80,7 +81,7 @@ class AnalyticsPluginEntryTest {
             [{ class-name = "org.example.Plugin", metric-id = "population", settings { } },
              { class-name = "org.example.Plugin", metricId = "vital_stats", metric-id = "vital_stats", settings { } }]
             """)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("analytics plugin 1: unknown setting 'metricId'")
             .hasMessageEndingWith("Known settings: card, class-name, metric-id, settings");
     }
@@ -92,7 +93,7 @@ class AnalyticsPluginEntryTest {
              { class-name = "B", metric-id = "population", settings { } },
              { class-name = "C", metric-id = "vital_stats", settings { } }]
             """)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("analytics plugin 2: setting 'metric-id' is 'vital_stats', which analytics plugin 0 (A) has "
                 + "as well; every metric id is unique in the list");
     }

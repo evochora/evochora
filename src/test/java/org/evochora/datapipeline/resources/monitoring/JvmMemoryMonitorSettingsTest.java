@@ -3,6 +3,7 @@ package org.evochora.datapipeline.resources.monitoring;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,7 +38,7 @@ class JvmMemoryMonitorSettingsTest {
     @ValueSource(strings = {"window-seconds", "sample-interval-seconds", "gc-time-warn-threshold"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
 
@@ -46,7 +47,7 @@ class JvmMemoryMonitorSettingsTest {
     void aNegativeValueIsRejected(String setting) {
         assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
     }
 
@@ -55,7 +56,7 @@ class JvmMemoryMonitorSettingsTest {
     void theThresholdHasToBeAShareOfTheTime(String threshold) {
         assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
                 ConfigFactory.parseString("gc-time-warn-threshold = " + threshold).withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'gc-time-warn-threshold' must lie between 0 and 1, both excluded, but was "
                 + Double.parseDouble(threshold));
     }
@@ -64,7 +65,7 @@ class JvmMemoryMonitorSettingsTest {
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
                 ConfigFactory.parseString("windowSeconds = 1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'windowSeconds'. Known settings: ");
     }
 }

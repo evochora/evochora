@@ -12,6 +12,7 @@ import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.services.ServiceDefinition;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -141,7 +142,7 @@ class ServiceManagerSettingsTest {
         "services"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> settings(COMPLETE.withoutPath(setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Pipeline: setting '" + setting + "' is missing");
     }
 
@@ -157,7 +158,7 @@ class ServiceManagerSettingsTest {
     void anUnknownSettingOfTheStartupIsNamedByItsPath() {
         assertThatThrownBy(() -> settings(
                 ConfigFactory.parseString("startup.startupSequence = []").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Pipeline: unknown setting 'startup.startupSequence'. Known settings: ");
     }
 
@@ -174,7 +175,7 @@ class ServiceManagerSettingsTest {
     void anExcludedResourceNamedTwiceIsNamed() {
         assertThatThrownBy(() -> settings(ConfigFactory.parseString(
                 "startup.excluded-resources = [any-resource-name, any-resource-name]").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Pipeline: setting 'startup.excluded-resources' names 'any-resource-name' twice");
     }
 
@@ -182,7 +183,7 @@ class ServiceManagerSettingsTest {
     void anExcludedResourceWithoutAnEntryIsNamed() {
         assertThatThrownBy(() -> settings(ConfigFactory.parseString(
                 "startup.excluded-resources = [nowhere]").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Pipeline: setting 'startup.excluded-resources' names 'nowhere', which is no entry of 'resources'");
     }
 
@@ -190,7 +191,7 @@ class ServiceManagerSettingsTest {
     void aNameOfTheSequenceThatIsNoServiceIsNamed() {
         assertThatThrownBy(() -> settings(ConfigFactory.parseString(
                 "startup.sequence = [any-service-name, missing]").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Pipeline: setting 'startup.sequence' names 'missing', which is no entry of 'services'");
     }
 
@@ -198,7 +199,7 @@ class ServiceManagerSettingsTest {
     void aServiceTheSequenceNamesTwiceIsNamed() {
         assertThatThrownBy(() -> settings(ConfigFactory.parseString(
                 "startup.sequence = [consumer, producer, consumer]").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Pipeline: setting 'startup.sequence' names 'consumer' twice");
     }
 
@@ -207,7 +208,7 @@ class ServiceManagerSettingsTest {
     void aMissingSettingOfAResourceEntryIsNamedWithTheResource(String setting) {
         assertThatThrownBy(() -> settings(
                 COMPLETE.withoutPath("resources.any-resource-name." + setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Resource 'any-resource-name': setting '" + setting + "' is missing");
     }
 
@@ -216,7 +217,7 @@ class ServiceManagerSettingsTest {
     void anUnknownSettingOfAResourceEntryIsNamedWithTheResource(String setting) {
         assertThatThrownBy(() -> settings(ConfigFactory.parseString(
                 "resources.any-resource-name." + setting + " = 1").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Resource 'any-resource-name': unknown setting '" + setting + "'. Known settings: ");
     }
 
@@ -225,7 +226,7 @@ class ServiceManagerSettingsTest {
     void aMissingSettingOfAServiceEntryIsNamedWithTheService(String setting) {
         assertThatThrownBy(() -> settings(
                 COMPLETE.withoutPath("services.any-service-name." + setting)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'any-service-name': setting '" + setting + "' is missing");
     }
 
@@ -233,7 +234,7 @@ class ServiceManagerSettingsTest {
     void anUnknownSettingOfAServiceEntryIsNamedWithTheService() {
         assertThatThrownBy(() -> settings(ConfigFactory.parseString(
                 "services.any-service-name.init = {}").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Service 'any-service-name': unknown setting 'init'. Known settings: ");
     }
 }

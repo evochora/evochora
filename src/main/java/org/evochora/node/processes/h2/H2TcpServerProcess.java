@@ -8,6 +8,7 @@ import java.util.Map;
 
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.ProcessStartException;
+import org.evochora.util.InvalidConfigurationException;
 import org.h2.tools.Server;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,13 +69,13 @@ public class H2TcpServerProcess extends AbstractProcess {
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param settings The configuration for this process, as {@link H2TcpServerSettings} reads it.
-     * @throws ProcessStartException if a setting is missing, unknown or of the wrong type, or
-     *                               {@code database.jdbc-url} is not the URL of an H2 database
-     *                               file; the message names the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
+     *                                       {@code database.jdbc-url} is not the URL of an H2
+     *                                       database file; the message names the setting
      */
     public H2TcpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
         super(processName, dependencies, settings);
-        this.serverSettings = readSettings(H2TcpServerSettings::fromConfig);
+        this.serverSettings = H2TcpServerSettings.fromConfig(settings);
     }
 
     /**

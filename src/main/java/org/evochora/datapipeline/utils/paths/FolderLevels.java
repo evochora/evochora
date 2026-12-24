@@ -1,6 +1,10 @@
 package org.evochora.datapipeline.utils.paths;
 
 import java.util.List;
+import java.util.Optional;
+
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 /**
  * The folder hierarchy that files named by ticks are spread over: the ticks per folder on each
@@ -16,9 +20,47 @@ import java.util.List;
  * which holds only as long as no level exceeds {@value #FOLDERS_PER_LEVEL} folders. A run that
  * needs more ticks than the levels cover gets a further level above them, never wider names.
  * <p>
+ * {@link #read(ConfigReader, String)} reads the levels from the block of a configuration that sets them:
+ * <pre>
+ * folder-structure {
+ *   levels = [100000000, 100000]
+ * }
+ * </pre>
+ * <p>
  * <strong>Thread Safety:</strong> Immutable.
  */
 public final class FolderLevels {
+
+    /**
+     * The settings of the folder levels, read from the block that sets them.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String LEVELS = KEYS.add("levels");
+
+        /** The ticks per folder on each level, outermost first; unmodifiable. */
+        final List<Long> levels;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if {@code levels} is missing or no list of integers, or
+         *                                       if it is empty, a level is not positive, or a level does
+         *                                       not divide the level above it into at most
+         *                                       {@value FolderLevels#FOLDERS_PER_LEVEL} folders; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            levels = List.copyOf(reader.requiredLongList(LEVELS));
+            faultOf(levels).ifPresent(fault -> {
+                throw reader.invalid(LEVELS, fault);
+            });
+        }
+    }
 
     /** Digits of a folder name. */
     public static final int FOLDER_NAME_DIGITS = 3;
@@ -32,7 +74,8 @@ public final class FolderLevels {
     private final List<Long> levels;
 
     /**
-     * Creates the hierarchy from its levels.
+     * Creates the hierarchy from its levels, for a component that does not read its settings through a
+     * {@link ConfigReader}.
      *
      * @param setting The setting the levels were read from, as the caller's configuration names it;
      *               the messages name it
@@ -42,26 +85,55 @@ public final class FolderLevels {
      *                                  {@value #FOLDERS_PER_LEVEL} folders
      */
     public FolderLevels(String setting, List<Long> levels) {
+        faultOf(levels).ifPresent(fault -> {
+            throw new IllegalArgumentException(setting + " " + fault);
+        });
+        this.levels = List.copyOf(levels);
+    }
+
+    private FolderLevels(Settings settings) {
+        this.levels = settings.levels;
+    }
+
+    /**
+     * Reads the block that sets the folder levels of a component, and builds them.
+     *
+     * @param reader the reader of the settings that hold the block
+     * @param key the key of the block in those settings
+     * @return the folder levels the block sets
+     * @throws InvalidConfigurationException if the block is missing, no block or holds a key it does
+     *                                       not know, or if its {@code levels} are refused as {@link
+     *                                       Settings} describes; the message names the setting
+     */
+    public static FolderLevels read(ConfigReader reader, String key) {
+        return new FolderLevels(new Settings(reader.block(key, Settings.KEYS)));
+    }
+
+    /**
+     * Says which rule of the levels is broken: there is at least one, each is positive, and each divides
+     * the one above it into at most {@value #FOLDERS_PER_LEVEL} folders.
+     *
+     * @param levels the levels, outermost first
+     * @return the first fault, as the end of a sentence that begins with the setting, or an empty value
+     *         if a hierarchy can be built from the levels
+     */
+    private static Optional<String> faultOf(List<Long> levels) {
         if (levels.isEmpty()) {
-            throw new IllegalArgumentException(setting + " cannot be empty");
+            return Optional.of("must hold at least one level, but was []");
         }
-        for (Long level : levels) {
-            if (level <= 0) {
-                throw new IllegalArgumentException(String.format(
-                    setting + " %s: all folder levels must be positive", levels));
-            }
+        if (levels.stream().anyMatch(level -> level < 1)) {
+            return Optional.of("must hold only levels of at least 1, but was " + levels);
         }
         for (int i = 1; i < levels.size(); i++) {
             long outer = levels.get(i - 1);
             long inner = levels.get(i);
             if (outer % inner != 0 || outer / inner > FOLDERS_PER_LEVEL) {
-                throw new IllegalArgumentException(String.format(
-                    setting + " %s: level %d must divide level %d into at most %d folders, "
-                        + "because a folder name holds %d digits",
-                    levels, inner, outer, FOLDERS_PER_LEVEL, FOLDER_NAME_DIGITS));
+                return Optional.of(String.format(
+                    "must hold levels that each divide the one above into at most %d folders, but was %s",
+                    FOLDERS_PER_LEVEL, levels));
             }
         }
-        this.levels = List.copyOf(levels);
+        return Optional.empty();
     }
 
     /**

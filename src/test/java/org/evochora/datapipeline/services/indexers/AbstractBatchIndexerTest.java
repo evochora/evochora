@@ -55,6 +55,7 @@ import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -369,7 +370,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void constructorRequiresInsertBatchSize() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
             () -> createStreamingIndexer(ConfigFactory.parseString("""
                 runId = "test-run-c03"
                 metadataPollIntervalMs = 100
@@ -381,7 +382,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void constructorRequiresFlushTimeout() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
             () -> createStreamingIndexer(ConfigFactory.parseString("""
                 runId = "test-run-c04"
                 metadataPollIntervalMs = 100
