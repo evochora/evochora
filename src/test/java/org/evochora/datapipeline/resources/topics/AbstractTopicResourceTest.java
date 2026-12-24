@@ -161,24 +161,25 @@ class AbstractTopicResourceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "soon"})
-    void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) {
-        TopicWithFailingSetup topic = new TopicWithFailingSetup(0);
-        ResourceContext binding = new ResourceContext("test-service", "port", "topic-write", "topic-under-test",
-            Map.of("metricsWindowSeconds", window));
+    void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) throws Exception {
+        try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
+            ResourceContext binding = new ResourceContext("test-service", "port", "topic-write", "topic-under-test",
+                Map.of("metricsWindowSeconds", window));
 
-        assertThatThrownBy(() -> topic.getWrappedResource(binding))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("metricsWindowSeconds must be a positive whole number in the binding "
-                + "to resource 'topic-under-test', but is '" + window + "'.");
+            assertThatThrownBy(() -> topic.getWrappedResource(binding))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("metricsWindowSeconds must be a positive whole number in the binding "
+                    + "to resource 'topic-under-test', but is '" + window + "'.");
+        }
     }
 
     @Test
-    void aBindingTakesTheWindowItNamesOrElseTheWindowOfTheTopic() {
-        TopicWithFailingSetup topic = new TopicWithFailingSetup(0);
-
-        assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
-            "topic-under-test", Map.of("metricsWindowSeconds", "10")))).isEqualTo(10);
-        assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
-            "topic-under-test", Map.of()))).isEqualTo(30);
+    void aBindingTakesTheWindowItNamesOrElseTheWindowOfTheTopic() throws Exception {
+        try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
+            assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
+                "topic-under-test", Map.of("metricsWindowSeconds", "10")))).isEqualTo(10);
+            assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
+                "topic-under-test", Map.of()))).isEqualTo(30);
+        }
     }
 }
