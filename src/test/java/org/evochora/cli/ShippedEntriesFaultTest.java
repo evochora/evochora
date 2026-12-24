@@ -149,7 +149,7 @@ class ShippedEntriesFaultTest {
         Config commandline = withUnknownSetting(shipped.getConfig("commandline.commands"), name).atKey("commands")
             .withFallback(ConfigFactory.parseMap(Map.of("help-order", List.of())));
         CommandLoader loader = new CommandLoader(commandline, (command, settings) -> new CommandContext(command, settings,
-            "commandline." + CommandLineSettings.settingsPathOf(command),
+            "commandline." + CommandLoader.settingsPathOf(command),
             overrides -> {
                 throw new UnsupportedOperationException("no overrides are laid over the settings here");
             }, () -> true));

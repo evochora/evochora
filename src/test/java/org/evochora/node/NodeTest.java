@@ -222,6 +222,8 @@ class NodeTest {
         assertThatThrownBy(() -> new Node(config))
             .isInstanceOf(IllegalStateException.class)
             .cause().hasMessage("Failed to initialize process 'bare'")
+            .cause().isExactlyInstanceOf(IllegalStateException.class)
+            .hasMessage("Cannot construct the process class " + ProcessWithoutConstructor.class.getName())
             .cause().isInstanceOf(NoSuchMethodException.class);
     }
 
@@ -243,6 +245,40 @@ class NodeTest {
             .isInstanceOf(IllegalStateException.class)
             .cause().hasMessage("Failed to initialize process 'failing-process'")
             .rootCause().hasMessage("Constructor failed");
+    }
+
+    /** A process whose constructor asks for a dependency it is not handed. */
+    public static class DependencyMissingProcess extends AbstractProcess {
+        public DependencyMissingProcess(String processName, Map<String, Object> dependencies, Config config) {
+            super(processName, dependencies, config);
+            getDependency("absent", String.class);
+        }
+
+        @Override
+        public void start() {
+            // Never reached
+        }
+
+        @Override
+        public void stop() {
+            // Never started
+        }
+    }
+
+    /** An {@link IllegalArgumentException} is a known cause only where the class name is at fault. */
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Failed to initialize the node\\.")
+    void constructor_reportsAnIllegalArgumentOfAProcessConstructorAsAnUnknownCause() {
+        Config config = ConfigFactory.parseString("""
+            startup-sequence = [asking]
+            processes.asking { class-name = "org.evochora.node.NodeTest$DependencyMissingProcess", settings {} }
+            """);
+
+        assertThatThrownBy(() -> new Node(config))
+            .isInstanceOf(IllegalStateException.class)
+            .cause().hasMessage("Failed to initialize process 'asking'")
+            .rootCause().isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Required dependency 'absent' not found for process 'asking'");
     }
 
     @Test
@@ -478,7 +514,7 @@ class NodeTest {
 
     /** A process that reads its settings through the reader of a settings class, as the shipped processes do. */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class SettingsReadingProcess extends AbstractProcess {
+    public static class SettingsReadingProcess extends AbstractProcess {
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String SIZE = KEYS.add("size");
 
@@ -537,7 +573,7 @@ class NodeTest {
      * A process that records its start and its stop under its name, in the order they happen.
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class OrderRecordingProcess implements IProcess {
+    public static class OrderRecordingProcess implements IProcess {
         static final java.util.List<String> EVENTS = new java.util.concurrent.CopyOnWriteArrayList<>();
         private final String name;
 
@@ -558,7 +594,7 @@ class NodeTest {
 
     /** A process whose construction ends the start of the node for a known cause. */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class KnownCauseProcess implements IProcess {
+    public static class KnownCauseProcess implements IProcess {
         public KnownCauseProcess(String processName, Map<String, Object> dependencies, Config config) {
             throw new ProcessStartException("test-induced known cause", new IllegalArgumentException("the cause"));
         }
@@ -576,7 +612,7 @@ class NodeTest {
 
     /** A process whose start ends the start of the node for a known cause. */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class KnownCauseAtStartProcess implements IProcess {
+    public static class KnownCauseAtStartProcess implements IProcess {
         public KnownCauseAtStartProcess(String processName, Map<String, Object> dependencies, Config config) {
             // Valid constructor
         }
@@ -599,7 +635,7 @@ class NodeTest {
      * operations (start/stop).
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class TestProcess1 implements IProcess {
+    public static class TestProcess1 implements IProcess {
         static boolean started = false;
         static boolean stopped = false;
 
@@ -640,7 +676,7 @@ class NodeTest {
      * the same type are configured.
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class TestProcess2 implements IProcess {
+    public static class TestProcess2 implements IProcess {
         static boolean started = false;
         static boolean stopped = false;
 
@@ -699,7 +735,7 @@ class NodeTest {
      * error handling during initialization.
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class FailingProcess implements IProcess {
+    public static class FailingProcess implements IProcess {
         /**
          * Constructs a new FailingProcess, which always throws a RuntimeException.
          *
@@ -734,7 +770,7 @@ class NodeTest {
      * the Node's error handling during startup.
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class FailingStartProcess implements IProcess {
+    public static class FailingStartProcess implements IProcess {
         /**
          * Constructs a new FailingStartProcess.
          *
@@ -768,7 +804,7 @@ class NodeTest {
      * the Node's error handling during shutdown.
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class FailingStopProcess implements IProcess {
+    public static class FailingStopProcess implements IProcess {
         private boolean started = false;
 
         /**
@@ -855,7 +891,7 @@ class NodeTest {
      * itself as a service so that another process can require it.
      */
     @SuppressWarnings("unused") // Used via reflection in tests
-    private static class RecordingProcess implements IProcess, org.evochora.node.spi.IServiceProvider {
+    public static class RecordingProcess implements IProcess, org.evochora.node.spi.IServiceProvider {
         static final Map<String, Map<String, Object>> constructed = new java.util.LinkedHashMap<>();
 
         public RecordingProcess(String processName, Map<String, Object> dependencies, Config config) {

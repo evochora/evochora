@@ -14,13 +14,14 @@ paths:
 - **Services**: Long-running components that process data (e.g., SimulationEngine, PersistenceService)
 - **Resources**: Abstractions for I/O (queues, databases, storage) with consistent lifecycle management
 - **ServiceManager**: Orchestrates service lifecycle, creates resources, manages bindings
+- **Definitions**: `ResourceDefinition` and `ServiceDefinition` build a resource and a service whose class the configuration names; their nested `Settings` read the entry
 - **Flow**: SimulationEngine → Queue → PersistenceService → Storage → IndexerService → Database
 
 **Design Principles**:
 - **Dual-Mode Deployment**: Services share nothing but resources, and which implementation stands behind a resource is configuration: in the process of the node, or reached over the network
 - **Service Lifecycle**: All services implement `IService` with states: STOPPED, RUNNING, PAUSED, ERROR
 - **Resource Abstraction**: Resources implement `IResource` with usage-specific states (ACTIVE, WAITING, FAILED)
-- **Constructor DI**: Services receive `(String serviceName, Map<String, List<IResource>> resources, Config settings)`
+- **Constructor DI**: Services receive `(String serviceName, Config settings, Map<String, List<IResource>> resources)`, called by `ServiceDefinition`
 - **Abstract Base**: Services extend `AbstractService` for common lifecycle, thread management, error tracking
 - **Resource Helpers**: Use `getRequiredResource()` and `getOptionalResource()` from AbstractService
 - **Config Validation**: Validate all config parameters in constructor with clear error messages
@@ -35,7 +36,7 @@ paths:
 - **Transient Errors** (service/resource continues): `log.warn("msg", args)` + `recordError(code, msg, details)` - throw only if the caller must handle the failed operation
 - **Fatal Errors** (service/resource cannot serve any caller): a resource: `log.error("msg", args)` - `recordError(code, msg, details)` + THROW exception. Recording is required: a resource does not stop itself, so its state is invisible unless it is recorded. A service only throws: the failure ends it, and `AbstractService` logs it once and records it as `SERVICE_FAILED`
 - **A failure while an entry is built or started** — a resource, a service — only throws, with a short message that says what is wrong; the class neither logs nor records it. Whoever builds the entry, `ResourceDefinition` or the `ServiceManager`, puts the kind and the name of the entry before the message, and it is reported as one line: `Resource 'tick-storage': setting 'root-directory' is missing`. So in its constructor and its start a class does not name itself, and it reads its settings with `ConfigReader.ofEntry`, whose messages name nothing. A part within an entry does say what it is, and among several of a kind which one: `Resource 'index-database': environment strategy: setting 'chunk-directory' is missing`. The part reads its settings with `ConfigReader.named`. `ofEntryWithoutKeyCheck` and `namedWithoutKeyCheck` are for classes that do not reject unknown keys yet. In running operation no building place stands above a failure, and a class names itself in its messages
-- **A Class Name Is a Setting**: whoever reads an entry takes the name of a class with `ConfigReader.requiredClassName`, and whoever builds the entry loads it with `ClassName.load`. A class that is not found or is of the wrong kind is a fault of the setting, `Resource 'x': setting 'class-name' names 'org.x.Storage', which is not found (<file>: <line>)`, and the message is complete. A class without the constructor its building place calls is a defect of the class and goes on as an unknown cause, with its stack trace
+- **A Class Name Is a Setting**: whoever reads an entry takes the name of a class with `ConfigReader.requiredClassName`, and the definition that builds the entry loads it with `ClassName.load`. A class that is not found or is of the wrong kind is a fault of the setting, `Resource 'x': setting 'class-name' names 'org.x.Storage', which is not found (<file>: <line>)`, and the message is complete. `ResourceDefinition`, `ProcessDefinition` and `CommandDefinition` report it as the exception of their kind, so that it is told apart from what a constructor throws. A class without the constructor its building place calls is a defect of the class and goes on as an unknown cause, with its stack trace
 - **A Settings Class Creates No Exception**: a value that breaks a rule of the class is reported through `ConfigReader.invalid`, which gives the message its form and its place; `ConfigSettingsRulesTest` enforces it
 - **Normal Shutdown** (InterruptedException): `log.debug("msg", args)` - re-throw exception - NO recordError()
 - **Retry Logic**: Use `log.debug()` during retries, then follow transient/fatal rules after exhaustion

@@ -16,6 +16,7 @@ import org.evochora.cli.config.LoadedConfiguration;
 import org.evochora.cli.config.LoggingConfigurator;
 import org.evochora.cli.console.Consoles;
 import org.evochora.cli.spi.CommandConfigurationException;
+import org.evochora.cli.spi.CommandDefinition;
 import org.evochora.cli.spi.ICommandContext;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
@@ -169,8 +170,8 @@ public class CommandLineInterface implements Callable<Integer> {
      * without loading the configuration.
      * <p>
      * A configuration that cannot be loaded, a {@code logging.format} the command line does not
-     * know, a fault of the loader of the commands, and a {@link CommandConfigurationException} are
-     * logged as one error line each and end the call with exit code 1, a call for {@code --help}
+     * know, and a {@link CommandConfigurationException}, a fault of the loader of the commands among
+     * them, are logged as one error line each and end the call with exit code 1, a call for {@code --help}
      * included. Arguments the command line does not accept, an argument of {@code --set} that is no
      * line of a configuration file or sets nothing among them, end it with exit code 2, as PicoCLI
      * reports them. Any other exception of a command is
@@ -202,7 +203,7 @@ public class CommandLineInterface implements Callable<Integer> {
         final CommandLine commandLine;
         try {
             commandLine = cli.commandLine(out, err);
-        } catch (IllegalArgumentException | CommandConfigurationException e) {
+        } catch (CommandConfigurationException e) {
             LOGGER.error("{} [{}]", e.getMessage(), texts(cli.loadingMessages));
             return 1;
         } catch (RuntimeException | LinkageError e) {
@@ -228,9 +229,8 @@ public class CommandLineInterface implements Callable<Integer> {
     /**
      * Builds the command line with the commands of the loaded configuration.
      *
-     * @throws IllegalArgumentException if the configuration has no block {@code commandline} or the
-     *                                  loader finds a fault in it
-     * @throws CommandConfigurationException if a command finds a fault in its settings
+     * @throws CommandConfigurationException if the configuration has no block {@code commandline}, the
+     *                                       loader finds a fault in it or a command one in its settings
      */
     private CommandLine commandLine(final PrintWriter out, final PrintWriter err) {
         final CommandLine commandLine = new CommandLine(this);
@@ -280,15 +280,19 @@ public class CommandLineInterface implements Callable<Integer> {
     /**
      * Returns the block {@code commandline} of a configuration.
      *
-     * @throws IllegalArgumentException if the configuration has no block {@code commandline}
+     * @throws CommandConfigurationException if the configuration has no block {@code commandline}
      */
     private static Config commandlineBlock(final Config configuration) {
-        return ConfigReader.namedWithoutKeyCheck("Configuration", configuration).freeBlock(COMMANDLINE_BLOCK);
+        try {
+            return ConfigReader.namedWithoutKeyCheck("Configuration", configuration).freeBlock(COMMANDLINE_BLOCK);
+        } catch (IllegalArgumentException e) {
+            throw new CommandConfigurationException(e.getMessage(), e);
+        }
     }
 
     /** The context of the command of an entry. */
     private ICommandContext context(final String name, final Config settings) {
-        return new CommandContext(name, settings, COMMANDLINE_BLOCK + "." + CommandLineSettings.settingsPathOf(name),
+        return new CommandContext(name, settings, COMMANDLINE_BLOCK + "." + CommandLoader.settingsPathOf(name),
             overrides -> reloadSettings(name, overrides), () -> consoleReadByPeople);
     }
 
@@ -403,21 +407,21 @@ public class CommandLineInterface implements Callable<Integer> {
         try {
             reloaded = resolve(overrides, new ArrayList<>()).config();
         } catch (IllegalArgumentException | ConfigException e) {
-            throw new CommandConfigurationException(CommandLineSettings.ownerOf(name)
+            throw new CommandConfigurationException(CommandDefinition.Settings.ownerOf(name)
                 + ": the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
         }
         if (!Objects.equals(reloaded.root().get(LOGGING_BLOCK), loggingInForce)) {
             try {
                 setUpLogging(reloaded);
             } catch (IllegalArgumentException e) {
-                throw new CommandConfigurationException(CommandLineSettings.ownerOf(name)
+                throw new CommandConfigurationException(CommandDefinition.Settings.ownerOf(name)
                     + ": the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
             }
         }
         try {
             return CommandLoader.settingsOf(commandlineBlock(reloaded), name);
-        } catch (IllegalArgumentException e) {
-            throw new CommandConfigurationException(CommandLineSettings.ownerOf(name)
+        } catch (CommandConfigurationException e) {
+            throw new CommandConfigurationException(CommandDefinition.Settings.ownerOf(name)
                 + ": the configuration with the overrides laid over it holds no readable entry of the command: "
                 + e.getMessage(), e);
         }

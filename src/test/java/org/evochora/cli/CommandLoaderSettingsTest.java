@@ -3,6 +3,8 @@ package org.evochora.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.evochora.cli.spi.CommandConfigurationException;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,12 +14,12 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link CommandLineSettings} reads the block {@code commandline} and the entries of its
- * commands, takes none of their settings for granted, rejects a setting it does not know, and puts
+ * Tests that the {@link CommandLoader.Settings} read the block {@code commandline} and the entries of its
+ * commands, take none of their settings for granted, reject a setting they do not know, and put
  * the commands in the order of the help.
  */
 @Tag("unit")
-class CommandLineSettingsTest {
+class CommandLoaderSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         commands {
@@ -31,49 +33,52 @@ class CommandLineSettingsTest {
         settings { storage = "s", resources { r { class-name = "a.Resource" } } }
         """);
 
+    private static CommandLoader.Settings settings(Config commandline) {
+        return new CommandLoader.Settings(ConfigReader.namedWithoutKeyCheck("Command line", commandline));
+    }
+
     @Test
     void readsEverySetting() {
-        CommandLineSettings settings = CommandLineSettings.fromConfig(COMPLETE);
+        CommandLoader.Settings settings = settings(COMPLETE);
 
-        assertThat(settings.commands().keySet()).containsExactly("any-name");
+        assertThat(settings.commands.keySet()).containsExactly("any-name");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"commands", "help-order"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> CommandLineSettings.fromConfig(COMPLETE.withoutPath(setting)))
+        assertThatThrownBy(() -> settings(COMPLETE.withoutPath(setting)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command line: setting '" + setting + "' is missing");
     }
 
     @Test
     void anUnknownSettingIsNamed() {
-        assertThatThrownBy(() -> CommandLineSettings.fromConfig(
-                ConfigFactory.parseString("resources {}").withFallback(COMPLETE)))
-            .isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> CommandLoader.settingsOf(
+                ConfigFactory.parseString("resources {}").withFallback(COMPLETE), "any-name"))
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessageStartingWith("Command line: unknown setting 'resources'. Known settings: ");
     }
 
     @Test
     void anEntryIsReadWithItsSettingsAsTheyStand() {
-        CommandLineSettings.Entry entry = CommandLineSettings.fromConfig(withInspect(ENTRY)).commands().get("inspect");
+        Config settings = CommandLoader.settingsOf(withInspect(ENTRY), "inspect");
 
-        assertThat(entry.className().name()).isEqualTo("a.Command");
-        assertThat(entry.settings().getString("storage")).isEqualTo("s");
-        assertThat(entry.settings().getString("resources.r.class-name")).isEqualTo("a.Resource");
+        assertThat(settings.getString("storage")).isEqualTo("s");
+        assertThat(settings.getString("resources.r.class-name")).isEqualTo("a.Resource");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"class-name", "settings"})
     void aMissingSettingOfAnEntryIsNamedWithTheCommand(String setting) {
-        assertThatThrownBy(() -> CommandLineSettings.fromConfig(withInspect(ENTRY.withoutPath(setting))))
+        assertThatThrownBy(() -> settings(withInspect(ENTRY.withoutPath(setting))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'inspect': setting '" + setting + "' is missing");
     }
 
     @Test
     void anUnknownSettingOfAnEntryIsNamedWithTheCommand() {
-        assertThatThrownBy(() -> CommandLineSettings.fromConfig(
+        assertThatThrownBy(() -> settings(
                 withInspect(ConfigFactory.parseString("resources {}").withFallback(ENTRY))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Command 'inspect': unknown setting 'resources'. Known settings: ");

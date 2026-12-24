@@ -46,6 +46,18 @@ class CommandLoaderTest {
         }
     }
 
+    /** A command that carries no annotation of PicoCLI. */
+    public static class WithoutAnnotations implements ICommand {
+        public WithoutAnnotations(ICommandContext context) {
+            // Nothing to set up
+        }
+
+        @Override
+        public Integer call() {
+            return 0;
+        }
+    }
+
     private static String probe(String name, String greeting) {
         return name + " { class-name = \"" + ProbeCommand.class.getName() + "\", settings { greeting = " + greeting + " } }";
     }
@@ -72,7 +84,7 @@ class CommandLoaderTest {
 
             @Override
             public String settingsPath() {
-                return "commandline." + CommandLineSettings.settingsPathOf(name);
+                return "commandline." + CommandLoader.settingsPathOf(name);
             }
 
             @Override
@@ -118,28 +130,28 @@ class CommandLoaderTest {
     @Test
     void aNameInHelpOrderWithoutAnEntryIsAFault() {
         assertThatThrownBy(() -> load(commandline(probe("alpha", "a"), "[alpha, omega]")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessageStartingWith("Command line: setting 'help-order' names 'omega', which has no entry under commands");
     }
 
     @Test
     void aNameTwiceInHelpOrderIsAFault() {
         assertThatThrownBy(() -> load(commandline(probe("alpha", "a"), "[alpha, alpha]")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessage("Command line: setting 'help-order' names 'alpha' twice");
     }
 
     @Test
     void anUnknownClassIsAFault() {
         assertThatThrownBy(() -> load(commandline("broken { class-name = \"org.evochora.NoSuchCommand\", settings {} }", "[]")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessage("Command 'broken': setting 'class-name' names 'org.evochora.NoSuchCommand', which is not found");
     }
 
     @Test
     void aClassThatIsNoCommandIsAFault() {
         assertThatThrownBy(() -> load(commandline("text { class-name = \"java.lang.String\", settings {} }", "[]")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessage("Command 'text': setting 'class-name' names 'java.lang.String', which does not implement "
                 + ICommand.class.getName());
     }
@@ -155,18 +167,35 @@ class CommandLoaderTest {
     }
 
     @Test
+    void aClassThatIsNoCommandOfPicoCliIsAFault() {
+        String className = WithoutAnnotations.class.getName();
+
+        assertThatThrownBy(() -> load(commandline("bare { class-name = \"" + className + "\", settings {} }", "[]")))
+            .isInstanceOf(CommandConfigurationException.class)
+            .hasMessageStartingWith("Command 'bare': class " + className + " is no command of PicoCLI: ");
+    }
+
+    @Test
+    void anIllegalArgumentOfAConstructorIsPassedOnAndIsNoFaultOfTheEntry() {
+        assertThatThrownBy(() -> load(commandline(
+                "faulty { class-name = \"" + DefectiveCommand.class.getName() + "\", settings {} }", "[]")))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage(DefectiveCommand.DEFECT);
+    }
+
+    @Test
     void aKeyAnEntryDoesNotKnowIsAFault() {
         assertThatThrownBy(() -> load(commandline(
                 "probe { class-name = \"" + ProbeCommand.class.getName() + "\", settings { greeting = hi }, description = x }",
                 "[]")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessageStartingWith("Command 'probe': unknown setting 'description'. Known settings: ");
     }
 
     @Test
     void anEntryWithoutSettingsIsAFault() {
         assertThatThrownBy(() -> load(commandline("probe { class-name = \"" + ProbeCommand.class.getName() + "\" }", "[]")))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessage("Command 'probe': setting 'settings' is missing");
     }
 
@@ -184,7 +213,7 @@ class CommandLoaderTest {
 
         assertThat(CommandLoader.settingsOf(commandline, "probe").getString("greeting")).isEqualTo("hello");
         assertThatThrownBy(() -> CommandLoader.settingsOf(commandline, "other"))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessage("Command line: setting 'commands.other' is missing");
     }
 }

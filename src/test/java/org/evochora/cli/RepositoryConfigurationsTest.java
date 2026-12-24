@@ -85,7 +85,7 @@ class RepositoryConfigurationsTest {
         CommandLine root = new CommandLine(new Root());
 
         new CommandLoader(commandline, (name, settings) -> new CommandContext(name, settings,
-            "commandline." + CommandLineSettings.settingsPathOf(name),
+            "commandline." + CommandLoader.settingsPathOf(name),
             overrides -> {
                 throw new UnsupportedOperationException("no overrides are laid over the settings here");
             }, () -> true)).registerCommands(root);

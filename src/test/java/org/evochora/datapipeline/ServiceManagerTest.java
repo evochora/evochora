@@ -410,6 +410,7 @@ public class ServiceManagerTest {
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> new ServiceManager(config));
 
+        assertEquals("Cannot construct the service class " + ServiceWithoutConstructor.class.getName(), thrown.getMessage());
         assertInstanceOf(NoSuchMethodException.class, thrown.getCause());
     }
 
@@ -504,6 +505,16 @@ public class ServiceManagerTest {
         }
     }
 
+    /** A persistence service that works with mocks, whatever it is bound to. */
+    public static class PersistenceServiceOnMocks extends PersistenceService {
+        public PersistenceServiceOnMocks(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, Map.of(
+                "input", List.of(mock(IInputQueueResource.class)),
+                "storage", List.of(mock(IBatchStorageWrite.class)),
+                "topic", List.of(mock(ITopicWriter.class))));
+        }
+    }
+
     /**
      * A service whose settings lack one the service requires is reported by one line, which names the
      * service once and then the setting.
@@ -513,21 +524,13 @@ public class ServiceManagerTest {
     void aServiceThatLacksASettingIsNamedOnceWithTheSetting() {
         Config config = ConfigFactory.parseString("""
             services.persistence-service-1 {
-              class-name = "org.evochora.datapipeline.services.PersistenceService"
+              class-name = "org.evochora.datapipeline.ServiceManagerTest$PersistenceServiceOnMocks"
               settings { batchTimeoutSeconds = 1, retryBackoffMs = 1, maxRetryBackoffMs = 1 }
               resources {}
             }
             """).withFallback(recordingConfig());
-        Map<String, List<IResource>> bound = Map.of(
-            "input", List.of(mock(IInputQueueResource.class)),
-            "storage", List.of(mock(IBatchStorageWrite.class)),
-            "topic", List.of(mock(ITopicWriter.class)));
-
         ServiceManager sm = new ServiceManager(config);
         try {
-            sm.registerCustomFactory("persistence-service-1", () -> new PersistenceService("persistence-service-1",
-                config.getConfig("services.persistence-service-1.settings"), bound));
-
             sm.startService("persistence-service-1");
 
             assertEquals(IService.State.STOPPED, sm.getServiceStatus("persistence-service-1").state());
@@ -559,20 +562,30 @@ public class ServiceManagerTest {
         }
     }
 
+    /** An analytics indexer that works with mocks, whatever it is bound to. */
+    public static class AnalyticsIndexerOnMocks extends AnalyticsIndexer<Object> {
+        public AnalyticsIndexerOnMocks(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, Map.of(
+                "storage", List.of(mock(IResourceBatchStorageRead.class)),
+                "topic", List.of(mock(IResourceTopicReader.class)),
+                "metadata", List.of(mock(IResourceSchemaAwareMetadataReader.class)),
+                "analyticsOutput", List.of(mock(IAnalyticsDataWriter.class))));
+        }
+    }
+
     /** Starts an analytics indexer whose one plugin is of the given class. */
     private static void startIndexerWithPlugin(String pluginClass) {
-        Config settings = ConfigFactory.parseString("""
-            insertBatchSize = 1, flushTimeoutMs = 1000, metadataPollIntervalMs = 1, metadataMaxPollDurationMs = 1000
-            plugins = [{ class-name = "%s", metric-id = m, settings {} }]
-            """.formatted(pluginClass));
-        Map<String, List<IResource>> bound = Map.of(
-            "storage", List.of(mock(IResourceBatchStorageRead.class)),
-            "topic", List.of(mock(IResourceTopicReader.class)),
-            "metadata", List.of(mock(IResourceSchemaAwareMetadataReader.class)),
-            "analyticsOutput", List.of(mock(IAnalyticsDataWriter.class)));
-        ServiceManager sm = new ServiceManager(recordingConfig());
+        Config config = ConfigFactory.parseString("""
+            services.first {
+              class-name = "org.evochora.datapipeline.ServiceManagerTest$AnalyticsIndexerOnMocks"
+              settings {
+                insertBatchSize = 1, flushTimeoutMs = 1000, metadataPollIntervalMs = 1, metadataMaxPollDurationMs = 1000
+                plugins = [{ class-name = "%s", metric-id = m, settings {} }]
+              }
+            }
+            """.formatted(pluginClass)).withFallback(recordingConfig());
+        ServiceManager sm = new ServiceManager(config);
         try {
-            sm.registerCustomFactory("first", () -> new AnalyticsIndexer("first", settings, bound));
             sm.startService("first");
         } finally {
             sm.shutdown();
@@ -1249,17 +1262,32 @@ public class ServiceManagerTest {
         assertEquals("Service 'test': setting 'class-name' names 'com.example.NonExistent', which is not found", unknownClass.getMessage());
     }
 
-    /** A service that needs no resources and runs until it is stopped. */
-    private static class IdleService extends org.evochora.datapipeline.services.AbstractService {
-        IdleService(String name) {
-            super(name, ConfigFactory.empty(), java.util.Map.of());
+    /**
+     * A service that runs until it is stopped, but whose first construction since {@link #reset()}
+     * fails, once the test lets it.
+     */
+    public static class FirstConstructionFailingService extends BoundIdleService {
+        static final AtomicInteger CONSTRUCTIONS = new AtomicInteger();
+        static volatile CountDownLatch firstConstructing;
+        static volatile CountDownLatch firstMayFail;
+
+        /** Makes the next construction the first one. */
+        static void reset() {
+            CONSTRUCTIONS.set(0);
+            firstConstructing = new CountDownLatch(1);
+            firstMayFail = new CountDownLatch(1);
         }
 
-        @Override
-        protected void run() throws InterruptedException {
-            while (!isStopRequested()) {
-                checkPause();
-                Thread.sleep(10);
+        public FirstConstructionFailingService(String name, Config settings, Map<String, List<IResource>> resources) {
+            super(name, settings, resources);
+            if (CONSTRUCTIONS.incrementAndGet() == 1) {
+                firstConstructing.countDown();
+                try {
+                    firstMayFail.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new IllegalStateException("test-induced defect");
             }
         }
     }
@@ -1273,22 +1301,10 @@ public class ServiceManagerTest {
      */
     @Test
     void aStartWaitsForAnotherStartOfTheSameServiceToEnd() throws InterruptedException {
-        ServiceManager sm = new ServiceManager(createTestConfig(true));
-        CountDownLatch firstConstructing = new CountDownLatch(1);
-        CountDownLatch firstMayFail = new CountDownLatch(1);
-        AtomicInteger creations = new AtomicInteger();
-        sm.registerCustomFactory("producer", () -> {
-            if (creations.incrementAndGet() == 1) {
-                firstConstructing.countDown();
-                try {
-                    firstMayFail.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                throw new IllegalStateException("test-induced defect");
-            }
-            return new IdleService("producer");
-        });
+        FirstConstructionFailingService.reset();
+        ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
+            services.producer.class-name = "org.evochora.datapipeline.ServiceManagerTest$FirstConstructionFailingService"
+            """).withFallback(createTestConfig(true)));
         java.util.concurrent.atomic.AtomicReference<RuntimeException> firstFailure = new java.util.concurrent.atomic.AtomicReference<>();
         Thread first = new Thread(() -> {
             try {
@@ -1300,21 +1316,21 @@ public class ServiceManagerTest {
         Thread second = new Thread(() -> sm.startService("producer"), "second-start");
         try {
             first.start();
-            assertTrue(firstConstructing.await(5, TimeUnit.SECONDS), "the first start is constructing");
+            assertTrue(FirstConstructionFailingService.firstConstructing.await(5, TimeUnit.SECONDS), "the first start is constructing");
             second.start();
             // Waiting for the first start, or, without the lock, already through
             await().atMost(5, TimeUnit.SECONDS).until(() ->
                     second.getState() == Thread.State.BLOCKED || second.getState() == Thread.State.TERMINATED);
-            firstMayFail.countDown();
+            FirstConstructionFailingService.firstMayFail.countDown();
             first.join(5000);
             second.join(5000);
 
-            assertEquals(2, creations.get());
+            assertEquals(2, FirstConstructionFailingService.CONSTRUCTIONS.get());
             assertNotNull(firstFailure.get(), "the first start passes its failure on");
             ServiceStatus producer = sm.getServiceStatus("producer");
             assertEquals(IService.State.RUNNING, producer.state());
         } finally {
-            firstMayFail.countDown();
+            FirstConstructionFailingService.firstMayFail.countDown();
             sm.shutdown();
         }
     }

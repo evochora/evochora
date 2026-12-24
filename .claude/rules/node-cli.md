@@ -12,7 +12,7 @@ paths:
 
 - **Process Pattern**: All long-running components implement `IProcess` (start/stop methods)
 - **Dependency Injection**: Node builds and starts the processes in the order of `startup-sequence` and hands each one the services its `require` names through the constructor; a required process stands before it in the sequence
-- **Constructor Signature**: Processes receive `(String processName, Map<String, Object> dependencies, Config settings)`
+- **Constructor Signature**: Processes receive `(String processName, Map<String, Object> dependencies, Config settings)`, called by `ProcessDefinition`, whose nested `Settings` read the entry
 - **A Process That Cannot Be Built or Started**: For a known cause it throws a `ProcessStartException` from its constructor or its `start()`, with a message that says what is wrong and does not name the process; `Node` writes the one line `Process '<name>': <message>`. Where the cause lies in an entry the process itself builds, as in the pipeline, the message already names that entry, and `ProcessStartException.ofNamedEntry` passes it on without the process before it. The node is built completely or not at all: a route of the HTTP server that does not work ends the start as well
 - **Lifecycle Order**: Start in the order of `startup-sequence`, stop in reverse order (LIFO)
 - **Graceful Shutdown**: Shutdown hook ensures all processes stop cleanly
@@ -24,6 +24,7 @@ paths:
 ## CLI (`src/main/java/org/evochora/cli/`)
 
 - **Entry Point**: `CommandLineInterface.main()`. Before it, the start scripts run `JavaVersionGuard` (source set `launcher`, compiled for the oldest Java the compiler targets) on any Java other than the runtime a distribution brings, so that an older Java stops with a message naming the Java Evochora needs
+- **Building the Commands**: `CommandLoader` builds each command through its `CommandDefinition`, whose nested `Settings` read the entry, and registers it
 - **PicoCLI**: Use PicoCLI annotations for commands and options
 - **Command Pattern**: Each command implements `Callable<Integer>` with exit codes (0=success, 1=error, 2=system error)
 - **Faults in a Command's Settings**: `AbstractCommand` gives the settings class the owner `Command '<name>'`, and the fault is reported as the one line `Command '<name>': <what is wrong>`. Where a command builds the resource it uses, it puts before a failure where the name came from: `Command '<name>', setting 'storage': Resource 'x': …` or `--storage: Resource 'x': …`

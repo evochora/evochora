@@ -230,6 +230,36 @@ public class CommandLineInterfaceTest {
         assertThat(call.systemErr().strip().lines()).hasSize(1);
     }
 
+    /** An {@link IllegalArgumentException} a command's constructor throws is a defect and keeps its stack trace. */
+    @Test
+    public void aDefectInTheConstructorOfACommandIsReportedWithItsStackTrace() throws IOException {
+        Path file = dir.resolve("defective.conf");
+        Files.writeString(file, """
+            commandline {
+              commands = null
+              commands { faulty { class-name = "%s", settings {} } }
+              help-order = [faulty]
+            }
+            """.formatted(DefectiveCommand.class.getName()));
+
+        CliCall call = CliCall.of("-c", file.toString(), "--help");
+
+        assertEquals(1, call.exitCode());
+        assertThat(call.systemErr()).contains("The commands of the command line cannot be built")
+            .contains(DefectiveCommand.DEFECT).contains("\tat ");
+    }
+
+    /** Without the block {@code commandline} there is nothing to build the commands from. */
+    @Test
+    public void aMissingBlockOfTheCommandLineEndsTheCallWithOneLine() throws IOException {
+        Path file = Files.writeString(dir.resolve("without.conf"), "commandline = null");
+
+        CliCall call = CliCall.of("-c", file.toString(), "--help");
+
+        assertEquals(1, call.exitCode());
+        assertThat(call.systemErr()).contains("Configuration: setting 'commandline' is missing").doesNotContain("\tat ");
+    }
+
     @Test
     public void anUnknownCommandIsAnsweredWithExitCodeTwo() throws IOException {
         Path file = configuration("greeting = hello");

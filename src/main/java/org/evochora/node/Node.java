@@ -1,16 +1,19 @@
 package org.evochora.node;
 
-import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.evochora.node.spi.IProcess;
 import org.evochora.node.spi.IServiceProvider;
+import org.evochora.node.spi.ProcessDefinition;
 import org.evochora.node.spi.ProcessStartException;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +38,69 @@ import ch.qos.logback.classic.LoggerContext;
  * failure is reported with its stack trace.</p>
  */
 public final class Node {
+
+    /**
+     * The settings of the node, read from the block {@code node}. Every setting is required; the
+     * shipped values stand in {@code reference.conf}.
+     * <p>
+     * The keys of the block {@code processes} are the names the user gives the processes, and every
+     * entry under it is read here, those {@code startup-sequence} does not name included, so that a
+     * fault in one is found before any process is built.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String STARTUP_SEQUENCE = KEYS.add("startup-sequence");
+        private static final String PROCESSES = KEYS.add("processes");
+
+        /**
+         * The definitions of the processes the node starts, in this order, each process once; may be
+         * empty.
+         */
+        final List<ProcessDefinition> startupSequence;
+
+        /**
+         * Reads the settings of the node.
+         *
+         * @param reader the reader of the block {@code node}
+         * @throws IllegalArgumentException if a setting is missing, unknown or of the wrong type, an
+         *                                  entry of {@code processes} is no block, lacks a setting or
+         *                                  holds an unknown one, or {@code startup-sequence} names a
+         *                                  process twice, one that has no entry, or one without naming a
+         *                                  process it requires before it; the message names the setting,
+         *                                  and the process where there is one
+         */
+        Settings(final ConfigReader reader) {
+            final List<String> sequence = reader.requiredStringList(STARTUP_SEQUENCE);
+            final Set<String> named = new HashSet<>();
+            for (final String name : sequence) {
+                if (!named.add(name)) {
+                    throw reader.invalid(STARTUP_SEQUENCE, "names '" + name + "' twice");
+                }
+            }
+            final Map<String, ProcessDefinition.Settings> processes = ProcessDefinition.Settings.readAll(reader, PROCESSES);
+            final List<ProcessDefinition> definitions = new ArrayList<>();
+            final Set<String> before = new HashSet<>();
+            for (final String name : sequence) {
+                if (!processes.containsKey(name)) {
+                    throw reader.invalid(STARTUP_SEQUENCE, "names '" + name + "', which is no entry of '" + PROCESSES + "'");
+                }
+                final ProcessDefinition definition = new ProcessDefinition(name, processes.get(name));
+                for (final String required : definition.requires().values()) {
+                    if (!before.contains(required)) {
+                        throw reader.invalid(STARTUP_SEQUENCE, "must name '" + required + "' before '" + name
+                            + "', which requires it");
+                    }
+                }
+                definitions.add(definition);
+                before.add(name);
+            }
+            startupSequence = List.copyOf(definitions);
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(Node.class);
 
     private final Map<String, IProcess> managedProcesses = new LinkedHashMap<>();
@@ -43,7 +109,7 @@ public final class Node {
     /**
      * Constructs the Node, building and starting the processes of its startup sequence.
      * <p>
-     * The node reads its block as {@link NodeSettings} describes it before it builds anything. A
+     * The node reads its block as {@link Settings} before it builds anything. A
      * fault of the block, such as a missing setting, a name of {@code startup-sequence} without an
      * entry or a process that requires one that does not stand before it, is reported as the one
      * line that says what is wrong, at ERROR without a stack trace, and nothing is built.
@@ -62,9 +128,9 @@ public final class Node {
      * @throws IllegalStateException if the processes cannot be initialized for any other cause
      */
     public Node(final Config nodeBlock) {
-        final NodeSettings settings = readSettings(nodeBlock);
+        final Settings settings = readSettings(nodeBlock);
         try {
-            initializeProcesses(settings.startupSequence());
+            initializeProcesses(settings.startupSequence);
         } catch (final Exception | Error e) {
             // A start gives a complete node or none: what was started is stopped again
             stopProcesses();
@@ -85,9 +151,9 @@ public final class Node {
      * @throws NodeStartException if a setting is missing, unknown, of the wrong type or breaks a
      *                            rule of the block, which is logged
      */
-    private static NodeSettings readSettings(final Config nodeBlock) {
+    private static Settings readSettings(final Config nodeBlock) {
         try {
-            return NodeSettings.fromConfig(nodeBlock);
+            return new Settings(ConfigReader.named("Node", nodeBlock, Settings.KEYS));
         } catch (final IllegalArgumentException e) {
             throw cannotStart(e.getMessage(), e);
         }
@@ -104,24 +170,6 @@ public final class Node {
     private static NodeStartException cannotStart(final String reason, final Throwable cause) {
         LOGGER.error("{}", reason);
         return new NodeStartException(reason, cause);
-    }
-
-    /**
-     * Returns the end of the start a process reported for a known cause: a
-     * {@link ProcessStartException} thrown by its {@code start()}, or by its constructor, which the
-     * reflection that calls the constructor wraps.
-     *
-     * @param failure what ended the initialization of the processes
-     * @return the process's report of a known cause, or {@code null} if the failure is none
-     */
-    private static ProcessStartException knownCauseOf(final Throwable failure) {
-        if (failure instanceof ProcessStartException known) {
-            return known;
-        }
-        if (failure instanceof InvocationTargetException wrapped && wrapped.getCause() instanceof ProcessStartException known) {
-            return known;
-        }
-        return null;
     }
 
     /**
@@ -214,20 +262,6 @@ public final class Node {
     }
 
     /**
-     * Loads the class of a process.
-     *
-     * @throws ProcessStartException if there is no such class or it is no {@link IProcess}; the
-     *                               message names the entry
-     */
-    private static Class<? extends IProcess> load(final NodeSettings.ProcessEntry entry) {
-        try {
-            return entry.className().load(IProcess.class);
-        } catch (final IllegalArgumentException e) {
-            throw ProcessStartException.ofNamedEntry(e.getMessage(), e);
-        }
-    }
-
-    /**
      * Builds and starts the processes of the startup sequence in its order, each started before
      * the next is built, so that the service a process exposes is there for the processes after it
      * that require it.
@@ -237,13 +271,13 @@ public final class Node {
      *                   {@link ProcessStartException} for a known cause, whose message names its
      *                   entry, and any other exception for any other cause
      */
-    private void initializeProcesses(final List<NodeSettings.ProcessEntry> startupSequence) throws Exception {
+    private void initializeProcesses(final List<ProcessDefinition> startupSequence) throws Exception {
         LOGGER.debug("Initializing processes...");
-        LOGGER.debug("Startup sequence: {}", startupSequence.stream().map(NodeSettings.ProcessEntry::name).toList());
+        LOGGER.debug("Startup sequence: {}", startupSequence.stream().map(ProcessDefinition::name).toList());
 
         final Map<String, Object> exposedServices = new HashMap<>();
 
-        for (final NodeSettings.ProcessEntry def : startupSequence) {
+        for (final ProcessDefinition def : startupSequence) {
             final String processName = def.name();
             try {
                 // Resolve dependencies for this process
@@ -255,7 +289,7 @@ public final class Node {
 
                     if (service == null) {
                         throw new IllegalStateException(
-                            "Process '" + processName + "' requires service from '" + sourceProcess +
+                            ProcessDefinition.Settings.ownerOf(processName) + " requires service from '" + sourceProcess +
                             "' but that process exposes no service.");
                     }
 
@@ -265,9 +299,7 @@ public final class Node {
                 }
 
                 // Instantiate the process
-                LOGGER.debug("Instantiating process '{}' with class '{}'", processName, def.className().name());
-                final IProcess processInstance = load(def).getConstructor(String.class, Map.class, Config.class).newInstance(
-                    processName, injectedDeps, def.settings());
+                final IProcess processInstance = def.build(injectedDeps);
 
                 // Start the process immediately so its services are available
                 // for subsequent processes that depend on it.
@@ -288,12 +320,10 @@ public final class Node {
 
                 LOGGER.debug("Successfully initialized process '{}'.", processName);
 
+            } catch (final ProcessStartException e) {
+                throw e.namesEntry() ? e : ProcessStartException.ofNamedEntry(
+                    ProcessDefinition.Settings.ownerOf(processName) + ": " + e.getMessage(), e);
             } catch (final Exception e) {
-                final ProcessStartException knownCause = knownCauseOf(e);
-                if (knownCause != null) {
-                    throw knownCause.namesEntry() ? knownCause : ProcessStartException.ofNamedEntry(
-                        NodeSettings.ProcessEntry.ownerOf(processName) + ": " + knownCause.getMessage(), knownCause);
-                }
                 throw new IllegalStateException("Failed to initialize process '" + processName + "'", e);
             }
         }

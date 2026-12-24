@@ -79,7 +79,7 @@ class ShippedCommandsTest {
         CommandLine root = new CommandLine(new Root());
 
         new CommandLoader(commandline, (name, settings) -> new CommandContext(name, settings,
-            "commandline." + CommandLineSettings.settingsPathOf(name),
+            "commandline." + CommandLoader.settingsPathOf(name),
             overrides -> {
                 throw new UnsupportedOperationException("no overrides are laid over the settings here");
             }, () -> true)).registerCommands(root);
@@ -218,7 +218,7 @@ class ShippedCommandsTest {
         AtomicReference<Config> layer = new AtomicReference<>();
         CommandLine root = new CommandLine(new Root());
         new CommandLoader(shipped.getConfig("commandline"), (name, settings) -> new CommandContext(name, settings,
-            "commandline." + CommandLineSettings.settingsPathOf(name),
+            "commandline." + CommandLoader.settingsPathOf(name),
             overrides -> {
                 layer.set(overrides);
                 throw new CommandConfigurationException("the layer of the call is taken here");

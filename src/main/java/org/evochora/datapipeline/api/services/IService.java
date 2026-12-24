@@ -6,7 +6,7 @@ package org.evochora.datapipeline.api.services;
  * Services are the primary components of the pipeline, responsible for
  * processing data. Each service has a well-defined lifecycle (start, stop,
  * pause, resume) and provides status information. All services must have a
- * specific constructor signature for the ServiceManager to instantiate them.
+ * specific constructor signature, through which {@link ServiceDefinition} builds them.
  * <p>
  * A service that cannot be built or started throws from its constructor or its {@link #start()},
  * with a message that says what is wrong and does not name the service: the ServiceManager puts
