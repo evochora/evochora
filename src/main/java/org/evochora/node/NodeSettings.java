@@ -22,7 +22,7 @@ import com.typesafe.config.ConfigUtil;
  * keys of the block {@code processes} are the names the user gives the processes, and every entry
  * under it is read here, those the sequence does not name included, so that a fault in one is found
  * before any process is built. An entry set to {@code null} is not there. An entry holds
- * {@code className}, {@code settings}, taken as it stands, and optionally {@code require}, the
+ * {@code class-name}, {@code settings}, taken as it stands, and optionally {@code require}, the
  * processes whose services it is handed, and no other key.
  *
  * @param startupSequence the processes the node starts, in this order, each once; may be empty
@@ -99,7 +99,7 @@ record NodeSettings(List<ProcessEntry> startupSequence) {
     record ProcessEntry(String name, ConfigReader.ClassName className, Config settings, Map<String, String> requires) {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String CLASS_NAME = KEYS.add("className");
+        private static final String CLASS_NAME = KEYS.add("class-name");
         private static final String SETTINGS = KEYS.add("settings");
         private static final String REQUIRE = KEYS.add("require");
 

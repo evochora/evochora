@@ -144,7 +144,7 @@ class ShippedCommandsTest {
 
         List<String> classes = new ArrayList<>();
         for (String name : call.getStringList("node.startup-sequence")) {
-            classes.add(call.getString("node.processes." + ConfigUtil.quoteString(name) + ".className"));
+            classes.add(call.getString("node.processes." + ConfigUtil.quoteString(name) + ".class-name"));
         }
         assertThat(classes).containsExactlyInAnyOrder(
             "org.evochora.node.processes.pipeline.ServiceManagerProcess",

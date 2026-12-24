@@ -10,7 +10,7 @@ import org.evochora.runtime.model.OrganismRandom;
  * The two belong together. Whether a reference may resolve into another organism's code depends on
  * which label values organisms share, and that is decided by what happens to them at birth. A
  * strategy therefore answers both questions, and both are configured in one block: the runtime
- * configuration names the implementing class under {@code label-matching.className} and hands its
+ * configuration names the implementing class under {@code label-matching.class-name} and hands its
  * {@code settings} to a constructor taking a {@code com.typesafe.config.Config}.
  * <p>
  * A strategy sees only labels that are jump targets. A label written with a non-zero marker belongs

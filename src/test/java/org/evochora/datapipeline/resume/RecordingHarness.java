@@ -170,13 +170,13 @@ final class RecordingHarness {
                 }
                 thermodynamics {
                     default {
-                        className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+                        class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                         settings { base-energy = 1, base-entropy = 1 }
                     }
                     overrides { instructions = {}, families = {} }
                 }
                 label-matching {
-                    className = "org.evochora.runtime.label.HammingLabelMatchingStrategy"
+                    class-name = "org.evochora.runtime.label.HammingLabelMatchingStrategy"
                     settings { tolerance = 2, selectionSpread = 50 }
                 }
             }

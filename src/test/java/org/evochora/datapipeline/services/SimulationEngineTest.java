@@ -93,7 +93,7 @@ class SimulationEngineTest {
                 ),
                 "thermodynamics", Map.of(
                         "default", Map.of(
-                                "className", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
+                                "class-name", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
                                 "settings", Map.of(
                                         "base-energy", 1,
                                         "base-entropy", 1

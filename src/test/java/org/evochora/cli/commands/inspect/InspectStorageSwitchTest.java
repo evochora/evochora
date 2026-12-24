@@ -31,7 +31,7 @@ class InspectStorageSwitchTest {
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.err()).contains("Command 'inspect', setting 'storage': "
-                + "Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
+                + "Resource 'unbuildable-storage': setting 'class-name' names 'org.evochora.NoSuchStorage', which is not found");
     }
 
     @Test
@@ -41,7 +41,7 @@ class InspectStorageSwitchTest {
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.err().strip())
             .isEqualTo("Command 'inspect', setting 'storage': "
-                + "Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
+                + "Resource 'unbuildable-storage': setting 'class-name' names 'org.evochora.NoSuchStorage', which is not found");
     }
 
     @Test
@@ -86,14 +86,14 @@ class InspectStorageSwitchTest {
         String storageSettings = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
         return new InspectCommand(TestCommandContext.withSettings("inspect", """
             resources {
-              any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
+              any-queue { class-name = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
               incomplete-storage {
-                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource", settings {}
+                class-name = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource", settings {}
               }
-              unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
+              unbuildable-storage { class-name = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
               other-storage {
-                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                class-name = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
                 settings = %s
               }
             }

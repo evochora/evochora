@@ -71,8 +71,8 @@ public class CommandLineInterfaceTest {
             commandline {
               commands = null
               commands {
-                probe { className = "%s", settings { %s } }
-                group { className = "%s", settings { greeting = hi } }
+                probe { class-name = "%s", settings { %s } }
+                group { class-name = "%s", settings { greeting = hi } }
               }
               help-order = [probe, group]
             }
@@ -216,7 +216,7 @@ public class CommandLineInterfaceTest {
         Files.writeString(file, """
             commandline {
               commands = null
-              commands { broken { className = "org.evochora.NoSuchCommand", settings {} } }
+              commands { broken { class-name = "org.evochora.NoSuchCommand", settings {} } }
               help-order = [broken]
             }
             """);
@@ -225,7 +225,7 @@ public class CommandLineInterfaceTest {
 
         assertEquals(1, call.exitCode());
         assertThat(call.systemErr())
-            .contains("Command 'broken': setting 'className' names 'org.evochora.NoSuchCommand', which is not found")
+            .contains("Command 'broken': setting 'class-name' names 'org.evochora.NoSuchCommand', which is not found")
             .doesNotContain("\tat ");
         assertThat(call.systemErr().strip().lines()).hasSize(1);
     }
@@ -295,7 +295,7 @@ public class CommandLineInterfaceTest {
             }
             commandline {
               commands = null
-              commands { probe { className = "%s", settings { greeting = hello } } }
+              commands { probe { class-name = "%s", settings { greeting = hello } } }
               help-order = [probe]
             }
             """.formatted(ProbeCommand.class.getName()));

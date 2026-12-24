@@ -128,11 +128,11 @@ class ResourceDefinitionTest {
     void readsEveryEntryOfABlockInAlphabeticalOrderAndLeavesOutAnEntrySetToNull() {
         ConfigReader reader = ConfigReader.namedWithoutKeyCheck(OWNER, ConfigFactory.parseString("""
             resources {
-              storage { className = "a.Storage", settings { rootDirectory = "/x" } }
+              storage { class-name = "a.Storage", settings { rootDirectory = "/x" } }
               database {
-                className = "a.Database"
+                class-name = "a.Database"
                 settings {}
-                init { className = "an.Initializer", settings { directory = "/tmp" } }
+                init { class-name = "an.Initializer", settings { directory = "/tmp" } }
               }
               gone = null
             }
@@ -158,7 +158,7 @@ class ResourceDefinitionTest {
     void readsTheOneEntryOfAGivenNameAndNoOther() {
         ConfigReader reader = ConfigReader.namedWithoutKeyCheck(OWNER, ConfigFactory.parseString("""
             resources {
-              "a.storage" { className = "a.Storage", settings {} }
+              "a.storage" { class-name = "a.Storage", settings {} }
               faulty { colour = red }
               gone = null
             }
@@ -174,9 +174,9 @@ class ResourceDefinitionTest {
     void anEntryThatCannotBeReadIsNamedAsTheResourceIsWhenItIsBuilt() {
         ConfigReader reader = ConfigReader.namedWithoutKeyCheck(OWNER, ConfigFactory.parseString("""
             resources {
-              noSettings { className = "a.Storage" }
-              unknownKey { className = "a.Storage", settings {}, colour = red }
-              initWithoutClass { className = "a.Storage", settings {}, init { settings {} } }
+              noSettings { class-name = "a.Storage" }
+              unknownKey { class-name = "a.Storage", settings {}, colour = red }
+              initWithoutClass { class-name = "a.Storage", settings {}, init { settings {} } }
             }
             """));
 
@@ -188,7 +188,7 @@ class ResourceDefinitionTest {
             .hasMessageStartingWith("Resource 'unknownKey': unknown setting 'colour'. Known settings: ");
         assertThatThrownBy(() -> ResourceDefinition.readEntry(reader, "resources", "initWithoutClass"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Resource 'initWithoutClass': setting 'init.className' is missing");
+            .hasMessage("Resource 'initWithoutClass': setting 'init.class-name' is missing");
     }
 
     @Test
@@ -213,7 +213,7 @@ class ResourceDefinitionTest {
     void aClassThatIsNotFoundIsNamedWithTheResource() {
         assertThatThrownBy(() -> definition("org.example.Missing").build())
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'storage': setting 'className' names 'org.example.Missing', which is not found")
+            .hasMessage("Resource 'storage': setting 'class-name' names 'org.example.Missing', which is not found")
             .hasCauseInstanceOf(IllegalArgumentException.class);
     }
 
@@ -221,7 +221,7 @@ class ResourceDefinitionTest {
     void aClassThatIsNoResourceIsNamedWithTheResource() {
         assertThatThrownBy(() -> definition(NoResource.class.getName()).build())
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'storage': setting 'className' names '" + NoResource.class.getName()
+            .hasMessage("Resource 'storage': setting 'class-name' names '" + NoResource.class.getName()
                 + "', which does not implement " + IResource.class.getName());
     }
 
@@ -229,7 +229,7 @@ class ResourceDefinitionTest {
     void aClassThatIsNoResourceIsAFaultOfTheClassNameWhateverInterfaceTheCallerNeeds() {
         assertThatThrownBy(() -> definition(NoResource.class.getName()).build(IBatchStorageRead.class))
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'storage': setting 'className' names '" + NoResource.class.getName()
+            .hasMessage("Resource 'storage': setting 'class-name' names '" + NoResource.class.getName()
                 + "', which does not implement " + IResource.class.getName());
     }
 
@@ -271,7 +271,7 @@ class ResourceDefinitionTest {
     void aSingleResourceIsBuiltAfterItsInitializerRan() {
         EVENTS.clear();
         ResourceDefinition definition = read(BuildRecordingResource.class.getName(),
-            "init { className = \"" + RecordingInitializer.class.getName() + "\", settings { mark = first } }");
+            "init { class-name = \"" + RecordingInitializer.class.getName() + "\", settings { mark = first } }");
 
         definition.initializeAndBuild(IResource.class);
 
@@ -291,10 +291,10 @@ class ResourceDefinitionTest {
     void anInitializerThatCannotBeRunIsNamedWithTheResource() {
         assertThatThrownBy(() -> withInitializer("org.example.NoInitializer").runInitializer())
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'storage': setting 'init.className' names 'org.example.NoInitializer', which is not found");
+            .hasMessage("Resource 'storage': setting 'init.class-name' names 'org.example.NoInitializer', which is not found");
         assertThatThrownBy(() -> withInitializer(NoResource.class.getName()).runInitializer())
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'storage': setting 'init.className' names '" + NoResource.class.getName()
+            .hasMessage("Resource 'storage': setting 'init.class-name' names '" + NoResource.class.getName()
                 + "', which does not implement " + IResourceInitializer.class.getName());
         assertThatThrownBy(() -> withInitializer(FailingInitializer.class.getName()).initializeAndBuild(IResource.class))
             .isInstanceOf(ResourceBuildException.class)
@@ -311,12 +311,12 @@ class ResourceDefinitionTest {
         assertThat(EVENTS).as("nothing was built").isEmpty();
         assertThatThrownBy(() -> definition("org.example.Missing").implementsInterface(IResource.class))
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'storage': setting 'className' names 'org.example.Missing', which is not found");
+            .hasMessage("Resource 'storage': setting 'class-name' names 'org.example.Missing', which is not found");
     }
 
     /** A definition of a recording resource whose initializer is of the given class. */
     private static ResourceDefinition withInitializer(String initializerClass) {
-        return read(RecordingResource.class.getName(), "init { className = \"" + initializerClass + "\", settings {} }");
+        return read(RecordingResource.class.getName(), "init { class-name = \"" + initializerClass + "\", settings {} }");
     }
 
     /** A definition of the given class with the settings {@code size = 3} and no initializer. */
@@ -327,7 +327,7 @@ class ResourceDefinitionTest {
     /** The definition of the resource {@code storage}, read from an entry with the settings {@code size = 3}. */
     private static ResourceDefinition read(String className, String initializer) {
         return ResourceDefinition.readEntry(ConfigReader.namedWithoutKeyCheck(OWNER, ConfigFactory.parseString(
-            "resources.storage { className = \"" + className + "\", settings { size = 3 }\n" + initializer + " }")),
+            "resources.storage { class-name = \"" + className + "\", settings { size = 3 }\n" + initializer + " }")),
             "resources", "storage").orElseThrow();
     }
 }

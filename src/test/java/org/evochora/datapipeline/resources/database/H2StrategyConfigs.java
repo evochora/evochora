@@ -16,14 +16,14 @@ public final class H2StrategyConfigs {
 
     private static final Config WITHOUT_CHUNK_DIRECTORY = ConfigFactory.parseString("""
         h2EnvironmentStrategy {
-          className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
+          class-name = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
           settings {
             max-files-per-directory = 10000
             compression { enabled = false }
           }
         }
         h2OrganismStrategy {
-          className = "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy"
+          class-name = "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy"
           settings { compression { enabled = false } }
         }
         """);

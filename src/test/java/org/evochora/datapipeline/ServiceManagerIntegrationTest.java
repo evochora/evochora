@@ -27,15 +27,15 @@ public class ServiceManagerIntegrationTest {
             startup.excluded-resources = []
             resources {
               "message-queue" {
-                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
               "consumer-dlq" {
-                className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
                 settings {}
               }
               "consumer-idempotency-tracker" {
-                className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
+                class-name = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
                 settings {
                   maxKeys = 1000
                   initialCapacity = 1000
@@ -44,12 +44,12 @@ public class ServiceManagerIntegrationTest {
             }
             services {
               producer {
-                className = "org.evochora.datapipeline.services.DummyProducerService"
+                class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:message-queue" }
                 settings { intervalMs = 10, maxMessages = 50 }
               }
               consumer {
-                className = "org.evochora.datapipeline.services.DummyConsumerService"
+                class-name = "org.evochora.datapipeline.services.DummyConsumerService"
                 resources {
                   input = "queue-in:message-queue"
                   idempotencyTracker = "tracker:consumer-idempotency-tracker"

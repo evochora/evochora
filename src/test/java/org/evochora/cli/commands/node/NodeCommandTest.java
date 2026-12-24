@@ -24,7 +24,7 @@ class NodeCommandTest {
 
     /** Settings of the node command for these tests; the storage is defined but never built. */
     static final String SETTINGS = """
-        resources { tick-storage { className = "a.Storage", settings {} } }
+        resources { tick-storage { class-name = "a.Storage", settings {} } }
         storage = "tick-storage"
         profiles { sparse { sampling-interval = 10 }, full { sampling-interval = 1 } }
         node { processes { } }

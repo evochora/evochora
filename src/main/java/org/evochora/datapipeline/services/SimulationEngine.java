@@ -1168,7 +1168,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
         for (Config config : configs) {
             try {
-                String className = config.getString("className");
+                String className = config.getString("class-name");
                 Config pluginSettings = config.getConfig("settings");
 
                 Object plugin = Class.forName(className)
@@ -1196,7 +1196,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 }
             } catch (ReflectiveOperationException e) {
                 throw new IllegalArgumentException(
-                    "Failed to instantiate plugin: " + config.getString("className"), e);
+                    "Failed to instantiate plugin: " + config.getString("class-name"), e);
             }
         }
     }

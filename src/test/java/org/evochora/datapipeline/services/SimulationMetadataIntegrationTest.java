@@ -237,12 +237,12 @@ class SimulationMetadataIntegrationTest {
 
             resources {
               tick-storage {
-                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                class-name = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
                 settings = %s
               }
 
               raw-tick-data {
-                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings {
                   capacity = 1000
                   metrics-window-seconds = 30
@@ -253,7 +253,7 @@ class SimulationMetadataIntegrationTest {
               }
 
               context-data {
-                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings {
                   capacity = 10
                   metrics-window-seconds = 30
@@ -264,7 +264,7 @@ class SimulationMetadataIntegrationTest {
               }
 
               dlq-queue {
-                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings {
                   capacity = 100
                   metrics-window-seconds = 30
@@ -275,7 +275,7 @@ class SimulationMetadataIntegrationTest {
               }
 
               metadata-topic {
-                className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+                class-name = "org.evochora.datapipeline.resources.topics.H2TopicResource"
                 settings {
                   jdbcUrl = "%s"
                   username = "sa"
@@ -285,7 +285,7 @@ class SimulationMetadataIntegrationTest {
               }
 
               batch-topic {
-                className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+                class-name = "org.evochora.datapipeline.resources.topics.H2TopicResource"
                 settings {
                   jdbcUrl = "%4$s"
                   username = "sa"
@@ -297,7 +297,7 @@ class SimulationMetadataIntegrationTest {
 
             services {
               metadata-persistence-service {
-                className = "org.evochora.datapipeline.services.MetadataPersistenceService"
+                class-name = "org.evochora.datapipeline.services.MetadataPersistenceService"
                 resources {
                   input = "queue-in:context-data"
                   storage = "storage-write:tick-storage"
@@ -311,7 +311,7 @@ class SimulationMetadataIntegrationTest {
               }
 
               simulation-engine {
-                className = "org.evochora.datapipeline.services.SimulationEngine"
+                class-name = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {
                   tickData = "queue-out:raw-tick-data"
                   metadataOutput = "queue-out:context-data"
@@ -325,7 +325,7 @@ class SimulationMetadataIntegrationTest {
                     }
                     thermodynamics {
                       default: {
-                        className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+                        class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                         settings: { base-energy = 1, base-entropy = 1 }
                       }
                       overrides: {
@@ -353,7 +353,7 @@ class SimulationMetadataIntegrationTest {
                   }
                   plugins = [
                     {
-                      className = "org.evochora.runtime.worldgen.GeyserCreator"
+                      class-name = "org.evochora.runtime.worldgen.GeyserCreator"
                       settings {
                         fraction = 0.0002
                         interval = 100
@@ -378,7 +378,7 @@ class SimulationMetadataIntegrationTest {
               }
 
               persistence-service {
-                className = "org.evochora.datapipeline.services.PersistenceService"
+                class-name = "org.evochora.datapipeline.services.PersistenceService"
                 resources {
                   input = "queue-in:raw-tick-data"
                   storage = "storage-write:tick-storage"

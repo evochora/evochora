@@ -110,7 +110,7 @@ record CommandLineSettings(Map<String, Entry> commands) {
     record Entry(ConfigReader.ClassName className, Config settings) {
 
         private static final ConfigReader.Keys ENTRY_KEYS = new ConfigReader.Keys();
-        private static final String CLASS_NAME = ENTRY_KEYS.add("className");
+        private static final String CLASS_NAME = ENTRY_KEYS.add("class-name");
         private static final String SETTINGS = ENTRY_KEYS.add("settings");
 
         /**
@@ -118,7 +118,7 @@ record CommandLineSettings(Map<String, Entry> commands) {
          *
          * @param entry the reader of the entry, which names the command in its messages
          * @return the entry as read
-         * @throws IllegalArgumentException if {@code className} or {@code settings} is missing or
+         * @throws IllegalArgumentException if {@code class-name} or {@code settings} is missing or
          *                                  has the wrong type; the message names the command and the
          *                                  setting
          */

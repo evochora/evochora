@@ -54,8 +54,8 @@ class CommandLineInterfaceFooterTest {
             commandline {
               commands = null
               commands {
-                probe { className = "%s", settings { greeting = hello } }
-                group { className = "%s", settings { greeting = hi } }
+                probe { class-name = "%s", settings { greeting = hello } }
+                group { class-name = "%s", settings { greeting = hi } }
               }
               help-order = [probe, group]
             }

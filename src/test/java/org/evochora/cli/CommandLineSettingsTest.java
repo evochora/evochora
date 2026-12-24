@@ -21,14 +21,14 @@ class CommandLineSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         commands {
-            any-name { className = "a.Command", settings { storage = "s" } }
+            any-name { class-name = "a.Command", settings { storage = "s" } }
         }
         help-order = ["any-name"]
         """);
 
     private static final Config ENTRY = ConfigFactory.parseString("""
-        className = "a.Command"
-        settings { storage = "s", resources { r { className = "a.Resource" } } }
+        class-name = "a.Command"
+        settings { storage = "s", resources { r { class-name = "a.Resource" } } }
         """);
 
     @Test
@@ -60,11 +60,11 @@ class CommandLineSettingsTest {
 
         assertThat(entry.className().name()).isEqualTo("a.Command");
         assertThat(entry.settings().getString("storage")).isEqualTo("s");
-        assertThat(entry.settings().getString("resources.r.className")).isEqualTo("a.Resource");
+        assertThat(entry.settings().getString("resources.r.class-name")).isEqualTo("a.Resource");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"className", "settings"})
+    @ValueSource(strings = {"class-name", "settings"})
     void aMissingSettingOfAnEntryIsNamedWithTheCommand(String setting) {
         assertThatThrownBy(() -> CommandLineSettings.fromConfig(withInspect(ENTRY.withoutPath(setting))))
             .isInstanceOf(IllegalArgumentException.class)

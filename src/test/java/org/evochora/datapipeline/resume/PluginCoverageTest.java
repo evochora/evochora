@@ -86,7 +86,7 @@ class PluginCoverageTest {
                 .toList();
 
         List<String> configured = ResumeNeutralityHarness.pluginsJson(1.0).lines()
-                .filter(line -> line.contains("\"className\""))
+                .filter(line -> line.contains("\"class-name\""))
                 .map(line -> line.substring(line.indexOf("\"org.evochora") + 1))
                 .map(line -> line.substring(0, line.indexOf('"')))
                 .toList();

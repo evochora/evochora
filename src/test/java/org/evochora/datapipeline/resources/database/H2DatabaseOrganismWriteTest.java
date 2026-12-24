@@ -167,7 +167,7 @@ class H2DatabaseOrganismWriteTest {
         String deathUrl = "jdbc:h2:mem:test-death-" + UUID.randomUUID() + ";MODE=PostgreSQL";
         try (H2Database db = new H2Database("death-db", ConfigFactory.parseString("""
                 jdbcUrl = "%s"
-                h2OrganismStrategy.className = "%s"
+                h2OrganismStrategy.class-name = "%s"
                 """.formatted(deathUrl, strategyClass)).withFallback(H2StrategyConfigs.strategiesWithoutChunks()))) {
             String runId = "death-run";
             try (Connection conn = getConnectionWithSchema(deathUrl, runId)) {

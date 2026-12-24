@@ -97,14 +97,14 @@ class SimulationEngineBirthMutationsTest {
                         "initialEnergy", 10000,
                         "placement", Map.of("positions", List.of(5, 5)))),
                 "plugins", List.of(Map.of(
-                        "className", RecordingBirthHandlerTestPlugin.class.getName(),
+                        "class-name", RecordingBirthHandlerTestPlugin.class.getName(),
                         "settings", Map.of())),
                 "seed", 12345L,
                 "runtime", Map.of(
                         "organism", Map.of("max-energy", 32767, "max-entropy", 8191, "error-penalty-cost", 500),
                         "thermodynamics", Map.of(
                                 "default", Map.of(
-                                        "className", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
+                                        "class-name", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
                                         "settings", Map.of("base-energy", 1, "base-entropy", 1)),
                                 "overrides", Map.of("instructions", Map.of(), "families", Map.of())))
         )).withFallback(ConfigFactory.parseString("""

@@ -48,7 +48,7 @@ public final class ForkSource {
             return;
         }
         String path = ConfigUtil.joinPath("pipeline", "resources", resourceName);
-        if (!config.hasPath(path) || !config.hasPath(ConfigUtil.joinPath("pipeline", "resources", resourceName, "className"))) {
+        if (!config.hasPath(path) || !config.hasPath(ConfigUtil.joinPath("pipeline", "resources", resourceName, "class-name"))) {
             System.err.println("no storage resource '" + resourceName + "' under pipeline.resources in " + configFile);
             System.exit(1);
         }

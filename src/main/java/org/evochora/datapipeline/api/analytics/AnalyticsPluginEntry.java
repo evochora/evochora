@@ -37,7 +37,7 @@ import com.typesafe.config.Config;
 public record AnalyticsPluginEntry(ConfigReader.ClassName className, String metricId, Config settings, Optional<Config> card) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-    private static final String CLASS_NAME = KEYS.add("className");
+    private static final String CLASS_NAME = KEYS.add("class-name");
     private static final String METRIC_ID = KEYS.add("metric-id");
     private static final String SETTINGS = KEYS.add("settings");
     private static final String CARD = KEYS.add("card");
@@ -49,7 +49,7 @@ public record AnalyticsPluginEntry(ConfigReader.ClassName className, String metr
      *
      * @param entries the entries of the list, in their order; must not be null
      * @return the entries as read, in the same order
-     * @throws IllegalArgumentException if an entry lacks {@code className}, {@code metric-id} or {@code
+     * @throws IllegalArgumentException if an entry lacks {@code class-name}, {@code metric-id} or {@code
      *                                  settings}, has one of the wrong type, holds another key besides
      *                                  these and {@code card}, or has the metric id of an earlier
      *                                  entry; the message names the entry and the setting, or both

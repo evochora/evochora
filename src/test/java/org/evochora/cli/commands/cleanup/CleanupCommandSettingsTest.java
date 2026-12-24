@@ -23,7 +23,7 @@ class CleanupCommandSettingsTest {
     private static final String OWNER = "Command 'cleanup'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { any-storage { className = "a.Storage", settings { rootDirectory = "/x" } } }
+        resources { any-storage { class-name = "a.Storage", settings { rootDirectory = "/x" } } }
         storage = "any-storage"
         data-directory = "/data"
         database { jdbcUrl = "jdbc:h2:/data/db", username = "sa", password = "", maxPoolSize = 3 }
@@ -33,7 +33,7 @@ class CleanupCommandSettingsTest {
     void readsEverySetting() {
         CleanupCommandSettings settings = CleanupCommandSettings.fromConfig(OWNER, COMPLETE);
 
-        assertThat(settings.resources().getString("any-storage.className")).isEqualTo("a.Storage");
+        assertThat(settings.resources().getString("any-storage.class-name")).isEqualTo("a.Storage");
         assertThat(settings.definitions()).singleElement().satisfies(definition -> {
             assertThat(definition.name()).isEqualTo("any-storage");
             assertThat(definition.className().name()).isEqualTo("a.Storage");

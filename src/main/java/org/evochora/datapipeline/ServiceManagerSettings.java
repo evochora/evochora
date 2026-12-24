@@ -23,7 +23,7 @@ import com.typesafe.config.ConfigUtil;
  * resources and the services, and every entry under them is read here, so that a fault in one is
  * found before anything of the pipeline is built. An entry set to {@code null} is not there. An
  * entry of {@code resources} is read as a {@link ResourceDefinition}; an entry of {@code services}
- * holds {@code className}, {@code settings}, taken as it stands, and {@code resources}, the bindings
+ * holds {@code class-name}, {@code settings}, taken as it stands, and {@code resources}, the bindings
  * of the service's ports, and no other key.
  *
  * @param autoStart whether the service manager starts the services of the startup sequence when
@@ -117,7 +117,7 @@ record ServiceManagerSettings(boolean autoStart, List<String> startupSequence, S
     record ServiceEntry(String name, ConfigReader.ClassName className, Config settings, Map<String, String> bindings) {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String CLASS_NAME = KEYS.add("className");
+        private static final String CLASS_NAME = KEYS.add("class-name");
         private static final String SETTINGS = KEYS.add("settings");
         private static final String BINDINGS = KEYS.add("resources");
 

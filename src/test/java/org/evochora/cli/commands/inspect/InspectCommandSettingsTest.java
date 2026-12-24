@@ -23,7 +23,7 @@ class InspectCommandSettingsTest {
     private static final String OWNER = "Command 'inspect'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { any-storage { className = "a.Storage", settings { rootDirectory = "/x" } } }
+        resources { any-storage { class-name = "a.Storage", settings { rootDirectory = "/x" } } }
         storage = "any-storage"
         """);
 

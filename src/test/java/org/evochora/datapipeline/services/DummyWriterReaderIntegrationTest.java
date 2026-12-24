@@ -49,13 +49,13 @@ class DummyWriterReaderIntegrationTest {
             startup.auto-start = false // We will start manually
             resources {
               "storage-main" {
-                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                class-name = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
                 settings = %s
               }
             }
             services {
               "dummy-writer" {
-                className = "org.evochora.datapipeline.services.DummyWriterService"
+                class-name = "org.evochora.datapipeline.services.DummyWriterService"
                 resources { storage = "storage-write:storage-main" }
                 settings {
                   intervalMs = 1
@@ -66,7 +66,7 @@ class DummyWriterReaderIntegrationTest {
                 }
               }
               "dummy-reader" {
-                className = "org.evochora.datapipeline.services.DummyReaderService"
+                class-name = "org.evochora.datapipeline.services.DummyReaderService"
                 resources { storage = "storage-read:storage-main" }
                 settings {
                   runIdPrefix = "integration_test"

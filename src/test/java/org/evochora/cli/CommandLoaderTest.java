@@ -47,7 +47,7 @@ class CommandLoaderTest {
     }
 
     private static String probe(String name, String greeting) {
-        return name + " { className = \"" + ProbeCommand.class.getName() + "\", settings { greeting = " + greeting + " } }";
+        return name + " { class-name = \"" + ProbeCommand.class.getName() + "\", settings { greeting = " + greeting + " } }";
     }
 
     private static Config commandline(String commands, String helpOrder) {
@@ -131,16 +131,16 @@ class CommandLoaderTest {
 
     @Test
     void anUnknownClassIsAFault() {
-        assertThatThrownBy(() -> load(commandline("broken { className = \"org.evochora.NoSuchCommand\", settings {} }", "[]")))
+        assertThatThrownBy(() -> load(commandline("broken { class-name = \"org.evochora.NoSuchCommand\", settings {} }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'broken': setting 'className' names 'org.evochora.NoSuchCommand', which is not found");
+            .hasMessage("Command 'broken': setting 'class-name' names 'org.evochora.NoSuchCommand', which is not found");
     }
 
     @Test
     void aClassThatIsNoCommandIsAFault() {
-        assertThatThrownBy(() -> load(commandline("text { className = \"java.lang.String\", settings {} }", "[]")))
+        assertThatThrownBy(() -> load(commandline("text { class-name = \"java.lang.String\", settings {} }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'text': setting 'className' names 'java.lang.String', which does not implement "
+            .hasMessage("Command 'text': setting 'class-name' names 'java.lang.String', which does not implement "
                 + ICommand.class.getName());
     }
 
@@ -148,7 +148,7 @@ class CommandLoaderTest {
     void aClassWithoutTheConstructorIsADefectOfTheClassAndNoFaultOfTheEntry() {
         String className = WithoutContextConstructor.class.getName();
 
-        assertThatThrownBy(() -> load(commandline("lacking { className = \"" + className + "\", settings {} }", "[]")))
+        assertThatThrownBy(() -> load(commandline("lacking { class-name = \"" + className + "\", settings {} }", "[]")))
             .isExactlyInstanceOf(IllegalStateException.class)
             .hasMessageContaining(className)
             .hasCauseInstanceOf(NoSuchMethodException.class);
@@ -157,7 +157,7 @@ class CommandLoaderTest {
     @Test
     void aKeyAnEntryDoesNotKnowIsAFault() {
         assertThatThrownBy(() -> load(commandline(
-                "probe { className = \"" + ProbeCommand.class.getName() + "\", settings { greeting = hi }, description = x }",
+                "probe { class-name = \"" + ProbeCommand.class.getName() + "\", settings { greeting = hi }, description = x }",
                 "[]")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Command 'probe': unknown setting 'description'. Known settings: ");
@@ -165,7 +165,7 @@ class CommandLoaderTest {
 
     @Test
     void anEntryWithoutSettingsIsAFault() {
-        assertThatThrownBy(() -> load(commandline("probe { className = \"" + ProbeCommand.class.getName() + "\" }", "[]")))
+        assertThatThrownBy(() -> load(commandline("probe { class-name = \"" + ProbeCommand.class.getName() + "\" }", "[]")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'probe': setting 'settings' is missing");
     }
@@ -173,7 +173,7 @@ class CommandLoaderTest {
     @Test
     void aCommandWhoseSettingsAreFaultyReportsItsFault() {
         assertThatThrownBy(() -> load(commandline(
-                "probe { className = \"" + ProbeCommand.class.getName() + "\", settings { salutation = hi } }", "[]")))
+                "probe { class-name = \"" + ProbeCommand.class.getName() + "\", settings { salutation = hi } }", "[]")))
             .isInstanceOf(CommandConfigurationException.class)
             .hasMessageStartingWith("Command 'probe': unknown setting 'salutation'. Known settings: ");
     }

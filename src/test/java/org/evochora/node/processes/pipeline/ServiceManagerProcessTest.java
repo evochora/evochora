@@ -22,11 +22,11 @@ class ServiceManagerProcessTest {
     void aPipelineThatCannotStartForAKnownCauseEndsTheStartOfTheNodeWithItsMessage() {
         assertThatThrownBy(() -> new ServiceManagerProcess("pipeline", Map.of(), ConfigFactory.parseString("""
                 startup { auto-start = false, sequence = [], excluded-resources = [] }
-                resources { missing { className = "org.example.NoResource", settings {} } }
+                resources { missing { class-name = "org.example.NoResource", settings {} } }
                 services {}
                 """)))
             .isInstanceOf(ProcessStartException.class)
-            .hasMessage("Resource 'missing': setting 'className' names 'org.example.NoResource', which is not found")
+            .hasMessage("Resource 'missing': setting 'class-name' names 'org.example.NoResource', which is not found")
             .hasCauseInstanceOf(PipelineStartException.class);
     }
 }

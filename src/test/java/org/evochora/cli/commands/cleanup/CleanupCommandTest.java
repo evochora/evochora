@@ -20,7 +20,7 @@ import picocli.CommandLine;
 public class CleanupCommandTest {
 
     private static final String SETTINGS = """
-        resources { tick-storage { className = "org.example.NoStorage", settings { } } }
+        resources { tick-storage { class-name = "org.example.NoStorage", settings { } } }
         storage = "tick-storage"
         data-directory = "/no/such/directory"
         database { jdbcUrl = "jdbc:h2:mem:cleanup-command-test", username = "sa", password = "" }
@@ -79,7 +79,7 @@ public class CleanupCommandTest {
     @Test
     void aStorageWithoutTheInterfaceIsReportedWithTheSettingThatNamesIt() {
         CommandRun run = CommandRun.of(new CleanupCommand(TestCommandContext.withSettings("cleanup", """
-            resources { any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} } }
+            resources { any-queue { class-name = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} } }
             storage = any-queue
             data-directory = "/no/such/directory"
             database { jdbcUrl = "jdbc:h2:mem:unused", username = sa, password = "" }

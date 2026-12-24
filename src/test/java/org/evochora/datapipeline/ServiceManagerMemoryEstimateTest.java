@@ -122,24 +122,24 @@ class ServiceManagerMemoryEstimateTest {
             startup.excluded-resources = []
             resources {
               "test-queue" {
-                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
               }
               %s
             }
             services {
               producer {
-                className = "org.evochora.datapipeline.services.DummyProducerService"
+                class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue" }
                 settings { intervalMs = 60000, maxMessages = -1 }
               }
               simulation {
-                className = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
+                class-name = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
                 settings {}
                 resources {}
               }
               "simulation-engine" {
-                className = "org.evochora.datapipeline.services.SimulationEngine"
+                class-name = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {}
                 settings {
                   environment { shape = [32, 32] }
@@ -161,7 +161,7 @@ class ServiceManagerMemoryEstimateTest {
     }
 
     private static String estimating(String name, long bytes, MemoryEstimate.Category category) {
-        return "\"" + name + "\" { className = \"" + EstimatingResource.class.getName()
+        return "\"" + name + "\" { class-name = \"" + EstimatingResource.class.getName()
             + "\", settings { bytes = " + bytes + ", category = " + category.name() + " } }";
     }
 

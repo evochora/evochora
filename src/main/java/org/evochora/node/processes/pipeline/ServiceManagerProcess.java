@@ -22,7 +22,7 @@ import java.util.Map;
  * {@code pipeline}, handed to the {@link ServiceManager} as they are.</p>
  * <pre>
  * pipeline {
- *   className = "org.evochora.node.processes.pipeline.ServiceManagerProcess"
+ *   class-name = "org.evochora.node.processes.pipeline.ServiceManagerProcess"
  *   settings = ${pipeline}
  * }
  * </pre>

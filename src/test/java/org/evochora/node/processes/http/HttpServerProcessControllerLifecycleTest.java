@@ -136,7 +136,7 @@ class HttpServerProcessControllerLifecycleTest {
     }
 
     private static String controller(final String path, final Class<?> type, final String settings) {
-        return path + " { \"$controller\" { className = \"" + type.getName() + "\", settings { " + settings + " } } }\n";
+        return path + " { \"$controller\" { class-name = \"" + type.getName() + "\", settings { " + settings + " } } }\n";
     }
 
     @Test
@@ -171,13 +171,13 @@ class HttpServerProcessControllerLifecycleTest {
 
     @Test
     void aControllerWhoseClassCannotBeUsedEndsTheStartNamingItsRoute() throws IOException {
-        assertStartEndsWith(processWith("gone { \"$controller\" { className = org.example.Missing } }"),
-            "controller '/gone/': setting 'className' names 'org.example.Missing', which is not found");
+        assertStartEndsWith(processWith("gone { \"$controller\" { class-name = org.example.Missing } }"),
+            "controller '/gone/': setting 'class-name' names 'org.example.Missing', which is not found");
         assertStartEndsWith(processWith(controller("text", String.class, "")),
-            "controller '/text/': setting 'className' names 'java.lang.String', which does not implement " + IController.class.getName());
+            "controller '/text/': setting 'class-name' names 'java.lang.String', which does not implement " + IController.class.getName());
         assertStartEndsWith(processWith("nameless { \"$controller\" { settings {} } }"),
-            "controller '/nameless/': setting 'className' is missing");
-        assertStartEndsWith(processWith("odd { \"$controller\" { className = java.lang.String, settings = 5 } }"),
+            "controller '/nameless/': setting 'class-name' is missing");
+        assertStartEndsWith(processWith("odd { \"$controller\" { class-name = java.lang.String, settings = 5 } }"),
             "controller '/odd/': setting 'settings' must be a block, but was 5");
     }
 
@@ -247,18 +247,18 @@ class HttpServerProcessControllerLifecycleTest {
         final Config node = ConfigFactory.parseString("""
             startup-sequence = [pipeline, http]
             processes {
-              pipeline { className = "%s", settings {} }
+              pipeline { class-name = "%s", settings {} }
               http {
-                className = "%s"
+                class-name = "%s"
                 require { serviceManager = pipeline }
                 settings {
                   network { host = "127.0.0.1", port = 0 }
                   resourceBindings { "%s" = store }
                   routes.analyzer."$controller" {
-                    className = "%s"
+                    class-name = "%s"
                     settings {
                       analyticsManifestCacheTtlSeconds = 30
-                      plugins = [{ className = X, metric-id = births, settings {}, card { group = A, full-width = true, colour = red } }]
+                      plugins = [{ class-name = X, metric-id = births, settings {}, card { group = A, full-width = true, colour = red } }]
                     }
                   }
                 }

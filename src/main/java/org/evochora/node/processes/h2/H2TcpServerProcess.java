@@ -32,7 +32,7 @@ import com.typesafe.config.Config;
  * <strong>Configuration example:</strong>
  * <pre>
  * h2-tcp-server {
- *   className = "org.evochora.node.processes.h2.H2TcpServerProcess"
+ *   class-name = "org.evochora.node.processes.h2.H2TcpServerProcess"
  *   settings {
  *     tcp-port = 9092
  *     tcp-allow-others = false

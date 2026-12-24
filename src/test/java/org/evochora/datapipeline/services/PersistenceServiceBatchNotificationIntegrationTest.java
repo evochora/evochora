@@ -185,12 +185,12 @@ class PersistenceServiceBatchNotificationIntegrationTest {
             
             resources {
               tick-storage {
-                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                class-name = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
                 settings = %s
               }
               
               raw-tick-data {
-                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings {
                   capacity = 1000
                   metrics-window-seconds = 30
@@ -201,7 +201,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               }
               
               context-data {
-                className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings {
                   capacity = 10
                   metrics-window-seconds = 30
@@ -212,7 +212,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               }
               
               batch-topic {
-                className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+                class-name = "org.evochora.datapipeline.resources.topics.H2TopicResource"
                 settings {
                   jdbcUrl = "%s"
                   username = "sa"
@@ -224,7 +224,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
             
             services {
               simulation-engine {
-                className = "org.evochora.datapipeline.services.SimulationEngine"
+                class-name = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {
                   tickData = "queue-out:raw-tick-data"
                   metadataOutput = "queue-out:context-data"
@@ -238,7 +238,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                     }
                     thermodynamics {
                       default: {
-                        className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+                        class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                         settings: { base-energy = 1, base-entropy = 1 }
                       }
                       overrides: {
@@ -278,7 +278,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               }
               
               persistence-1 {
-                className = "org.evochora.datapipeline.services.PersistenceService"
+                class-name = "org.evochora.datapipeline.services.PersistenceService"
                 resources {
                   input = "queue-in:raw-tick-data"
                   storage = "storage-write:tick-storage"
@@ -307,7 +307,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
         // Add persistence-2 service
         return baseConfig.withValue("services.persistence-2",
             ConfigFactory.parseMap(Map.of(
-                "className", "org.evochora.datapipeline.services.PersistenceService",
+                "class-name", "org.evochora.datapipeline.services.PersistenceService",
                 "resources", Map.of(
                     "input", "queue-in:raw-tick-data",
                     "storage", "storage-write:tick-storage",

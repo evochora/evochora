@@ -62,10 +62,10 @@ class AnalyticsCleanerTest {
     private Config resources() {
         return ConfigFactory.parseMap(Map.of(
             "analytics-store", Map.of(
-                "className", DuckDbAnalyticsResource.class.getName(),
+                "class-name", DuckDbAnalyticsResource.class.getName(),
                 "settings", AnalyticsStoreSettings.duckDb(database().toString(), dir.resolve("tmp")))))
             .withValue("tick-storage", ConfigFactory.empty()
-                .withValue("className", ConfigValueFactory.fromAnyRef(FileSystemStorageResource.class.getName()))
+                .withValue("class-name", ConfigValueFactory.fromAnyRef(FileSystemStorageResource.class.getName()))
                 .withValue("settings", FileSystemStorageConfigs.settings(dir.resolve("storage")).root())
                 .root());
     }
@@ -126,13 +126,13 @@ class AnalyticsCleanerTest {
 
     @Test
     void aResourceWhoseClassIsNotFoundIsReportedWithTheMessageOfAResourceThatCannotBeBuilt() {
-        Config resources = ConfigFactory.parseString("missing { className = org.example.NoResource, settings {} }")
+        Config resources = ConfigFactory.parseString("missing { class-name = org.example.NoResource, settings {} }")
             .withFallback(resources());
 
         assertThatThrownBy(() -> service(resources)
                 .cleanup(OLD_RUN, false, false, false, false, true, false, new PrintWriter(new StringWriter())))
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'missing': setting 'className' names 'org.example.NoResource', which is not found");
+            .hasMessage("Resource 'missing': setting 'class-name' names 'org.example.NoResource', which is not found");
     }
 
     @Test

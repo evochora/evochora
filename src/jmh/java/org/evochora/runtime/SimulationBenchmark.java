@@ -64,7 +64,7 @@ public class SimulationBenchmark {
      */
     private static final String THERMODYNAMIC_CONFIG = """
             default {
-              className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+              class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
               settings {
                 base-energy = 0
                 base-entropy = 0
@@ -73,7 +73,7 @@ public class SimulationBenchmark {
             overrides {
               instructions {
                 "PEEK, PEKI, PEKS, POKE, POKI, POKS, PPKR, PPKI, PPKS" {
-                  className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+                  class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                   settings {
                     base-energy = 0
                     base-entropy = 0

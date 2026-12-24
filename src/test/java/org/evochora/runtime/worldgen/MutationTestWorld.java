@@ -58,7 +58,7 @@ public final class MutationTestWorld {
     public MutationTestWorld(int rows, int side, long permutationSeed) {
         env = new Environment(new EnvironmentProperties(new int[]{side, side}, true));
         Simulation sim = new Simulation(env, new ThermodynamicPolicyManager(ConfigFactory.parseString("""
-                default { className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+                default { class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                           settings { base-energy = 1, base-entropy = 1 } }
                 overrides { instructions {}, families {} }
                 """)), ConfigFactory.parseMap(Map.of("max-energy", 32767, "max-entropy", 8191, "error-penalty-cost", 10)), 1);

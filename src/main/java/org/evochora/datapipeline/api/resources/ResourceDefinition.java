@@ -13,9 +13,9 @@ import com.typesafe.config.Config;
  * The definition of one resource of the pipeline, read from its entry in a block of resources, and
  * the one place that builds a resource from it.
  * <p>
- * An entry holds {@code className}, the class of the resource, {@code settings}, the block handed to
+ * An entry holds {@code class-name}, the class of the resource, {@code settings}, the block handed to
  * its constructor as it stands, and optionally {@code init}, an initializer that has to run before
- * the class of the resource is loaded, with its own {@code className} and {@code settings}. An entry
+ * the class of the resource is loaded, with its own {@code class-name} and {@code settings}. An entry
  * holds no other key. The service manager reads every entry of its block {@code resources}; a
  * command reads the one entry it names and no other.
  * <p>
@@ -39,7 +39,7 @@ public record ResourceDefinition(String name, ConfigReader.ClassName className, 
                                  Optional<Initializer> initializer) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-    private static final String CLASS_NAME = KEYS.add("className");
+    private static final String CLASS_NAME = KEYS.add("class-name");
     private static final String SETTINGS = KEYS.add("settings");
     private static final String INIT = KEYS.add("init");
 

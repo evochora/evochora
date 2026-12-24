@@ -8,7 +8,7 @@ import java.util.concurrent.Callable;
  * The contract of a command:
  * <ul>
  *   <li>Its class is named by an entry under {@code commandline.commands} of the configuration, as
- *       {@code className}; the entry's {@code settings} are what the command reads.</li>
+ *       {@code class-name}; the entry's {@code settings} are what the command reads.</li>
  *   <li>It has a public constructor that takes one {@link ICommandContext}, through which it
  *       receives its settings and nothing else of the configuration. A fault in its settings is
  *       reported by a {@link CommandConfigurationException} from that constructor, so that it is

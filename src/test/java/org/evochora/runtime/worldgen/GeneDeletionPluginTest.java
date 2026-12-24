@@ -59,7 +59,7 @@ class GeneDeletionPluginTest {
 
         String thermoConfigStr = """
             default {
-              className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+              class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
               settings {
                 base-energy = 1
                 base-entropy = 1

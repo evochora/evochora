@@ -81,7 +81,7 @@ class RunLookupTest {
 
         assertThatThrownBy(() -> RunLookup.newest(missingClass))
             .isInstanceOf(ResourceBuildException.class)
-            .hasMessage("Resource 'tick-storage': setting 'className' names 'org.example.NoStorage', which is not found");
+            .hasMessage("Resource 'tick-storage': setting 'class-name' names 'org.example.NoStorage', which is not found");
     }
 
     /** An initializer that records that it ran, which a command runs before it builds the storage. */
@@ -121,7 +121,7 @@ class RunLookupTest {
     /** The definition of {@link #storage()} with an initializer of the given class. */
     private ResourceDefinition storageWithInitializer(final Class<? extends IResourceInitializer> initializer) {
         return definition(FileSystemStorageResource.class.getName(), FileSystemStorageConfigs.settings(storageDir.toAbsolutePath()),
-            "init { className = \"" + initializer.getName() + "\", settings {} }");
+            "init { class-name = \"" + initializer.getName() + "\", settings {} }");
     }
 
     /**
@@ -137,7 +137,7 @@ class RunLookupTest {
 
     /** The definition of the resource {@code tick-storage}, read from an entry as a command reads it. */
     private static ResourceDefinition definition(final String className, final Config settings, final String initializer) {
-        final Config entry = ConfigFactory.parseString("className = \"" + className + "\"\n" + initializer)
+        final Config entry = ConfigFactory.parseString("class-name = \"" + className + "\"\n" + initializer)
             .withValue("settings", settings.root());
         return ResourceDefinition.readEntry(ConfigReader.ofEntryWithoutKeyCheck(entry.atPath("resources.tick-storage")),
             "resources", "tick-storage").orElseThrow();

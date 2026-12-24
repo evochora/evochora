@@ -45,11 +45,11 @@ class H2DatabaseEnvIntegrationTest {
     }
     
     @ParameterizedTest
-    @CsvSource({"h2EnvironmentStrategy, h2EnvironmentStrategy.className",
-        "h2EnvironmentStrategy.className, h2EnvironmentStrategy.className",
+    @CsvSource({"h2EnvironmentStrategy, h2EnvironmentStrategy.class-name",
+        "h2EnvironmentStrategy.class-name, h2EnvironmentStrategy.class-name",
         "h2EnvironmentStrategy.settings, h2EnvironmentStrategy.settings",
-        "h2OrganismStrategy, h2OrganismStrategy.className",
-        "h2OrganismStrategy.className, h2OrganismStrategy.className",
+        "h2OrganismStrategy, h2OrganismStrategy.class-name",
+        "h2OrganismStrategy.class-name, h2OrganismStrategy.class-name",
         "h2OrganismStrategy.settings, h2OrganismStrategy.settings"})
     void testStrategyLoading_WhatIsMissingIsNamed(String removed, String named) {
         Config config = inMemory().withFallback(H2StrategyConfigs.strategiesWithoutChunks().withoutPath(removed));
@@ -131,13 +131,13 @@ class H2DatabaseEnvIntegrationTest {
         // Given: H2Database with non-existent strategy class
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-invalid-class"
-            h2EnvironmentStrategy.className = "org.evochora.NonExistentStrategy"
+            h2EnvironmentStrategy.class-name = "org.evochora.NonExistentStrategy"
             """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
         // When/Then: Should throw IllegalArgumentException with clear message
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("setting 'h2EnvironmentStrategy.className' names 'org.evochora.NonExistentStrategy', which is not found");
+            .hasMessage("setting 'h2EnvironmentStrategy.class-name' names 'org.evochora.NonExistentStrategy', which is not found");
     }
     
     @Test
@@ -145,13 +145,13 @@ class H2DatabaseEnvIntegrationTest {
         // Given: H2Database with class that doesn't implement IH2EnvStorageStrategy
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-wrong-interface"
-            h2EnvironmentStrategy.className = "java.lang.String"
+            h2EnvironmentStrategy.class-name = "java.lang.String"
             """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
         // When/Then: Should throw IllegalArgumentException
         assertThatThrownBy(() -> new H2Database("test-db", config))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("setting 'h2EnvironmentStrategy.className' names 'java.lang.String', which does not implement "
+            .hasMessage("setting 'h2EnvironmentStrategy.class-name' names 'java.lang.String', which does not implement "
                 + IH2EnvStorageStrategy.class.getName());
     }
     
@@ -160,7 +160,7 @@ class H2DatabaseEnvIntegrationTest {
         // Given: H2Database with a strategy that has no Config constructor, as the interface itself has none
         Config config = ConfigFactory.parseString("""
             jdbcUrl = "jdbc:h2:mem:test-no-constructor"
-            h2EnvironmentStrategy.className = "org.evochora.datapipeline.resources.database.h2.IH2EnvStorageStrategy"
+            h2EnvironmentStrategy.class-name = "org.evochora.datapipeline.resources.database.h2.IH2EnvStorageStrategy"
             """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
         
         // When/Then: Should throw IllegalArgumentException

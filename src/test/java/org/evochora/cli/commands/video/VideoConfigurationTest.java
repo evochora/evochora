@@ -47,7 +47,7 @@ class VideoConfigurationTest {
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.err()).contains("Command 'video', setting 'storage': "
-            + "Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
+            + "Resource 'unbuildable-storage': setting 'class-name' names 'org.evochora.NoSuchStorage', which is not found");
     }
 
     @Test
@@ -72,11 +72,11 @@ class VideoConfigurationTest {
         String storageSettings = FileSystemStorageConfigs.block(Files.createDirectories(dir.resolve("storage")));
         return new RenderVideoCommand(TestCommandContext.withSettings("video", """
             resources {
-              any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
-              unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
+              any-queue { class-name = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
+              unbuildable-storage { class-name = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
               video-test-storage {
-                className = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
+                class-name = "org.evochora.datapipeline.resources.storage.FileSystemStorageResource"
                 settings = %s
               }
             }

@@ -50,7 +50,7 @@ class LabelRewriteTest {
         environment = new Environment(new EnvironmentProperties(new int[]{32, 32}, true), strategy);
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(ConfigFactory.parseString("""
             default {
-              className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+              class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
               settings { base-energy = 1, base-entropy = 1 }
             }
             overrides { instructions {}, families {} }
@@ -72,7 +72,7 @@ class LabelRewriteTest {
     }
 
     private static String exactStrategyWithMask(int mask) {
-        return "className = \"" + ExactLabelMatchingStrategy.class.getName() + "\", settings { birthMask = " + mask + " }";
+        return "class-name = \"" + ExactLabelMatchingStrategy.class.getName() + "\", settings { birthMask = " + mask + " }";
     }
 
     @AfterEach
@@ -200,7 +200,7 @@ class LabelRewriteTest {
 
     @Test
     void aNewbornWithoutCellsDoesNotCostTheStrategyARandomNumber() {
-        worldWith("className = \"" + HammingLabelMatchingStrategy.class.getName()
+        worldWith("class-name = \"" + HammingLabelMatchingStrategy.class.getName()
                 + "\", settings { namespaceFlipRate = 1.0 }");
         SeededRandomProvider provider = new SeededRandomProvider(42L);
         byte[] before = provider.saveState();

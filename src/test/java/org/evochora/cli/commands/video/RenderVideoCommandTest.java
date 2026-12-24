@@ -18,7 +18,7 @@ public class RenderVideoCommandTest {
 
     /** Settings of the video command whose storage is defined but never built. */
     private static final String SETTINGS = """
-        resources { tick-storage { className = "a.Storage", settings {} } }
+        resources { tick-storage { class-name = "a.Storage", settings {} } }
         storage = "tick-storage"
         """;
 

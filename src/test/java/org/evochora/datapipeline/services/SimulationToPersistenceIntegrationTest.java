@@ -187,19 +187,19 @@ class SimulationToPersistenceIntegrationTest {
                 ),
                 "resources", Map.of(
                     "storage-main", Map.of(
-                        "className", "org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
+                        "class-name", "org.evochora.datapipeline.resources.storage.FileSystemStorageResource",
                         "settings", FileSystemStorageConfigs.settings(tempStorageDir).root().unwrapped()
                     ),
                     "raw-tick-data", Map.of(
-                        "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
+                        "class-name", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
                         "settings", Map.of("capacity", 1000, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
                     ),
                     "metadata-queue", Map.of(
-                        "className", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
+                        "class-name", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
                         "settings", Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
                     ),
                     "persistence-idempotency", Map.of(
-                        "className", "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker",
+                        "class-name", "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker",
                         "settings", Map.of(
                             "maxKeys", 1000,
                             "initialCapacity", 1000
@@ -208,7 +208,7 @@ class SimulationToPersistenceIntegrationTest {
                 ),
                 "services", Map.of(
                     "simulation-engine", Map.of(
-                        "className", "org.evochora.datapipeline.services.SimulationEngine",
+                        "class-name", "org.evochora.datapipeline.services.SimulationEngine",
                         "resources", Map.of(
                             "tickData", "queue-out:raw-tick-data",
                             "metadataOutput", "queue-out:metadata-queue"
@@ -222,7 +222,7 @@ class SimulationToPersistenceIntegrationTest {
                                 ),
                                 "thermodynamics", Map.of(
                                     "default", Map.of(
-                                        "className", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
+                                        "class-name", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
                                         "settings", Map.of(
                                             "base-energy", 1,
                                             "base-entropy", 1
@@ -252,7 +252,7 @@ class SimulationToPersistenceIntegrationTest {
                         )
                     ),
                     "persistence-1", Map.of(
-                        "className", "org.evochora.datapipeline.services.PersistenceService",
+                        "class-name", "org.evochora.datapipeline.services.PersistenceService",
                         "resources", Map.of(
                             "input", "queue-in:raw-tick-data",
                             "storage", "storage-write:storage-main",
@@ -270,7 +270,7 @@ class SimulationToPersistenceIntegrationTest {
                 )
         )).withFallback(ConfigFactory.parseString("""
             resources.batch-topic {
-              className = "org.evochora.datapipeline.resources.topics.H2TopicResource"
+              class-name = "org.evochora.datapipeline.resources.topics.H2TopicResource"
               settings {
                 jdbcUrl = "jdbc:h2:mem:test-batch-topic-%s"
                 username = "sa"
@@ -285,7 +285,7 @@ class SimulationToPersistenceIntegrationTest {
         Config baseConfig = createIntegrationConfig();
         return baseConfig.withValue("services.persistence-2",
             ConfigFactory.parseMap(Map.of(
-                "className", "org.evochora.datapipeline.services.PersistenceService",
+                "class-name", "org.evochora.datapipeline.services.PersistenceService",
                 "resources", Map.of(
                     "input", "queue-in:raw-tick-data",
                     "storage", "storage-write:storage-main",

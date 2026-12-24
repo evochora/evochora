@@ -89,7 +89,7 @@ class ShippedConfigurationTest {
                 .getConfigList("pipeline.services.simulation-engine.settings.plugins");
         int built = 0;
         for (Config plugin : plugins) {
-            String className = plugin.getString("className");
+            String className = plugin.getString("class-name");
             Config settings = plugin.getConfig("settings");
             if (className.equals(GeneInsertionPlugin.class.getName())) {
                 assertThatCode(() -> new GeneInsertionPlugin(new SeededRandomProvider(1), settings))
@@ -224,7 +224,7 @@ class ShippedConfigurationTest {
         assertThat(sequence).doesNotHaveDuplicates();
         assertThat(processes.root().keySet()).containsAll(sequence);
         List<String> classes = sequence.stream()
-            .map(name -> processes.getString(ConfigUtil.joinPath(name, "className"))).toList();
+            .map(name -> processes.getString(ConfigUtil.joinPath(name, "class-name"))).toList();
         int pipeline = classes.indexOf("org.evochora.node.processes.pipeline.ServiceManagerProcess");
         List<Integer> brokers = new ArrayList<>();
         for (int i = 0; i < classes.size(); i++) {
@@ -263,7 +263,7 @@ class ShippedConfigurationTest {
     /** Checks that both H2 processes are in the sequence and stand before the pipeline process. */
     private static void assertTheH2ProcessesStandBeforeThePipeline(List<String> sequence, Config processes, String described) {
         List<String> classes = sequence.stream()
-            .map(name -> processes.getString(ConfigUtil.joinPath(name, "className"))).toList();
+            .map(name -> processes.getString(ConfigUtil.joinPath(name, "class-name"))).toList();
         int pipeline = classes.indexOf("org.evochora.node.processes.pipeline.ServiceManagerProcess");
         int console = classes.indexOf("org.evochora.node.processes.h2.H2ConsoleProcess");
         int tcpServer = classes.indexOf("org.evochora.node.processes.h2.H2TcpServerProcess");

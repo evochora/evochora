@@ -57,22 +57,22 @@ class NodeIntegrationTest {
 
               resources {
                 test-queue {
-                  className = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
+                  class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                   settings { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
                 }
                 test-consumer-dlq {
-                  className = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
+                  class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
                   settings {}
                 }
                 test-idempotency-tracker {
-                  className = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
+                  class-name = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
                   settings { maxKeys = 1000, initialCapacity = 1000 }
                 }
               }
 
               services {
                 test-consumer {
-                  className = "org.evochora.datapipeline.services.DummyConsumerService"
+                  class-name = "org.evochora.datapipeline.services.DummyConsumerService"
                   settings {}
                   resources {
                     input = "queue-in:test-queue"
@@ -81,7 +81,7 @@ class NodeIntegrationTest {
                   }
                 }
                 test-producer {
-                  className = "org.evochora.datapipeline.services.DummyProducerService"
+                  class-name = "org.evochora.datapipeline.services.DummyProducerService"
                   resources { output = "queue-out:test-queue" }
                   settings { intervalMs = 1000 }
                 }
@@ -92,11 +92,11 @@ class NodeIntegrationTest {
               startup-sequence = [pipeline, httpServer]
               processes {
                 pipeline {
-                  className = "org.evochora.node.processes.pipeline.ServiceManagerProcess"
+                  class-name = "org.evochora.node.processes.pipeline.ServiceManagerProcess"
                   settings = ${pipeline}
                 }
                 httpServer {
-                  className = "org.evochora.node.processes.http.HttpServerProcess"
+                  class-name = "org.evochora.node.processes.http.HttpServerProcess"
                   require = { serviceManager = "pipeline" }
                   settings {
                     network { host = "127.0.0.1", port = %d }
@@ -104,7 +104,7 @@ class NodeIntegrationTest {
                       pipeline {
                         api {
                           "$controller" {
-                            className = "org.evochora.node.processes.http.api.pipeline.PipelineController"
+                            class-name = "org.evochora.node.processes.http.api.pipeline.PipelineController"
                             settings {}
                           }
                         }

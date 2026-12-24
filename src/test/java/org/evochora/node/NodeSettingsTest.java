@@ -22,14 +22,14 @@ class NodeSettingsTest {
     private static final Config COMPLETE = ConfigFactory.parseString("""
         startup-sequence = [broker, pipeline, http]
         processes {
-          broker { className = "a.Broker", settings { port = 1 } }
-          pipeline { className = "a.Pipeline", settings {} }
+          broker { class-name = "a.Broker", settings { port = 1 } }
+          pipeline { class-name = "a.Pipeline", settings {} }
           http {
-            className = "a.Http"
+            class-name = "a.Http"
             settings { host = "localhost" }
             require { serviceManager = "pipeline", gone = null }
           }
-          unused { className = "a.Unused", settings {} }
+          unused { class-name = "a.Unused", settings {} }
           removed = null
         }
         """);
@@ -82,9 +82,9 @@ class NodeSettingsTest {
 
     @Test
     void theClassNameOfAProcessIsRequired() {
-        assertThatThrownBy(() -> NodeSettings.fromConfig(COMPLETE.withoutPath("processes.unused.className")))
+        assertThatThrownBy(() -> NodeSettings.fromConfig(COMPLETE.withoutPath("processes.unused.class-name")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Process 'unused': setting 'className' is missing");
+            .hasMessage("Process 'unused': setting 'class-name' is missing");
     }
 
     @Test
@@ -101,7 +101,7 @@ class NodeSettingsTest {
         assertThatThrownBy(() -> NodeSettings.fromConfig(config))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Process 'broker': unknown setting 'enabled'")
-            .hasMessageEndingWith("Known settings: className, require, settings");
+            .hasMessageEndingWith("Known settings: class-name, require, settings");
     }
 
     @Test

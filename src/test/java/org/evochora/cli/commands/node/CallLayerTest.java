@@ -42,7 +42,7 @@ class CallLayerTest {
           }
         }
         commandline.commands.node.settings {
-          resources { s { className = "a.Storage", settings {} } }
+          resources { s { class-name = "a.Storage", settings {} } }
           storage = "s"
           profiles {}
           node { processes {} }

@@ -25,10 +25,10 @@ class CardPlacementsTest {
 
     private static final Config PLUGINS = ConfigFactory.parseString("""
         plugins = [
-          { className = "A", metric-id = "vital_stats", settings { }, card { group = "Population", full-width = false } },
-          { className = "B", metric-id = "genome", settings { }, card { group = "Evolution", full-width = true } },
-          { className = "C", metric-id = "population", settings { }, card { group = "Population", full-width = false } },
-          { className = "D", metric-id = "genome_lineage", settings { } }
+          { class-name = "A", metric-id = "vital_stats", settings { }, card { group = "Population", full-width = false } },
+          { class-name = "B", metric-id = "genome", settings { }, card { group = "Evolution", full-width = true } },
+          { class-name = "C", metric-id = "population", settings { }, card { group = "Population", full-width = false } },
+          { class-name = "D", metric-id = "genome_lineage", settings { } }
         ]
         """);
 
@@ -76,7 +76,7 @@ class CardPlacementsTest {
     void theCardsOfOnePluginStandInTheOrderItsSettingNamesThem() {
         CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
             plugins = [
-              { className = "V", metric-id = "variation_sources", settings { }
+              { class-name = "V", metric-id = "variation_sources", settings { }
                 card { group = "Evolution", full-width = false, cards = ["variation_sources", "mutation_success"] } }
             ]
             """).getConfigList("plugins"));
@@ -94,7 +94,7 @@ class CardPlacementsTest {
     void aCardTheSettingDoesNotNameFollowsTheNamedOnesAndANamedOneTheRunLacksIsPassedOver() {
         CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
             plugins = [
-              { className = "G", metric-id = "genome", settings { }
+              { class-name = "G", metric-id = "genome", settings { }
                 card { group = "Evolution", full-width = false, cards = ["genome_absent", "genome_clades"] } }
             ]
             """).getConfigList("plugins"));
@@ -131,8 +131,8 @@ class CardPlacementsTest {
     void twoPluginsSharingAMetricIdAreRefused() {
         Config twice = ConfigFactory.parseString("""
             plugins = [
-              { className = "A", metric-id = "vital_stats", settings { }, card { group = "Population", full-width = false } },
-              { className = "B", metric-id = "vital_stats", settings { }, card { group = "Ecology", full-width = false } }
+              { class-name = "A", metric-id = "vital_stats", settings { }, card { group = "Population", full-width = false } },
+              { class-name = "B", metric-id = "vital_stats", settings { }, card { group = "Ecology", full-width = false } }
             ]
             """);
 
@@ -146,7 +146,7 @@ class CardPlacementsTest {
     void withoutANamedOrderTheCardsOfAPluginKeepTheOrderTheyArrivedIn() {
         CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
             plugins = [
-              { className = "G", metric-id = "genome", settings { }, card { group = "Evolution", full-width = true } }
+              { class-name = "G", metric-id = "genome", settings { }, card { group = "Evolution", full-width = true } }
             ]
             """).getConfigList("plugins"));
 
@@ -165,7 +165,7 @@ class CardPlacementsTest {
     void aCardWithoutARequiredSettingIsRefused(String setting) {
         Config card = ConfigFactory.parseString("group = \"Population\", full-width = false").withoutPath(setting);
         Config plugins = ConfigFactory.parseString("""
-            plugins = [{ className = "A", metric-id = "vital_stats", settings { }, card = %s }]
+            plugins = [{ class-name = "A", metric-id = "vital_stats", settings { }, card = %s }]
             """.formatted(card.root().render(ConfigRenderOptions.concise())));
 
         assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
@@ -177,7 +177,7 @@ class CardPlacementsTest {
     void aCardWithASettingItDoesNotKnowIsRefused() {
         Config plugins = ConfigFactory.parseString("""
             plugins = [
-              { className = "A", metric-id = "vital_stats", settings { }
+              { class-name = "A", metric-id = "vital_stats", settings { }
                 card { group = "Population", full-width = false, fullWidth = true } }
             ]
             """);

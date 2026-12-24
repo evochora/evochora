@@ -82,7 +82,7 @@ class NodeStorageSwitchTest {
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.err())
-            .contains("--storage: Resource 'unbuildable-storage': setting 'className' names 'org.evochora.NoSuchStorage', which is not found");
+            .contains("--storage: Resource 'unbuildable-storage': setting 'class-name' names 'org.evochora.NoSuchStorage', which is not found");
     }
 
     /**
@@ -96,10 +96,10 @@ class NodeStorageSwitchTest {
     private NodeCommand nodeCommand(String storage) throws IOException {
         return new NodeCommand(TestCommandContext.withSettings("node", """
             resources {
-              node-test-storage { className = "%1$s", settings = %2$s }
-              other-storage { className = "%1$s", settings = %3$s }
-              any-queue { className = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
-              unbuildable-storage { className = "org.evochora.NoSuchStorage", settings {} }
+              node-test-storage { class-name = "%1$s", settings = %2$s }
+              other-storage { class-name = "%1$s", settings = %3$s }
+              any-queue { class-name = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} }
+              unbuildable-storage { class-name = "org.evochora.NoSuchStorage", settings {} }
               faulty-entry-never-read { colour = red }
             }
             storage = "%4$s"

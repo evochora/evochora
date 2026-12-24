@@ -91,11 +91,11 @@ class ConfigReaderOriginTest {
 
     @Test
     void aClassNameThatCannotBeUsedNamesTheFileAndTheLineOfTheName() throws IOException {
-        Path file = file("evochora.conf", "\nclassName = org.example.Missing\nother = java.lang.String\n");
+        Path file = file("evochora.conf", "\nclass-name = org.example.Missing\nother = java.lang.String\n");
         ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(parse(file));
 
-        assertThatThrownBy(() -> reader.requiredClassName("className").load(Runnable.class))
-            .hasMessage("setting 'className' names 'org.example.Missing', which is not found (" + file + ": 2)");
+        assertThatThrownBy(() -> reader.requiredClassName("class-name").load(Runnable.class))
+            .hasMessage("setting 'class-name' names 'org.example.Missing', which is not found (" + file + ": 2)");
         assertThatThrownBy(() -> reader.requiredClassName("other").load(Runnable.class))
             .hasMessage("setting 'other' names 'java.lang.String', which does not implement java.lang.Runnable ("
                 + file + ": 3)");

@@ -103,7 +103,7 @@ public class Environment implements IEnvironmentReader {
     /**
      * Creates a label matching strategy from configuration.
      * <p>
-     * If config is null or has no className, returns the default {@link HammingLabelMatchingStrategy}.
+     * If config is null or has no class-name, returns the default {@link HammingLabelMatchingStrategy}.
      * Otherwise instantiates the configured strategy class via reflection, passing the settings
      * sub-config to the strategy's constructor.
      *
@@ -112,10 +112,10 @@ public class Environment implements IEnvironmentReader {
      * @throws IllegalArgumentException if the configured class cannot be instantiated
      */
     public static ILabelMatchingStrategy createLabelMatchingStrategy(com.typesafe.config.Config config) {
-        if (config == null || !config.hasPath("className")) {
+        if (config == null || !config.hasPath("class-name")) {
             return new HammingLabelMatchingStrategy();
         }
-        String className = config.getString("className");
+        String className = config.getString("class-name");
         com.typesafe.config.Config settings = config.hasPath("settings")
             ? config.getConfig("settings")
             : com.typesafe.config.ConfigFactory.empty();

@@ -64,7 +64,7 @@ import com.typesafe.config.Config;
  * <strong>Configuration Example:</strong>
  * <pre>
  * metadata-persistence-service {
- *   className = "org.evochora.datapipeline.services.MetadataPersistenceService"
+ *   class-name = "org.evochora.datapipeline.services.MetadataPersistenceService"
  *   resources {
  *     input = "queue-in:context-data"
  *     storage = "storage-write:tick-storage"

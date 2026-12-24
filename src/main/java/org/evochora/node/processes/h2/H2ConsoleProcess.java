@@ -30,7 +30,7 @@ import com.typesafe.config.Config;
  * <p>Configuration example:</p>
  * <pre>
  * h2-console {
- *   className = "org.evochora.node.processes.h2.H2ConsoleProcess"
+ *   class-name = "org.evochora.node.processes.h2.H2ConsoleProcess"
  *   settings {
  *     network {
  *       port = 8082

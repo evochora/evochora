@@ -52,11 +52,11 @@ class NodeTest {
             startup-sequence = [test-process-1, test-process-2]
             processes {
               test-process-1 {
-                className = "org.evochora.node.NodeTest$TestProcess1"
+                class-name = "org.evochora.node.NodeTest$TestProcess1"
                 settings {}
               }
               test-process-2 {
-                className = "org.evochora.node.NodeTest$TestProcess2"
+                class-name = "org.evochora.node.NodeTest$TestProcess2"
                 settings {}
               }
             }
@@ -124,7 +124,7 @@ class NodeTest {
 
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "Process 'no-class': setting 'className' is missing")
+        messagePattern = "Process 'no-class': setting 'class-name' is missing")
     @DisplayName("Should end the construction at a process whose definition cannot be read")
     void constructor_shouldEndAtAProcessWhoseDefinitionCannotBeRead() {
         Config config = ConfigFactory.parseString("""
@@ -138,7 +138,7 @@ class NodeTest {
 
         assertThatThrownBy(() -> new Node(config))
             .isInstanceOf(NodeStartException.class)
-            .hasMessage("The node did not start: Process 'no-class': setting 'className' is missing");
+            .hasMessage("The node did not start: Process 'no-class': setting 'class-name' is missing");
     }
 
     /**
@@ -157,14 +157,14 @@ class NodeTest {
 
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "Process 'invalid-process': setting 'className' names 'org.nonexistent.InvalidProcess', which is not found")
+        messagePattern = "Process 'invalid-process': setting 'class-name' names 'org.nonexistent.InvalidProcess', which is not found")
     @DisplayName("Should end the construction at an invalid process class name")
     void constructor_shouldHandleInvalidProcessClassName() {
         Config invalidConfig = ConfigFactory.parseString("""
             startup-sequence = [invalid-process]
             processes {
               invalid-process {
-                className = "org.nonexistent.InvalidProcess"
+                class-name = "org.nonexistent.InvalidProcess"
                 settings {}
               }
             }
@@ -173,18 +173,18 @@ class NodeTest {
         assertThatThrownBy(() -> new Node(invalidConfig))
             .isInstanceOf(NodeStartException.class)
             .cause().isInstanceOf(ProcessStartException.class)
-            .hasMessage("Process 'invalid-process': setting 'className' names 'org.nonexistent.InvalidProcess', which is not found");
+            .hasMessage("Process 'invalid-process': setting 'class-name' names 'org.nonexistent.InvalidProcess', which is not found");
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'invalid-process': setting 'className' names .*")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'invalid-process': setting 'class-name' names .*")
     @DisplayName("Should end the construction at a process that doesn't implement IProcess")
     void constructor_shouldHandleProcessThatDoesNotImplementIProcess() {
         Config invalidConfig = ConfigFactory.parseString("""
             startup-sequence = [invalid-process]
             processes {
               invalid-process {
-                className = "org.evochora.node.NodeTest$InvalidProcess"
+                class-name = "org.evochora.node.NodeTest$InvalidProcess"
                 settings {}
               }
             }
@@ -193,7 +193,7 @@ class NodeTest {
         assertThatThrownBy(() -> new Node(invalidConfig))
             .isInstanceOf(NodeStartException.class)
             .cause().isInstanceOf(ProcessStartException.class)
-            .hasMessage("Process 'invalid-process': setting 'className' names 'org.evochora.node.NodeTest$InvalidProcess', "
+            .hasMessage("Process 'invalid-process': setting 'class-name' names 'org.evochora.node.NodeTest$InvalidProcess', "
                 + "which does not implement org.evochora.node.spi.IProcess");
     }
 
@@ -216,7 +216,7 @@ class NodeTest {
     void constructor_reportsAMissingConstructorAsAnUnknownCause() {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [bare]
-            processes.bare { className = "org.evochora.node.NodeTest$ProcessWithoutConstructor", settings {} }
+            processes.bare { class-name = "org.evochora.node.NodeTest$ProcessWithoutConstructor", settings {} }
             """);
 
         assertThatThrownBy(() -> new Node(config))
@@ -233,7 +233,7 @@ class NodeTest {
             startup-sequence = [failing-process]
             processes {
               failing-process {
-                className = "org.evochora.node.NodeTest$FailingProcess"
+                class-name = "org.evochora.node.NodeTest$FailingProcess"
                 settings {}
               }
             }
@@ -253,7 +253,7 @@ class NodeTest {
             startup-sequence = [failing-start-process]
             processes {
               failing-start-process {
-                className = "org.evochora.node.NodeTest$FailingStartProcess"
+                class-name = "org.evochora.node.NodeTest$FailingStartProcess"
                 settings {}
               }
             }
@@ -274,7 +274,7 @@ class NodeTest {
             startup-sequence = [failing-stop-process]
             processes {
               failing-stop-process {
-                className = "org.evochora.node.NodeTest$FailingStopProcess"
+                class-name = "org.evochora.node.NodeTest$FailingStopProcess"
                 settings {}
               }
             }
@@ -304,9 +304,9 @@ class NodeTest {
         Config mixedConfig = ConfigFactory.parseString("""
             startup-sequence = [first, second, invalid-process]
             processes {
-              invalid-process { className = "org.evochora.node.NodeTest$ProcessWithoutConstructor", settings {} }
-              second { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              invalid-process { class-name = "org.evochora.node.NodeTest$ProcessWithoutConstructor", settings {} }
+              second { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              first { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
             }
             """);
 
@@ -337,9 +337,9 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [first, second, ending]
             processes {
-              ending { className = "org.evochora.node.NodeTest$KnownCauseProcess", settings {} }
-              second { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              ending { class-name = "org.evochora.node.NodeTest$KnownCauseProcess", settings {} }
+              second { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              first { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
             }
             """);
 
@@ -365,8 +365,8 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [first, ending]
             processes {
-              ending { className = "org.evochora.node.NodeTest$KnownCauseAtStartProcess", settings {} }
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              ending { class-name = "org.evochora.node.NodeTest$KnownCauseAtStartProcess", settings {} }
+              first { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
             }
             """);
 
@@ -385,9 +385,9 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [c, a, b]
             processes {
-              a { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
-              b { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
-              c { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              a { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              b { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              c { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
             }
             """);
 
@@ -406,8 +406,8 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [named]
             processes {
-              named { className = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
-              defined { className = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
+              named { class-name = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
+              defined { class-name = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
             }
             """);
 
@@ -428,7 +428,7 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [first, missing]
             processes {
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              first { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
             }
             """);
 
@@ -457,8 +457,8 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [first, reading]
             processes {
-              first { className = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
-              reading { className = "org.evochora.node.NodeTest$SettingsReadingProcess", settings {} }
+              first { class-name = "org.evochora.node.NodeTest$OrderRecordingProcess", settings {} }
+              reading { class-name = "org.evochora.node.NodeTest$SettingsReadingProcess", settings {} }
             }
             """);
 
@@ -811,7 +811,7 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [kept]
             processes {
-              kept { className = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
+              kept { class-name = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
               gone = null
             }
             """);
@@ -832,9 +832,9 @@ class NodeTest {
         Config config = ConfigFactory.parseString("""
             startup-sequence = [provider, user]
             processes {
-              provider { className = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
+              provider { class-name = "org.evochora.node.NodeTest$RecordingProcess", settings {} }
               user {
-                className = "org.evochora.node.NodeTest$RecordingProcess"
+                class-name = "org.evochora.node.NodeTest$RecordingProcess"
                 settings {}
                 require {
                   kept = "provider"

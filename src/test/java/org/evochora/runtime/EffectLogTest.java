@@ -97,7 +97,7 @@ class EffectLogTest {
                 "error-penalty-cost", 10));
         com.typesafe.config.Config thermoConfig = ConfigFactory.parseString("""
                 default {
-                  className = "org.evochora.runtime.EffectLogTest$RecordingPolicy"
+                  class-name = "org.evochora.runtime.EffectLogTest$RecordingPolicy"
                   settings {}
                 }
                 """);

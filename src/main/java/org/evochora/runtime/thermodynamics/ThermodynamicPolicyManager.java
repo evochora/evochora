@@ -202,7 +202,7 @@ public class ThermodynamicPolicyManager {
     }
 
     private IThermodynamicPolicy createPolicy(com.typesafe.config.Config policyConfig) {
-        String className = policyConfig.getString("className");
+        String className = policyConfig.getString("class-name");
         try {
             Class<?> clazz = Class.forName(className);
             if (!IThermodynamicPolicy.class.isAssignableFrom(clazz)) {

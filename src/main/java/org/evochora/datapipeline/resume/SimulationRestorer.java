@@ -924,7 +924,7 @@ public class SimulationRestorer {
         List<BirthHandlerWithConfig> birthHandlers = new ArrayList<>();
 
         for (Config pluginConfig : pluginConfigs) {
-            String className = pluginConfig.getString("className");
+            String className = pluginConfig.getString("class-name");
             try {
                 // Get plugin settings (may be empty)
                 Config settings = pluginConfig.hasPath("settings")

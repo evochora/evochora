@@ -23,10 +23,10 @@ class CommandResourcesTest {
     private static final CommandResources RESOURCES = CommandResources.read(ConfigReader.namedWithoutKeyCheck(OWNER,
         ConfigFactory.parseString("""
             resources {
-              "a.storage" { className = "a.Storage", settings { rootDirectory = "/x" } }
-              other { className = "b.Storage", settings {} }
+              "a.storage" { class-name = "a.Storage", settings { rootDirectory = "/x" } }
+              other { class-name = "b.Storage", settings {} }
               faulty { colour = red }
-              wrong-type { className = "a.Storage", settings = 3 }
+              wrong-type { class-name = "a.Storage", settings = 3 }
             }
             """)), "resources");
 

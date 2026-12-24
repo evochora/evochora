@@ -31,14 +31,14 @@ class ServiceManagerSettingsTest {
         }
         resources {
             any-resource-name {
-                className = "a.Resource"
+                class-name = "a.Resource"
                 settings { size = 3 }
-                init { className = "an.Initializer", settings { directory = "any" } }
+                init { class-name = "an.Initializer", settings { directory = "any" } }
             }
         }
         services {
             any-service-name {
-                className = "a.Service"
+                class-name = "a.Service"
                 settings { interval = 5 }
                 resources { input = "queue-in:any-resource-name", gone = null }
             }
@@ -173,7 +173,7 @@ class ServiceManagerSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"className", "settings", "init.className", "init.settings"})
+    @ValueSource(strings = {"class-name", "settings", "init.class-name", "init.settings"})
     void aMissingSettingOfAResourceEntryIsNamedWithTheResource(String setting) {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
                 COMPLETE.withoutPath("resources.any-resource-name." + setting)))
@@ -191,7 +191,7 @@ class ServiceManagerSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"className", "settings", "resources"})
+    @ValueSource(strings = {"class-name", "settings", "resources"})
     void aMissingSettingOfAServiceEntryIsNamedWithTheService(String setting) {
         assertThatThrownBy(() -> ServiceManagerSettings.fromConfig(
                 COMPLETE.withoutPath("services.any-service-name." + setting)))

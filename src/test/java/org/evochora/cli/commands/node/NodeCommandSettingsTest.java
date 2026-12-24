@@ -28,10 +28,10 @@ class NodeCommandSettingsTest {
     private static final String OWNER = "Command 'node'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { "any.storage" { className = "a.Storage", settings { rootDirectory = "/x" } } }
+        resources { "any.storage" { class-name = "a.Storage", settings { rootDirectory = "/x" } } }
         storage = "any.storage"
         profiles { sparse { sampling-interval = 10 }, dense { sampling-interval = 250 } }
-        node { processes { http { className = "a.Process" } } }
+        node { processes { http { class-name = "a.Process" } } }
         show-welcome-message = false
         switches {
           recording { description = "The recording", sets = "shared.run.recording", choices { sparse { a = 1 }, dense { a = 2 } } }
@@ -61,7 +61,7 @@ class NodeCommandSettingsTest {
             assertThat(definition.initializer()).isEmpty();
         });
         assertThat(settings.profiles().root().keySet()).containsExactlyInAnyOrder("sparse", "dense");
-        assertThat(settings.node().getString("processes.http.className")).isEqualTo("a.Process");
+        assertThat(settings.node().getString("processes.http.class-name")).isEqualTo("a.Process");
         assertThat(settings.showWelcomeMessage()).isFalse();
     }
 
@@ -203,9 +203,9 @@ class NodeCommandSettingsTest {
 
     @Test
     void anUnknownSettingOfACommandIsNamedWithTheCommand() {
-        assertThatThrownBy(() -> read("commands.run.className = x"))
+        assertThatThrownBy(() -> read("commands.run.class-name = x"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith(OWNER + ", command 'run': unknown setting 'className'. Known settings: ");
+            .hasMessageStartingWith(OWNER + ", command 'run': unknown setting 'class-name'. Known settings: ");
     }
 
     @Test

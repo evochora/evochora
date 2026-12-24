@@ -65,7 +65,7 @@ class AnalyticsChartTypesTest {
         assertThat(plugins).as("plugins configured under %s", PLUGINS).isNotEmpty();
 
         for (Config pluginConfig : plugins) {
-            String className = pluginConfig.getString("className");
+            String className = pluginConfig.getString("class-name");
             ManifestEntry entry = manifestOf(className, pluginConfig.getString("metric-id"),
                     pluginConfig.getConfig("settings"));
             if (entry == null || entry.visualization == null) {

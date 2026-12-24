@@ -354,13 +354,13 @@ class ConfigReaderTest {
     @Test
     void aFreeBlockIsReturnedAsItStandsWithoutCheckingItsKeys() {
         Config config = ConfigFactory.parseString("""
-            services { any-name { className = x }, other { } }
+            services { any-name { class-name = x }, other { } }
             empty { }
             """);
         ConfigReader strict = ConfigReader.named("Pipeline", config, keys("services", "empty"));
 
         assertThat(strict.freeBlock("services").root().keySet()).containsExactlyInAnyOrder("any-name", "other");
-        assertThat(strict.freeBlock("services").getString("any-name.className")).isEqualTo("x");
+        assertThat(strict.freeBlock("services").getString("any-name.class-name")).isEqualTo("x");
         assertThat(strict.freeBlock("empty").isEmpty()).isTrue();
     }
 
@@ -509,18 +509,18 @@ class ConfigReaderTest {
     void theOneEntryOfAGivenNameIsReadWithoutLookingAtTheOthers() {
         ConfigReader resources = ConfigReader.namedWithoutKeyCheck("Command 'inspect'", ConfigFactory.parseString("""
             resources {
-              "a.storage" { className = "a.Storage" }
+              "a.storage" { class-name = "a.Storage" }
               faulty { colour = red }
               broken = text
               gone = null
             }
             """));
 
-        assertThat(resources.entry("resources", "a.storage", "Command 'inspect', resource 'a.storage'", keys("className")))
-            .hasValueSatisfying(entry -> assertThat(entry.requiredString("className")).isEqualTo("a.Storage"));
-        assertThat(resources.entry("resources", "absent", "owner", keys("className"))).isEmpty();
-        assertThat(resources.entry("resources", "gone", "owner", keys("className"))).isEmpty();
-        assertThat(resources.entry("resources", "a", "owner", keys("className")))
+        assertThat(resources.entry("resources", "a.storage", "Command 'inspect', resource 'a.storage'", keys("class-name")))
+            .hasValueSatisfying(entry -> assertThat(entry.requiredString("class-name")).isEqualTo("a.Storage"));
+        assertThat(resources.entry("resources", "absent", "owner", keys("class-name"))).isEmpty();
+        assertThat(resources.entry("resources", "gone", "owner", keys("class-name"))).isEmpty();
+        assertThat(resources.entry("resources", "a", "owner", keys("class-name")))
             .as("a name with a dot is a key, not a path").isEmpty();
     }
 
@@ -531,15 +531,15 @@ class ConfigReaderTest {
             """));
 
         assertThatThrownBy(() -> resources.entry("resources", "storage", "Command 'inspect', resource 'storage'",
-                keys("className", "settings")).orElseThrow().requiredString("className"))
+                keys("class-name", "settings")).orElseThrow().requiredString("class-name"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Command 'inspect', resource 'storage': setting 'className' is missing");
+            .hasMessage("Command 'inspect', resource 'storage': setting 'class-name' is missing");
         assertThatThrownBy(() -> resources.entry("resources", "faulty", "Command 'inspect', resource 'faulty'",
-                keys("className")))
+                keys("class-name")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Command 'inspect', resource 'faulty': unknown setting 'colour'. Known settings: ");
         assertThatThrownBy(() -> resources.entry("resources", "broken", "Command 'inspect', resource 'broken'",
-                keys("className")))
+                keys("class-name")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'inspect', resource 'broken': the entry must be a block, but was \"text\"");
     }
@@ -548,10 +548,10 @@ class ConfigReaderTest {
     void theOneEntryOfAMissingOrNullBlockFailsLikeAMissingSetting() {
         ConfigReader empty = ConfigReader.namedWithoutKeyCheck("Command 'inspect'", ConfigFactory.parseString("resources = null"));
 
-        assertThatThrownBy(() -> empty.entry("resources", "storage", "owner", keys("className")))
+        assertThatThrownBy(() -> empty.entry("resources", "storage", "owner", keys("class-name")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'inspect': setting 'resources' is missing");
-        assertThatThrownBy(() -> empty.entry("absent", "storage", "owner", keys("className")))
+        assertThatThrownBy(() -> empty.entry("absent", "storage", "owner", keys("class-name")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Command 'inspect': setting 'absent' is missing");
     }
@@ -593,19 +593,19 @@ class ConfigReaderTest {
 
     @Test
     void theNameOfAClassIsReadWithoutLoadingTheClass() {
-        ConfigReader names = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("className = org.example.Missing"));
+        ConfigReader names = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("class-name = org.example.Missing"));
 
-        assertThat(names.requiredClassName("className").name()).isEqualTo("org.example.Missing");
+        assertThat(names.requiredClassName("class-name").name()).isEqualTo("org.example.Missing");
         assertFault(() -> names.requiredClassName("absent"), "setting 'absent' is missing");
     }
 
     @Test
     void aClassThatIsNotFoundOrOfTheWrongKindIsAFaultOfTheSettingByItsFullPath() {
-        ConfigReader init = reader("init { className = org.example.Missing, other = java.lang.String }")
-            .block("init", keys("className", "other"));
+        ConfigReader init = reader("init { class-name = org.example.Missing, other = java.lang.String }")
+            .block("init", keys("class-name", "other"));
 
-        assertFault(() -> init.requiredClassName("className").load(Runnable.class),
-            "Resource 'storage': setting 'init.className' names 'org.example.Missing', which is not found");
+        assertFault(() -> init.requiredClassName("class-name").load(Runnable.class),
+            "Resource 'storage': setting 'init.class-name' names 'org.example.Missing', which is not found");
         assertFault(() -> init.requiredClassName("other").load(Runnable.class),
             "Resource 'storage': setting 'init.other' names 'java.lang.String', which does not implement java.lang.Runnable");
         assertThat(init.requiredClassName("other").load(CharSequence.class)).isEqualTo(String.class);

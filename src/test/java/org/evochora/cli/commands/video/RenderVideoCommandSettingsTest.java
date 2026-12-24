@@ -23,7 +23,7 @@ class RenderVideoCommandSettingsTest {
     private static final String OWNER = "Command 'video'";
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        resources { any-storage { className = "a.Storage", settings { rootDirectory = "/x" } } }
+        resources { any-storage { class-name = "a.Storage", settings { rootDirectory = "/x" } } }
         storage = "any-storage"
         """);
 

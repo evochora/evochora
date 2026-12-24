@@ -87,7 +87,7 @@ public class H2Database extends AbstractDatabaseResource
      *                {@code readerConnectionWarningThresholdMs} (default 30000),
      *                {@code metadataCacheSize} (default 100) and the blocks
      *                {@code h2EnvironmentStrategy} and {@code h2OrganismStrategy}, both required with
-     *                the {@code className} and the {@code settings} of the strategy
+     *                the {@code class-name} and the {@code settings} of the strategy
      * @throws IllegalArgumentException if the JDBC URL names {@code CACHE_SIZE}, or {@code cacheSizeMb}
      *                                  is refused as {@link H2ConnectionPool#open} describes, or if the
      *                                  block of a strategy or its {@code settings} are missing, or a
@@ -147,7 +147,7 @@ public class H2Database extends AbstractDatabaseResource
      * Configuration:
      * <pre>
      * h2EnvironmentStrategy {
-     *   className = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
+     *   class-name = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
      *   settings {
      *     chunk-directory = "/data/env-chunks"
      *     max-files-per-directory = 10000
@@ -164,7 +164,7 @@ public class H2Database extends AbstractDatabaseResource
      * @return Loaded strategy instance
      */
     private IH2EnvStorageStrategy loadEnvironmentStorageStrategy(ConfigReader reader) {
-        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2EnvironmentStrategy.className");
+        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2EnvironmentStrategy.class-name");
         Config strategySettings = reader.freeBlock("h2EnvironmentStrategy.settings");
 
         IH2EnvStorageStrategy strategy = createStorageStrategy(strategyClassName, strategySettings);
@@ -178,7 +178,7 @@ public class H2Database extends AbstractDatabaseResource
      * Configuration:
      * <pre>
      * h2OrganismStrategy {
-     *   className = "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy"
+     *   class-name = "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy"
      *   settings {
      *     compression {
      *       enabled = true
@@ -193,7 +193,7 @@ public class H2Database extends AbstractDatabaseResource
      * @return Loaded strategy instance
      */
     private IH2OrgStorageStrategy loadOrganismStorageStrategy(ConfigReader reader) {
-        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2OrganismStrategy.className");
+        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2OrganismStrategy.class-name");
         Config strategySettings = reader.freeBlock("h2OrganismStrategy.settings");
 
         IH2OrgStorageStrategy strategy = createOrgStorageStrategy(strategyClassName, strategySettings);

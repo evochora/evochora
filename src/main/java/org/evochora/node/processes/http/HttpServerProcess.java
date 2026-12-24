@@ -479,7 +479,7 @@ public class HttpServerProcess extends AbstractProcess {
      */
     private static ConfigReader.ClassName classNameOf(final RouteDefinition def) {
         try {
-            return readerOf(def).requiredClassName("className");
+            return readerOf(def).requiredClassName("class-name");
         } catch (final IllegalArgumentException e) {
             throw new ProcessStartException(e.getMessage(), e);
         }

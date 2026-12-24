@@ -69,22 +69,22 @@ final class ResumeNeutralityHarness {
     static String pluginsJson(double mutationRate) {
         return """
             [
-              { "className": "org.evochora.runtime.worldgen.SeedEnergyCreator",
+              { "class-name": "org.evochora.runtime.worldgen.SeedEnergyCreator",
                 "settings": { "fraction": 0.001, "energy-amount": 5000, "energy-amount-variance": 0.2 } },
-              { "className": "org.evochora.runtime.worldgen.GeyserCreator",
+              { "class-name": "org.evochora.runtime.worldgen.GeyserCreator",
                 "settings": { "fraction": 0.001, "interval": 5, "energy-amount": 5000, "safety-radius": 3 } },
-              { "className": "org.evochora.runtime.worldgen.SolarRadiationCreator",
+              { "class-name": "org.evochora.runtime.worldgen.SolarRadiationCreator",
                 "settings": { "fraction": 5e-6, "energy-amount": 5000, "safety-radius": 1 } },
-              { "className": "org.evochora.runtime.worldgen.EnergyVaultCreator",
+              { "class-name": "org.evochora.runtime.worldgen.EnergyVaultCreator",
                 "settings": { "fraction": 0.001, "core-radius": 1, "wall-thickness": 1, "energy-amount": 5000,
                              "structure-value": 500, "structure-owner": -1, "interval": 5, "safety-radius": 3 } },
-              { "className": "org.evochora.runtime.worldgen.DecayOnDeath",
+              { "class-name": "org.evochora.runtime.worldgen.DecayOnDeath",
                 "settings": { "replacement": "CODE:0" } },
-              { "className": "org.evochora.runtime.worldgen.GeneDuplicationPlugin",
+              { "class-name": "org.evochora.runtime.worldgen.GeneDuplicationPlugin",
                 "settings": { "duplicationRate": %1$s, "minNopSize": 8 } },
-              { "className": "org.evochora.runtime.worldgen.GeneDeletionPlugin",
+              { "class-name": "org.evochora.runtime.worldgen.GeneDeletionPlugin",
                 "settings": { "deletionRate": %1$s, "countExponent": 2.0, "minLabelCount": 1 } },
-              { "className": "org.evochora.runtime.worldgen.GeneInsertionPlugin",
+              { "class-name": "org.evochora.runtime.worldgen.GeneInsertionPlugin",
                 "settings": { "mutationRate": %1$s,
                              "entries": [
                                { "instructionWeights": { "default": 1, "families": [] }, "weight": 3,
@@ -100,7 +100,7 @@ final class ResumeNeutralityHarness {
                                            "LABELREF": "existing",
                                            "VECTOR": "unit" } }
                              ] } },
-              { "className": "org.evochora.runtime.worldgen.GeneSubstitutionPlugin",
+              { "class-name": "org.evochora.runtime.worldgen.GeneSubstitutionPlugin",
                 "settings": { "substitutionRate": %1$s,
                              "CODE": { "weight": 1.0, "operationFlipWeight": 0.7,
                                        "familyFlipWeight": 0.2, "variantFlipWeight": 0.1 },
@@ -148,13 +148,13 @@ final class ResumeNeutralityHarness {
                 "organism": { "max-energy": 32767, "max-entropy": 8191, "error-penalty-cost": 10 },
                 "thermodynamics": {
                   "default": {
-                    "className": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
+                    "class-name": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
                     "settings": { "base-energy": 1, "base-entropy": 1 }
                   },
                   "overrides": { "instructions": {}, "families": {} }
                 },
                 "label-matching": {
-                  "className": "org.evochora.runtime.label.HammingLabelMatchingStrategy",
+                  "class-name": "org.evochora.runtime.label.HammingLabelMatchingStrategy",
                   "settings": { "tolerance": 2, "selectionSpread": 50 }
                 }
               }
@@ -203,7 +203,7 @@ final class ResumeNeutralityHarness {
             Simulation sim, Config config, IRandomProvider provider) {
         List<ISimulationPlugin> plugins = new ArrayList<>();
         for (Config pluginConfig : config.getConfigList("plugins")) {
-            String className = pluginConfig.getString("className");
+            String className = pluginConfig.getString("class-name");
             Config settings = pluginConfig.hasPath("settings")
                     ? pluginConfig.getConfig("settings") : ConfigFactory.empty();
             try {

@@ -47,7 +47,7 @@ class StorageCleanupTest {
     /** The storage resource the command is given, under {@code storage} in the directory of the test. */
     private Config storageEntry(Config settings) {
         return ConfigFactory.empty()
-            .withValue("className", ConfigValueFactory.fromAnyRef(FileSystemStorageResource.class.getName()))
+            .withValue("class-name", ConfigValueFactory.fromAnyRef(FileSystemStorageResource.class.getName()))
             .withValue("settings", settings.root());
     }
 

@@ -158,7 +158,7 @@ class AnalyticsControllerTest {
         // The plugin list names population first and gives the age distribution a row of its own
         Config settings = ConfigFactory.parseString("""
             plugins = [
-              { className = "P", metric-id = "pop", settings { }
+              { class-name = "P", metric-id = "pop", settings { }
                 card { group = "Population", full-width = false, cards = ["population", "age_distribution"] } }
             ]
             """);

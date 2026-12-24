@@ -84,7 +84,7 @@ class AnalyticsIndexerEndToEndTest {
 
     private static final String POPULATION_PLUGIN = """
         {
-            className = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
+            class-name = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
             metric-id = "population"
             settings { analysis-interval = 1 }
         }""";
@@ -219,7 +219,7 @@ class AnalyticsIndexerEndToEndTest {
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
         String wrong = """
             {
-                className = "org.evochora.datapipeline.services.analytics.WrongTickTestPlugin"
+                class-name = "org.evochora.datapipeline.services.analytics.WrongTickTestPlugin"
                 metric-id = "wrong"
                 settings { analysis-interval = 1, step = %d }
             }""".formatted(STEP);
@@ -364,7 +364,7 @@ class AnalyticsIndexerEndToEndTest {
                 new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         String genomes = """
             {
-                className = "org.evochora.datapipeline.services.analytics.plugins.GenomePopulationPlugin"
+                class-name = "org.evochora.datapipeline.services.analytics.plugins.GenomePopulationPlugin"
                 metric-id = "population"
                 settings {
                     analysis-interval = 1
@@ -385,7 +385,7 @@ class AnalyticsIndexerEndToEndTest {
     void theRowsOfEventsHeldUntilACommitCountOnePopulationForEveryGenerationTheCommitCovers() {
         String births = """
             {
-                className = "org.evochora.datapipeline.services.analytics.plugins.BirthsPlugin"
+                class-name = "org.evochora.datapipeline.services.analytics.plugins.BirthsPlugin"
                 metric-id = "births"
                 settings { }
             }""";
@@ -426,7 +426,7 @@ class AnalyticsIndexerEndToEndTest {
     private static String counted(String settings) {
         return """
             {
-                className = "org.evochora.datapipeline.services.analytics.SummedCountsTestPlugin"
+                class-name = "org.evochora.datapipeline.services.analytics.SummedCountsTestPlugin"
                 metric-id = "counted"
                 settings { analysis-interval = 1, %s }
             }""".formatted(settings);
@@ -435,7 +435,7 @@ class AnalyticsIndexerEndToEndTest {
     private static String population(int analysisInterval) {
         return """
             {
-                className = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
+                class-name = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
                 metric-id = "population"
                 settings { analysis-interval = %d }
             }""".formatted(analysisInterval);

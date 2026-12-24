@@ -44,7 +44,7 @@ class LocationRegisterPlanValidationTest {
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(
             ConfigFactory.parseString("""
                 default {
-                  className = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+                  class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                   settings { base-energy = 1, base-entropy = 1 }
                 }
                 overrides { instructions {}, families {} }
