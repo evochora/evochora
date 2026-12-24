@@ -155,7 +155,7 @@ class HttpServerProcessControllerLifecycleTest {
         assertThat(RecordingController.closed).as("a second stop closes nothing again").isEqualTo(1);
     }
 
-    /** The routes of a block are taken in the order of its hash map, in which "a" stands before "b". */
+    /** The routes of a block are taken in the alphabetical order of their names, so "a" is built before "b". */
     @Test
     void aControllerThatFailsForAnUnknownCauseEndsTheStartWithThatCauseAndTheControllersBuiltBeforeAreClosed()
             throws IOException {

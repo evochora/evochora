@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeSet;
 
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.evochora.datapipeline.ServiceManager;
@@ -340,16 +341,17 @@ public class HttpServerProcess extends AbstractProcess {
     }
 
     /**
-     * Collects the routes of one level of the block {@code routes} and of the levels below it.
+     * Collects the routes of one level of the block {@code routes} and of the levels below it, in
+     * the alphabetical order of their names, so that the order in which the routes are registered
+     * follows from the names alone.
      *
      * @throws IllegalArgumentException if a controller is no block or a static directory no string;
      *                                  the message names the route
      */
     private void parseConfigLevel(final ConfigObject configObject, final String currentPath) {
         final ConfigReader route = ConfigReader.namedWithoutKeyCheck("route '" + currentPath + "'", configObject.toConfig());
-        for (final Map.Entry<String, ConfigValue> entry : configObject.entrySet()) {
-            final String key = entry.getKey();
-            final ConfigValue value = entry.getValue();
+        for (final String key : new TreeSet<>(configObject.keySet())) {
+            final ConfigValue value = configObject.get(key);
 
             // Check for the unquoted key for parsing, as Typesafe Config unnquotes it.
             if (key.equals(CONTROLLER_ACTION_KEY.replace("\"", ""))) {
