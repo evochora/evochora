@@ -380,7 +380,7 @@ shared {
 commandline {
   commands {
     node {
-      className = ...
+      class-name = ...
       settings {
         resources = ${pipeline.resources}
         node      = ${node}
@@ -390,10 +390,10 @@ commandline {
         lookup   { name, latest, from-run, and the two settings its results are written to }
       }
     }
-    compile { className = ..., settings { environment = ${shared.run.environment} } }
-    inspect { className = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage} } }
-    video   { className = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage} } }
-    cleanup { className = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage}, data-directory, database } }
+    compile { class-name = ..., settings { environment = ${shared.run.environment} } }
+    inspect { class-name = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage} } }
+    video   { class-name = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage} } }
+    cleanup { class-name = ..., settings { resources = ${pipeline.resources}, storage = ${shared.storage}, data-directory, database } }
   }
   help-order = [node, compile, inspect, video, cleanup]
 }
@@ -467,8 +467,8 @@ Settings classes are new for the simulation engine, the service manager, the bas
 analytics plugins, the file system storage, the lease resource and the block `commandline`. The
 six that exist adopt the check and kebab-case: those of the embedded broker, the Artemis queue,
 the Artemis topic, the in-memory queue, the null queue and the memory monitor. The engine reads
-all its settings before it compiles anything and has no default left in its code. `className`
-stays as it is everywhere.
+all its settings before it compiles anything and has no default left in its code. The key that
+names the class of an entry is `class-name` everywhere.
 
 For the blocks it covers, this is a part of
 [#228](https://github.com/evochora/evochora/issues/228).
@@ -585,8 +585,8 @@ stopped.
   operation nothing changes: a resource waits through a disturbance, a service that ends leaves
   the others running, and a service started through the API that cannot start is reported while
   the node goes on.
-- An entry of a resource holds `className`, `settings` and, where the resource has something to set
-  before its class is loaded, `init`; an entry of a service holds `className`, `settings` and
+- An entry of a resource holds `class-name`, `settings` and, where the resource has something to set
+  before its class is loaded, `init`; an entry of a service holds `class-name`, `settings` and
   `resources`. One class reads the entry of a resource and builds the resource, for the service
   manager and for the commands alike. A command reads and builds only the resource it names.
 - An architecture test checks that only `CommandLineInterface` uses `ConfigLoader`. A test of the
