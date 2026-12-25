@@ -33,10 +33,17 @@ public class ManifestEntry {
     /**
      * Title of the analyzer page the card stands on, or {@code null} for a card that stands on none
      * of the configured pages. Where a card stands is a property of the view, not of the run: the node fills
-     * this field, {@link #fullWidth} and {@link #order} from its own configuration when it serves
-     * the manifest, and the indexer never writes them.
+     * this field, {@link #groupId}, {@link #fullWidth} and {@link #order} from its own configuration
+     * when it serves the manifest, and the indexer never writes them.
      */
     public String group;
+
+    /**
+     * Name of the configuration entry of the page the card stands on, or {@code null} where
+     * {@link #group} is {@code null}. It identifies the page: no two pages have the same one, while
+     * their titles may be equal.
+     */
+    public String groupId;
 
     /** Whether the card takes a row of the dashboard on its own; {@code null} means it does not. */
     public Boolean fullWidth;

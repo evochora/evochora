@@ -1,3 +1,4 @@
+import { pageFor, pagesOf } from '../model/CardPages.js';
 import * as MetricCardView from './MetricCardView.js';
 
 /**
@@ -11,14 +12,12 @@ import * as MetricCardView from './MetricCardView.js';
 let container = null;
 let nav = null;
 
-/** Name of the group that holds the metrics whose plugin names none. */
-const UNGROUPED = 'Other';
-
 /** URL parameter that carries the group shown. */
 const GROUP_PARAM = 'group';
 
-/** Groups of the dashboard shown, in the order the manifest first names them. */
+/** Groups of the dashboard shown, one per page of the analyzer, in the order of the pages. */
 let groups = [];
+/** The group in view, one of {@code groups}, or null where none is shown. */
 let activeGroup = null;
 let onGroupChange = () => {};
 
@@ -42,7 +41,7 @@ export function init() {
 /**
  * Sets the handler called after another group was brought into view.
  *
- * @param {function(string)} handler - Receives the name of the group now shown
+ * @param {function(string)} handler - Receives the id of the group now shown
  */
 export function setOnGroupChange(handler) {
     onGroupChange = handler || (() => {});
@@ -51,11 +50,9 @@ export function setOnGroupChange(handler) {
 /**
  * Clears the dashboard and creates metric cards from a manifest.
  *
- * The metrics are laid out by the group their manifest entry names. Every group is a page of its
- * own, reached through the header, which lists the groups in the order the manifest first names
- * them; a dashboard with a single group has no navigation. Metrics without a group share one
- * that comes last. Group names that differ only in what the URL drops - case, punctuation -
- * name the same group.
+ * The metrics are laid out on the pages {@link pagesOf} sorts them onto. Every group is a page of
+ * its own, reached through the header, which lists the groups by their titles; a dashboard with a
+ * single group has no navigation. The group shown first is the one the URL names.
  *
  * @param {Array<Object>} metrics - Metric manifest entries
  */
@@ -65,49 +62,29 @@ export function createCards(metrics) {
     MetricCardView.reset();
     container.innerHTML = '';
 
-    // A group is what its name is in the URL, in lower case: two plugins that spell a group
-    // differently name the same group, and the first spelling is the one shown
-    const bySlug = new Map();
-    metrics.forEach(metric => {
-        const name = metric.group || UNGROUPED;
-        const key = slug(name);
-        if (!bySlug.has(key)) bySlug.set(key, { name, metrics: [] });
-        bySlug.get(key).metrics.push(metric);
-    });
-    const ungroupedKey = slug(UNGROUPED);
-    if (bySlug.has(ungroupedKey)) {
-        const ungrouped = bySlug.get(ungroupedKey);
-        bySlug.delete(ungroupedKey);
-        bySlug.set(ungroupedKey, ungrouped);
-    }
-    const byGroup = new Map([...bySlug.values()].map(group => [group.name, group.metrics]));
-    groups = [...byGroup.keys()];
-
-    byGroup.forEach((groupMetrics, name) => {
+    groups = pagesOf(metrics);
+    groups.forEach(group => {
         const page = document.createElement('section');
         page.className = 'dashboard';
-        page.dataset.group = name;
-        groupMetrics.forEach(metric => {
+        page.dataset.group = group.id;
+        group.metrics.forEach(metric => {
             page.appendChild(MetricCardView.create(metric));
-            MetricCardView.getAllCards()[metric.id].group = name;
+            MetricCardView.getAllCards()[metric.id].group = group;
         });
         container.appendChild(page);
     });
 
-    createNavigation(byGroup);
+    createNavigation();
 
-    const requested = new URLSearchParams(window.location.search).get(GROUP_PARAM);
     activeGroup = null;
-    showGroup(groups.find(name => slug(name) === requested) || groups[0], false);
+    showGroup(pageFor(groups, new URLSearchParams(window.location.search).get(GROUP_PARAM)), false);
 }
 
 /**
  * Fills the header navigation with one item per group, followed by the menu that takes the items
  * the header has no room for.
- *
- * @param {Map<string, Array<Object>>} byGroup - Metrics by group name
  */
-function createNavigation(byGroup) {
+function createNavigation() {
     if (!nav) return;
     nav.innerHTML = '';
     nav.hidden = groups.length < 2;
@@ -117,17 +94,17 @@ function createNavigation(byGroup) {
     menu.className = 'group-nav-menu';
     menu.hidden = true;
 
-    groups.forEach(name => {
+    groups.forEach(group => {
         [nav, menu].forEach(parent => {
             const item = document.createElement('button');
             item.className = 'group-nav-item';
-            item.dataset.group = name;
+            item.dataset.group = group.id;
             item.innerHTML = '<span class="group-nav-name"></span><span class="group-nav-count"></span>';
-            item.querySelector('.group-nav-name').textContent = name;
-            item.querySelector('.group-nav-count').textContent = byGroup.get(name).length;
+            item.querySelector('.group-nav-name').textContent = group.title;
+            item.querySelector('.group-nav-count').textContent = group.metrics.length;
             item.addEventListener('click', () => {
                 closeMenu();
-                showGroup(name);
+                showGroup(group);
             });
             parent.appendChild(item);
         });
@@ -145,16 +122,16 @@ function createNavigation(byGroup) {
 
 /**
  * Shows as many groups in the header as fit and leaves the others to the menu. The menu button
- * carries the name of the group in view when that group is one of those left to the menu.
+ * carries the title of the group in view when that group is one of those left to the menu.
  */
 function fitNavigation() {
     if (!nav || nav.hidden) return;
     const more = nav.querySelector('.group-nav-more');
     const menu = nav.querySelector('.group-nav-menu');
     const items = [...nav.querySelectorAll(':scope > .group-nav-item:not(.group-nav-more)')];
-    const label = hiddenNames => {
-        const current = hiddenNames.includes(activeGroup);
-        more.textContent = `${current ? activeGroup : 'More'} \u25BE`;
+    const label = hiddenGroups => {
+        const current = hiddenGroups.includes(activeGroup);
+        more.textContent = `${current ? activeGroup.title : 'More'} \u25BE`;
         more.classList.toggle('active', current);
     };
 
@@ -193,18 +170,18 @@ function closeMenu() {
  * Brings a group into view and hides the others. The cards of a hidden group stay as they are, so
  * that coming back finds their resolution and scroll position unchanged.
  *
- * @param {string} name - Group name
+ * @param {CardPage} group - One of the groups of the dashboard shown
  * @param {boolean} [notify=true] - Whether the group change handler is called
  */
-export function showGroup(name, notify = true) {
-    if (!container || !groups.includes(name) || name === activeGroup) return;
-    activeGroup = name;
+export function showGroup(group, notify = true) {
+    if (!container || !groups.includes(group) || group === activeGroup) return;
+    activeGroup = group;
     container.querySelectorAll('.dashboard').forEach(page => {
-        page.hidden = page.dataset.group !== name;
+        page.hidden = page.dataset.group !== group.id;
     });
     if (nav) {
         nav.querySelectorAll('.group-nav-item:not(.group-nav-more)').forEach(item => {
-            const current = item.dataset.group === name;
+            const current = item.dataset.group === group.id;
             item.classList.toggle('active', current);
             item.setAttribute('aria-current', current ? 'page' : 'false');
         });
@@ -214,12 +191,12 @@ export function showGroup(name, notify = true) {
     const url = new URL(window.location.href);
     const runId = url.searchParams.get('runId');
     url.searchParams.delete('runId');
-    if (groups.length > 1) url.searchParams.set(GROUP_PARAM, slug(name));
+    if (groups.length > 1) url.searchParams.set(GROUP_PARAM, group.id);
     else url.searchParams.delete(GROUP_PARAM);
     if (runId) url.searchParams.set('runId', runId);
     window.history.replaceState({}, '', url.toString());
 
-    if (notify) onGroupChange(name);
+    if (notify) onGroupChange(group.id);
 }
 
 /**
@@ -229,16 +206,6 @@ export function showGroup(name, notify = true) {
  */
 export function getActiveCards() {
     return Object.values(MetricCardView.getAllCards()).filter(card => card.group === activeGroup);
-}
-
-/**
- * Turns a group name into the form it has in the URL.
- *
- * @param {string} name - Group name
- * @returns {string}
- */
-function slug(name) {
-    return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 /**

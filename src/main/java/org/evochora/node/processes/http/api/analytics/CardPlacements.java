@@ -1,5 +1,6 @@
 package org.evochora.node.processes.http.api.analytics;
 
+import com.typesafe.config.ConfigUtil;
 import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.util.ConfigReader;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Where the analyzer puts the card of each metric: its group, whether it takes a row of its own,
@@ -41,7 +43,8 @@ final class CardPlacements {
      * reference.conf}.
      * <p>
      * A page names only plugins with a block {@code card}, and each plugin with such a block stands on
-     * exactly one page, once.
+     * exactly one page, once. The name of a page consists of the lower-case letters {@code a-z}, digits
+     * and hyphens, at least one character, because it stands in the address of the page.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -68,13 +71,13 @@ final class CardPlacements {
          * @param reader the reader of the block that holds them
          * @throws InvalidConfigurationException if a setting is missing or of the wrong type; if a plugin,
          *                                       its block {@code card} or a page lacks a setting or holds
-         *                                       one it does not know or one of the wrong type; if a page
-         *                                       names a plugin that has no entry, one without a block
-         *                                       {@code card}, or one that a page has named before; if a
-         *                                       plugin with a block {@code card} stands on no page; or if
-         *                                       the order names a page that has no entry or one twice. The
-         *                                       message names the setting, and the plugin or the page it
-         *                                       belongs to
+         *                                       one it does not know or one of the wrong type; if the
+         *                                       name of a page breaks its rule; if a page names a plugin
+         *                                       that has no entry, one without a block {@code card}, or
+         *                                       one that a page has named before; if a plugin with a block
+         *                                       {@code card} stands on no page; or if the order names a
+         *                                       page that has no entry or one twice. The message names the
+         *                                       setting, and the plugin or the page it belongs to
          */
         Settings(ConfigReader reader) {
             Map<String, Optional<Card>> cardsOfPlugins = new LinkedHashMap<>();
@@ -86,7 +89,11 @@ final class CardPlacements {
             Map<String, Page> pagesByName = new LinkedHashMap<>();
             Map<String, String> pageOfPlugin = new HashMap<>();
             for (ConfigReader.Entry entry : reader.entries(PAGES, Page::ownerOf, Page.KEYS)) {
-                Page page = new Page(entry.reader());
+                if (!Page.NAME.matcher(entry.name()).matches()) {
+                    throw reader.invalid(ConfigUtil.joinPath(PAGES, entry.name()), "is no name of a page: it consists of"
+                        + " the lower-case letters a-z, digits and hyphens, at least one character");
+                }
+                Page page = new Page(entry.name(), entry.reader());
                 for (String plugin : page.plugins) {
                     checkHasCard(entry.reader(), plugin);
                     String earlier = pageOfPlugin.putIfAbsent(plugin, entry.name());
@@ -124,13 +131,20 @@ final class CardPlacements {
             private static final String TITLE = KEYS.add("title");
             private static final String CARDS = KEYS.add("cards");
 
-            /** The name of the page the analyzer shows. */
+            /** What the name of a page consists of: the lower-case letters a-z, digits and hyphens. */
+            private static final Pattern NAME = Pattern.compile("[a-z0-9-]+");
+
+            /** The name of the page's entry in the block of pages, which identifies the page. */
+            final String name;
+
+            /** The title the analyzer shows for the page. */
             final String title;
 
             /** The names of the plugins whose cards stand on the page, in their order; unmodifiable. */
             final List<String> plugins;
 
-            private Page(ConfigReader reader) {
+            private Page(String name, ConfigReader reader) {
+                this.name = name;
                 title = reader.requiredString(TITLE);
                 if (title.isBlank()) {
                     throw reader.invalid(TITLE, "must not be empty");
@@ -165,7 +179,7 @@ final class CardPlacements {
     }
 
     /** The placement of one plugin's cards and the ids of its cards in the order they stand in. */
-    private record Placement(String group, Boolean fullWidth, int order, List<String> cards) { }
+    private record Placement(String group, String groupId, Boolean fullWidth, int order, List<String> cards) { }
 
     /** A manifest entry with its place among the cards of its plugin. */
     private record Placed(ManifestEntry entry, int placeInPlugin) { }
@@ -179,12 +193,13 @@ final class CardPlacements {
             for (String plugin : page.plugins) {
                 Settings.Card card = settings.plugins.get(plugin).orElseThrow();
                 // Without a named order, every card of the plugin follows in the order it arrived in
-                byMetricId.put(plugin, new Placement(page.title, card.fullWidth, byMetricId.size(), card.cards.orElse(List.of())));
+                byMetricId.put(plugin, new Placement(page.title, page.name, card.fullWidth, byMetricId.size(),
+                    card.cards.orElse(List.of())));
             }
         }
         for (String plugin : settings.plugins.keySet()) {
             if (!byMetricId.containsKey(plugin)) {
-                byMetricId.put(plugin, new Placement(null, null, byMetricId.size(), List.of()));
+                byMetricId.put(plugin, new Placement(null, null, null, byMetricId.size(), List.of()));
             }
         }
         this.pluginCount = byMetricId.size();
@@ -228,12 +243,14 @@ final class CardPlacements {
             Placement placement = byMetricId.get(entry.tableId);
             if (placement != null) {
                 entry.group = placement.group();
+                entry.groupId = placement.groupId();
                 entry.fullWidth = placement.fullWidth();
                 entry.order = placement.order();
                 int named = placement.cards().indexOf(entry.id);
                 ranked.add(new Placed(entry, named >= 0 ? named : placement.cards().size()));
             } else {
                 entry.group = null;
+                entry.groupId = null;
                 entry.fullWidth = null;
                 entry.order = pluginCount + arrived;
                 ranked.add(new Placed(entry, 0));

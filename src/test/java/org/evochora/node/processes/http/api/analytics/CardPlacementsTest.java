@@ -84,6 +84,26 @@ class CardPlacementsTest {
     }
 
     @Test
+    void aCardTakesTheNameOfTheEntryOfItsPageAndACardOnNoPageTakesNone() {
+        String pages = """
+            pages {
+              first { title = "Same title", cards = [vital_stats, population] }
+              second { title = "Same title", cards = [genome] }
+            }
+            page-order = []
+            """;
+        List<ManifestEntry> cards = new ArrayList<>(fourCards());
+        cards.add(entry("stranger", "stranger"));
+
+        List<ManifestEntry> placed = placements(PLUGINS + pages).apply(cards);
+
+        assertThat(placed).extracting(entry -> entry.id)
+            .containsExactly("vital_stats", "population", "genome", "genome_lineage", "stranger");
+        assertThat(placed).extracting(entry -> entry.groupId)
+            .containsExactly("first", "first", "second", null, null);
+    }
+
+    @Test
     void theEntriesOfOnePluginShareItsPlacementAndKeepTheirOrder() {
         List<ManifestEntry> placed = placements().apply(new ArrayList<>(List.of(
             entry("genome_diversity", "genome"), entry("vital_stats", "vital_stats"), entry("genome_clades", "genome"))));
@@ -246,6 +266,24 @@ class CardPlacementsTest {
         assertRejected(PLUGINS + "pages.x { title = X, cards = [], order = 1 }, page-order = []",
             "page 'x': unknown setting 'order'. Known settings: cards, title");
         assertRejected(PLUGINS + "pages.x = 5, page-order = []", "page 'x': the entry must be a block, but was 5");
+    }
+
+    @Test
+    void aPageWhoseNameHoldsAnotherCharacterThanLowerCaseLettersDigitsAndHyphensIsRefused() {
+        String fault = " is no name of a page: it consists of the lower-case letters a-z, digits and hyphens, at least one character";
+
+        assertRejected(PLUGINS + PAGES + "pages.Ecology { title = E, cards = [] }, page-order = []",
+            "setting 'pages.Ecology'" + fault);
+        assertRejected(PLUGINS + PAGES + "pages.\"soil.life\" { title = E, cards = [] }, page-order = []",
+            "setting 'pages.\"soil.life\"'" + fault);
+        assertThat(placements(PLUGINS + PAGES + "pages.other-2 { title = E, cards = [] }, page-order = []").apply(fourCards()))
+            .hasSize(4);
+    }
+
+    @Test
+    void aPageWithAnEmptyNameIsRefused() {
+        assertRejected(PLUGINS + PAGES + "pages.\"\" { title = E, cards = [] }, page-order = []",
+            "setting 'pages.\"\"' is no name of a page: it consists of the lower-case letters a-z, digits and hyphens, at least one character");
     }
 
     @Test
