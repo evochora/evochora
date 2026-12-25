@@ -6,12 +6,14 @@ import io.javalin.config.RoutesConfig;
  * A marker interface for all API controllers. It ensures that every controller
  * provides a method to register its routes while the Javalin application is configured.
  * <p>
- * The HTTP server builds a controller through the constructor {@code (ServiceRegistry, Config)}. A
- * controller that rejects its settings throws an {@link org.evochora.util.InvalidConfigurationException},
- * with which {@link org.evochora.util.ConfigReader} reports a fault, or an
- * {@link IllegalArgumentException} from that constructor, with a message that says what is wrong and
- * does not name the controller: the server puts {@code controller '<path>': } before it, and the start
- * of the node ends.
+ * The HTTP server builds a controller from its entry in the configuration through the constructor
+ * {@code (ControllerDependencies, Config)}, which {@link ControllerDefinition} calls. A controller that
+ * cannot be built or cannot register its routes for a known cause throws a {@link ProcessStartException}
+ * from that constructor or from {@link #registerRoutes(RoutesConfig, String)}, with a message that says
+ * what is wrong and does not name the controller: the server puts {@code controller '<name>': } before
+ * it, and the start of the node ends. An {@link org.evochora.util.InvalidConfigurationException} of the
+ * constructor, with which {@link org.evochora.util.ConfigReader} reports a fault of the settings, is a
+ * known cause as well.
  */
 public interface IController {
 
@@ -20,7 +22,9 @@ public interface IController {
      * before the server starts.
      *
      * @param routes   The routes of the Javalin application to register this controller's routes with.
-     * @param basePath The base path under which the controller's routes should be nested.
+     * @param basePath The path under which the controller's routes are nested, as the setting
+     *                 {@code path} of the controller gives it: it begins with a slash and has one at
+     *                 the end only where the setting has.
      */
     void registerRoutes(RoutesConfig routes, String basePath);
 

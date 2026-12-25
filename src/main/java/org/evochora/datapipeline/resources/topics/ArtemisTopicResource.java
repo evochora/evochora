@@ -220,12 +220,12 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     /**
      * Creates a new Artemis topic resource.
      *
-     * @param name   the resource's name
-     * @param config the resource's settings, as {@link Settings} reads them
+     * @param name     the resource's name
+     * @param settings the resource's settings, as {@link Settings} reads them
      * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
-    public ArtemisTopicResource(String name, Config config) {
-        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
+    public ArtemisTopicResource(String name, Config settings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
     private ArtemisTopicResource(String name, Settings settings) {

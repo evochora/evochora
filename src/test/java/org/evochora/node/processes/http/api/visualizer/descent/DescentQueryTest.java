@@ -6,8 +6,8 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Map;
 
-import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigFactory;
 
 import org.evochora.datapipeline.api.resources.database.OrganismNotFoundException;
@@ -15,7 +15,8 @@ import org.evochora.datapipeline.api.resources.database.dto.OrganismTickSummary;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.node.processes.http.api.visualizer.OrganismController;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.processes.http.api.visualizer.VisualizerSettings;
+import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.node.processes.http.api.visualizer.dto.DescentDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -341,19 +342,10 @@ class DescentQueryTest {
 
     @Test
     void theControllerPassesItsAttributionArraysSettingToTheQueries() throws Exception {
-        final ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, run.provider);
+        final ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, run.provider));
 
-        assertThat(queriesOf(new OrganismController(registry,
-            ConfigFactory.parseString("descent.attribution-arrays = 5"))).attributionArrays()).isEqualTo(5);
-        assertThat(queriesOf(new OrganismController(registry, ConfigFactory.empty())).attributionArrays())
-            .as("default").isEqualTo(2);
-        assertThatThrownBy(() -> new OrganismController(registry,
-            ConfigFactory.parseString("descent.attribution-arrays = -1")))
-            .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new OrganismController(registry,
-            ConfigFactory.parseString("descent.attribution-arrays = many")))
-            .isInstanceOf(ConfigException.WrongType.class);
+        assertThat(queriesOf(new OrganismController(dependencies, ConfigFactory.parseString("descent.attribution-arrays = 5")
+            .withFallback(VisualizerSettings.ORGANISMS))).attributionArrays()).isEqualTo(5);
     }
 
     /** The queries a controller answers the run {@link FakeRun#RUN_ID} with. */

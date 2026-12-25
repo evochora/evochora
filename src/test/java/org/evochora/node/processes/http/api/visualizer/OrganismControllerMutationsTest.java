@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -22,7 +23,7 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.database.OrganismNotFoundException;
 import org.evochora.datapipeline.api.resources.database.dto.LineageMutations;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.label.HammingLabelMatchingStrategy;
@@ -33,7 +34,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import com.typesafe.config.ConfigFactory;
 
 import io.javalin.Javalin;
 import org.evochora.node.processes.http.JavalinFactory;
@@ -67,9 +67,8 @@ class OrganismControllerMutationsTest {
                 .setResolvedConfigJson(TestMetadataHelper.createResolvedConfigJson(100, 100))
                 .build());
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, provider);
-        OrganismController controller = new OrganismController(registry, ConfigFactory.empty());
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, provider));
+        OrganismController controller = new OrganismController(dependencies, VisualizerSettings.ORGANISMS);
         app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/visualizer/api/organisms")).start(0);
         port = app.port();
     }

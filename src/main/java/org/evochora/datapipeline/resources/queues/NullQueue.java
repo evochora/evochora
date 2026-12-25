@@ -60,13 +60,13 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
      * <p>
      * No buffer and no synchronisation are allocated; the instance only counts what it discarded.
      *
-     * @param name   resource name from the configuration
-     * @param config the resource's settings, as {@link Settings} reads them
+     * @param name     resource name from the configuration
+     * @param settings the resource's settings, as {@link Settings} reads them
      * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of its
      *                                       range
      */
-    public NullQueue(String name, Config config) {
-        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
+    public NullQueue(String name, Config settings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
     private NullQueue(String name, Settings settings) {

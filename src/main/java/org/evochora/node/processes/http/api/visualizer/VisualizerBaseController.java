@@ -10,11 +10,11 @@ import org.evochora.datapipeline.api.resources.database.OrganismNotFoundExceptio
 import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
 import org.evochora.node.processes.http.AbstractController;
 import org.evochora.node.processes.http.RequestFailure;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.typesafe.config.Config;
 
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -41,8 +41,7 @@ public abstract class VisualizerBaseController extends AbstractController {
     
     /**
      * Source of the per-request database readers through which the visualizer endpoints read a
-     * stored run. It is taken from the service registry while the controller is constructed, so a
-     * controller cannot be built before the process that publishes this service is running. Each
+     * stored run. It is taken from the dependencies while the controller is constructed. Each
      * reader it hands out owns a database connection that the requesting handler must close again.
      */
     protected final IDatabaseReaderProvider databaseProvider;
@@ -50,12 +49,12 @@ public abstract class VisualizerBaseController extends AbstractController {
     /**
      * Constructs a new VisualizerBaseController.
      *
-     * @param registry The central service registry for accessing shared services.
-     * @param settings The HOCON configuration specific to this controller instance.
+     * @param dependencies What the HTTP server hands its controllers; it holds the
+     *                     {@link IDatabaseReaderProvider}.
      */
-    protected VisualizerBaseController(final ServiceRegistry registry, final Config settings) {
-        super(registry, settings);
-        this.databaseProvider = registry.get(IDatabaseReaderProvider.class);
+    protected VisualizerBaseController(final ControllerDependencies dependencies) {
+        super(dependencies);
+        this.databaseProvider = dependencies.get(IDatabaseReaderProvider.class);
     }
 
     /**
@@ -205,7 +204,7 @@ public abstract class VisualizerBaseController extends AbstractController {
      * This method handles:
      * <ul>
      *   <li>Cache-Control header (no-cache if disabled, or max-age if enabled)</li>
-     *   <li>ETag header (if useETag is enabled)</li>
+     *   <li>ETag header (if ETags are enabled)</li>
      *   <li>If-None-Match validation (returns 304 Not Modified if ETag matches)</li>
      * </ul>
      * <p>
@@ -218,19 +217,19 @@ public abstract class VisualizerBaseController extends AbstractController {
      * <strong>Thread Safety:</strong> This method is thread-safe and can be called concurrently.
      *
      * @param ctx    The Javalin context for setting headers and status
-     * @param config The cache configuration (enabled, maxAge, useETag)
-     * @param etag   The ETag value to use (only used if config.useETag is true)
+     * @param config How the answers of the endpoint are cached
+     * @param etag   The ETag value to use (only used if ETags are enabled)
      * @return true if 304 Not Modified was sent (caller should return early), false otherwise
      */
     protected boolean applyCacheHeaders(final Context ctx, final CacheConfig config, final String etag) {
-        if (!config.enabled) {
+        if (!config.settings.enabled) {
             // Cache disabled - set no-cache headers and return
             ctx.header("Cache-Control", "no-cache, no-store, must-revalidate");
             return false;
         }
 
         // Cache enabled - check ETag validation if configured
-        if (config.useETag) {
+        if (config.settings.useETag) {
             final String ifNoneMatch = ctx.header("If-None-Match");
             if (ifNoneMatch != null && ifNoneMatch.equals(etag)) {
                 // Client has current version - return 304 Not Modified
@@ -242,91 +241,77 @@ public abstract class VisualizerBaseController extends AbstractController {
         }
 
         // Set Cache-Control header with max-age
-        ctx.header("Cache-Control", String.format("public, max-age=%d, must-revalidate", config.maxAge));
+        ctx.header("Cache-Control", String.format("public, max-age=%d, must-revalidate", config.settings.maxAge));
         return false; // Normal response should continue
     }
 
     /**
-     * Cache configuration for HTTP response headers.
+     * How the answers of one endpoint are cached by browsers and proxies.
      * <p>
-     * Controls HTTP caching behavior for visualizer API endpoints.
+     * {@link #read(ConfigReader, String)} reads it from the block a controller has for the endpoint
+     * under its {@code http-cache}:
+     * <pre>
+     * ticks { enabled = true, max-age = 60, use-etag = true }
+     * </pre>
      * <p>
-     * <strong>Thread Safety:</strong> This class is immutable and thread-safe.
+     * <strong>Thread Safety:</strong> immutable.
      */
-    protected static class CacheConfig {
-        /**
-         * Whether HTTP caching is enabled for this endpoint.
-         */
-        final boolean enabled;
+    protected static final class CacheConfig {
 
         /**
-         * Maximum cache age in seconds (only used if enabled is true).
+         * The settings of the caching of an endpoint, read from the block of the endpoint.
+         * <p>
+         * <strong>Thread Safety:</strong> immutable.
          */
-        final int maxAge;
+        static final class Settings {
 
-        /**
-         * Whether ETag validation should be used (only used if enabled is true).
-         */
-        final boolean useETag;
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String ENABLED = KEYS.add("enabled");
+            private static final String MAX_AGE = KEYS.add("max-age");
+            private static final String USE_ETAG = KEYS.add("use-etag");
 
-        /**
-         * Constructs a new CacheConfig.
-         *
-         * @param enabled Whether caching is enabled
-         * @param maxAge  Maximum cache age in seconds
-         * @param useETag Whether ETag validation should be used
-         */
-        CacheConfig(final boolean enabled, final int maxAge, final boolean useETag) {
-            this.enabled = enabled;
-            this.maxAge = maxAge;
-            this.useETag = useETag;
+            /** Whether the answers may be cached. */
+            final boolean enabled;
+
+            /** The seconds an answer may be cached; counts only while caching is enabled. */
+            final int maxAge;
+
+            /** Whether answers carry an ETag; counts only while caching is enabled. */
+            final boolean useETag;
+
+            /**
+             * Reads the settings.
+             *
+             * @param reader the reader of the block
+             * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+             *                                       message names the setting
+             */
+            Settings(final ConfigReader reader) {
+                enabled = reader.requiredBoolean(ENABLED);
+                maxAge = reader.requiredInt(MAX_AGE);
+                useETag = reader.requiredBoolean(USE_ETAG);
+            }
+        }
+
+        /** What the block of the endpoint sets. */
+        final Settings settings;
+
+        private CacheConfig(final Settings settings) {
+            this.settings = settings;
         }
 
         /**
-         * Parses HTTP cache configuration from HOCON Config.
-         * <p>
-         * Configuration structure:
-         * <ul>
-         *   <li>For single endpoint: {@code http-cache { enabled = false, maxAge = 0, useETag = false }}</li>
-         *   <li>For multiple endpoints: {@code http-cache { metadata { enabled = false, ... }, ticks { enabled = false, ... } }}</li>
-         * </ul>
-         * <p>
-         * Defaults (if config is missing or incomplete):
-         * <ul>
-         *   <li>{@code enabled = false}</li>
-         *   <li>{@code maxAge = 0}</li>
-         *   <li>{@code useETag = false}</li>
-         * </ul>
+         * Reads the block that says how the answers of an endpoint are cached.
          *
-         * @param settings     The controller settings Config
-         * @param endpointName The endpoint name ("environment", "metadata", or "ticks")
-         * @return CacheConfig with parsed values or defaults
+         * @param reader the reader of the block that holds the blocks of the endpoints
+         * @param key the key of the endpoint in that block
+         * @return the caching the block sets
+         * @throws InvalidConfigurationException if the block is missing, no block or holds a key it does
+         *                                       not know, or if one of its settings is missing or of the
+         *                                       wrong type; the message names the setting
          */
-        static CacheConfig fromConfig(final com.typesafe.config.Config settings, final String endpointName) {
-            // Default values: no caching
-            boolean enabled = false;
-            int maxAge = 0;
-            boolean useETag = false;
-
-            // Try to parse HTTP cache configuration
-            if (settings.hasPath("http-cache")) {
-                final com.typesafe.config.Config cacheConfig = settings.getConfig("http-cache");
-
-                // Check if this is a nested endpoint config (e.g., http-cache.metadata or http-cache.ticks)
-                if (cacheConfig.hasPath(endpointName)) {
-                    final com.typesafe.config.Config endpointConfig = cacheConfig.getConfig(endpointName);
-                    enabled = endpointConfig.hasPath("enabled") ? endpointConfig.getBoolean("enabled") : false;
-                    maxAge = endpointConfig.hasPath("maxAge") ? endpointConfig.getInt("maxAge") : 0;
-                    useETag = endpointConfig.hasPath("useETag") ? endpointConfig.getBoolean("useETag") : false;
-                } else {
-                    // Direct cache config (e.g., for environment endpoint)
-                    enabled = cacheConfig.hasPath("enabled") ? cacheConfig.getBoolean("enabled") : false;
-                    maxAge = cacheConfig.hasPath("maxAge") ? cacheConfig.getInt("maxAge") : 0;
-                    useETag = cacheConfig.hasPath("useETag") ? cacheConfig.getBoolean("useETag") : false;
-                }
-            }
-
-            return new CacheConfig(enabled, maxAge, useETag);
+        static CacheConfig read(final ConfigReader reader, final String key) {
+            return new CacheConfig(new Settings(reader.block(key, Settings.KEYS)));
         }
     }
 

@@ -8,6 +8,7 @@ import java.util.Map;
 
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.ProcessStartException;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.h2.tools.Server;
 import org.slf4j.Logger;
@@ -57,10 +58,73 @@ import com.typesafe.config.Config;
  * start of the node with a {@link ProcessStartException} that names the port and the reason.
  */
 public class H2TcpServerProcess extends AbstractProcess {
+
+    /**
+     * The settings of an {@link H2TcpServerProcess}, read from its {@code settings} block. Every setting
+     * is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * The block {@code database} holds the values of the database the server gives access to, each a
+     * single setting. Its JDBC URL must be the URL of an H2 database file, since the server builds the
+     * URL a client connects with from the path of that file.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String TCP_PORT = KEYS.add("tcp-port");
+        private static final String TCP_ALLOW_OTHERS = KEYS.add("tcp-allow-others");
+        private static final String DATABASE = KEYS.add("database");
+
+        private static final ConfigReader.Keys DATABASE_KEYS = new ConfigReader.Keys();
+        private static final String JDBC_URL = DATABASE_KEYS.add("jdbc-url");
+        private static final String REACHABLE_FROM_NETWORK = DATABASE_KEYS.add("reachable-from-network");
+
+        /** The port the server listens on. */
+        final int tcpPort;
+
+        /** Whether the server lets other computers connect. */
+        final boolean tcpAllowOthers;
+
+        /**
+         * The path of the database file: what follows {@code jdbc:h2:} in the JDBC URL, up to the first
+         * parameter.
+         */
+        final String databasePath;
+
+        /** Whether the database may be reached from other computers. */
+        final boolean reachableFromNetwork;
+
+        /**
+         * Reads the settings of the server.
+         *
+         * @param reader the reader of the {@code settings} block of the process
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or, in a
+         *                                       nested block, unknown, or {@code database.jdbc-url} is no
+         *                                       H2 URL; the message names the setting
+         */
+        Settings(final ConfigReader reader) {
+            final ConfigReader database = reader.block(DATABASE, DATABASE_KEYS);
+            final String jdbcUrl = database.requiredString(JDBC_URL);
+            if (!jdbcUrl.startsWith(H2_PREFIX)) {
+                throw database.invalid(JDBC_URL, "is no H2 URL: " + jdbcUrl);
+            }
+            final String path = jdbcUrl.substring(H2_PREFIX.length());
+            final int parameters = path.indexOf(';');
+            tcpPort = reader.requiredInt(TCP_PORT);
+            tcpAllowOthers = reader.requiredBoolean(TCP_ALLOW_OTHERS);
+            databasePath = parameters >= 0 ? path.substring(0, parameters) : path;
+            reachableFromNetwork = database.requiredBoolean(REACHABLE_FROM_NETWORK);
+        }
+    }
+
+    /** The beginning of the JDBC URL of an H2 database. */
+    private static final String H2_PREFIX = "jdbc:h2:";
+
     private static final Logger log = LoggerFactory.getLogger(H2TcpServerProcess.class);
 
     /** The settings of this process, read when it is built. */
-    private final H2TcpServerSettings serverSettings;
+    private final Settings serverSettings;
     private Server tcpServer;
 
     /**
@@ -68,14 +132,14 @@ public class H2TcpServerProcess extends AbstractProcess {
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param settings The configuration for this process, as {@link H2TcpServerSettings} reads it.
+     * @param settings The configuration for this process, as {@link Settings} reads it.
      * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
      *                                       {@code database.jdbc-url} is not the URL of an H2
      *                                       database file; the message names the setting
      */
     public H2TcpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
         super(processName, dependencies, settings);
-        this.serverSettings = H2TcpServerSettings.fromConfig(settings);
+        this.serverSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
     }
 
     /**
@@ -94,8 +158,8 @@ public class H2TcpServerProcess extends AbstractProcess {
             return;
         }
 
-        final int tcpPort = serverSettings.tcpPort();
-        final boolean tcpAllowOthers = serverSettings.tcpAllowOthers();
+        final int tcpPort = serverSettings.tcpPort;
+        final boolean tcpAllowOthers = serverSettings.tcpAllowOthers;
 
         // Build H2 TCP server arguments
         final List<String> args = new ArrayList<>();
@@ -105,13 +169,13 @@ public class H2TcpServerProcess extends AbstractProcess {
         if (tcpAllowOthers) {
             args.add("-tcpAllowOthers");
         }
-        H2ServerNetwork.apply("H2 TCP server", serverSettings.reachableFromNetwork(), tcpAllowOthers);
+        H2ServerNetwork.apply("H2 TCP server", serverSettings.reachableFromNetwork, tcpAllowOthers);
 
         try {
             tcpServer = Server.createTcpServer(args.toArray(new String[0]));
             tcpServer.start();
 
-            String jdbcUrl = H2TcpServerSettings.H2_PREFIX + "tcp://localhost:" + tcpPort + "/" + serverSettings.databasePath();
+            String jdbcUrl = H2_PREFIX + "tcp://localhost:" + tcpPort + "/" + serverSettings.databasePath;
             String accessInfo = tcpAllowOthers ? "remote allowed" : "localhost only";
             
             log.info("H2 TCP server: {} ({})", jdbcUrl, accessInfo);

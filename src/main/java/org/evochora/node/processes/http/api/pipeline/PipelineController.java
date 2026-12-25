@@ -18,7 +18,9 @@ import org.evochora.node.processes.http.api.pipeline.dto.MessageResponseDto;
 import org.evochora.node.processes.http.api.pipeline.dto.PipelineStatusDto;
 import org.evochora.node.processes.http.api.pipeline.dto.ResourceStatusDto;
 import org.evochora.node.processes.http.api.pipeline.dto.ServiceStatusDto;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,6 +35,26 @@ import java.util.stream.Collectors;
  */
 public class PipelineController extends AbstractController {
 
+    /**
+     * The settings of a {@link PipelineController}, of which there are none: its reader rejects every
+     * key.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+
+        /**
+         * Reads nothing.
+         *
+         * @param reader the reader of the {@code settings} block of the controller
+         */
+        Settings(final ConfigReader reader) {
+            // The controller has no settings
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(PipelineController.class);
     private final ServiceManager serviceManager;
     private final String nodeId;
@@ -40,18 +62,21 @@ public class PipelineController extends AbstractController {
     /**
      * Constructs a new PipelineController.
      *
-     * @param registry The central service registry.
-     * @param settings The configuration for this controller.
+     * @param dependencies What the HTTP server hands its controllers; it holds the
+     *                     {@link ServiceManager}.
+     * @param settings The settings of this controller, as {@link Settings} reads them.
+     * @throws InvalidConfigurationException if the block holds a key; the message names it
      */
-    public PipelineController(final ServiceRegistry registry, final Config settings) {
-        super(registry, settings);
-        this.serviceManager = registry.get(ServiceManager.class);
+    public PipelineController(final ControllerDependencies dependencies, final Config settings) {
+        super(dependencies);
+        new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
+        this.serviceManager = dependencies.get(ServiceManager.class);
         this.nodeId = determineNodeId();
     }
 
     @Override
     public void registerRoutes(final RoutesConfig routes, final String basePath) {
-        final String fullPath = (basePath).replaceAll("//", "/");
+        final String fullPath = (basePath + "/").replaceAll("//", "/");
 
         // Global control
         routes.get(fullPath + "status", this::getPipelineStatus);

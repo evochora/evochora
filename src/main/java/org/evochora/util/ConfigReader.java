@@ -399,6 +399,31 @@ public final class ConfigReader {
     }
 
     /**
+     * Returns the blocks of an optional list as they stand, for a list whose absence has a meaning of
+     * its own. Like {@link #freeBlock(String)}, the reader does not look into the blocks: their keys are
+     * not checked here, and what they hold is read by whoever receives them.
+     *
+     * @param key the key of the list
+     * @return the blocks in the order of the list, which may be none, or an empty value if the list is
+     *         missing
+     * @throws InvalidConfigurationException if the value under the key is no list, or an element of it is
+     *                                       no block; the message names the setting
+     */
+    public Optional<List<Config>> optionalFreeBlockList(String key) {
+        if (!config.hasPath(key)) {
+            return Optional.empty();
+        }
+        List<Config> blocks = new ArrayList<>();
+        for (ConfigValue element : required(key, "a list of blocks", config::getList)) {
+            if (!(element instanceof ConfigObject block)) {
+                throw invalid(key, "must be a list of blocks, but was a list with " + shown(element));
+            }
+            blocks.add(block.toConfig());
+        }
+        return Optional.of(blocks);
+    }
+
+    /**
      * Returns a reader for each entry of a block whose keys are names the user chooses and whose
      * values are entries of one form, such as the switches of a command, in the alphabetical order
      * of the names. Each reader accepts only the keys an entry knows, and its messages name the
@@ -532,7 +557,8 @@ public final class ConfigReader {
         for (String key : new TreeSet<>(config.root().keySet())) {
             if (!knownKeys.keys.contains(key) && !key.startsWith(WRITER_KEY_PREFIX)) {
                 throw new InvalidConfigurationException(messagePrefix + "unknown setting '" + pathOf(key) + "'"
-                    + placeOf(config.root().get(key)) + ". Known settings: " + String.join(", ", knownKeys.keys));
+                    + placeOf(config.root().get(key)) + ". Known settings: "
+                    + (knownKeys.keys.isEmpty() ? "none" : String.join(", ", knownKeys.keys)));
             }
         }
         return this;

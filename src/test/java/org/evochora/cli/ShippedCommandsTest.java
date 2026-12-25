@@ -173,7 +173,7 @@ class ShippedCommandsTest {
                 assertThat(excluded).as(service + " binds " + binding).doesNotContain(resource);
             }
         }
-        assertThat(call.getObject("node.processes.http.settings.resourceBindings").unwrapped().values())
+        assertThat(call.getObject("node.processes.http.settings.resource-bindings").unwrapped().values())
             .as("the resource bindings of the HTTP server").doesNotContainAnyElementsOf(excluded);
     }
 

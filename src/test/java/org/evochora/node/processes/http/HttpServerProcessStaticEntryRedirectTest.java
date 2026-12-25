@@ -20,10 +20,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link HttpServerProcess} redirects the entry path of a static route to the same
+ * Tests that {@link HttpServerProcess} redirects the entry path of static files to the same
  * path with a trailing slash, so that the relative paths of the page served there resolve.
  * <p>
  * Integration test: it starts the server on a free port the operating system names.
@@ -44,11 +43,10 @@ class HttpServerProcessStaticEntryRedirectTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        final Config settings = ConfigFactory.parseString(
-            "network { host = \"127.0.0.1\", port = " + port + " }\n"
-            + "routes { app { \"$static\" = \"org/evochora/node/processes/http/static-entry\" } }");
+        final Config settings = HttpSettings.with("network.port = " + port + "\n"
+            + "static-files { \"/app\" = \"org/evochora/node/processes/http/static-entry\" }");
         process = new HttpServerProcess("http-test",
-            Map.of("serviceManager", mock(ServiceManager.class)), settings);
+            Map.of("service-manager", mock(ServiceManager.class)), settings);
         process.start();
     }
 

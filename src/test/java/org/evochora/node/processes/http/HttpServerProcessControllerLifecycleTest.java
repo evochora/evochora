@@ -20,10 +20,10 @@ import org.evochora.node.Node;
 import org.evochora.node.NodeStartException;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.processes.http.api.analytics.AnalyticsController;
+import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.node.spi.IController;
 import org.evochora.node.spi.IServiceProvider;
 import org.evochora.node.spi.ProcessStartException;
-import org.evochora.node.spi.ServiceRegistry;
 import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,8 +36,8 @@ import io.javalin.config.RoutesConfig;
 
 /**
  * Tests that {@link HttpServerProcess} closes the controllers it created once the server has
- * stopped, and that a route that does not work ends the start with a message that names the route,
- * or, for a cause it does not know, with that cause.
+ * stopped, and that static files or a controller that do not work end the start with a message that
+ * names the path of the files or the controller, or, for a cause it does not know, with that cause.
  * <p>
  * Integration test: it starts the server on a free port the operating system names.
  */
@@ -56,12 +56,12 @@ class HttpServerProcessControllerLifecycleTest {
         static volatile int port;
 
         /**
-         * Constructor the server calls for every controller route.
+         * Constructor the server calls for every controller of this class.
          *
-         * @param registry Not used
+         * @param dependencies Not used
          * @param settings Not used
          */
-        public RecordingController(final ServiceRegistry registry, final Config settings) {
+        public RecordingController(final ControllerDependencies dependencies, final Config settings) {
             // Nothing to set up
         }
 
@@ -82,10 +82,10 @@ class HttpServerProcessControllerLifecycleTest {
         /**
          * Constructor the server calls; it always fails.
          *
-         * @param registry Not used
+         * @param dependencies Not used
          * @param settings Not used
          */
-        public FailingController(final ServiceRegistry registry, final Config settings) {
+        public FailingController(final ControllerDependencies dependencies, final Config settings) {
             throw new IllegalStateException("test-induced unknown cause");
         }
 
@@ -103,24 +103,41 @@ class HttpServerProcessControllerLifecycleTest {
         }
     }
 
-    /** A controller that reads one setting when it is built and another when it registers its routes. */
+    /** A controller that reads one setting when it is built. */
     public static final class SettingsReadingController implements IController {
-        private final ConfigReader reader;
 
         /**
          * Constructor the server calls; it requires the setting {@code limit}.
          *
-         * @param registry Not used
+         * @param dependencies Not used
          * @param settings The settings of the controller
          */
-        public SettingsReadingController(final ServiceRegistry registry, final Config settings) {
-            reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
-            reader.requiredInt("limit");
+        public SettingsReadingController(final ControllerDependencies dependencies, final Config settings) {
+            ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("limit");
         }
 
         @Override
         public void registerRoutes(final RoutesConfig routes, final String basePath) {
-            reader.requiredString("folder");
+            // Nothing to serve
+        }
+    }
+
+    /** A controller that cannot register its routes for a known cause. */
+    public static final class RoutelessController implements IController {
+
+        /**
+         * Constructor the server calls.
+         *
+         * @param dependencies Not used
+         * @param settings Not used
+         */
+        public RoutelessController(final ControllerDependencies dependencies, final Config settings) {
+            // Nothing to set up
+        }
+
+        @Override
+        public void registerRoutes(final RoutesConfig routes, final String basePath) {
+            throw new ProcessStartException("test-induced known cause", null);
         }
     }
 
@@ -146,19 +163,20 @@ class HttpServerProcessControllerLifecycleTest {
         return serviceManager;
     }
 
-    /** The process with the given routes, on a free port, and with an analytics store. */
-    private static HttpServerProcess processWith(final String routes) throws IOException {
+    /** The process with the given settings over those that serve nothing, on a free port, and with an analytics store. */
+    private static HttpServerProcess processWith(final String settings) throws IOException {
         RecordingController.closed = 0;
         RecordingController.serverRunningAtClose = true;
         RecordingController.port = freePort();
-        return new HttpServerProcess("http-test", Map.of("serviceManager", serviceManager()), ConfigFactory.parseString(
-            "network { host = \"127.0.0.1\", port = " + RecordingController.port + " }\n"
-            + "resourceBindings { \"" + IAnalyticsDataReader.class.getName() + "\" = store }\n"
-            + "routes {\n" + routes + "\n}"));
+        return new HttpServerProcess("http-test", Map.of("service-manager", serviceManager()), HttpSettings.with(
+            "network.port = " + RecordingController.port + "\n"
+            + "resource-bindings { \"" + IAnalyticsDataReader.class.getName() + "\" = store }\n"
+            + settings));
     }
 
-    private static String controller(final String path, final Class<?> type, final String settings) {
-        return path + " { \"$controller\" { class-name = \"" + type.getName() + "\", settings { " + settings + " } } }\n";
+    private static String controller(final String name, final Class<?> type, final String settings) {
+        return "controllers." + name + " { class-name = \"" + type.getName() + "\", path = \"/at/" + name
+            + "\", settings { " + settings + " } }\n";
     }
 
     @Test
@@ -177,12 +195,12 @@ class HttpServerProcessControllerLifecycleTest {
         assertThat(RecordingController.closed).as("a second stop closes nothing again").isEqualTo(1);
     }
 
-    /** The routes of a block are taken in the alphabetical order of their names, so "a" is built before "b". */
+    /** The controllers are built in the alphabetical order of their names, so "a" is built before "b". */
     @Test
     void aControllerThatFailsForAnUnknownCauseEndsTheStartWithThatCauseAndTheControllersBuiltBeforeAreClosed()
             throws IOException {
-        final HttpServerProcess process = processWith(controller("a", RecordingController.class, "")
-            + controller("b", FailingController.class, ""));
+        final HttpServerProcess process = processWith(controller("b", FailingController.class, "")
+            + controller("a", RecordingController.class, ""));
 
         assertThatThrownBy(process::start)
             .isExactlyInstanceOf(IllegalStateException.class).hasMessage("test-induced unknown cause");
@@ -192,23 +210,28 @@ class HttpServerProcessControllerLifecycleTest {
     }
 
     @Test
-    void aControllerWhoseClassCannotBeUsedEndsTheStartNamingItsRoute() throws IOException {
-        assertStartEndsWith(processWith("gone { \"$controller\" { class-name = org.example.Missing } }"),
-            "controller '/gone/': setting 'class-name' names 'org.example.Missing', which is not found");
-        assertStartEndsWith(processWith(controller("text", String.class, "")),
-            "controller '/text/': setting 'class-name' names 'java.lang.String', which does not implement " + IController.class.getName());
-        assertStartEndsWith(processWith("nameless { \"$controller\" { settings {} } }"),
-            "controller '/nameless/': setting 'class-name' is missing");
-        assertStartEndsWith(processWith("odd { \"$controller\" { class-name = java.lang.String, settings = 5 } }"),
-            "controller '/odd/': setting 'settings' must be a block, but was 5");
+    void aControllerWhoseClassCannotBeUsedEndsTheConstructionNamingTheController() {
+        assertConstructionEndsWith("controllers.gone { class-name = org.example.Missing, path = /gone, settings {} }",
+            "controller 'gone': setting 'class-name' names 'org.example.Missing', which is not found");
+        assertConstructionEndsWith(controller("text", String.class, ""),
+            "controller 'text': setting 'class-name' names 'java.lang.String', which does not implement " + IController.class.getName());
     }
 
     @Test
-    void aFaultOfTheSettingsAControllerReadsEndsTheStartNamingItsRoute() throws IOException {
-        assertStartEndsWith(processWith(controller("built", SettingsReadingController.class, "")),
-            "controller '/built/': setting 'limit' is missing");
-        assertStartEndsWith(processWith(controller("registered", SettingsReadingController.class, "limit = 1")),
-            "controller '/registered/': setting 'folder' is missing");
+    void aControllerThatEndsTheStartForAKnownCauseIsNamed() throws IOException {
+        assertStartEndsWith(processWith(controller("reading", SettingsReadingController.class, "")),
+            "controller 'reading': setting 'limit' is missing");
+        assertStartEndsWith(processWith(controller("routeless", RoutelessController.class, "")),
+            "controller 'routeless': test-induced known cause");
+    }
+
+    @Test
+    void aControllerWhoseResourceIsNotBoundEndsTheStartNamingTheInterface() {
+        final HttpServerProcess process = new HttpServerProcess("http-test", Map.of("service-manager", serviceManager()),
+            HttpSettings.with(controller("analytics", AnalyticsController.class, "analytics-manifest-cache-ttl-seconds = 30")));
+
+        assertStartEndsWith(process, "controller 'analytics': needs " + IAnalyticsDataReader.class.getName()
+            + ", which setting 'resource-bindings' does not bind to a resource");
     }
 
     @Test
@@ -216,28 +239,19 @@ class HttpServerProcessControllerLifecycleTest {
         final HttpServerProcess process = processWith(controller("bare", ControllerWithoutConstructor.class, ""));
 
         assertThatThrownBy(process::start).isExactlyInstanceOf(IllegalStateException.class)
+            .hasMessage("Cannot construct the controller class " + ControllerWithoutConstructor.class.getName())
             .hasCauseInstanceOf(NoSuchMethodException.class);
     }
 
     @Test
-    void aStaticRouteWhoseDirectoryIsMissingEndsTheStartNamingTheRoute() throws IOException {
-        final HttpServerProcess process = processWith("app { \"$static\" = \"web/missing\" }");
+    void staticFilesWhoseDirectoryIsMissingEndTheStartNamingTheirPath() throws IOException {
+        final HttpServerProcess process = processWith("static-files { \"/app\" = \"web/missing\" }");
 
         assertThatThrownBy(process::start)
             .isExactlyInstanceOf(ProcessStartException.class)
-            .hasMessageStartingWith("route '/app': ")
+            .hasMessageStartingWith("static files '/app': ")
             .hasMessageContaining("web/missing")
             .message().doesNotContain("\n");
-    }
-
-    @Test
-    void aRouteThatCannotBeReadEndsTheConstructionNamingTheRoute() {
-        assertThatThrownBy(() -> processWith("x { \"$controller\" = 5 }"))
-            .isExactlyInstanceOf(ProcessStartException.class)
-            .hasMessage("route '/x/': setting '\"$controller\"' must be a block, but was 5");
-        assertThatThrownBy(() -> processWith("x { \"$static\" = [a] }"))
-            .isExactlyInstanceOf(ProcessStartException.class)
-            .hasMessage("route '/x/': setting '\"$static\"' must be a string, but was a list");
     }
 
     /** A process that offers a service manager with an analytics store, in place of the pipeline. */
@@ -271,33 +285,50 @@ class HttpServerProcessControllerLifecycleTest {
 
     /** The whole line of the log, as the node writes it: process, controller, card and setting, each named once. */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'http': controller '/analyzer/': card of metric 'births': "
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'http': controller 'analytics': card of metric 'births': "
         + "unknown setting 'colour'\\. Known settings: cards, full-width, group")
     void aFaultyCardEndsTheStartOfTheNodeWithOneLine() {
+        assertNodeDoesNotStartWith("""
+            controllers.analytics {
+              class-name = "%s"
+              path = /analyzer
+              settings {
+                analytics-manifest-cache-ttl-seconds = 30
+                plugins = [{ class-name = X, metric-id = births, settings {}, card { group = A, full-width = true, colour = red } }]
+              }
+            }
+            """.formatted(AnalyticsController.class.getName()));
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'http': controller 'gone': setting 'class-name' names "
+        + "'org\\.example\\.Missing', which is not found")
+    void aControllerWhoseClassIsNotFoundEndsTheStartOfTheNodeWithOneLine() {
+        assertNodeDoesNotStartWith("controllers.gone { class-name = org.example.Missing, path = /gone, settings {} }");
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'http': controller 'x': setting 'path' is missing")
+    void aControllerWithoutAPathEndsTheStartOfTheNodeWithOneLine() {
+        assertNodeDoesNotStartWith("controllers.x { class-name = org.example.Missing, settings {} }");
+    }
+
+    private static void assertNodeDoesNotStartWith(final String httpSettings) {
         final Config node = ConfigFactory.parseString("""
             startup-sequence = [pipeline, http]
             processes {
               pipeline { class-name = "%s", settings {} }
-              http {
-                class-name = "%s"
-                require { serviceManager = pipeline }
-                settings {
-                  network { host = "127.0.0.1", port = 0 }
-                  resourceBindings { "%s" = store }
-                  routes.analyzer."$controller" {
-                    class-name = "%s"
-                    settings {
-                      analyticsManifestCacheTtlSeconds = 30
-                      plugins = [{ class-name = X, metric-id = births, settings {}, card { group = A, full-width = true, colour = red } }]
-                    }
-                  }
-                }
-              }
+              http { class-name = "%s", require { service-manager = pipeline } }
             }
-            """.formatted(ServiceManagerStub.class.getName(), HttpServerProcess.class.getName(),
-                IAnalyticsDataReader.class.getName(), AnalyticsController.class.getName()));
+            """.formatted(ServiceManagerStub.class.getName(), HttpServerProcess.class.getName()))
+            .withValue("processes.http.settings", HttpSettings.with("resource-bindings { \""
+                + IAnalyticsDataReader.class.getName() + "\" = store }\n" + httpSettings).root());
 
         assertThatThrownBy(() -> new Node(node)).isInstanceOf(NodeStartException.class);
+    }
+
+    private static void assertConstructionEndsWith(final String settings, final String message) {
+        assertThatThrownBy(() -> processWith(settings)).isExactlyInstanceOf(ProcessStartException.class).hasMessage(message);
     }
 
     private static void assertStartEndsWith(final HttpServerProcess process, final String message) {

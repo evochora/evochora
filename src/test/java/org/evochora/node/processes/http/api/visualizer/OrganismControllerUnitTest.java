@@ -22,6 +22,7 @@ import org.evochora.datapipeline.api.resources.database.dto.ParentRows;
 import org.evochora.node.processes.http.api.visualizer.descent.AncestryIndexes;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
@@ -32,15 +33,13 @@ import org.evochora.datapipeline.api.resources.database.dto.OrganismRuntimeView;
 import org.evochora.datapipeline.api.resources.database.dto.OrganismStaticInfo;
 import org.evochora.datapipeline.api.resources.database.dto.OrganismTickDetails;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * Unit tests for {@link OrganismController}.
@@ -57,29 +56,12 @@ class OrganismControllerUnitTest {
     class ControllerConstruction {
 
         @Test
-        @DisplayName("Should create controller with HTTP cache configuration")
-        void createControllerWithHttpCacheConfig() {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
+        @DisplayName("Should create controller with complete settings")
+        void createControllerWithCompleteSettings() {
             IDatabaseReaderProvider mockDatabase = mock(IDatabaseReaderProvider.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, mockDatabase);
+            ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, mockDatabase));
 
-            Config config = ConfigFactory.parseString("http-cache {}");
-
-            OrganismController controller = new OrganismController(serviceRegistry, config);
-
-            assertThat(controller).isNotNull();
-        }
-
-        @Test
-        @DisplayName("Should create controller with default configuration")
-        void createControllerWithDefaultConfiguration() {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
-            IDatabaseReaderProvider mockDatabase = mock(IDatabaseReaderProvider.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, mockDatabase);
-
-            Config config = ConfigFactory.empty();
-
-            OrganismController controller = new OrganismController(serviceRegistry, config);
+            OrganismController controller = new OrganismController(dependencies, VisualizerSettings.ORGANISMS);
 
             assertThat(controller).isNotNull();
         }
@@ -92,10 +74,9 @@ class OrganismControllerUnitTest {
         @Test
         @DisplayName("Should include instructions in JSON response")
         void shouldIncludeInstructionsInJsonResponse() throws Exception {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
             IDatabaseReaderProvider mockDatabase = mock(IDatabaseReaderProvider.class);
             IDatabaseReader mockReader = mock(IDatabaseReader.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, mockDatabase);
+            ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, mockDatabase));
 
             // Create mock instruction data
             InstructionArgumentView regArg = InstructionArgumentView.register(0,
@@ -120,8 +101,7 @@ class OrganismControllerUnitTest {
             when(mockDatabase.createReader(any())).thenReturn(mockReader);
             when(mockReader.readOrganismDetails(anyLong(), anyInt())).thenReturn(details);
 
-            Config config = ConfigFactory.empty();
-            OrganismController controller = new OrganismController(serviceRegistry, config);
+            OrganismController controller = new OrganismController(dependencies, VisualizerSettings.ORGANISMS);
 
             // Use reflection to access private method or test via HTTP mock
             // For now, we verify the controller can be created and reader returns instructions
@@ -146,10 +126,9 @@ class OrganismControllerUnitTest {
             final CountDownLatch entered = new CountDownLatch(1);
             final CountDownLatch release = new CountDownLatch(1);
             final AtomicBoolean interrupted = new AtomicBoolean();
-            final ServiceRegistry serviceRegistry = new ServiceRegistry();
             final IDatabaseReaderProvider provider = mock(IDatabaseReaderProvider.class);
             final IDatabaseReader reader = mock(IDatabaseReader.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, provider);
+            final ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, provider));
             when(provider.createReader(any())).thenReturn(reader);
             when(reader.hasMetadata()).thenReturn(true);
             when(reader.getMetadata()).thenReturn(SimulationMetadata.getDefaultInstance());
@@ -162,7 +141,7 @@ class OrganismControllerUnitTest {
                 return new ParentRows(new int[]{1}, new int[]{0});
             });
 
-            final OrganismController controller = new OrganismController(serviceRegistry, ConfigFactory.empty());
+            final OrganismController controller = new OrganismController(dependencies, VisualizerSettings.ORGANISMS);
             final Field field = OrganismController.class.getDeclaredField("ancestryIndexes");
             field.setAccessible(true);
             final AncestryIndexes indexes = (AncestryIndexes) field.get(controller);

@@ -31,7 +31,7 @@ class ProcessDefinitionSettingsTest {
               http {
                 class-name = "a.Http"
                 settings { host = "localhost" }
-                require { serviceManager = pipeline, "a.name" = broker, gone = null }
+                require { service-manager = pipeline, "a.name" = broker, gone = null }
               }
               broker { class-name = "a.Broker", settings { port = 1 } }
               gone = null
@@ -46,8 +46,8 @@ class ProcessDefinitionSettingsTest {
         ProcessDefinition.Settings http = processes.get("http");
         assertThat(http.settings.getString("host")).isEqualTo("localhost");
         assertThat(http.requires.keySet()).as("a name set to null is not required")
-            .containsExactly("a.name", "serviceManager");
-        assertThat(http.requires).isEqualTo(Map.of("a.name", "broker", "serviceManager", "pipeline"));
+            .containsExactly("a.name", "service-manager");
+        assertThat(http.requires).isEqualTo(Map.of("a.name", "broker", "service-manager", "pipeline"));
     }
 
     @Test

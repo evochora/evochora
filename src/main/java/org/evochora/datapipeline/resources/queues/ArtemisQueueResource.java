@@ -227,12 +227,12 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     /**
      * Creates a new Artemis-backed queue resource.
      *
-     * @param name   the resource's name
-     * @param config the resource's settings, as {@link Settings} reads them
+     * @param name     the resource's name
+     * @param settings the resource's settings, as {@link Settings} reads them
      * @throws InvalidConfigurationException if a setting is missing or out of its range
      */
-    public ArtemisQueueResource(String name, Config config) {
-        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
+    public ArtemisQueueResource(String name, Config settings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
     private ArtemisQueueResource(String name, Settings settings) {

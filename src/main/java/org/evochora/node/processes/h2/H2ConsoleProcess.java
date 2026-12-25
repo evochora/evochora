@@ -9,6 +9,7 @@ import java.util.Map;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.h2.tools.Server;
 import org.slf4j.Logger;
@@ -63,10 +64,83 @@ import com.typesafe.config.Config;
  * </ul>
  */
 public class H2ConsoleProcess extends AbstractProcess {
+
+    /**
+     * The settings of an {@link H2ConsoleProcess}, read from its {@code settings} block. Every setting
+     * is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * The block {@code database} holds the values of the database the console is meant for, each a
+     * single setting.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String NETWORK = KEYS.add("network");
+        private static final String ALLOW_OTHERS = KEYS.add("allow-others");
+        private static final String USE_SSL = KEYS.add("use-ssl");
+        private static final String TRACE = KEYS.add("trace");
+        private static final String DATABASE = KEYS.add("database");
+
+        private static final ConfigReader.Keys NETWORK_KEYS = new ConfigReader.Keys();
+        private static final String PORT = NETWORK_KEYS.add("port");
+
+        private static final ConfigReader.Keys DATABASE_KEYS = new ConfigReader.Keys();
+        private static final String JDBC_URL = DATABASE_KEYS.add("jdbc-url");
+        private static final String USERNAME = DATABASE_KEYS.add("username");
+        private static final String PASSWORD = DATABASE_KEYS.add("password");
+        private static final String REACHABLE_FROM_NETWORK = DATABASE_KEYS.add("reachable-from-network");
+
+        /** The port the console listens on. */
+        final int port;
+
+        /** Whether the console lets other computers connect. */
+        final boolean allowOthers;
+
+        /** Whether the console is served over {@code https}. */
+        final boolean useSsl;
+
+        /** Whether H2 writes its trace output for the console. */
+        final boolean trace;
+
+        /** The JDBC URL of the database the console is meant for. */
+        final String jdbcUrl;
+
+        /** The user that logs in to the database. */
+        final String username;
+
+        /** The password of that user; may be empty. */
+        final String password;
+
+        /** Whether the database may be reached from other computers. */
+        final boolean reachableFromNetwork;
+
+        /**
+         * Reads the settings of the console.
+         *
+         * @param reader the reader of the {@code settings} block of the process
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or, in a
+         *                                       nested block, unknown; the message names the setting
+         */
+        Settings(final ConfigReader reader) {
+            final ConfigReader network = reader.block(NETWORK, NETWORK_KEYS);
+            final ConfigReader database = reader.block(DATABASE, DATABASE_KEYS);
+            port = network.requiredInt(PORT);
+            allowOthers = reader.requiredBoolean(ALLOW_OTHERS);
+            useSsl = reader.requiredBoolean(USE_SSL);
+            trace = reader.requiredBoolean(TRACE);
+            jdbcUrl = database.requiredString(JDBC_URL);
+            username = database.requiredString(USERNAME);
+            password = database.requiredString(PASSWORD);
+            reachableFromNetwork = database.requiredBoolean(REACHABLE_FROM_NETWORK);
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(H2ConsoleProcess.class);
 
     /** The settings of this process, read when it is built. */
-    private final H2ConsoleSettings consoleSettings;
+    private final Settings consoleSettings;
     private Server webServer;
 
     /**
@@ -74,13 +148,13 @@ public class H2ConsoleProcess extends AbstractProcess {
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
-     * @param settings The configuration for this process, as {@link H2ConsoleSettings} reads it.
+     * @param settings The configuration for this process, as {@link Settings} reads it.
      * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type;
      *                                       the message names the setting
      */
     public H2ConsoleProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
         super(processName, dependencies, settings);
-        this.consoleSettings = H2ConsoleSettings.fromConfig(settings);
+        this.consoleSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
     }
 
     /**
@@ -99,7 +173,7 @@ public class H2ConsoleProcess extends AbstractProcess {
             return;
         }
 
-        final int port = consoleSettings.port();
+        final int port = consoleSettings.port;
 
         // Build H2 server arguments
         final List<String> args = new ArrayList<>();
@@ -108,21 +182,21 @@ public class H2ConsoleProcess extends AbstractProcess {
         args.add(String.valueOf(port));
 
         // Allow remote connections (security consideration!)
-        final boolean allowOthers = consoleSettings.allowOthers();
+        final boolean allowOthers = consoleSettings.allowOthers;
         if (allowOthers) {
             args.add("-webAllowOthers");
             LOGGER.warn("H2 console allows remote connections - this is a security risk!");
         }
-        H2ServerNetwork.apply("H2 web console", consoleSettings.reachableFromNetwork(), allowOthers);
+        H2ServerNetwork.apply("H2 web console", consoleSettings.reachableFromNetwork, allowOthers);
 
         // Enable SSL if configured
-        final boolean useSsl = consoleSettings.useSsl();
+        final boolean useSsl = consoleSettings.useSsl;
         if (useSsl) {
             args.add("-webSSL");
         }
 
         // Enable trace output
-        if (consoleSettings.trace()) {
+        if (consoleSettings.trace) {
             args.add("-trace");
         }
 
@@ -132,11 +206,11 @@ public class H2ConsoleProcess extends AbstractProcess {
 
             final String consoleAddress = addressOf(webServer.getPort(), useSsl, allowOthers);
 
-            final String username = consoleSettings.username();
-            final String password = consoleSettings.password();
+            final String username = consoleSettings.username;
+            final String password = consoleSettings.password;
             // The console connects to the database the node has open, so the settings the URL
             // carries after the path are not needed to log in
-            final String jdbcUrl = consoleSettings.jdbcUrl();
+            final String jdbcUrl = consoleSettings.jdbcUrl;
             final int settings = jdbcUrl.indexOf(';');
             LOGGER.info("H2 web console: {} - JDBC URL: {}, user: {}, password: {}",
                 consoleAddress,

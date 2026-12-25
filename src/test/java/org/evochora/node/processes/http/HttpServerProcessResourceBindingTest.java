@@ -14,8 +14,6 @@ import org.evochora.node.spi.ProcessStartException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import com.typesafe.config.ConfigFactory;
-
 /**
  * Tests that a resource binding of {@link HttpServerProcess} that cannot be made ends the start of
  * the node, with a message that names the process, the resource, the interface and the reason: a
@@ -30,9 +28,9 @@ class HttpServerProcessResourceBindingTest {
         when(serviceManager.getResource(eq("index-database"), any()))
             .thenThrow(new IllegalArgumentException("Resource 'index-database' is not built in this node"));
 
-        assertThatThrownBy(() -> new HttpServerProcess("http", Map.of("serviceManager", serviceManager),
-                ConfigFactory.parseString("resourceBindings { \"" + IDatabaseReaderProvider.class.getName()
-                    + "\" = \"index-database\" }\nroutes {}")))
+        assertThatThrownBy(() -> new HttpServerProcess("http", Map.of("service-manager", serviceManager),
+                HttpSettings.with("resource-bindings { \"" + IDatabaseReaderProvider.class.getName()
+                    + "\" = \"index-database\" }")))
             .isInstanceOf(ProcessStartException.class)
             .hasMessage("resource 'index-database' cannot be bound to "
                 + IDatabaseReaderProvider.class.getName() + ": Resource 'index-database' is not built in this node");
@@ -40,8 +38,8 @@ class HttpServerProcessResourceBindingTest {
 
     @Test
     void anInterfaceThatIsNotFoundEndsTheStart() {
-        assertThatThrownBy(() -> new HttpServerProcess("http", Map.of("serviceManager", mock(ServiceManager.class)),
-                ConfigFactory.parseString("resourceBindings { \"org.example.NoInterface\" = \"index-database\" }\nroutes {}")))
+        assertThatThrownBy(() -> new HttpServerProcess("http", Map.of("service-manager", mock(ServiceManager.class)),
+                HttpSettings.with("resource-bindings { \"org.example.NoInterface\" = \"index-database\" }")))
             .isInstanceOf(ProcessStartException.class)
             .hasMessage("resource 'index-database' cannot be bound to org.example.NoInterface: "
                 + "the interface is not found");

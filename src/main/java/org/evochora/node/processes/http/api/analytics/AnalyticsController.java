@@ -22,8 +22,9 @@ import org.evochora.datapipeline.api.resources.analytics.AnalyticsParquet;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataReader;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.utils.RunIds;
+import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.node.spi.IController;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +57,40 @@ import io.javalin.openapi.OpenApiResponse;
  * <strong>Thread Safety:</strong> This controller is thread-safe and can handle concurrent requests.
  */
 public class AnalyticsController implements IController {
+
+    /**
+     * The settings of an {@link AnalyticsController}, read from its {@code settings} block.
+     * <p>
+     * {@code plugins} is the list of the analytics plugins, which belongs to the plugins: it is held as it
+     * stands and read by {@link CardPlacements}. Without it, the cards have no place of their own.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String MANIFEST_CACHE_TTL_SECONDS = KEYS.add("analytics-manifest-cache-ttl-seconds");
+        private static final String PLUGINS = KEYS.add("plugins");
+
+        /** The seconds the manifest of a run is served from the cache. */
+        final int manifestCacheTtlSeconds;
+
+        /** The entries of the analytics plugins as they stand, or an empty value without the list. */
+        final Optional<List<Config>> plugins;
+
+        /**
+         * Reads the settings of the controller.
+         *
+         * @param reader the reader of the {@code settings} block of the controller
+         * @throws InvalidConfigurationException if {@code analytics-manifest-cache-ttl-seconds} is missing
+         *                                       or no integer, or {@code plugins} is no list of blocks; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            manifestCacheTtlSeconds = reader.requiredInt(MANIFEST_CACHE_TTL_SECONDS);
+            plugins = reader.optionalFreeBlockList(PLUGINS);
+        }
+    }
 
     private static final Logger log = LoggerFactory.getLogger(AnalyticsController.class);
 
@@ -100,25 +135,19 @@ public class AnalyticsController implements IController {
     /**
      * Constructs a new AnalyticsController.
      *
-     * @param registry Service registry holding the {@link IAnalyticsDataReader} to answer from
-     * @param settings Controller-specific configuration; {@code analyticsManifestCacheTtlSeconds},
-     *                required, is how long a manifest is served from the cache; {@code plugins},
-     *                when present, is the plugin list of the analytics indexer, which says where
-     *                each card stands
-     * @throws InvalidConfigurationException if an entry of {@code plugins} or its block {@code card}
-     *                                       lacks a key it requires or holds one it does not know, or
-     *                                       two entries share a metric id
-     * @throws IllegalArgumentException if {@code analyticsManifestCacheTtlSeconds} is missing
+     * @param dependencies What the HTTP server hands its controllers; it holds the
+     *                     {@link IAnalyticsDataReader} to answer from
+     * @param settings The settings of this controller, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, if an
+     *                                       entry of {@code plugins} or its block {@code card} lacks a
+     *                                       key it requires or holds one it does not know, or if two
+     *                                       entries share a metric id; the message names the setting
      */
-    public AnalyticsController(ServiceRegistry registry, Config settings) {
-        this.reader = registry.get(IAnalyticsDataReader.class);
-        if (!settings.hasPath("analyticsManifestCacheTtlSeconds")) {
-            throw new IllegalArgumentException("'analyticsManifestCacheTtlSeconds' is required");
-        }
-        this.cacheTtlMs = settings.getInt("analyticsManifestCacheTtlSeconds") * 1000L;
-        this.placements = settings.hasPath("plugins")
-            ? new CardPlacements(settings.getConfigList("plugins"))
-            : CardPlacements.none();
+    public AnalyticsController(ControllerDependencies dependencies, Config settings) {
+        Settings controllerSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
+        this.reader = dependencies.get(IAnalyticsDataReader.class);
+        this.cacheTtlMs = controllerSettings.manifestCacheTtlSeconds * 1000L;
+        this.placements = controllerSettings.plugins.map(CardPlacements::new).orElseGet(CardPlacements::none);
     }
 
     @Override

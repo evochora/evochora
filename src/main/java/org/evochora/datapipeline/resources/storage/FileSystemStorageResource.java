@@ -100,13 +100,13 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * nor required to exist: a storage that is only read leaves the filesystem as it found it,
      * and the directory is set up when the storage is opened for writing.
      *
-     * @param name   resource name from the configuration
-     * @param config resource configuration, as {@link Settings} reads it
+     * @param name     resource name from the configuration
+     * @param settings resource configuration, as {@link Settings} reads it
      * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException    if the compression codec cannot run in this environment
      */
-    public FileSystemStorageResource(String name, Config config) {
-        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
+    public FileSystemStorageResource(String name, Config settings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
     private FileSystemStorageResource(String name, Settings settings) {

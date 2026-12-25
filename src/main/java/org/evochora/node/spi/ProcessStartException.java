@@ -14,7 +14,8 @@ package org.evochora.node.spi;
  * <p>
  * A process whose settings {@link org.evochora.util.ConfigReader} rejects need not throw it itself:
  * {@link ProcessDefinition} creates it from the {@link org.evochora.util.InvalidConfigurationException}
- * of the constructor. Any other exception of a process is a cause the node does not know and is
+ * of the constructor. The controllers of the HTTP server throw it in the same way, with a message that
+ * does not name the controller; see {@link IController}. Any other exception of a process is a cause the node does not know and is
  * reported with its stack trace.
  */
 public class ProcessStartException extends RuntimeException {
@@ -28,7 +29,7 @@ public class ProcessStartException extends RuntimeException {
      * Creates the end of the node's start for a known cause in the process itself.
      *
      * @param message what is wrong, as one line that does not name the process
-     * @param cause the exception that reported the cause
+     * @param cause the exception that reported the cause, or {@code null} if no exception did
      */
     public ProcessStartException(String message, Throwable cause) {
         this(message, cause, false);

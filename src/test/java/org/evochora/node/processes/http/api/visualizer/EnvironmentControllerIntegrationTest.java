@@ -48,7 +48,7 @@ import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogTimeline;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -198,21 +198,20 @@ class EnvironmentControllerIntegrationTest {
         assertThat(indexer.getMetrics().get("ticks_processed").longValue()).isEqualTo(1);
         assertThat(indexer.getMetrics().get("batches_processed").longValue()).isEqualTo(1);
 
-        // Register database provider in controller registry
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        // The controller reads from the test database
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
 
         // Create and register EnvironmentController with HTTP cache enabled for testing
         Config controllerConfig = ConfigFactory.parseString("""
             http-cache {
               environment {
                 enabled = true
-                maxAge = 31536000
-                useETag = true
+                max-age = 31536000
+                use-etag = true
               }
             }
-            """);
-        EnvironmentController controller = new EnvironmentController(registry, controllerConfig);
+            """).withFallback(VisualizerSettings.ENVIRONMENT);
+        EnvironmentController controller = new EnvironmentController(dependencies, controllerConfig);
         // Now: Start HTTP server with EnvironmentController
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
         int port = app.port();
@@ -287,20 +286,19 @@ class EnvironmentControllerIntegrationTest {
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 1);
         
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
         
         // Configure HTTP cache for testing (enabled with ETag)
         Config controllerConfig = ConfigFactory.parseString("""
             http-cache {
               environment {
                 enabled = true
-                maxAge = 31536000
-                useETag = true
+                max-age = 31536000
+                use-etag = true
               }
             }
-            """);
-        EnvironmentController controller = new EnvironmentController(registry, controllerConfig);
+            """).withFallback(VisualizerSettings.ENVIRONMENT);
+        EnvironmentController controller = new EnvironmentController(dependencies, controllerConfig);
         // Setup HTTP server
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
         int port = app.port();
@@ -349,9 +347,8 @@ class EnvironmentControllerIntegrationTest {
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 1);
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
-        app = startApp(routes -> new EnvironmentController(registry, ConfigFactory.empty()).registerRoutes(routes, "/visualizer/api/environment"));
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
+        app = startApp(routes -> new EnvironmentController(dependencies, VisualizerSettings.ENVIRONMENT).registerRoutes(routes, "/visualizer/api/environment"));
 
         // When: minimap without a value and with 900
         EnvironmentHttpResponse byDefault = requestMinimap(app.port(), runId, "minimap");
@@ -551,11 +548,10 @@ class EnvironmentControllerIntegrationTest {
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 1);
         
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
         
-        Config controllerConfig = ConfigFactory.empty();
-        EnvironmentController controller = new EnvironmentController(registry, controllerConfig);
+        Config controllerConfig = VisualizerSettings.ENVIRONMENT;
+        EnvironmentController controller = new EnvironmentController(dependencies, controllerConfig);
         // Setup HTTP server
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
         int port = app.port();
@@ -616,11 +612,10 @@ class EnvironmentControllerIntegrationTest {
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 1);
         
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
         
-        Config controllerConfig = ConfigFactory.empty();
-        EnvironmentController controller = new EnvironmentController(registry, controllerConfig);
+        Config controllerConfig = VisualizerSettings.ENVIRONMENT;
+        EnvironmentController controller = new EnvironmentController(dependencies, controllerConfig);
         // Setup HTTP server
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
         int port = app.port();
@@ -680,11 +675,10 @@ class EnvironmentControllerIntegrationTest {
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 10);
         
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
         
-        Config controllerConfig = ConfigFactory.empty();
-        EnvironmentController controller = new EnvironmentController(registry, controllerConfig);
+        Config controllerConfig = VisualizerSettings.ENVIRONMENT;
+        EnvironmentController controller = new EnvironmentController(dependencies, controllerConfig);
         // Setup HTTP server
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
         int port = app.port();
@@ -914,11 +908,10 @@ class EnvironmentControllerIntegrationTest {
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 3);
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
 
-        Config controllerConfig = ConfigFactory.empty();
-        EnvironmentController controller = new EnvironmentController(registry, controllerConfig);
+        Config controllerConfig = VisualizerSettings.ENVIRONMENT;
+        EnvironmentController controller = new EnvironmentController(dependencies, controllerConfig);
         // Setup HTTP server
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
         int port = app.port();
@@ -949,11 +942,10 @@ class EnvironmentControllerIntegrationTest {
 
         indexMetadata(runId, metadata);
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
 
-        Config controllerConfig = ConfigFactory.empty();
-        EnvironmentController controller = new EnvironmentController(registry, controllerConfig);
+        Config controllerConfig = VisualizerSettings.ENVIRONMENT;
+        EnvironmentController controller = new EnvironmentController(dependencies, controllerConfig);
         // Setup HTTP server
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
         int port = app.port();
@@ -1105,10 +1097,9 @@ class EnvironmentControllerIntegrationTest {
     /** Starts an HTTP server carrying the environment controller and returns its port. */
     private int startControllerServer() {
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
 
-        EnvironmentController controller = new EnvironmentController(registry, ConfigFactory.empty());
+        EnvironmentController controller = new EnvironmentController(dependencies, VisualizerSettings.ENVIRONMENT);
         app = startApp(routes -> controller.registerRoutes(routes, "/visualizer/api/environment"));
 
         return app.port();

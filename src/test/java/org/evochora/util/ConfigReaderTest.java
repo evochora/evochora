@@ -422,6 +422,28 @@ class ConfigReaderTest {
     }
 
     @Test
+    void anOptionalListOfBlocksIsReturnedAsItStandsWhenPresentAndEmptyWhenMissing() {
+        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Entry", ConfigFactory.parseString(
+            "blocks = [{ size = 1 }, { size = 2, other = x }], none = [], mixed = [{ size = 1 }, 7], number = 3, unset = null"));
+
+        assertThat(lists.optionalFreeBlockList("blocks")).hasValueSatisfying(blocks ->
+            assertThat(blocks).extracting(block -> block.getInt("size")).containsExactly(1, 2));
+        assertThat(lists.optionalFreeBlockList("none")).hasValue(List.of());
+        assertThat(lists.optionalFreeBlockList("absent")).isEmpty();
+        assertThat(lists.optionalFreeBlockList("unset")).isEmpty();
+        assertFault(() -> lists.optionalFreeBlockList("mixed"),
+            "Entry: setting 'mixed' must be a list of blocks, but was a list with 7");
+        assertFault(() -> lists.optionalFreeBlockList("number"),
+            "Entry: setting 'number' must be a list of blocks, but was 3");
+    }
+
+    @Test
+    void aBlockThatKnowsNoKeyRejectsEveryKeyAndSaysSo() {
+        assertFault(() -> ConfigReader.named("Entry", ConfigFactory.parseString("size = 1"), new ConfigReader.Keys()),
+            "Entry: unknown setting 'size'. Known settings: none");
+    }
+
+    @Test
     void anOptionalValueOfAnyTypeIsReturnedAsItStandsWhenPresentAndEmptyWhenMissingOrNull() {
         ConfigReader values = ConfigReader.namedWithoutKeyCheck("Switch", ConfigFactory.parseString(
             "text = fast, number = 3, list = [a, b], block { nested = 7 }, unset = null"));

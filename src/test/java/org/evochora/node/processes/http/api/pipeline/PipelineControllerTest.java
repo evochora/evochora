@@ -1,6 +1,5 @@
 package org.evochora.node.processes.http.api.pipeline;
 
-import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import io.javalin.http.Context;
 import org.evochora.datapipeline.ServiceManager;
@@ -9,7 +8,8 @@ import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.node.processes.http.api.pipeline.dto.PipelineStatusDto;
 import org.evochora.node.processes.http.api.pipeline.dto.ServiceStatusDto;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -34,9 +35,6 @@ class PipelineControllerTest {
 
     @Mock
     private ServiceManager serviceManager;
-
-    @Mock
-    private ServiceRegistry serviceRegistry;
 
     @Mock
     private Context ctx;
@@ -51,15 +49,23 @@ class PipelineControllerTest {
 
     @BeforeEach
     void setUp() {
-        // Configure the mocks BEFORE creating the controller
-        when(serviceRegistry.get(ServiceManager.class)).thenReturn(serviceManager);
-        
         // Configure Context mock for fluent interface
         lenient().when(ctx.status(any())).thenReturn(ctx);
         lenient().when(ctx.json(any())).thenReturn(ctx);
         
-        final Config emptyConfig = ConfigFactory.empty();
-        controller = new PipelineController(serviceRegistry, emptyConfig);
+        controller = new PipelineController(dependencies(), ConfigFactory.empty());
+    }
+
+    private ControllerDependencies dependencies() {
+        return new ControllerDependencies(Map.of(ServiceManager.class, serviceManager));
+    }
+
+    @Test
+    @DisplayName("A controller without settings should reject every key")
+    void rejectsEveryKey() {
+        assertThatThrownBy(() -> new PipelineController(dependencies(), ConfigFactory.parseString("colour = red")))
+            .isExactlyInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("unknown setting 'colour'. Known settings: none");
     }
 
     @Nested

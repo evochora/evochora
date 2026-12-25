@@ -30,6 +30,9 @@ import org.evochora.node.processes.http.api.visualizer.dto.DescentDto;
 import org.evochora.node.processes.http.api.visualizer.dto.OrganismDetailsResponseDto;
 import org.evochora.node.processes.http.api.visualizer.dto.OrganismMutationsResponseDto;
 import org.evochora.node.processes.http.api.visualizer.dto.OrganismsResponseDto;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,7 +52,7 @@ import java.util.List;
  *       listed organisms from a root on request</li>
  *   <li>Per-organism detailed state for sidebar view</li>
  *   <li>Run ID resolution (query parameter → latest run)</li>
- *   <li>Optional HTTP caching with ETags (disabled by default)</li>
+ *   <li>HTTP caching with ETags, as the settings of each endpoint say</li>
  *   <li>Comprehensive error handling (400/404/429/500)</li>
  * </ul>
  * <p>
@@ -57,11 +60,69 @@ import java.util.List;
  */
 public class OrganismController extends VisualizerBaseController {
 
+    /**
+     * The settings of an {@link OrganismController}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String HTTP_CACHE = KEYS.add("http-cache");
+        private static final String DESCENT = KEYS.add("descent");
+
+        private static final ConfigReader.Keys DESCENT_KEYS = new ConfigReader.Keys();
+        private static final String ATTRIBUTION_ARRAYS = DESCENT_KEYS.add("attribution-arrays");
+        private static final String KEEP_IDLE_MINUTES = DESCENT_KEYS.add("keep-idle-minutes");
+
+        private static final ConfigReader.Keys HTTP_CACHE_KEYS = new ConfigReader.Keys();
+        private static final String ORGANISMS = HTTP_CACHE_KEYS.add("organisms");
+        private static final String ORGANISM_DETAILS = HTTP_CACHE_KEYS.add("organism-details");
+        private static final String ORGANISM_MUTATIONS = HTTP_CACHE_KEYS.add("organism-mutations");
+        private static final String TICKS = HTTP_CACHE_KEYS.add("ticks");
+
+        /** How the organisms of a tick are cached. */
+        final CacheConfig organismsCache;
+
+        /** How the details of an organism are cached. */
+        final CacheConfig organismDetailsCache;
+
+        /** How the mutations of a lineage are cached. */
+        final CacheConfig organismMutationsCache;
+
+        /** How the first and last tick with organisms are cached. */
+        final CacheConfig ticksCache;
+
+        /** How many roots of a run keep their organism-to-line array. */
+        final int attributionArrays;
+
+        /** After how many minutes without a request the ancestry of a run may be dropped. */
+        final int keepIdleMinutes;
+
+        /**
+         * Reads the settings of the controller.
+         *
+         * @param reader the reader of the {@code settings} block of the controller
+         * @throws InvalidConfigurationException if a setting is missing, negative, of the wrong type or, in a
+         *                                       nested block, unknown; the message names the setting
+         */
+        Settings(final ConfigReader reader) {
+            final ConfigReader httpCache = reader.block(HTTP_CACHE, HTTP_CACHE_KEYS);
+            organismsCache = CacheConfig.read(httpCache, ORGANISMS);
+            organismDetailsCache = CacheConfig.read(httpCache, ORGANISM_DETAILS);
+            organismMutationsCache = CacheConfig.read(httpCache, ORGANISM_MUTATIONS);
+            ticksCache = CacheConfig.read(httpCache, TICKS);
+            final ConfigReader descent = reader.block(DESCENT, DESCENT_KEYS);
+            attributionArrays = descent.requiredInt(ATTRIBUTION_ARRAYS, 0);
+            keepIdleMinutes = descent.requiredInt(KEEP_IDLE_MINUTES, 0);
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(OrganismController.class);
 
-    /** Default of {@code descent.attribution-arrays}. */
-    private static final int DEFAULT_ATTRIBUTION_ARRAYS = 2;
-    private static final int DEFAULT_KEEP_IDLE_MINUTES = 10;
+    /** The settings of this controller, read when it is built. */
+    private final Settings settings;
 
     /** The parent arrays of the runs asked about, which the descent of a tick is answered from. */
     private final AncestryIndexes ancestryIndexes;
@@ -69,24 +130,17 @@ public class OrganismController extends VisualizerBaseController {
     /**
      * Constructs a new OrganismController.
      *
-     * @param registry The central service registry for accessing shared services.
-     * @param settings The HOCON configuration specific to this controller instance; its
-     *                 {@code descent.attribution-arrays} (default 2) sets how many roots per run keep
-     *                 their organism-to-line array, its {@code descent.keep-idle-minutes}
-     *                 (default 10) after how many minutes without a request the ancestry of a
-     *                 run may be dropped.
-     * @throws com.typesafe.config.ConfigException.WrongType if one of the two is not a number
-     * @throws IllegalArgumentException if one of the two is negative
+     * @param dependencies What the HTTP server hands its controllers; it holds the reader provider of
+     *                     the database.
+     * @param settings The settings of this controller, as {@link Settings} reads them.
+     * @throws InvalidConfigurationException if a setting is missing, unknown, negative or of the wrong
+     *                                       type; the message names the setting
      */
-    public OrganismController(final org.evochora.node.spi.ServiceRegistry registry, final Config settings) {
-        super(registry, settings);
-        final int attributionArrays = settings.hasPath("descent.attribution-arrays")
-            ? settings.getInt("descent.attribution-arrays")
-            : DEFAULT_ATTRIBUTION_ARRAYS;
-        final int keepIdleMinutes = settings.hasPath("descent.keep-idle-minutes")
-            ? settings.getInt("descent.keep-idle-minutes")
-            : DEFAULT_KEEP_IDLE_MINUTES;
-        this.ancestryIndexes = new AncestryIndexes(databaseProvider, attributionArrays, keepIdleMinutes);
+    public OrganismController(final ControllerDependencies dependencies, final Config settings) {
+        super(dependencies);
+        this.settings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
+        this.ancestryIndexes = new AncestryIndexes(databaseProvider, this.settings.attributionArrays,
+            this.settings.keepIdleMinutes);
     }
 
     /**
@@ -177,8 +231,7 @@ public class OrganismController extends VisualizerBaseController {
 
         LOGGER.debug("Retrieving organisms for tick={} runId={} root={}", tickNumber, runId, rootParam);
 
-        // Parse cache configuration (separate namespace "organisms")
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "organisms");
+        final CacheConfig cacheConfig = settings.organismsCache;
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             final String baseTag = "\"" + runId + "_" + tickNumber;
@@ -276,8 +329,7 @@ public class OrganismController extends VisualizerBaseController {
 
         LOGGER.debug("Retrieving organism details: tick={}, organismId={}, runId={}", tickNumber, organismId, runId);
 
-        // Parse cache configuration (separate namespace "organismDetails")
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "organismDetails");
+        final CacheConfig cacheConfig = settings.organismDetailsCache;
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             // ETag: "runId_tick_organismId"
@@ -375,7 +427,7 @@ public class OrganismController extends VisualizerBaseController {
 
         LOGGER.debug("Retrieving lineage mutations: organismId={}, runId={}", organismId, runId);
 
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "organismMutations");
+        final CacheConfig cacheConfig = settings.organismMutationsCache;
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             // The organism is enough to identify the answer once indexing has finished: the events
@@ -505,10 +557,9 @@ public class OrganismController extends VisualizerBaseController {
         
         LOGGER.debug("Retrieving organism tick range: runId={}", runId);
         
-        // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "ticks");
+        final CacheConfig cacheConfig = settings.ticksCache;
         
-        // Query database for tick range (needed for ETag generation if useETag=true)
+        // Query database for tick range (needed for the ETag)
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             final TickRange tickRange = reader.getOrganismTickRange();
             

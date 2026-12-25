@@ -63,7 +63,7 @@ class ProcessDefinitionTest {
 
     private static ProcessDefinition definition(String className) {
         ConfigReader reader = ConfigReader.namedWithoutKeyCheck("Node", ConfigFactory.parseString("""
-            processes.http { class-name = "%s", settings { port = 3 }, require { serviceManager = pipeline } }
+            processes.http { class-name = "%s", settings { port = 3 }, require { service-manager = pipeline } }
             """.formatted(className)));
         return new ProcessDefinition("http", ProcessDefinition.Settings.readAll(reader, "processes").get("http"));
     }
@@ -73,12 +73,12 @@ class ProcessDefinitionTest {
         ProcessDefinition definition = definition(RecordingProcess.class.getName());
 
         assertThat(definition.name()).isEqualTo("http");
-        assertThat(definition.requires()).isEqualTo(Map.of("serviceManager", "pipeline"));
+        assertThat(definition.requires()).isEqualTo(Map.of("service-manager", "pipeline"));
     }
 
     @Test
     void buildsTheProcessWithItsNameItsDependenciesAndItsSettings() {
-        Map<String, Object> dependencies = Map.of("serviceManager", "a service");
+        Map<String, Object> dependencies = Map.of("service-manager", "a service");
 
         IProcess process = definition(RecordingProcess.class.getName()).build(dependencies);
 

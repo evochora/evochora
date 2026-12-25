@@ -14,7 +14,10 @@ import io.javalin.openapi.OpenApiResponse;
 import java.util.Locale;
 import org.evochora.BuildInfo;
 import org.evochora.node.processes.http.AbstractController;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.node.spi.ControllerRoutes;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,40 +32,63 @@ import java.util.Map;
 /**
  * Controller for serving OpenAPI documentation with dynamic basePaths injected.
  * <p>
- * This controller reads the generated OpenAPI specification and injects the basePaths
- * from the route configuration, ensuring that all paths in the documentation reflect
+ * This controller reads the generated OpenAPI specification and injects the paths the
+ * controllers of the server hang under, ensuring that all paths in the documentation reflect
  * the actual API endpoints.
  * <p>
  * Key features:
  * <ul>
  *   <li>Loads generated OpenAPI specification from classpath</li>
- *   <li>Receives controller basePaths from HttpServerProcess via settings</li>
+ *   <li>Takes the controllers and their paths from the {@link ControllerRoutes} of the HTTP server</li>
  *   <li>Scans controller classes for @OpenApi annotations</li>
  *   <li>Combines relative paths with basePaths to create full paths</li>
  *   <li>Returns modified OpenAPI specification with correct paths</li>
  * </ul>
  * <p>
- * <strong>Note:</strong> This controller requires special handling by HttpServerProcess
- * to inject basePaths. This is an exception to the plugin pattern, acceptable because
- * OpenAPI documentation is a cross-cutting concern that needs knowledge of all routes.
- * <p>
  * Thread Safety: This controller is thread-safe and can handle concurrent requests.
  */
 public class OpenApiController extends AbstractController {
+
+    /**
+     * The settings of an {@link OpenApiController}, of which there are none: its reader rejects every
+     * key.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+
+        /**
+         * Reads nothing.
+         *
+         * @param reader the reader of the {@code settings} block of the controller
+         */
+        Settings(final ConfigReader reader) {
+            // The controller has no settings
+        }
+    }
 
     /** The title the API documentation carries. */
     private static final String API_TITLE = "Evochora API";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OpenApiController.class);
 
+    /** The controllers of the server with the paths they hang under. */
+    private final List<ControllerRoutes.Route> controllerRoutes;
+
     /**
      * Constructs a new OpenApiController.
      *
-     * @param registry The central service registry.
-     * @param settings The configuration for this controller (should include the routes config).
+     * @param dependencies What the HTTP server hands its controllers; it holds the
+     *                     {@link ControllerRoutes}.
+     * @param settings The settings of this controller, as {@link Settings} reads them.
+     * @throws InvalidConfigurationException if the block holds a key; the message names it
      */
-    public OpenApiController(final ServiceRegistry registry, final Config settings) {
-        super(registry, settings);
+    public OpenApiController(final ControllerDependencies dependencies, final Config settings) {
+        super(dependencies);
+        new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
+        this.controllerRoutes = dependencies.get(ControllerRoutes.class).routes();
     }
 
     @Override
@@ -249,55 +275,38 @@ public class OpenApiController extends AbstractController {
         // Map: fullPath -> @OpenApi annotation
         final Map<String, OpenApi> fullPathToAnnotation = new HashMap<>();
 
-        final Map<String, String> controllerBasePaths = extractControllerBasePaths();
-
-        LOGGER.debug("OpenAPI: Extracted {} controller basePaths", controllerBasePaths.size());
-        if (controllerBasePaths.isEmpty()) {
-            LOGGER.warn("OpenAPI: No controller basePaths extracted! Check routes config path.");
-        } else {
-            for (final Map.Entry<String, String> entry : controllerBasePaths.entrySet()) {
-                LOGGER.debug("OpenAPI: Controller: {} -> basePath: {}", entry.getKey(), entry.getValue());
-            }
-        }
-
         // Build maps: for each controller, scan annotations and build full paths
-        for (final Map.Entry<String, String> entry : controllerBasePaths.entrySet()) {
-            final String className = entry.getKey();
-            final String basePath = entry.getValue();
+        for (final ControllerRoutes.Route route : controllerRoutes) {
+            final Class<?> controllerClass = route.controller();
+            final String basePath = route.path();
+            final Method[] methods = controllerClass.getDeclaredMethods();
 
-            try {
-                final Class<?> controllerClass = Class.forName(className);
-                final Method[] methods = controllerClass.getDeclaredMethods();
+            LOGGER.debug("OpenAPI: Scanning controller {} for @OpenApi annotations (found {} methods)",
+                controllerClass.getName(), methods.length);
 
-                LOGGER.debug("OpenAPI: Scanning controller {} for @OpenApi annotations (found {} methods)",
-                    className, methods.length);
+            for (final Method method : methods) {
+                final OpenApi annotation = method.getAnnotation(OpenApi.class);
+                if (annotation != null) {
+                    final String annotationPath = annotation.path();
+                    // Normalize annotation path (add leading slash if missing)
+                    final String normalizedAnnotationPath = annotationPath.startsWith("/")
+                        ? annotationPath
+                        : "/" + annotationPath;
 
-                for (final Method method : methods) {
-                    final OpenApi annotation = method.getAnnotation(OpenApi.class);
-                    if (annotation != null) {
-                        final String annotationPath = annotation.path();
-                        // Normalize annotation path (add leading slash if missing)
-                        final String normalizedAnnotationPath = annotationPath.startsWith("/")
-                            ? annotationPath
-                            : "/" + annotationPath;
+                    // Build full path
+                    final String fullPath = (basePath + normalizedAnnotationPath).replaceAll("//+", "/");
 
-                        // Build full path
-                        final String fullPath = (basePath + normalizedAnnotationPath).replaceAll("//+", "/");
+                    // Store in map: relativePath -> (fullPath, basePath)
+                    relativePathToFullPaths
+                        .computeIfAbsent(normalizedAnnotationPath, k -> new ArrayList<>())
+                        .add(new java.util.AbstractMap.SimpleEntry<>(fullPath, basePath));
 
-                        // Store in map: relativePath -> (fullPath, basePath)
-                        relativePathToFullPaths
-                            .computeIfAbsent(normalizedAnnotationPath, k -> new ArrayList<>())
-                            .add(new java.util.AbstractMap.SimpleEntry<>(fullPath, basePath));
+                    // Store annotation for this full path
+                    fullPathToAnnotation.put(fullPath, annotation);
 
-                        // Store annotation for this full path
-                        fullPathToAnnotation.put(fullPath, annotation);
-
-                        LOGGER.debug("OpenAPI: Found annotation path: {} -> fullPath: {} (basePath: {})",
-                            annotationPath, fullPath, basePath);
-                    }
+                    LOGGER.debug("OpenAPI: Found annotation path: {} -> fullPath: {} (basePath: {})",
+                        annotationPath, fullPath, basePath);
                 }
-            } catch (final ClassNotFoundException e) {
-                LOGGER.warn("Controller class not found: {}", className);
             }
         }
 
@@ -363,65 +372,6 @@ public class OpenApiController extends AbstractController {
                         tagsArray.add(tag);
                     }
                 }
-            }
-        }
-    }
-
-    /**
-     * Extracts controller basePaths from the settings.
-     * <p>
-     * HttpServerProcess injects basePaths under the "basePaths" key in settings,
-     * where each controller class name maps to its basePath.
-     *
-     * @return Map from controller class name to basePath
-     */
-    private Map<String, String> extractControllerBasePaths() {
-        final Map<String, String> controllerBasePaths = new HashMap<>();
-
-        // HttpServerProcess injects basePaths under "basePaths" key
-        if (settings.hasPath("basePaths")) {
-            try {
-                final Config basePathsConfig = settings.getConfig("basePaths");
-                // ConfigFactory.parseMap() with dots in keys creates nested structure
-                // We need to recursively extract all string values
-                extractBasePathsRecursive(basePathsConfig.root(), "", controllerBasePaths);
-            } catch (final Exception e) {
-                LOGGER.warn("OpenAPI: Failed to read basePaths from settings: {}", e.getMessage());
-            }
-        } else {
-            LOGGER.warn("OpenAPI: No 'basePaths' key found in settings! Available keys: {}", settings.root().keySet());
-        }
-
-        LOGGER.debug("OpenAPI: Extracted {} controller basePaths from settings", controllerBasePaths.size());
-        return controllerBasePaths;
-    }
-
-    /**
-     * Recursively extracts basePaths from a ConfigObject, handling nested structures
-     * created by ConfigFactory.parseMap() when keys contain dots.
-     *
-     * @param configObject The ConfigObject to extract from
-     * @param currentPath The current path being built (for nested keys)
-     * @param controllerBasePaths The map to populate
-     */
-    private void extractBasePathsRecursive(final com.typesafe.config.ConfigObject configObject,
-                                           final String currentPath,
-                                           final Map<String, String> controllerBasePaths) {
-        for (final java.util.Map.Entry<String, com.typesafe.config.ConfigValue> entry : configObject.entrySet()) {
-            final String key = entry.getKey();
-            final com.typesafe.config.ConfigValue value = entry.getValue();
-            final String fullPath = currentPath.isEmpty() ? key : currentPath + "." + key;
-
-            if (value.valueType() == com.typesafe.config.ConfigValueType.STRING) {
-                // Read the string value directly from the ConfigValue
-                final String basePath = (String) value.unwrapped();
-                // Check if this looks like a controller class name
-                if (fullPath.contains("Controller") && basePath.startsWith("/")) {
-                    controllerBasePaths.put(fullPath, basePath);
-                    LOGGER.debug("OpenAPI: Found basePath mapping: {} -> {}", fullPath, basePath);
-                }
-            } else if (value.valueType() == com.typesafe.config.ConfigValueType.OBJECT) {
-                extractBasePathsRecursive((com.typesafe.config.ConfigObject) value, fullPath, controllerBasePaths);
             }
         }
     }

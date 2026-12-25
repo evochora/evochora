@@ -101,13 +101,13 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
     /**
      * Constructs an InMemoryBlockingQueue with the specified name and configuration.
      *
-     * @param name   The name of the resource.
-     * @param config the resource's settings, as {@link Settings} reads them
+     * @param name     The name of the resource.
+     * @param settings the resource's settings, as {@link Settings} reads them
      * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of its
      *                                       range
      */
-    public InMemoryBlockingQueue(String name, Config config) {
-        this(name, new Settings(ConfigReader.ofEntry(config, Settings.KEYS)));
+    public InMemoryBlockingQueue(String name, Config settings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
     private InMemoryBlockingQueue(String name, Settings settings) {

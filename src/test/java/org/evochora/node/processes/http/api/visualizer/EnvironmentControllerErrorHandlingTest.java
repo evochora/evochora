@@ -9,7 +9,7 @@ import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -26,6 +26,7 @@ import io.javalin.Javalin;
 import org.evochora.node.processes.http.JavalinFactory;
 
 import java.nio.file.Path;
+import java.util.Map;
 
 /**
  * Error handling tests for EnvironmentController: HTTP error responses and edge cases.
@@ -59,9 +60,8 @@ class EnvironmentControllerErrorHandlingTest {
         database = new H2Database("test-db", dbConfig);
 
         // Start embedded Javalin server with the EnvironmentController
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, database);
-        EnvironmentController controller = new EnvironmentController(registry, ConfigFactory.empty());
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, database));
+        EnvironmentController controller = new EnvironmentController(dependencies, VisualizerSettings.ENVIRONMENT);
         app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/visualizer/api/environment")).start(0);
         port = app.port();
     }

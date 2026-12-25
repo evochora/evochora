@@ -20,8 +20,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import com.typesafe.config.ConfigFactory;
-
 /**
  * Tests that {@link HttpServerProcess} ends the start of the node when its port cannot be opened
  * because it is in use, with a message that names the process, the port and the reason the
@@ -39,8 +37,8 @@ class HttpServerProcessPortInUseTest {
     void endsTheStartWhenItsPortIsInUse() throws IOException {
         try (ServerSocket held = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
             int port = held.getLocalPort();
-            HttpServerProcess process = new HttpServerProcess("http", Map.of("serviceManager", mock(ServiceManager.class)),
-                ConfigFactory.parseString("network { host = \"127.0.0.1\", port = " + port + " }\nroutes {}"));
+            HttpServerProcess process = new HttpServerProcess("http", Map.of("service-manager", mock(ServiceManager.class)),
+                HttpSettings.with("network.port = " + port));
 
             assertThatThrownBy(process::start)
                 .isInstanceOf(ProcessStartException.class)

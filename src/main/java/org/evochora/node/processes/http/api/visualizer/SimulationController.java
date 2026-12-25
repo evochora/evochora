@@ -18,6 +18,9 @@ import org.evochora.node.processes.http.api.pipeline.dto.ErrorResponseDto;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.model.MoleculeTypeRegistry;
 import org.evochora.runtime.model.Topology;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,15 +28,14 @@ import java.sql.SQLException;
 import java.util.Map;
 
 /**
- * HTTP controller for simulation metadata and tick information.
+ * HTTP controller for simulation metadata.
  * <p>
- * Provides REST API endpoints for retrieving simulation metadata and tick range information
- * from the database. Supports run ID resolution for multi-simulation environments.
+ * Provides the REST API endpoint for retrieving simulation metadata from the database. Supports run ID
+ * resolution for multi-simulation environments.
  * <p>
  * Key features:
  * <ul>
  *   <li>Simulation metadata endpoint (worldshape, samplingInterval, etc.)</li>
- *   <li>Tick range endpoint (minTick, maxTick)</li>
  *   <li>Run ID resolution (query parameter → latest run)</li>
  *   <li>HTTP cache headers for immutable metadata</li>
  *   <li>Comprehensive error handling (400/404/500)</li>
@@ -43,16 +45,53 @@ import java.util.Map;
  */
 public class SimulationController extends VisualizerBaseController {
 
+    /**
+     * The settings of a {@link SimulationController}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String HTTP_CACHE = KEYS.add("http-cache");
+
+        private static final ConfigReader.Keys HTTP_CACHE_KEYS = new ConfigReader.Keys();
+        private static final String METADATA = HTTP_CACHE_KEYS.add("metadata");
+
+        /** How the answers with the metadata of a run are cached. */
+        final CacheConfig metadataCache;
+
+        /**
+         * Reads the settings of the controller.
+         *
+         * @param reader the reader of the {@code settings} block of the controller
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or, in a
+         *                                       nested block, unknown; the message names the setting
+         */
+        Settings(final ConfigReader reader) {
+            final ConfigReader httpCache = reader.block(HTTP_CACHE, HTTP_CACHE_KEYS);
+            metadataCache = CacheConfig.read(httpCache, METADATA);
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(SimulationController.class);
+
+    /** The settings of this controller, read when it is built. */
+    private final Settings settings;
 
     /**
      * Constructs a new SimulationController.
      *
-     * @param registry The central service registry for accessing shared services.
-     * @param settings The HOCON configuration specific to this controller instance.
+     * @param dependencies What the HTTP server hands its controllers; it holds the reader provider of
+     *                     the database.
+     * @param settings The settings of this controller, as {@link Settings} reads them.
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong
+     *                                       type; the message names the setting
      */
-    public SimulationController(final org.evochora.node.spi.ServiceRegistry registry, final Config settings) {
-        super(registry, settings);
+    public SimulationController(final ControllerDependencies dependencies, final Config settings) {
+        super(dependencies);
+        this.settings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
     }
 
     @Override
@@ -134,8 +173,7 @@ public class SimulationController extends VisualizerBaseController {
         
         LOGGER.debug("Retrieving simulation metadata: runId={}", runId);
         
-        // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "metadata");
+        final CacheConfig cacheConfig = settings.metadataCache;
         
         // Generate ETag: only runId (endpoint path identifies resource, so _metadata suffix is redundant)
         final String etag = "\"" + runId + "\"";

@@ -23,7 +23,7 @@ import org.evochora.datapipeline.api.resources.database.dto.SampledTickRange;
 import org.evochora.datapipeline.api.resources.database.dto.SpatialRegion;
 import org.evochora.datapipeline.api.resources.database.dto.TickRangeExtension;
 import org.evochora.node.processes.http.api.visualizer.dto.TickRangesResponseDto;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -125,28 +125,12 @@ class EnvironmentControllerUnitTest {
         @Test
         @DisplayName("Should create controller with valid dependencies")
         void createControllerWithValidDependencies() {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
             IDatabaseReaderProvider mockDatabase = mock(IDatabaseReaderProvider.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, mockDatabase);
+            ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, mockDatabase));
 
-            Config config = ConfigFactory.parseString("runId = \"test_run\"");
-
-            EnvironmentController testController = new EnvironmentController(serviceRegistry, config);
+            EnvironmentController testController = new EnvironmentController(dependencies, VisualizerSettings.ENVIRONMENT);
 
             assertThat(testController).isNotNull();
-        }
-
-        @Test
-        @DisplayName("Should create controller with default configuration")
-        void createControllerWithDefaultConfiguration() {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
-            IDatabaseReaderProvider mockDatabase = mock(IDatabaseReaderProvider.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, mockDatabase);
-
-            EnvironmentController controllerWithDefault =
-                new EnvironmentController(serviceRegistry, ConfigFactory.empty());
-
-            assertThat(controllerWithDefault).isNotNull();
         }
     }
 
@@ -179,9 +163,8 @@ class EnvironmentControllerUnitTest {
         }
 
         private EnvironmentController controllerWithMockedDatabase() {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
-            serviceRegistry.register(IDatabaseReaderProvider.class, mock(IDatabaseReaderProvider.class));
-            return new EnvironmentController(serviceRegistry, ConfigFactory.empty());
+            ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, mock(IDatabaseReaderProvider.class)));
+            return new EnvironmentController(dependencies, VisualizerSettings.ENVIRONMENT);
         }
     }
 
@@ -323,7 +306,8 @@ class EnvironmentControllerUnitTest {
             when(reader.extendTickRanges(anyList(), anyLong())).thenReturn(Optional.of(
                 extensionOf(List.of(new SampledTickRange(0L, 190L, 10L)), 0L, 0L, 100L)));
             Config withETag = ConfigFactory.parseString(
-                "http-cache { ticks { enabled = true, maxAge = 5, useETag = true } }");
+                "http-cache { ticks { enabled = true, max-age = 5, use-etag = true } }")
+                .withFallback(VisualizerSettings.ENVIRONMENT);
             EnvironmentController controller = controllerReading(reader, withETag);
 
             String first = callGetTicksForETag(controller);
@@ -360,16 +344,15 @@ class EnvironmentControllerUnitTest {
         }
 
         private EnvironmentController controllerReading(IDatabaseReader reader) throws Exception {
-            return controllerReading(reader, ConfigFactory.empty());
+            return controllerReading(reader, VisualizerSettings.ENVIRONMENT);
         }
 
         private EnvironmentController controllerReading(IDatabaseReader reader, Config settings)
                 throws Exception {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
             IDatabaseReaderProvider provider = mock(IDatabaseReaderProvider.class);
             when(provider.createReader(RUN_ID)).thenReturn(reader);
-            serviceRegistry.register(IDatabaseReaderProvider.class, provider);
-            return new EnvironmentController(serviceRegistry, settings);
+            ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, provider));
+            return new EnvironmentController(dependencies, settings);
         }
 
         private Context contextForRun() {

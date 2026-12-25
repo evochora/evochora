@@ -33,6 +33,9 @@ import org.evochora.node.processes.http.api.visualizer.dto.TickRangesResponseDto
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -85,8 +88,54 @@ import com.google.protobuf.ByteString;
  */
 public class EnvironmentController extends VisualizerBaseController {
 
+    /**
+     * The settings of an {@link EnvironmentController}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String HTTP_CACHE = KEYS.add("http-cache");
+        private static final String CHUNK_CACHE = KEYS.add("chunk-cache");
+
+        private static final ConfigReader.Keys CHUNK_CACHE_KEYS = new ConfigReader.Keys();
+        private static final String EXPIRE_AFTER_ACCESS = CHUNK_CACHE_KEYS.add("expire-after-access");
+
+        private static final ConfigReader.Keys HTTP_CACHE_KEYS = new ConfigReader.Keys();
+        private static final String ENVIRONMENT = HTTP_CACHE_KEYS.add("environment");
+        private static final String TICKS = HTTP_CACHE_KEYS.add("ticks");
+
+        /** How the cells of a tick and the body of an organism are cached. */
+        final CacheConfig environmentCache;
+
+        /** How the recorded ticks of a run are cached. */
+        final CacheConfig ticksCache;
+
+        /** The seconds without a request after which the cached chunk is dropped. */
+        final int chunkCacheExpireAfterAccess;
+
+        /**
+         * Reads the settings of the controller.
+         *
+         * @param reader the reader of the {@code settings} block of the controller
+         * @throws InvalidConfigurationException if a setting is missing, negative, of the wrong type or, in a
+         *                                       nested block, unknown; the message names the setting
+         */
+        Settings(final ConfigReader reader) {
+            final ConfigReader httpCache = reader.block(HTTP_CACHE, HTTP_CACHE_KEYS);
+            environmentCache = CacheConfig.read(httpCache, ENVIRONMENT);
+            ticksCache = CacheConfig.read(httpCache, TICKS);
+            chunkCacheExpireAfterAccess = reader.block(CHUNK_CACHE, CHUNK_CACHE_KEYS).requiredInt(EXPIRE_AFTER_ACCESS, 0);
+        }
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(EnvironmentController.class);
-    
+
+    /** The settings of this controller, read when it is built. */
+    private final Settings settings;
+
     /**
      * Cache holding the one chunk most recently read.
      * <p>
@@ -131,31 +180,26 @@ public class EnvironmentController extends VisualizerBaseController {
     /**
      * Constructs a new EnvironmentController with chunk caching.
      * <p>
-     * Cache configuration is read from settings:
-     * <ul>
-     *   <li>{@code chunk-cache.expire-after-access} - Expiration time in seconds (default: 300)</li>
-     * </ul>
-     * <p>
      * The cache holds exactly one chunk, and its size is not configurable. Stepping through
      * consecutive ticks reads the ticks of one chunk, so one is what that costs; jumping lands in
      * another chunk, where any number of held ones would miss just the same. What a second one
      * would buy is jumping back and forth between a few chunks, which nobody does - and it would
      * cost another chunk of heap, which is one of the largest objects this process handles.
      *
-     * @param registry The central service registry for accessing shared services.
-     * @param settings The HOCON configuration specific to this controller instance.
+     * @param dependencies What the HTTP server hands its controllers; it holds the reader provider of
+     *                     the database.
+     * @param settings The settings of this controller, as {@link Settings} reads them.
+     * @throws InvalidConfigurationException if a setting is missing, unknown, negative or of the wrong
+     *                                       type; the message names the setting
      */
-    public EnvironmentController(final org.evochora.node.spi.ServiceRegistry registry, final Config settings) {
-        super(registry, settings);
-
-        int expireAfterAccessSeconds = settings.hasPath("chunk-cache.expire-after-access") 
-            ? settings.getInt("chunk-cache.expire-after-access") 
-            : 300;
+    public EnvironmentController(final ControllerDependencies dependencies, final Config settings) {
+        super(dependencies);
+        this.settings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
 
         // Statistics are not recorded: nothing reads them, and Caffeine keeps counters for them.
         this.chunkCache = Caffeine.newBuilder()
             .maximumSize(1)
-            .expireAfterAccess(Duration.ofSeconds(expireAfterAccessSeconds))
+            .expireAfterAccess(Duration.ofSeconds(this.settings.chunkCacheExpireAfterAccess))
             .build();
         
         // Build environment properties cache (small, long TTL)
@@ -178,7 +222,7 @@ public class EnvironmentController extends VisualizerBaseController {
         this.minimapAggregator = new MinimapAggregator();
 
         LOGGER.debug("EnvironmentController chunk cache initialized: one chunk, expireAfterAccess={}s",
-            expireAfterAccessSeconds);
+            this.settings.chunkCacheExpireAfterAccess);
     }
 
     @Override
@@ -277,8 +321,7 @@ public class EnvironmentController extends VisualizerBaseController {
         LOGGER.debug("Retrieving environment data: tick={}, runId={}, region={}, minimap={}",
             tickNumber, runId, region, minimapSize);
         
-        // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "environment");
+        final CacheConfig cacheConfig = settings.environmentCache;
         
         // Generate ETag from everything that selects the response body
         final String etag = "\"" + runId + "_" + tickNumber
@@ -434,7 +477,7 @@ public class EnvironmentController extends VisualizerBaseController {
         LOGGER.debug("Retrieving organism body: tick={}, organismId={}, runId={}",
             tickNumber, organismId, runId);
 
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "environment");
+        final CacheConfig cacheConfig = settings.environmentCache;
         final String etag = "\"" + runId + "_" + tickNumber + "_" + organismId + "\"";
         if (applyCacheHeaders(ctx, cacheConfig, etag)) {
             return;
@@ -898,8 +941,7 @@ public class EnvironmentController extends VisualizerBaseController {
 
         LOGGER.debug("Retrieving recorded ticks: runId={}", runId);
 
-        // Parse cache configuration
-        final CacheConfig cacheConfig = CacheConfig.fromConfig(settings, "ticks");
+        final CacheConfig cacheConfig = settings.ticksCache;
 
         try (final IDatabaseReader reader = databaseProvider.createReader(runId)) {
             // How far the index has come, from one aggregate query: it carries the ETag and it

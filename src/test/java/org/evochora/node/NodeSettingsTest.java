@@ -35,7 +35,7 @@ class NodeSettingsTest {
           http {
             class-name = "a.Http"
             settings { host = "localhost" }
-            require { serviceManager = "pipeline", gone = null }
+            require { service-manager = "pipeline", gone = null }
           }
           unused { class-name = "a.Unused", settings {} }
           removed = null
@@ -53,7 +53,7 @@ class NodeSettingsTest {
         assertThat(settings.startupSequence).extracting(ProcessDefinition::name)
             .containsExactly("broker", "pipeline", "http");
         assertThat(settings.startupSequence.get(2).requires()).as("a name set to null is not required")
-            .containsExactlyEntriesOf(Map.of("serviceManager", "pipeline"));
+            .containsExactlyEntriesOf(Map.of("service-manager", "pipeline"));
     }
 
     @Test
@@ -133,12 +133,12 @@ class NodeSettingsTest {
 
     @Test
     void aRequiredNameThatIsNoStringIsRejected() {
-        Config config = ConfigFactory.parseString("processes.http.require.serviceManager = [pipeline]")
+        Config config = ConfigFactory.parseString("processes.http.require.service-manager = [pipeline]")
             .withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Process 'http': setting 'require.serviceManager' must be a string, but was a list");
+            .hasMessage("Process 'http': setting 'require.service-manager' must be a string, but was a list");
     }
 
     @Test
@@ -188,7 +188,7 @@ class NodeSettingsTest {
 
     @Test
     void aProcessThatRequiresAnUndefinedOneIsRejected() {
-        Config config = ConfigFactory.parseString("processes.http.require.serviceManager = nowhere").withFallback(COMPLETE);
+        Config config = ConfigFactory.parseString("processes.http.require.service-manager = nowhere").withFallback(COMPLETE);
 
         assertThatThrownBy(() -> settings(config))
             .isInstanceOf(InvalidConfigurationException.class)

@@ -1,10 +1,10 @@
 package org.evochora.node.processes.http.api.visualizer;
 
-import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
+import java.util.Map;
+
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -36,29 +36,12 @@ class SimulationControllerUnitTest {
         @Test
         @DisplayName("Should create controller with valid dependencies")
         void createControllerWithValidDependencies() {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
             IDatabaseReaderProvider mockDatabase = mock(IDatabaseReaderProvider.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, mockDatabase);
+            ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, mockDatabase));
             
-            Config config = ConfigFactory.parseString("runId = \"test_run\"");
-            
-            SimulationController testController = new SimulationController(serviceRegistry, config);
+            SimulationController testController = new SimulationController(dependencies, VisualizerSettings.SIMULATION);
             
             assertThat(testController).isNotNull();
-        }
-
-        @Test
-        @DisplayName("Should create controller with default configuration")
-        void createControllerWithDefaultConfiguration() {
-            ServiceRegistry serviceRegistry = new ServiceRegistry();
-            IDatabaseReaderProvider mockDatabase = mock(IDatabaseReaderProvider.class);
-            serviceRegistry.register(IDatabaseReaderProvider.class, mockDatabase);
-            
-            Config config = ConfigFactory.empty();
-            
-            SimulationController controllerWithDefault = new SimulationController(serviceRegistry, config);
-            
-            assertThat(controllerWithDefault).isNotNull();
         }
     }
 }

@@ -35,7 +35,7 @@ import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -100,7 +100,7 @@ class OrganismControllerDescentTest {
         orgWriter.commitOrganismWrites();
         ((AutoCloseable) orgWriter).close();
 
-        serve(ConfigFactory.empty());
+        serve(VisualizerSettings.ORGANISMS);
     }
 
     /** Starts a server with a controller configured as given, replacing a running one. */
@@ -111,9 +111,8 @@ class OrganismControllerDescentTest {
             controller.close();
         }
         catchUps = new HeldCatchUps(database);
-        final ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, catchUps);
-        controller = new OrganismController(registry, settings);
+        final ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, catchUps));
+        controller = new OrganismController(dependencies, settings);
         app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, BASE)).start(0);
         port = app.port();
     }
@@ -284,7 +283,8 @@ class OrganismControllerDescentTest {
 
     @Test
     void theETagNamesTheRootAndTheStateAndVersionOfTheIndex() {
-        serve(ConfigFactory.parseString("http-cache.organisms { enabled = true, maxAge = 60, useETag = true }"));
+        serve(ConfigFactory.parseString("http-cache.organisms { enabled = true, max-age = 60, use-etag = true }")
+            .withFallback(VisualizerSettings.ORGANISMS));
 
         // Root as requested, state, version, cursor and newest total of the index, root's death tick
         catchUps.hold();

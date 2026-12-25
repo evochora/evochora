@@ -97,18 +97,19 @@ class NodeIntegrationTest {
                 }
                 httpServer {
                   class-name = "org.evochora.node.processes.http.HttpServerProcess"
-                  require = { serviceManager = "pipeline" }
+                  require = { service-manager = "pipeline" }
                   settings {
-                    network { host = "127.0.0.1", port = %d }
-                    routes {
-                      pipeline {
-                        api {
-                          "$controller" {
-                            class-name = "org.evochora.node.processes.http.api.pipeline.PipelineController"
-                            settings {}
-                          }
-                        }
-                      }
+                    network {
+                      host = "127.0.0.1"
+                      port = %d
+                      thread-pool { min-threads = 8, max-threads = 20, idle-timeout-ms = 60000 }
+                    }
+                    resource-bindings {}
+                    static-files {}
+                    controllers.pipeline {
+                      class-name = "org.evochora.node.processes.http.api.pipeline.PipelineController"
+                      path = "/pipeline/api"
+                      settings {}
                     }
                   }
                 }

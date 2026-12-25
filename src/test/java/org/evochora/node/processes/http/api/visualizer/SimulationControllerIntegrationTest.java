@@ -34,7 +34,7 @@ import org.evochora.datapipeline.services.indexers.EnvironmentIndexer;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -171,20 +171,19 @@ class SimulationControllerIntegrationTest {
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 1);
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
 
         // Configure HTTP cache for testing (enabled with ETag)
         Config controllerConfig = ConfigFactory.parseString("""
             http-cache {
               metadata {
                 enabled = true
-                maxAge = 31536000
-                useETag = true
+                max-age = 31536000
+                use-etag = true
               }
             }
-            """);
-        SimulationController controller = new SimulationController(registry, controllerConfig);
+            """).withFallback(VisualizerSettings.SIMULATION);
+        SimulationController controller = new SimulationController(dependencies, controllerConfig);
         // Setup HTTP server
         app = JavalinFactory.create(javalin -> controller.registerRoutes(javalin.routes, "/visualizer/api/simulation")).start(0);
         int port = app.port();
@@ -227,11 +226,10 @@ class SimulationControllerIntegrationTest {
         SimulationMetadata newMetadata = createMetadata(newRunId, new int[]{20, 20}, false, 10);
         indexMetadata(newRunId, newMetadata);
 
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
 
-        Config controllerConfig = ConfigFactory.empty();
-        SimulationController controller = new SimulationController(registry, controllerConfig);
+        Config controllerConfig = VisualizerSettings.SIMULATION;
+        SimulationController controller = new SimulationController(dependencies, controllerConfig);
         // Setup HTTP server
         app = JavalinFactory.create(javalin -> controller.registerRoutes(javalin.routes, "/visualizer/api/simulation")).start(0);
         int port = app.port();
@@ -254,11 +252,10 @@ class SimulationControllerIntegrationTest {
     @Test
     void getMetadata_returns404OnNoRuns() {
         // Given: Empty database (no runs)
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IDatabaseReaderProvider.class, testDatabase);
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, testDatabase));
 
-        Config controllerConfig = ConfigFactory.empty();
-        SimulationController controller = new SimulationController(registry, controllerConfig);
+        Config controllerConfig = VisualizerSettings.SIMULATION;
+        SimulationController controller = new SimulationController(dependencies, controllerConfig);
         // Setup HTTP server
         app = JavalinFactory.create(javalin -> controller.registerRoutes(javalin.routes, "/visualizer/api/simulation")).start(0);
         int port = app.port();

@@ -1,6 +1,7 @@
 package org.evochora.node.processes.http.api.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -29,7 +30,8 @@ import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.node.processes.http.JavalinFactory;
-import org.evochora.node.spi.ServiceRegistry;
+import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -194,7 +196,7 @@ class AnalyticsControllerTest {
     void theManifestIsServedFromTheCacheWhileItsTimeToLiveLasts() throws Exception {
         store.describeTable(RUN, POP, List.of(card("pop", "pop")));
 
-        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 60))), (server, client) -> {
+        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl-seconds", 60))), (server, client) -> {
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).doesNotContain("\"id\":\"deaths\"");
             store.describeTable(RUN, DEATHS, List.of(card("deaths", "deaths")));
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).doesNotContain("\"id\":\"deaths\"");
@@ -203,7 +205,7 @@ class AnalyticsControllerTest {
 
     @Test
     void aManifestWithoutCardsIsNotCached() throws Exception {
-        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 60))), (server, client) -> {
+        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl-seconds", 60))), (server, client) -> {
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).contains("\"metrics\":[]");
             store.describeTable(RUN, POP, List.of(card("pop", "pop")));
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).contains("\"id\":\"pop\"");
@@ -300,16 +302,32 @@ class AnalyticsControllerTest {
         return card;
     }
 
+    @Test
+    void aFaultOfTheSettingsNamesTheSetting() {
+        assertRejected("", "setting 'analytics-manifest-cache-ttl-seconds' is missing");
+        assertRejected("analyticsManifestCacheTtlSeconds = 30", "unknown setting 'analyticsManifestCacheTtlSeconds'. "
+            + "Known settings: analytics-manifest-cache-ttl-seconds, plugins");
+        assertRejected("analytics-manifest-cache-ttl-seconds = 30, plugins = births",
+            "setting 'plugins' must be a list of blocks, but was \"births\"");
+        assertRejected("analytics-manifest-cache-ttl-seconds = 30, plugins = [births]",
+            "setting 'plugins' must be a list of blocks, but was a list with \"births\"");
+    }
+
+    private void assertRejected(String settings, String message) {
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IAnalyticsDataReader.class, store));
+        assertThatThrownBy(() -> new AnalyticsController(dependencies, ConfigFactory.parseString(settings)))
+            .isExactlyInstanceOf(InvalidConfigurationException.class).hasMessage(message);
+    }
+
     private Path tempDirectory() {
         return dir.resolve("analytics-tmp");
     }
 
     /** The controller over the store; settings that name no manifest cache lifetime get one. */
     private Javalin app(Config settings) {
-        ServiceRegistry registry = new ServiceRegistry();
-        registry.register(IAnalyticsDataReader.class, store);
-        AnalyticsController controller = new AnalyticsController(registry,
-            settings.withFallback(ConfigFactory.parseMap(Map.of("analyticsManifestCacheTtlSeconds", 30))));
+        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IAnalyticsDataReader.class, store));
+        AnalyticsController controller = new AnalyticsController(dependencies,
+            settings.withFallback(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl-seconds", 30))));
         return JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
     }
 
