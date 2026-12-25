@@ -2,7 +2,6 @@ package org.evochora.runtime.worldgen;
 
 import com.typesafe.config.Config;
 import org.evochora.runtime.model.Molecule;
-import org.evochora.runtime.model.MoleculeTypeRegistry;
 import org.evochora.runtime.spi.DeathContext;
 import org.evochora.runtime.spi.IDeathHandler;
 import org.evochora.runtime.spi.IRandomProvider;
@@ -31,7 +30,7 @@ import org.evochora.runtime.spi.IRandomProvider;
  * </ul>
  *
  * <h2>Valid Types</h2>
- * Every molecule type registered in {@link MoleculeTypeRegistry}, named as it is registered there.
+ * Every molecule type registered in {@link org.evochora.runtime.model.MoleculeTypeRegistry}, named as it is registered there.
  *
  * <h2>Behavior</h2>
  * <ul>

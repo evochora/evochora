@@ -48,10 +48,10 @@ class NodeForkCommandTest {
 
         assertThat(overrides.getBoolean("pipeline.startup.auto-start")).isTrue();
         assertThat(overrides.getBoolean(ENGINE_SETTINGS + ".resume.enabled")).isTrue();
-        assertThat(overrides.getString(ENGINE_SETTINGS + ".resume.runId")).isEqualTo(PARENT_RUN);
-        assertThat(overrides.getLong(ENGINE_SETTINGS + ".resume.fork.fromTick")).isEqualTo(1000L);
-        assertThat(overrides.getLong(ENGINE_SETTINGS + ".resume.fork.toTick")).isEqualTo(2000L);
-        assertThat(overrides.hasPath("shared.runId")).isFalse();
+        assertThat(overrides.getString(ENGINE_SETTINGS + ".resume.run-id")).isEqualTo(PARENT_RUN);
+        assertThat(overrides.getLong(ENGINE_SETTINGS + ".resume.fork.from-tick")).isEqualTo(1000L);
+        assertThat(overrides.getLong(ENGINE_SETTINGS + ".resume.fork.to-tick")).isEqualTo(2000L);
+        assertThat(overrides.hasPath("shared.run-id")).isFalse();
     }
 
     @Test
@@ -60,7 +60,7 @@ class NodeForkCommandTest {
 
         Config overrides = command.overrides("odd\"id # with = \\ and ${braces}", "tick-storage");
 
-        assertThat(overrides.getString("pipeline.services.simulation-engine.settings.resume.runId"))
+        assertThat(overrides.getString("pipeline.services.simulation-engine.settings.resume.run-id"))
             .isEqualTo("odd\"id # with = \\ and ${braces}");
     }
 
@@ -81,7 +81,7 @@ class NodeForkCommandTest {
 
         Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
 
-        assertThat(config.getString(ENGINE_SETTINGS + ".resume.runId")).isEqualTo(PARENT_RUN);
+        assertThat(config.getString(ENGINE_SETTINGS + ".resume.run-id")).isEqualTo(PARENT_RUN);
         assertThat(config.hasPath("pipeline.services.environment-indexer-1.settings.run-id")).isFalse();
     }
 
@@ -93,7 +93,7 @@ class NodeForkCommandTest {
         Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getInt("shared.run.recording.sampling-interval")).isEqualTo(250);
-        assertThat(config.getInt(ENGINE_SETTINGS + ".samplingInterval")).isEqualTo(250);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".sampling-interval")).isEqualTo(250);
     }
 
     @Test
@@ -104,8 +104,8 @@ class NodeForkCommandTest {
         Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getInt("shared.run.recording.sampling-interval")).isEqualTo(3);
-        assertThat(config.getInt(ENGINE_SETTINGS + ".samplingInterval")).isEqualTo(3);
-        assertThat(config.getInt(ENGINE_SETTINGS + ".snapshotInterval")).isEqualTo(1);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".sampling-interval")).isEqualTo(3);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".snapshot-interval")).isEqualTo(1);
     }
 
     @Test
@@ -115,8 +115,8 @@ class NodeForkCommandTest {
 
         Config config = resolveAgainstRecordingProfiles(command.overrides(PARENT_RUN, "tick-storage"));
 
-        assertThat(config.getInt(ENGINE_SETTINGS + ".samplingInterval")).isEqualTo(4);
-        assertThat(config.getInt(ENGINE_SETTINGS + ".snapshotInterval")).isEqualTo(2);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".sampling-interval")).isEqualTo(4);
+        assertThat(config.getInt(ENGINE_SETTINGS + ".snapshot-interval")).isEqualTo(2);
     }
 
     @Test
@@ -215,8 +215,8 @@ class NodeForkCommandTest {
         }
         shared.run.recording = ${shared.presets.recordings.dense} { snapshot-interval = 2 }
         pipeline.services.simulation-engine.settings {
-          samplingInterval = ${shared.run.recording.sampling-interval}
-          snapshotInterval = ${shared.run.recording.snapshot-interval}
+          sampling-interval = ${shared.run.recording.sampling-interval}
+          snapshot-interval = ${shared.run.recording.snapshot-interval}
         }
         """;
 

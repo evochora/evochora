@@ -77,7 +77,7 @@ public final class ResourceDefinition {
             className = reader.requiredClassName(CLASS_NAME);
             settings = reader.freeBlock(SETTINGS);
             initializer = reader.optionalValue(INIT)
-                .map(present -> new Initializer(reader.block(INIT, Initializer.KEYS)));
+                .map(_ -> new Initializer(reader.block(INIT, Initializer.KEYS)));
         }
 
         /**

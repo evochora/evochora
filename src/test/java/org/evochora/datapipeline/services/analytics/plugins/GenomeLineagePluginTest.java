@@ -242,7 +242,7 @@ class GenomeLineagePluginTest {
     private IAnalyticsContext context() {
         SimulationMetadata metadata = SimulationMetadata.newBuilder()
             .setSimulationRunId("test-run")
-            .setResolvedConfigJson("{ \"samplingInterval\": " + RECORDING_INTERVAL + " }")
+            .setResolvedConfigJson("{ \"sampling-interval\": " + RECORDING_INTERVAL + " }")
             .build();
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }

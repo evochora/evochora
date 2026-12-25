@@ -44,8 +44,9 @@ import com.typesafe.config.Config;
  *   <li>builds a {@link ConfigReader} only through {@link ConfigReader#ofEntry} or
  *       {@link ConfigReader#named}, which take the keys its block knows, or obtains one for a nested
  *       block from {@link ConfigReader#block}, or one for each entry of a block of entries under
- *       free names from {@link ConfigReader#entries}, both of which take the keys as well, so that a
- *       key it does not know is rejected,</li>
+ *       free names from {@link ConfigReader#entries}, or one for each block of a list from {@link
+ *       ConfigReader#elements}, all of which take the keys as well, so that a key it does not know is
+ *       rejected,</li>
  *   <li>creates no exception itself: a value that breaks a rule of its own is reported through
  *       {@link ConfigReader#invalid}, so that every fault has the form of the reader and names the
  *       place of the value.</li>

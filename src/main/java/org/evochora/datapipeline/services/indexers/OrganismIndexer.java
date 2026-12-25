@@ -24,7 +24,6 @@ import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrga
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,7 +69,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
@@ -96,7 +95,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      * @param name      Service name
      * @param settings  The settings of the indexer, as {@link Settings} reads them
      * @param resources Bound resources (storage, topic, metadata, database, etc.)
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
     public OrganismIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
         this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);

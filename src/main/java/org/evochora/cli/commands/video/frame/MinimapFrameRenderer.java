@@ -214,7 +214,7 @@ public class MinimapFrameRenderer extends AbstractFrameRenderer {
         final Map<Long, List<OrganismState>> groups = new LinkedHashMap<>();
         for (final OrganismState org : organisms) {
             if (org.getIsDead()) continue;
-            groups.computeIfAbsent(org.getGenomeHash(), k -> new ArrayList<>()).add(org);
+            groups.computeIfAbsent(org.getGenomeHash(), _ -> new ArrayList<>()).add(org);
         }
 
         final int totalPixels = glowDensity.length;
@@ -257,7 +257,7 @@ public class MinimapFrameRenderer extends AbstractFrameRenderer {
     private int getGenomeHashColor(long genomeHash) {
         if (genomeHash == 0) return 0x808080;
         return ORGANISM_PALETTE[genomeHashColorMap
-                .computeIfAbsent(genomeHash, k -> genomeHashColorMap.size() % ORGANISM_PALETTE.length)];
+                .computeIfAbsent(genomeHash, _ -> genomeHashColorMap.size() % ORGANISM_PALETTE.length)];
     }
 
     /**

@@ -12,7 +12,6 @@ import org.evochora.node.processes.http.AbstractController;
 import org.evochora.node.processes.http.RequestFailure;
 import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -285,7 +284,7 @@ public abstract class VisualizerBaseController extends AbstractController {
              * Reads the settings.
              *
              * @param reader the reader of the block
-             * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+             * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
              *                                       message names the setting
              */
             Settings(final ConfigReader reader) {
@@ -308,7 +307,7 @@ public abstract class VisualizerBaseController extends AbstractController {
          * @param reader the reader of the block that holds the blocks of the endpoints
          * @param key the key of the endpoint in that block
          * @return the caching the block sets
-         * @throws InvalidConfigurationException if the block is missing, no block or holds a key it does
+         * @throws org.evochora.util.InvalidConfigurationException if the block is missing, no block or holds a key it does
          *                                       not know, or if one of its settings is missing or of the
          *                                       wrong type; the message names the setting
          */

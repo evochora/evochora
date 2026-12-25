@@ -185,16 +185,16 @@ class NodeTest {
             startup-sequence = [invalid-process]
             processes {
               invalid-process {
-                class-name = "org.evochora.node.NodeTest$InvalidProcess"
+                class-name = "%s"
                 settings {}
               }
             }
-            """);
+            """.formatted(InvalidProcess.class.getName()));
 
         assertThatThrownBy(() -> new Node(invalidConfig))
             .isInstanceOf(NodeStartException.class)
             .cause().isInstanceOf(ProcessStartException.class)
-            .hasMessage("Process 'invalid-process': setting 'class-name' names 'org.evochora.node.NodeTest$InvalidProcess', "
+            .hasMessage("Process 'invalid-process': setting 'class-name' names '" + InvalidProcess.class.getName() + "', "
                 + "which does not implement org.evochora.node.spi.IProcess");
     }
 
@@ -514,7 +514,6 @@ class NodeTest {
     }
 
     /** A process that reads its settings through the reader of a settings class, as the shipped processes do. */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class SettingsReadingProcess extends AbstractProcess {
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String SIZE = KEYS.add("size");
@@ -573,7 +572,6 @@ class NodeTest {
     /**
      * A process that records its start and its stop under its name, in the order they happen.
      */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class OrderRecordingProcess implements IProcess {
         static final java.util.List<String> EVENTS = new java.util.concurrent.CopyOnWriteArrayList<>();
         private final String name;
@@ -594,7 +592,6 @@ class NodeTest {
     }
 
     /** A process whose construction ends the start of the node for a known cause. */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class KnownCauseProcess implements IProcess {
         public KnownCauseProcess(String processName, Map<String, Object> dependencies, Config config) {
             throw new ProcessStartException("test-induced known cause", new IllegalArgumentException("the cause"));
@@ -612,7 +609,6 @@ class NodeTest {
     }
 
     /** A process whose start ends the start of the node for a known cause. */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class KnownCauseAtStartProcess implements IProcess {
         public KnownCauseAtStartProcess(String processName, Map<String, Object> dependencies, Config config) {
             // Valid constructor
@@ -635,7 +631,6 @@ class NodeTest {
      * A valid {@link IProcess} implementation for testing basic lifecycle
      * operations (start/stop).
      */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class TestProcess1 implements IProcess {
         static boolean started = false;
         static boolean stopped = false;
@@ -676,7 +671,6 @@ class NodeTest {
      * {@link TestProcess1}, to avoid class loading issues when two processes of
      * the same type are configured.
      */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class TestProcess2 implements IProcess {
         static boolean started = false;
         static boolean stopped = false;
@@ -712,30 +706,14 @@ class NodeTest {
         }
     }
 
-    /**
-     * A class that doesn't implement IProcess, used for negative testing of
-     * process loading.
-     */
-    @SuppressWarnings("unused") // Used via reflection in tests
+    /** A class that does not implement IProcess: the node refuses it before it builds anything. */
     private static class InvalidProcess {
-        /**
-         * Constructs a new InvalidProcess. The parameters are required by the Node's
-         * reflection-based instantiation but are not used in this test implementation.
-         *
-         * @param processName  The name of the process instance.
-         * @param dependencies The map of resolved dependencies.
-         * @param config       The configuration for this process.
-         */
-        public InvalidProcess(String processName, Map<String, Object> dependencies, Config config) {
-            // Valid constructor but doesn't implement IProcess
-        }
     }
 
     /**
      * A process that throws an exception in its constructor to test the Node's
      * error handling during initialization.
      */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class FailingProcess implements IProcess {
         /**
          * Constructs a new FailingProcess, which always throws a RuntimeException.
@@ -770,7 +748,6 @@ class NodeTest {
      * A process that throws an exception in its {@link #start()} method to test
      * the Node's error handling during startup.
      */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class FailingStartProcess implements IProcess {
         /**
          * Constructs a new FailingStartProcess.
@@ -804,10 +781,7 @@ class NodeTest {
      * A process that throws an exception in its {@link #stop()} method to test
      * the Node's error handling during shutdown.
      */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class FailingStopProcess implements IProcess {
-        private boolean started = false;
-
         /**
          * Constructs a new FailingStopProcess.
          *
@@ -824,7 +798,6 @@ class NodeTest {
          */
         @Override
         public void start() {
-            started = true;
         }
 
         /**
@@ -891,7 +864,6 @@ class NodeTest {
      * A process that records, by name, the dependencies it was constructed with, and exposes
      * itself as a service so that another process can require it.
      */
-    @SuppressWarnings("unused") // Used via reflection in tests
     public static class RecordingProcess implements IProcess, org.evochora.node.spi.IServiceProvider {
         static final Map<String, Map<String, Object>> constructed = new java.util.LinkedHashMap<>();
 

@@ -71,10 +71,10 @@ public class InspectStorageSubcommandTest {
                     "shape": [],
                     "topology": "BOUND"
                 },
-                "samplingInterval": 1,
-                "accumulatedDeltaInterval": 100,
-                "snapshotInterval": 10,
-                "chunkInterval": 1,
+                "sampling-interval": 1,
+                "accumulated-delta-interval": 100,
+                "snapshot-interval": 10,
+                "chunk-interval": 1,
                 "plugins": [],
                 "organisms": [],
                 "runtime": {

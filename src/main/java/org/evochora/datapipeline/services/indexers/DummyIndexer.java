@@ -4,7 +4,6 @@ import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -50,7 +49,7 @@ public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
@@ -67,7 +66,7 @@ public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
      * @param name Service name (must not be null/blank)
      * @param settings The settings of the indexer, as {@link Settings} reads them
      * @param resources Resources for this indexer (must not be null)
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
     public DummyIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
         this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);

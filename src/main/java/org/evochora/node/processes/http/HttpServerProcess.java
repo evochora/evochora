@@ -18,7 +18,6 @@ import org.evochora.node.spi.IController;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -120,7 +119,7 @@ public class HttpServerProcess extends AbstractProcess {
          * Reads the settings of the server.
          *
          * @param reader the reader of the {@code settings} block of the process
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or, in a
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or, in a
          *                                       nested block, unknown, if the port or a number of threads
          *                                       is out of its range or {@code max-threads} is smaller
          *                                       than {@code min-threads}, if a path of {@code static-files}
@@ -215,7 +214,7 @@ public class HttpServerProcess extends AbstractProcess {
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (expects "service-manager" from pipeline process).
      * @param settings The configuration for this process, as {@link Settings} reads it.
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or a
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or a
      *                                       path breaks a rule {@link Settings} describes; the message
      *                                       names the setting, and the controller where there is one
      * @throws ProcessStartException if a binding of {@code resource-bindings} cannot be made: its

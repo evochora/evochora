@@ -65,7 +65,7 @@ public final class AnalyticsPluginDefinition {
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
             settings = reader.freeBlock(SETTINGS);
-            card = reader.optionalFreeBlock(CARD);
+            card = reader.optional(CARD, reader::freeBlock);
         }
 
         /**

@@ -243,7 +243,7 @@ public class CommandLineInterface implements Callable<Integer> {
         commandLine.setOut(out);
         commandLine.setErr(err);
         commandLine.setExecutionStrategy(this::carryOut);
-        commandLine.setExecutionExceptionHandler((failure, failedCommand, parseResult) -> handleFailure(failure));
+        commandLine.setExecutionExceptionHandler((failure, _, _) -> handleFailure(failure));
         return commandLine;
     }
 
@@ -261,7 +261,7 @@ public class CommandLineInterface implements Callable<Integer> {
         sections.add(CONFIGURATION_SECTION);
         usage.sectionKeys(sections);
         final Map<String, CommandLine.IHelpSectionRenderer> renderers = new LinkedHashMap<>(usage.sectionMap());
-        renderers.put(CONFIGURATION_SECTION, help -> System.lineSeparator() + line + System.lineSeparator());
+        renderers.put(CONFIGURATION_SECTION, _ -> System.lineSeparator() + line + System.lineSeparator());
         usage.sectionMap(renderers);
         command.getSubcommands().values().forEach(subcommand -> nameTheConfiguration(subcommand, line));
     }

@@ -53,8 +53,8 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
 
     private SummedCountsTestPlugin(String metricId, ConfigReader reader) {
         super(metricId, reader.requiredInt(ANALYSIS_INTERVAL, 1), new Settings(reader));
-        this.skipMultiplesOf = reader.optionalInt(SKIP_MULTIPLES_OF).orElse(0);
-        this.rowsPerRecording = reader.optionalInt(ROWS_PER_RECORDING).orElse(1);
+        this.skipMultiplesOf = reader.optional(SKIP_MULTIPLES_OF, reader::requiredInt).orElse(0);
+        this.rowsPerRecording = reader.optional(ROWS_PER_RECORDING, reader::requiredInt).orElse(1);
     }
 
     @Override

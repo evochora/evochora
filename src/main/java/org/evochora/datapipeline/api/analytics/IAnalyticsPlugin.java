@@ -269,7 +269,7 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * stated makes the estimate too low, and its rows are still written.
      * <p>
      * The default is one row for every recorded tick of the span the plugin reads: the span
-     * divided by the simulation's {@code samplingInterval} times {@link #getAnalysisInterval()},
+     * divided by the simulation's {@code sampling-interval} times {@link #getAnalysisInterval()},
      * rounded up. A plugin with a row per organism, per genome or per event overrides it and
      * derives the bound from the parameters of the simulation.
      *

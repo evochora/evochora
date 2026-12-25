@@ -27,7 +27,6 @@ import org.evochora.datapipeline.services.indexers.components.RetryCountComponen
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 /**
  * Abstract base class for batch indexers that process TickDataChunks from batch notifications.
@@ -121,7 +120,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
         public Settings(ConfigReader reader) {

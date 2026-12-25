@@ -2,6 +2,7 @@ package org.evochora.datapipeline.services;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -86,15 +87,15 @@ class SimulationEngineBirthMutationsTest {
         resources.put("metadata-output", Collections.singletonList(metadataQueue));
 
         Config config = ConfigFactory.parseMap(Map.of(
-                "samplingInterval", 1,
-                "accumulatedDeltaInterval", 1,
-                "snapshotInterval", 1,
-                "chunkInterval", RECORDINGS_PER_CHUNK,
-                "pauseTicks", List.of(LAST_TICK),
+                "sampling-interval", 1,
+                "accumulated-delta-interval", 1,
+                "snapshot-interval", 1,
+                "chunk-interval", RECORDINGS_PER_CHUNK,
+                "pause-ticks", List.of(LAST_TICK),
                 "environment", Map.of("shape", List.of(64, 32), "topology", "TORUS"),
                 "organisms", List.of(Map.of(
                         "program", program.toString(),
-                        "initialEnergy", 10000,
+                        "initial-energy", 10000,
                         "placement", Map.of("positions", List.of(5, 5)))),
                 "plugins", List.of(Map.of(
                         "class-name", RecordingBirthHandlerTestPlugin.class.getName(),
@@ -120,7 +121,7 @@ class SimulationEngineBirthMutationsTest {
                     generation-ticks = 10000
                     max-cells-per-organism = 20000
                 }
-                """));
+                """)).withFallback(SimulationEngineTestSettings.complete());
 
         SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
         engine.start();

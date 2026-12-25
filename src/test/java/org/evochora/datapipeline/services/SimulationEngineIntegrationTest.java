@@ -3,6 +3,8 @@ package org.evochora.datapipeline.services;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
+import org.evochora.util.ConfigReader;
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.compiler.api.FlagSetting;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -105,18 +107,18 @@ class SimulationEngineIntegrationTest {
         );
 
         baseConfig = ConfigFactory.parseMap(Map.of(
-                "samplingInterval", 1,
+                "sampling-interval", 1,
                 // Delta compression: 1 sample = 1 chunk for testing
-                "accumulatedDeltaInterval", 1,
-                "snapshotInterval", 1,
-                "chunkInterval", 1,
+                "accumulated-delta-interval", 1,
+                "snapshot-interval", 1,
+                "chunk-interval", 1,
                 "environment", Map.of(
                         "shape", List.of(64, 32),
                         "topology", "TORUS"
                 ),
                 "organisms", List.of(Map.of(
                         "program", programFile.toString(),
-                        "initialEnergy", 10000, // Higher energy to avoid early death
+                        "initial-energy", 10000, // Higher energy to avoid early death
                         "placement", Map.of("positions", List.of(5, 5))
                 )),
                 "plugins", Collections.emptyList(),
@@ -135,7 +137,7 @@ class SimulationEngineIntegrationTest {
                     generation-ticks = 10000
                     max-cells-per-organism = 20000
                 }
-                """));
+                """)).withFallback(SimulationEngineTestSettings.complete());
     }
 
     @AfterEach
@@ -207,7 +209,7 @@ class SimulationEngineIntegrationTest {
     void engine_shouldRecordTheFlagsOfEveryOrganismInTheResolvedConfiguration() throws InterruptedException {
         Config flaggedConfig = baseConfig.withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                 "program", programFile.toString(),
-                "initialEnergy", 10000,
+                "initial-energy", 10000,
                 "placement", Map.of("positions", List.of(5, 5)),
                 "defines", Map.of("AGGRESSIVE", true, "REDUNDANCY", 2)))));
         SimulationEngine engine = new SimulationEngine("test-engine", flaggedConfig, resources);
@@ -226,7 +228,7 @@ class SimulationEngineIntegrationTest {
         assertTrue(defines.getBoolean("AGGRESSIVE"));
         assertEquals(2, defines.getInt("REDUNDANCY"));
         assertEquals(Map.of("AGGRESSIVE", FlagSetting.set(), "REDUNDANCY", FlagSetting.set(2)),
-                SimulationEngine.readDefines(recorded.getConfigList("organisms").get(0), 0));
+                new SimulationEngine.Settings(ConfigReader.ofEntryWithoutKeyCheck(recorded)).organisms.get(0).defines);
     }
 
     @Test
@@ -238,7 +240,7 @@ class SimulationEngineIntegrationTest {
                 .withValue("compiler.source-roots", ConfigValueFactory.fromAnyRef(List.of(Map.of("path", tempDir.toString()))))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", "twice.evo",
-                        "initialEnergy", 10000,
+                        "initial-energy", 10000,
                         "placement", Map.of("positions", List.of(5, 5))))));
         SimulationEngine engine = new SimulationEngine("test-engine", twiceConfig, resources);
 
@@ -281,7 +283,7 @@ class SimulationEngineIntegrationTest {
                 .withValue("compiler.source-roots", ConfigValueFactory.fromAnyRef(List.of(Map.of("path", tempDir.toString()))))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", "folded.evo",
-                        "initialEnergy", 10000,
+                        "initial-energy", 10000,
                         "placement", Map.of("positions", List.of(5, 5)),
                         "defines", Map.of("PAD", 1)))));
         SimulationEngine engine = new SimulationEngine("test-engine", foldedConfig, resources);
@@ -410,8 +412,8 @@ class SimulationEngineIntegrationTest {
     @Test
     void engine_shouldRespectSamplingInterval() {
         Config sampledConfig = baseConfig
-                .withValue("samplingInterval", ConfigValueFactory.fromAnyRef(10))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(100L)));
+                .withValue("sampling-interval", ConfigValueFactory.fromAnyRef(10))
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(100L)));
         
         SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, resources);
 
@@ -449,11 +451,11 @@ class SimulationEngineIntegrationTest {
                   JMPI START
                 """);
         Config sampledConfig = baseConfig
-                .withValue("samplingInterval", ConfigValueFactory.fromAnyRef(10))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(100L)))
+                .withValue("sampling-interval", ConfigValueFactory.fromAnyRef(10))
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(100L)))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", loopProgram.toString(),
-                        "initialEnergy", 10000,
+                        "initial-energy", 10000,
                         "placement", Map.of("positions", List.of(5, 5))
                 ))));
 
@@ -512,8 +514,8 @@ class SimulationEngineIntegrationTest {
     @Test
     void engine_shouldNotSampleWithLargeSamplingInterval() {
         Config sampledConfig = baseConfig
-                .withValue("samplingInterval", ConfigValueFactory.fromAnyRef(100))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(50L)));
+                .withValue("sampling-interval", ConfigValueFactory.fromAnyRef(100))
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(50L)));
         
         SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, resources);
 
@@ -534,7 +536,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldAutoPauseAtConfiguredTick() {
-        Config pauseConfig = baseConfig.withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(20L)));
+        Config pauseConfig = baseConfig.withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
         SimulationEngine engine = new SimulationEngine("test-engine", pauseConfig, resources);
 
         engine.start();
@@ -553,7 +555,7 @@ class SimulationEngineIntegrationTest {
     @Test
     void engine_shouldAutoPauseAtFirstConfiguredTick() {
         Config pauseConfig = baseConfig.withValue(
-                "pauseTicks",
+                "pause-ticks",
                 ConfigValueFactory.fromAnyRef(List.of(12L, 25L, 40L))
         );
         SimulationEngine engine = new SimulationEngine("test-engine", pauseConfig, resources);
@@ -654,11 +656,11 @@ class SimulationEngineIntegrationTest {
         Config multiOrgConfig = baseConfig.withValue(
                 "organisms",
                 ConfigValueFactory.fromAnyRef(List.of(
-                        Map.of("program", programFile.toString(), "initialEnergy", 1000,
+                        Map.of("program", programFile.toString(), "initial-energy", 1000,
                                "placement", Map.of("positions", List.of(2, 2))),
-                        Map.of("program", programFile.toString(), "initialEnergy", 800,
+                        Map.of("program", programFile.toString(), "initial-energy", 800,
                                "placement", Map.of("positions", List.of(5, 5))),
-                        Map.of("program", programFile.toString(), "initialEnergy", 600,
+                        Map.of("program", programFile.toString(), "initial-energy", 600,
                                "placement", Map.of("positions", List.of(8, 8)))
                 ))
         );
@@ -716,7 +718,7 @@ class SimulationEngineIntegrationTest {
                                 )
                         )
                 ))
-        ).withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(20L)));
+        ).withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
 
@@ -762,7 +764,7 @@ class SimulationEngineIntegrationTest {
                                 )
                         )
                 ))
-        ).withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(20L)));
+        ).withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
 
@@ -818,7 +820,7 @@ class SimulationEngineIntegrationTest {
                                 )
                         )
                 ))
-        ).withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(25L)));
+        ).withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(25L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
 
@@ -859,10 +861,10 @@ class SimulationEngineIntegrationTest {
                 .withValue("environment.shape", ConfigValueFactory.fromAnyRef(List.of(64)))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", programFile1D.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(25))
                 ))))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(15L)));
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(15L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", config1D, resources);
 
@@ -882,10 +884,10 @@ class SimulationEngineIntegrationTest {
                 .withValue("environment.shape", ConfigValueFactory.fromAnyRef(List.of(32, 32, 32)))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", programFile3D.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(4, 4, 4))
                 ))))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(15L)));
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(15L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", config3D, resources);
 
@@ -903,7 +905,7 @@ class SimulationEngineIntegrationTest {
     void engine_shouldRunInBoundedTopology() {
         Config boundedConfig = baseConfig
                 .withValue("environment.topology", ConfigValueFactory.fromAnyRef("BOUND"))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(15L)));
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(15L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", boundedConfig, resources);
 
@@ -923,10 +925,10 @@ class SimulationEngineIntegrationTest {
                 .withValue("environment.shape", ConfigValueFactory.fromAnyRef(List.of(64, 64)))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", programFile.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(25, 25))
                 ))))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(10L)));
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(10L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", largeWorldConfig, resources);
 
@@ -946,10 +948,10 @@ class SimulationEngineIntegrationTest {
                 .withValue("environment.shape", ConfigValueFactory.fromAnyRef(List.of(64, 32)))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", programFile.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(2, 2))
                 ))))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(10L)));
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(10L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", smallWorldConfig, resources);
 
@@ -967,7 +969,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldProduceDeterministicResultsWithSameSeed() throws InterruptedException {
-        Config deterministicConfig = baseConfig.withValue("pauseTicks", 
+        Config deterministicConfig = baseConfig.withValue("pause-ticks", 
                 ConfigValueFactory.fromAnyRef(List.of(10L)));
 
         // Run first engine
@@ -1014,8 +1016,8 @@ class SimulationEngineIntegrationTest {
     @Test
     void engine_shouldCalculateTicksPerSecond() {
         Config throughputConfig = baseConfig
-                .withValue("throughputWindowSeconds", ConfigValueFactory.fromAnyRef(1))
-                .withValue("pauseTicks", ConfigValueFactory.fromAnyRef(List.of(50L)));
+                .withValue("metrics-window-seconds", ConfigValueFactory.fromAnyRef(1))
+                .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(50L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", throughputConfig, resources);
 

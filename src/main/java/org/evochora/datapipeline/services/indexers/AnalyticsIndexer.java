@@ -31,7 +31,6 @@ import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -105,7 +104,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range, or an entry of {@code plugins} lacks a setting
          *                                       or holds an unknown one or one of the wrong type; the
          *                                       message names the setting, or the plugin and the setting
@@ -162,7 +161,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * @param name Service name
      * @param settings The settings of the indexer, as {@link Settings} reads them
      * @param resources Resource map (must contain "analytics-output", an {@link IAnalyticsDataWriter})
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range, or a
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range, or a
      *                                       plugin cannot be built from its entry; the message names the
      *                                       setting, or the plugin and the setting
      * @throws RuntimeException if a plugin fails to be built for another cause, as

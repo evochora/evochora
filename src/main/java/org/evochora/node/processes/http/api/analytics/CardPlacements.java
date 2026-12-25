@@ -4,7 +4,6 @@ import com.typesafe.config.ConfigUtil;
 import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,7 +68,7 @@ final class CardPlacements {
          * Reads the settings of the placements.
          *
          * @param reader the reader of the block that holds them
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; if a plugin,
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; if a plugin,
          *                                       its block {@code card} or a page lacks a setting or holds
          *                                       one it does not know or one of the wrong type; if the
          *                                       name of a page breaks its rule; if a page names a plugin
@@ -173,7 +172,7 @@ final class CardPlacements {
 
             private Card(ConfigReader reader) {
                 fullWidth = reader.requiredBoolean(FULL_WIDTH);
-                cards = reader.optionalStringList(CARDS).map(List::copyOf);
+                cards = reader.optional(CARDS, reader::requiredStringList).map(List::copyOf);
             }
         }
     }
@@ -210,7 +209,7 @@ final class CardPlacements {
      *
      * @param reader the reader of the block that holds them; it knows the keys of {@link Settings}
      * @return the placements the block sets
-     * @throws InvalidConfigurationException if the plugins, the pages or their order are refused as
+     * @throws org.evochora.util.InvalidConfigurationException if the plugins, the pages or their order are refused as
      *                                       {@link Settings} describes; the message names the setting, and
      *                                       the plugin or the page it belongs to
      */

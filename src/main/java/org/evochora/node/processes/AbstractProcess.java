@@ -2,10 +2,6 @@ package org.evochora.node.processes;
 
 import com.typesafe.config.Config;
 import org.evochora.node.spi.IProcess;
-import org.evochora.node.spi.ProcessDefinition;
-import org.evochora.node.spi.ProcessStartException;
-import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import java.util.Collections;
 import java.util.Map;
@@ -20,8 +16,8 @@ import java.util.Map;
  * dependencies, or {@link #getOptionalDependency(String, Class)} for optional ones.</p>
  *
  * <p>A process with a settings class reads its settings in its constructor. The fault its
- * {@link ConfigReader} reports, an {@link InvalidConfigurationException}, goes through: whoever builds
- * the process, {@link ProcessDefinition}, turns it into the {@link ProcessStartException} that ends the
+ * {@link org.evochora.util.ConfigReader} reports, an {@link org.evochora.util.InvalidConfigurationException}, goes through: whoever builds
+ * the process, {@link org.evochora.node.spi.ProcessDefinition}, turns it into the {@link org.evochora.node.spi.ProcessStartException} that ends the
  * start of the node. The base knows no setting of any process.</p>
  */
 public abstract class AbstractProcess implements IProcess {

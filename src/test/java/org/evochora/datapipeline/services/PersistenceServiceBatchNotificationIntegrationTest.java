@@ -2,6 +2,7 @@ package org.evochora.datapipeline.services;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.resources.ResourceContext;
@@ -247,7 +248,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                       }
                     }
                   }
-                  samplingInterval = 10
+                  sampling-interval = 10
                   seed = 42
                   shutdown-timeout = 5
                   memory-estimate {
@@ -268,7 +269,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   organisms = [
                     {
                       program = "%s"
-                      initialEnergy = 10000
+                      initial-energy = 10000
                       placement {
                         positions = [5, 5]
                       }
@@ -300,7 +301,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
             programFile.toAbsolutePath().toString().replace("\\", "/")
         );
         
-        return ConfigFactory.parseString(hoconConfig);
+        return ConfigFactory.parseString(hoconConfig)
+            .withFallback(SimulationEngineTestSettings.complete().atPath("services.simulation-engine.settings"));
     }
     
     private Config createMultiInstanceConfigWithTopic() {

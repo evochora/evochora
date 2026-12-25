@@ -19,6 +19,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -134,12 +135,12 @@ final class RecordingHarness {
                                int snapshotInterval, int chunkInterval) {
         String programPath = programFile.toString().replace("\\", "/");
         return ConfigFactory.parseString("""
-            samplingInterval = %d
-            accumulatedDeltaInterval = %d
-            snapshotInterval = %d
-            chunkInterval = %d
-            metricsWindowSeconds = 1
-            pauseTicks = []
+            sampling-interval = %d
+            accumulated-delta-interval = %d
+            snapshot-interval = %d
+            chunk-interval = %d
+            metrics-window-seconds = 1
+            pause-ticks = []
             seed = %d
             shutdown-timeout = 5
             memory-estimate {
@@ -158,8 +159,8 @@ final class RecordingHarness {
                 topology = "TORUS"
             }
             organisms = [
-                { program = "%s", initialEnergy = %d, placement { positions = [0, 0] } },
-                { program = "%s", initialEnergy = %d, placement { positions = [48, 48] } }
+                { program = "%s", initial-energy = %d, placement { positions = [0, 0] } },
+                { program = "%s", initial-energy = %d, placement { positions = [48, 48] } }
             ]
             plugins = %s
             runtime {
@@ -186,7 +187,8 @@ final class RecordingHarness {
                 SEED, WORLD_SIZE, WORLD_SIZE,
                 programPath, PARENT_ENERGY,
                 programPath, STARVING_ENERGY,
-                ResumeNeutralityHarness.pluginsJson(1.0)));
+                ResumeNeutralityHarness.pluginsJson(1.0)))
+            .withFallback(SimulationEngineTestSettings.complete());
     }
 
     // ========================================================================

@@ -6,12 +6,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 import org.evochora.compiler.Compiler;
 import org.evochora.compiler.api.CompilationException;
@@ -69,21 +72,19 @@ import org.evochora.runtime.model.Topology;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.google.protobuf.ByteString;
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigObject;
 import com.typesafe.config.ConfigRenderOptions;
+import com.typesafe.config.ConfigUtil;
 import com.typesafe.config.ConfigValue;
-import com.typesafe.config.ConfigValueType;
 import com.typesafe.config.ConfigValueFactory;
 
 /**
  * Runs a simulation and publishes its sampled state to the data pipeline.
  * <p>
  * The service thread advances the {@link Simulation} tick by tick. Every
- * {@code samplingInterval} ticks the environment, the organism states, the tick plugin states
+ * {@code sampling-interval} ticks the environment, the organism states, the tick plugin states
  * and the state of the random provider are handed to a {@link DeltaCodec.Encoder}; each time
  * the encoder completes a chunk, that chunk is put on the {@code tick-data} output queue.
  * Partial chunks are never published: data the encoder still holds when the service stops is
@@ -98,7 +99,7 @@ import com.typesafe.config.ConfigValueFactory;
  * that run's metadata rather than from the current configuration, and no metadata message is
  * sent because it already exists. With {@code resume.fork} as well, the run is forked: the
  * simulation is restored from the checkpoint of the parent's chunk that holds
- * {@code resume.fork.fromTick}, but recorded as a new run with its own ID and metadata, whose
+ * {@code resume.fork.from-tick}, but recorded as a new run with its own ID and metadata, whose
  * sampling, delta, snapshot and chunk intervals come from the current configuration. The
  * fork's chunks must divide the parent's, so that the window ends on a boundary of the parent's
  * chunks: it is rounded outwards to whole parent chunks, and the service pauses itself after the
@@ -113,7 +114,7 @@ import com.typesafe.config.ConfigValueFactory;
  * thread, which is why the tick and message counters are atomic and why the organism list is
  * copied before it is inspected for metrics.
  * <p>
- * <strong>Auto-pause:</strong> after a tick listed under {@code pauseTicks} the service puts
+ * <strong>Auto-pause:</strong> after a tick listed under {@code pause-ticks} the service puts
  * itself into the paused state, so a run can be inspected and later continued through the
  * normal service lifecycle.
  * <p>
@@ -125,6 +126,430 @@ import com.typesafe.config.ConfigValueFactory;
  * </ul>
  */
 public class SimulationEngine extends AbstractService implements IMemoryEstimatable, ISimulationSource {
+
+    /**
+     * The settings of the engine, read from its block. Every setting of the engine is required, unless
+     * its field says what its absence means; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * What the runtime reads, the blocks {@code organism}, {@code label-matching} and {@code
+     * thermodynamics} of {@code runtime} and the list {@code plugins}, is held unread and handed on;
+     * the runtime decides what it requires there.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String COMPILER = KEYS.add("compiler");
+        private static final String RESUME = KEYS.add("resume");
+        private static final String RUNTIME = KEYS.add("runtime");
+        private static final String SAMPLING_INTERVAL = KEYS.add("sampling-interval");
+        private static final String ACCUMULATED_DELTA_INTERVAL = KEYS.add("accumulated-delta-interval");
+        private static final String SNAPSHOT_INTERVAL = KEYS.add("snapshot-interval");
+        private static final String CHUNK_INTERVAL = KEYS.add("chunk-interval");
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String PAUSE_TICKS = KEYS.add("pause-ticks");
+        private static final String SEED = KEYS.add("seed");
+        private static final String ENVIRONMENT = KEYS.add("environment");
+        private static final String MEMORY_ESTIMATE = KEYS.add(EstimateAssumptions.BLOCK);
+        private static final String INSTRUCTION_WEIGHTS = KEYS.add("instructionWeights");
+        private static final String PLUGINS = KEYS.add("plugins");
+        private static final String ORGANISMS = KEYS.add("organisms");
+        private static final String METADATA = KEYS.add("metadata");
+
+        /** Where the programs lie. */
+        final Compiler compiler;
+
+        /** Whether the engine starts a new run or takes up an existing one, and which. */
+        final Resume resume;
+
+        /** The settings of the runtime. */
+        final Runtime runtime;
+
+        /** How the run is recorded and what the memory estimate assumes about it. */
+        final Recording recording;
+
+        /** The seconds over which the ticks per second are measured. */
+        final int metricsWindowSeconds;
+
+        /** The ticks after which the engine pauses itself; empty for none; unmodifiable. */
+        final List<Long> pauseTicks;
+
+        /** The seed of a new run; without it the seed comes from the clock. */
+        final Optional<Long> seed;
+
+        /** The environment of a new run. */
+        final Environment environment;
+
+        /**
+         * The weights of the opcodes the mutation plugins draw, unread. The entries of the plugins refer
+         * to this block; without it none can.
+         */
+        final Optional<Config> instructionWeights;
+
+        /** The entries of the plugins, unread, in their order; unmodifiable. */
+        final List<Config> plugins;
+
+        /** The organisms a new run starts with, at least one, in their order; unmodifiable. */
+        final List<Organism> organisms;
+
+        /** What the user notes down about the experiment, unread; it is recorded with the run. */
+        final Config metadata;
+
+        /** The settings every service has. */
+        final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the engine.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of its
+         *                                       range; if a nested block or an element of a list holds a
+         *                                       setting it does not know; if no organism is configured, no
+         *                                       environment can have the shape, or a part refuses its settings as
+         *                                       its description says; the message names the setting and,
+         *                                       for an element of a list, its place
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractService.Settings(reader);
+            compiler = new Compiler(reader.block(COMPILER, Compiler.KEYS));
+            resume = new Resume(reader.block(RESUME, Resume.KEYS));
+            runtime = new Runtime(reader.block(RUNTIME, Runtime.KEYS));
+            recording = new Recording(reader);
+            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS);
+            pauseTicks = reader.optional(PAUSE_TICKS, reader::requiredLongList).map(List::copyOf).orElse(List.of());
+            seed = reader.optional(SEED, reader::requiredLong);
+            environment = new Environment(reader.block(ENVIRONMENT, Environment.KEYS));
+            instructionWeights = reader.optional(INSTRUCTION_WEIGHTS, reader::freeBlock);
+            plugins = reader.freeBlocks(PLUGINS);
+            organisms = reader.elements(ORGANISMS, Organism.KEYS).stream().map(Organism::new).toList();
+            if (organisms.isEmpty()) {
+                throw reader.invalid(ORGANISMS, "must hold at least one organism, but was []");
+            }
+            metadata = reader.freeBlock(METADATA);
+        }
+
+        /** Where the programs lie: the block {@code compiler}. */
+        static final class Compiler {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String BASE_DIRECTORY = KEYS.add("base-directory");
+            private static final String SOURCE_ROOTS = KEYS.add("source-roots");
+
+            private static final ConfigReader.Keys SOURCE_ROOT_KEYS = new ConfigReader.Keys();
+            private static final String PATH = SOURCE_ROOT_KEYS.add("path");
+            private static final String PREFIX = SOURCE_ROOT_KEYS.add("prefix");
+
+            /** The directory a relative source root is resolved against. */
+            final Path baseDirectory;
+
+            /**
+             * The directories the path of a program begins at, in their order, each with its prefix; a
+             * root without a prefix is the one of the paths that name none; unmodifiable.
+             */
+            final List<SourceRoot> sourceRoots;
+
+            private Compiler(ConfigReader reader) {
+                baseDirectory = Path.of(reader.requiredString(BASE_DIRECTORY));
+                sourceRoots = reader.elements(SOURCE_ROOTS, SOURCE_ROOT_KEYS).stream()
+                    .map(root -> new SourceRoot(root.requiredString(PATH), root.optional(PREFIX, root::requiredString).orElse(null)))
+                    .toList();
+                try {
+                    new CompilerOptions(sourceRoots).validate();
+                } catch (IllegalArgumentException e) {
+                    throw reader.invalid(SOURCE_ROOTS, "is rejected: " + e.getMessage());
+                }
+            }
+        }
+
+        /** Whether the engine takes up an existing run, and which: the block {@code resume}. */
+        static final class Resume {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String ENABLED = KEYS.add("enabled");
+            private static final String RUN_ID = KEYS.add("run-id");
+            private static final String FORK = KEYS.add("fork");
+
+            /** Whether the engine restores an existing run; otherwise it starts a new one. */
+            final boolean enabled;
+
+            /** The run to restore; there where {@code enabled} is true, and without a meaning otherwise. */
+            final Optional<String> runId;
+
+            /** The ticks to record again as a new run; without it the run is continued as it is. */
+            final Optional<Fork> fork;
+
+            private Resume(ConfigReader reader) {
+                enabled = reader.requiredBoolean(ENABLED);
+                runId = reader.optional(RUN_ID, reader::requiredString);
+                if (enabled && runId.isEmpty()) {
+                    throw reader.invalid(RUN_ID, "is missing, but '" + ENABLED + "' is true");
+                }
+                fork = reader.optional(FORK, key -> reader.block(key, Fork.KEYS)).map(Fork::new);
+            }
+        }
+
+        /**
+         * The window a fork was asked to record, the block {@code fork}: the ticks from {@code fromTick}
+         * to {@code toTick} inclusive must be part of the recording.
+         */
+        static final class Fork {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String FROM_TICK = KEYS.add("from-tick");
+            private static final String TO_TICK = KEYS.add("to-tick");
+
+            /** The first tick that must be recorded, at least 0. */
+            final long fromTick;
+
+            /** The last tick that must be recorded, not before {@code fromTick}. */
+            final long toTick;
+
+            private Fork(ConfigReader reader) {
+                fromTick = reader.requiredLong(FROM_TICK, 0);
+                toTick = reader.requiredLong(TO_TICK);
+                if (toTick < fromTick) {
+                    throw reader.invalid(TO_TICK, "must not be smaller than '" + FROM_TICK + "', but was "
+                        + toTick + " and " + fromTick);
+                }
+            }
+        }
+
+        /** The threads of a tick, and the blocks the runtime reads itself: the block {@code runtime}. */
+        static final class Runtime {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String PARALLELISM = KEYS.add("parallelism");
+            private static final String PARALLELISM_SCALING = KEYS.add("parallelism-scaling");
+            private static final String ORGANISM = KEYS.add("organism");
+            private static final String LABEL_MATCHING = KEYS.add("label-matching");
+            private static final String THERMODYNAMICS = KEYS.add("thermodynamics");
+
+            /** The threads that execute a tick, at least 0; 0 takes them from the processors of the machine. */
+            final int parallelism;
+
+            /** How many threads a tick uses at most from which number of organisms on; unmodifiable. */
+            final List<ParallelismScaling> parallelismScaling;
+
+            /** The limits of an organism, unread. */
+            final Optional<Config> organism;
+
+            /** The strategy a jump finds its label by, unread; without it the environment has its own. */
+            final Optional<Config> labelMatching;
+
+            /** The policies of the energy and the entropy, unread. */
+            final Optional<Config> thermodynamics;
+
+            private Runtime(ConfigReader reader) {
+                parallelism = reader.requiredInt(PARALLELISM, 0);
+                parallelismScaling = reader.elements(PARALLELISM_SCALING, ParallelismScaling.KEYS).stream()
+                    .map(ParallelismScaling::new).toList();
+                organism = reader.optional(ORGANISM, reader::freeBlock);
+                labelMatching = reader.optional(LABEL_MATCHING, reader::freeBlock);
+                thermodynamics = reader.optional(THERMODYNAMICS, reader::freeBlock);
+            }
+        }
+
+        /**
+         * The threads a tick uses at most from a number of organisms on: an element of the list {@code
+         * parallelism-scaling}.
+         */
+        static final class ParallelismScaling {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String ORGANISMS = KEYS.add("organisms");
+            private static final String MAX_THREADS = KEYS.add("max-threads");
+
+            /** The number of organisms from which on the step holds, at least 0. */
+            final int organisms;
+
+            /** The most threads of a tick, at least 0; 0 for all the engine has. */
+            final int maxThreads;
+
+            private ParallelismScaling(ConfigReader reader) {
+                organisms = reader.requiredInt(ORGANISMS, 0);
+                maxThreads = reader.requiredInt(MAX_THREADS, 0);
+            }
+        }
+
+        /**
+         * How a run is recorded and what the memory estimate assumes about it. These settings stand
+         * directly in the block of the engine, and the configuration recorded with a run holds them as
+         * well: a run that is continued keeps those it was recorded with.
+         */
+        static final class Recording {
+
+            /** The ticks from one recorded tick to the next, at least 1. */
+            final int samplingInterval;
+
+            /** The recorded ticks from one accumulated delta to the next, at least 1. */
+            final int accumulatedDeltaInterval;
+
+            /** The accumulated deltas from one snapshot to the next, at least 1. */
+            final int snapshotInterval;
+
+            /** The snapshots of a chunk, at least 1. */
+            final int chunkInterval;
+
+            /** What the memory estimate assumes about the run. */
+            final EstimateAssumptions assumptions;
+
+            /**
+             * Reads the settings of the recording.
+             *
+             * @param reader the reader of the block of the engine, or of the configuration recorded with
+             *               a run
+             * @throws org.evochora.util.InvalidConfigurationException if one of these settings is missing, of the wrong
+             *                                       type or out of its range, or if the ticks of a chunk
+             *                                       are more than an int holds; the message names the
+             *                                       setting
+             */
+            private Recording(ConfigReader reader) {
+                samplingInterval = reader.requiredInt(SAMPLING_INTERVAL, 1);
+                accumulatedDeltaInterval = reader.requiredInt(ACCUMULATED_DELTA_INTERVAL, 1);
+                snapshotInterval = reader.requiredInt(SNAPSHOT_INTERVAL, 1);
+                chunkInterval = reader.requiredInt(CHUNK_INTERVAL, 1);
+                try {
+                    // The ticks a chunk spans must fit an int, as SimulationParameters requires of them
+                    Math.multiplyExact(Math.multiplyExact(Math.multiplyExact(samplingInterval, accumulatedDeltaInterval),
+                        snapshotInterval), chunkInterval);
+                } catch (ArithmeticException overflow) {
+                    throw reader.invalid(CHUNK_INTERVAL, "gives a chunk of more than " + Integer.MAX_VALUE + " ticks: "
+                        + samplingInterval + " x " + accumulatedDeltaInterval + " x " + snapshotInterval + " x "
+                        + chunkInterval);
+                }
+                assumptions = EstimateAssumptions.read(reader, MEMORY_ESTIMATE);
+            }
+
+            /** Returns the ticks one chunk spans. */
+            private long ticksPerChunk() {
+                return (long) samplingInterval * accumulatedDeltaInterval * snapshotInterval * chunkInterval;
+            }
+        }
+
+        /** The environment of a new run: the block {@code environment}. */
+        static final class Environment {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String SHAPE = KEYS.add("shape");
+            private static final String TOPOLOGY = KEYS.add("topology");
+
+            /** The shape and the topology, with which an environment can be created. */
+            final EnvironmentProperties properties;
+
+            private Environment(ConfigReader reader) {
+                String word = reader.requiredString(TOPOLOGY);
+                Topology topology;
+                try {
+                    topology = Topology.parse(word);
+                } catch (IllegalArgumentException e) {
+                    throw reader.invalid(TOPOLOGY, "must be \"TORUS\" or \"BOUND\", but was \"" + word + "\"");
+                }
+                int[] shape = reader.requiredIntList(SHAPE).stream().mapToInt(Integer::intValue).toArray();
+                properties = new EnvironmentProperties(shape, topology.isToroidal());
+                try {
+                    org.evochora.runtime.model.Environment.requireValidWorld(properties);
+                } catch (IllegalArgumentException e) {
+                    throw reader.invalid(SHAPE, "is rejected: " + e.getMessage());
+                }
+            }
+        }
+
+        /** An organism a new run starts with: an element of the list {@code organisms}. */
+        static final class Organism {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String PROGRAM = KEYS.add("program");
+            private static final String DEFINES = KEYS.add("defines");
+            private static final String VALUES = KEYS.add("values");
+            private static final String INITIAL_ENERGY = KEYS.add("initial-energy");
+            private static final String PLACEMENT = KEYS.add("placement");
+
+            private static final ConfigReader.Keys PLACEMENT_KEYS = new ConfigReader.Keys();
+            private static final String POSITIONS = PLACEMENT_KEYS.add("positions");
+
+            /** The path of the program the organism runs. */
+            final String program;
+
+            /**
+             * The preprocessor flags the program is compiled with, by their names as written: set without
+             * a value for {@code true}, with a value for an integer, switched off for {@code false}. A flag
+             * that is not named is left to the program; unmodifiable.
+             */
+            final Map<String, FlagSetting> defines;
+
+            /**
+             * The texts the program's {@code .REQUIRE VALUE} take in place of their defaults, by the names
+             * of the values as written. A value that is not named keeps its default; unmodifiable.
+             */
+            final Map<String, String> values;
+
+            /** The energy the organism starts with. */
+            final int initialEnergy;
+
+            /** The coordinates the organism starts at, one for each dimension of the environment; unmodifiable. */
+            final List<Integer> position;
+
+            private Organism(ConfigReader reader) {
+                program = reader.requiredString(PROGRAM);
+                defines = readDefines(reader);
+                values = readValues(reader);
+                initialEnergy = reader.requiredInt(INITIAL_ENERGY);
+                position = reader.block(PLACEMENT, PLACEMENT_KEYS).requiredIntList(POSITIONS);
+            }
+
+            private static Map<String, FlagSetting> readDefines(ConfigReader reader) {
+                Map<String, FlagSetting> defines = readNamed(reader, DEFINES, Organism::flagSetting,
+                    "true, false or an integer");
+                try {
+                    new CompilerOptions(List.of(), defines, Map.of());
+                } catch (IllegalArgumentException e) {
+                    throw reader.invalid(DEFINES, "is rejected: " + e.getMessage());
+                }
+                return defines;
+            }
+
+            private static Map<String, String> readValues(ConfigReader reader) {
+                Map<String, String> values = readNamed(reader, VALUES,
+                    value -> value.unwrapped() instanceof String text ? Optional.of(text) : Optional.empty(), "a string");
+                try {
+                    new CompilerOptions(List.of(), Map.of(), values);
+                } catch (IllegalArgumentException e) {
+                    throw reader.invalid(VALUES, "is rejected: " + e.getMessage());
+                }
+                return values;
+            }
+
+            /**
+             * Reads an optional block whose keys are names of the program.
+             *
+             * @param form gives what a value of the block means, or nothing for a value of another form
+             * @param formName the form a value must have, as the message names it
+             * @return what the values mean by their names, in the alphabetical order of the names, empty for a
+             *         missing block; unmodifiable
+             */
+            private static <T> Map<String, T> readNamed(ConfigReader reader, String key,
+                                                        Function<ConfigValue, Optional<T>> form, String formName) {
+                Map<String, T> named = new LinkedHashMap<>();
+                for (String name : reader.optionalEntryNames(key).orElse(List.of())) {
+                    String path = ConfigUtil.joinPath(key, name);
+                    ConfigValue value = reader.optionalValue(path).orElseThrow();
+                    named.put(name, form.apply(value).orElseThrow(() -> reader.invalid(path, "must be " + formName
+                        + ", but was " + value.render(ConfigRenderOptions.concise()))));
+                }
+                return Collections.unmodifiableMap(named);
+            }
+
+            private static Optional<FlagSetting> flagSetting(ConfigValue value) {
+                return switch (value.unwrapped()) {
+                    case Boolean set -> Optional.of(set ? FlagSetting.set() : FlagSetting.off());
+                    case Integer number -> Optional.of(FlagSetting.set(number));
+                    case Long number -> Optional.of(FlagSetting.set(number));
+                    default -> Optional.empty();
+                };
+            }
+        }
+    }
 
     private final IOutputQueueResource<TickDataChunk> tickDataOutput;
     private final IOutputQueueResource<SimulationMetadata> metadataOutput;
@@ -190,46 +615,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     }
 
     /**
-     * The window a fork was asked to record, as configured under {@code resume.fork}: the ticks
-     * from {@code fromTick} to {@code toTick} inclusive must be part of the recording.
-     */
-    private record ForkRequest(long fromTick, long toTick) {}
-
-    /**
-     * The delta-compression intervals and estimation assumptions of a run, read and validated
-     * before the simulation is built or restored, so that an invalid setting fails before any
-     * expensive work is done.
-     */
-    private record RunSettings(
-        int samplingInterval,
-        int accumulatedDeltaInterval,
-        int snapshotInterval,
-        int chunkInterval,
-        EstimateAssumptions assumptions
-    ) {}
-
-    private RunSettings readRunSettings(Config config) {
-        EstimateAssumptions assumptions = EstimateAssumptions.fromConfig(config);
-        int samplingInterval = readPositiveInt(config, "samplingInterval", 1);
-        int accumulatedDeltaInterval = readPositiveInt(config, "accumulatedDeltaInterval", SimulationParameters.DEFAULT_ACCUMULATED_DELTA_INTERVAL);
-        int snapshotInterval = readPositiveInt(config, "snapshotInterval", SimulationParameters.DEFAULT_SNAPSHOT_INTERVAL);
-        int chunkInterval = readPositiveInt(config, "chunkInterval", SimulationParameters.DEFAULT_CHUNK_INTERVAL);
-        try {
-            // The ticks a chunk spans must fit an int, as SimulationParameters requires of them
-            Math.multiplyExact(Math.multiplyExact(Math.multiplyExact(samplingInterval, accumulatedDeltaInterval),
-                    snapshotInterval), chunkInterval);
-        } catch (ArithmeticException overflow) {
-            throw new IllegalArgumentException("samplingInterval x accumulatedDeltaInterval x snapshotInterval"
-                    + " x chunkInterval must not exceed " + Integer.MAX_VALUE + " ticks per chunk, got "
-                    + samplingInterval + " x " + accumulatedDeltaInterval + " x " + snapshotInterval + " x " + chunkInterval,
-                    overflow);
-        }
-        return new RunSettings(
-            samplingInterval, accumulatedDeltaInterval, snapshotInterval, chunkInterval, assumptions
-        );
-    }
-
-    /**
      * Holds the initialized state from either resume or new simulation mode.
      * This record allows both initialization paths to produce the same output structure.
      * Includes delta compression intervals to ensure resume uses original values from metadata.
@@ -287,25 +672,30 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * simulated and no message has been published; that happens once the service is started.
      *
      * @param name      The name of the service instance.
-     * @param settings  The configuration for this service.
+     * @param settings  The configuration for this service, as {@link Settings} reads it.
      * @param resources A map of resource ports to lists of resources; {@code tick-data} and
      *                  {@code metadata-output} are required, {@code resume-storage} additionally
      *                  in resume mode.
      * @throws IllegalStateException if a required resource port is missing or carries a resource
-     *                               of the wrong type, or if the configured environment has more
-     *                               cells than an {@code int} can address.
-     * @throws InvalidConfigurationException if {@code shutdown-timeout} or a setting under
-     *                                       {@code memory-estimate} is missing or of the wrong type
-     * @throws IllegalArgumentException if the configuration is invalid, for example no configured
-     *                                  organism, an unknown environment topology, a shape
-     *                                  component below one, a placement whose coordinate count
-     *                                  does not match the world, flags of an organism that are not
-     *                                  booleans or integers or name one flag twice, a program that
-     *                                  cannot be read or compiled, a missing {@code resume.runId},
-     *                                  or a checkpoint that cannot be loaded.
+     *                               of the wrong type.
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or refused as {@link
+     *                                       Settings} describes; the message names the setting
+     * @throws IllegalArgumentException if the settings do not fit the programs, the environment or the run
+     *                                  they are for: a placement whose coordinate count does not match
+     *                                  the environment or that lies outside a bounded one, an initial energy
+     *                                  above the most an organism can hold, a program that cannot be
+     *                                  read or compiled, chunks of a fork that do not divide those of
+     *                                  its parent, or a checkpoint that cannot be loaded.
      */
     public SimulationEngine(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, new AbstractService.Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), settings, resources);
+    }
+
+    /**
+     * @param config the configuration the settings were read from, which the metadata of a new run records
+     */
+    private SimulationEngine(String name, Settings settings, Config config, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
 
         // Initialize instruction set (required for both modes)
         org.evochora.runtime.isa.Instruction.init();
@@ -315,20 +705,20 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         this.metadataOutput = initializeMetadataQueue();
 
         // Common configuration (intervals come from InitializedState to support resume from metadata)
-        this.metricsWindowSeconds = readInt(settings, "metricsWindowSeconds", 1);
+        this.metricsWindowSeconds = settings.metricsWindowSeconds;
 
         // Mode-specific initialization
-        boolean resume = settings.hasPath("resume.enabled") && settings.getBoolean("resume.enabled");
+        boolean resume = settings.resume.enabled;
         InitializedState state = resume
             ? initializeFromCheckpoint(settings)
-            : initializeNewSimulation(settings);
+            : initializeNewSimulation(settings, config);
         this.mode = !resume ? Mode.NEW : state.forkOrigin() != null ? Mode.FORK : Mode.RESUME;
         this.recordedConfig = state.recordedConfig();
         this.forkOrigin = state.forkOrigin();
         this.forkCheckpointTick = this.forkOrigin == null ? -1 : state.initialTick();
 
         // A fork pauses after the last tick of its window, as if that tick were configured
-        List<Long> configuredPauseTicks = settings.hasPath("pauseTicks") ? settings.getLongList("pauseTicks") : Collections.emptyList();
+        List<Long> configuredPauseTicks = settings.pauseTicks;
         long[] pauseAt = new long[configuredPauseTicks.size() + (this.forkOrigin != null ? 1 : 0)];
         for (int i = 0; i < configuredPauseTicks.size(); i++) {
             pauseAt[i] = configuredPauseTicks.get(i);
@@ -382,34 +772,16 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         return (IOutputQueueResource<SimulationMetadata>) getRequiredResource("metadata-output", IOutputQueueResource.class);
     }
 
-    private int readInt(Config settings, String path, int defaultValue) {
-        return settings.hasPath(path) ? settings.getInt(path) : defaultValue;
-    }
-
-    private int readPositiveInt(Config settings, String path, int defaultValue) {
-        int value = readInt(settings, path, defaultValue);
-        if (value < 1) throw new IllegalArgumentException(path + " must be >= 1");
-        return value;
-    }
-
     /**
-     * Reads the {@code parallelism-scaling} config list and applies it to the simulation.
+     * Hands the configured steps of the parallelism to the simulation.
      *
      * @param simulation the simulation to configure
-     * @param runtimeConfig the runtime config block (may or may not contain parallelism-scaling)
+     * @param steps the steps, in any order; without one every tick uses all threads
      */
-    private void applyParallelismScaling(Simulation simulation, Config runtimeConfig) {
-        if (!runtimeConfig.hasPath("parallelism-scaling")) return;
-        List<? extends com.typesafe.config.ConfigObject> entries =
-                runtimeConfig.getObjectList("parallelism-scaling");
-        int[] scalingOrganisms = new int[entries.size()];
-        int[] scalingMaxThreads = new int[entries.size()];
-        for (int i = 0; i < entries.size(); i++) {
-            com.typesafe.config.Config entry = entries.get(i).toConfig();
-            scalingOrganisms[i] = entry.getInt("organisms");
-            scalingMaxThreads[i] = entry.getInt("max-threads");
-        }
-        simulation.setParallelismScaling(scalingOrganisms, scalingMaxThreads);
+    private static void applyParallelismScaling(Simulation simulation, List<Settings.ParallelismScaling> steps) {
+        simulation.setParallelismScaling(
+            steps.stream().mapToInt(step -> step.organisms).toArray(),
+            steps.stream().mapToInt(step -> step.maxThreads).toArray());
     }
 
     private DeltaCodec.Encoder createChunkEncoder(TickData resumeSnapshot) {
@@ -433,13 +805,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * checkpoint of the chunk that holds the requested first tick and the recording settings of
      * the current configuration, and is recorded under a new run ID.
      */
-    private InitializedState initializeFromCheckpoint(Config settings) {
-        if (!settings.hasPath("resume.runId")) {
-            throw new IllegalArgumentException(
-                "resume.runId is required when resume.enabled=true");
-        }
-        String parentRunId = settings.getString("resume.runId");
-        ForkRequest forkRequest = settings.hasPath("resume.fork") ? readForkRequest(settings.getConfig("resume.fork")) : null;
+    private InitializedState initializeFromCheckpoint(Settings settings) {
+        String parentRunId = settings.resume.runId.orElseThrow();
+        Settings.Fork forkRequest = settings.resume.fork.orElse(null);
         log.debug("Initializing from checkpoint ({} mode)", forkRequest == null ? "resume" : "fork");
 
         // Get storage resource (read-only, no write needed since we don't truncate)
@@ -449,7 +817,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             SnapshotLoader snapshotLoader = new SnapshotLoader(storageRead);
             ResumeCheckpoint checkpoint = forkRequest == null
                 ? snapshotLoader.loadLatestCheckpoint(parentRunId)
-                : snapshotLoader.loadCheckpointContaining(parentRunId, forkRequest.fromTick());
+                : snapshotLoader.loadCheckpointContaining(parentRunId, forkRequest.fromTick);
             log.debug("Loaded checkpoint at tick {}, will continue from tick {}",
                 checkpoint.getCheckpointTick(), checkpoint.getResumeFromTick());
 
@@ -460,15 +828,15 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 metadata.getResolvedConfigJson());
             // Intervals and estimation parameters must match the original simulation; read them
             // before the restore so that an invalid value fails before the state is rebuilt
-            RunSettings parentSettings = readRunSettings(originalConfig);
-            RunSettings runSettings = forkRequest == null ? parentSettings : readRunSettings(settings);
+            Settings.Recording parentRecording = new Settings.Recording(ConfigReader.named(
+                "configuration recorded with run '" + parentRunId + "'", originalConfig, Settings.KEYS));
+            Settings.Recording recording = forkRequest == null ? parentRecording : settings.recording;
             ForkOrigin forkOrigin = forkRequest == null ? null
-                : forkWindow(parentRunId, forkRequest, checkpoint.getCheckpointTick(), parentSettings, runSettings);
+                : forkWindow(parentRunId, forkRequest, checkpoint.getCheckpointTick(), parentRecording, recording);
 
             // Parallelism is deployment-specific, read from current settings (not checkpoint
             // metadata)
-            Config currentRuntimeConfig = settings.hasPath("runtime") ? settings.getConfig("runtime") : com.typesafe.config.ConfigFactory.empty();
-            int parallelism = currentRuntimeConfig.hasPath("parallelism") ? currentRuntimeConfig.getInt("parallelism") : 0;
+            int parallelism = settings.runtime.parallelism;
 
             // Restore state using original config
             long seed = metadata.getInitialSeed();
@@ -494,7 +862,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
             log.debug("Restored {} organisms from checkpoint", restored.simulation().getOrganisms().size());
 
-            applyParallelismScaling(restored.simulation(), currentRuntimeConfig);
+            applyParallelismScaling(restored.simulation(), settings.runtime.parallelismScaling);
 
             // A fork records under its own ID. Its first recorded tick is the checkpoint only
             // when its chunk grid begins there; then the parent's snapshot becomes that tick and
@@ -522,34 +890,18 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 seed,
                 forkOrigin == null ? metadata.getStartTimeMs() : System.currentTimeMillis(),
                 checkpoint.getResumeFromTick() - 1,
-                runSettings.samplingInterval(),
-                runSettings.accumulatedDeltaInterval(),
-                runSettings.snapshotInterval(),
-                runSettings.chunkInterval(),
-                runSettings.assumptions(),
+                recording.samplingInterval,
+                recording.accumulatedDeltaInterval,
+                recording.snapshotInterval,
+                recording.chunkInterval,
+                recording.assumptions,
                 encoderSnapshot,  // Primes the encoder
-                forkOrigin == null ? null : withRecordingSettings(originalConfig, runSettings),
+                forkOrigin == null ? null : withRecordingSettings(originalConfig, recording),
                 forkOrigin
             );
         } catch (IOException e) {
             throw new IllegalArgumentException("Failed to load checkpoint: " + e.getMessage(), e);
         }
-    }
-
-    private ForkRequest readForkRequest(Config fork) {
-        if (!fork.hasPath("fromTick") || !fork.hasPath("toTick")) {
-            throw new IllegalArgumentException("resume.fork requires fromTick and toTick");
-        }
-        long fromTick = fork.getLong("fromTick");
-        long toTick = fork.getLong("toTick");
-        if (fromTick < 0) {
-            throw new IllegalArgumentException("resume.fork.fromTick must be >= 0, got " + fromTick);
-        }
-        if (toTick < fromTick) {
-            throw new IllegalArgumentException(
-                "resume.fork.toTick must not lie before fromTick, got fromTick=" + fromTick + " toTick=" + toTick);
-        }
-        return new ForkRequest(fromTick, toTick);
     }
 
     /**
@@ -573,38 +925,33 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * @throws IllegalArgumentException if the fork's chunk length does not divide the parent's
      * @throws IllegalStateException if the window's first tick is not one the fork samples
      */
-    private static ForkOrigin forkWindow(String parentRunId, ForkRequest request, long checkpointTick,
-                                         RunSettings parent, RunSettings fork) {
-        long parentTicksPerChunk = ticksPerChunk(parent);
-        long forkTicksPerChunk = ticksPerChunk(fork);
+    private static ForkOrigin forkWindow(String parentRunId, Settings.Fork request, long checkpointTick,
+                                         Settings.Recording parent, Settings.Recording fork) {
+        long parentTicksPerChunk = parent.ticksPerChunk();
+        long forkTicksPerChunk = fork.ticksPerChunk();
         if (parentTicksPerChunk % forkTicksPerChunk != 0) {
             throw new IllegalArgumentException(String.format(
                 "A fork's chunks must divide the parent's: the fork records %d ticks per chunk "
-                    + "(samplingInterval %d x accumulatedDeltaInterval %d x snapshotInterval %d x chunkInterval %d), "
+                    + "(sampling-interval %d x accumulated-delta-interval %d x snapshot-interval %d x chunk-interval %d), "
                     + "the parent run %s records %d",
-                forkTicksPerChunk, fork.samplingInterval(), fork.accumulatedDeltaInterval(),
-                fork.snapshotInterval(), fork.chunkInterval(), parentRunId, parentTicksPerChunk));
+                forkTicksPerChunk, fork.samplingInterval, fork.accumulatedDeltaInterval,
+                fork.snapshotInterval, fork.chunkInterval, parentRunId, parentTicksPerChunk));
         }
         long firstTick = checkpointTick
-            + (request.fromTick() - checkpointTick) / forkTicksPerChunk * forkTicksPerChunk;
-        if (firstTick % fork.samplingInterval() != 0) {
+            + (request.fromTick - checkpointTick) / forkTicksPerChunk * forkTicksPerChunk;
+        if (firstTick % fork.samplingInterval != 0) {
             throw new IllegalStateException(String.format(
                 "A fork's first recorded tick must be one it samples: tick %d is not a multiple of "
-                    + "samplingInterval %d (checkpoint tick %d, %d ticks per chunk)",
-                firstTick, fork.samplingInterval(), checkpointTick, forkTicksPerChunk));
+                    + "sampling-interval %d (checkpoint tick %d, %d ticks per chunk)",
+                firstTick, fork.samplingInterval, checkpointTick, forkTicksPerChunk));
         }
-        long parentChunks = Math.ceilDiv(request.toTick() - checkpointTick + 1, parentTicksPerChunk);
+        long parentChunks = Math.ceilDiv(request.toTick - checkpointTick + 1, parentTicksPerChunk);
         long boundary = checkpointTick + parentChunks * parentTicksPerChunk;
         return ForkOrigin.newBuilder()
             .setParentRunId(parentRunId)
             .setFirstTick(firstTick)
-            .setLastTick(boundary - fork.samplingInterval())
+            .setLastTick(boundary - fork.samplingInterval)
             .build();
-    }
-
-    private static long ticksPerChunk(RunSettings settings) {
-        return (long) settings.samplingInterval() * settings.accumulatedDeltaInterval()
-            * settings.snapshotInterval() * settings.chunkInterval();
     }
 
     /**
@@ -613,17 +960,17 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * carries: the physics, organisms and plugins of the parent, and the sampling under which the
      * fork was recorded.
      */
-    private static Config withRecordingSettings(Config parentConfig, RunSettings fork) {
+    private static Config withRecordingSettings(Config parentConfig, Settings.Recording fork) {
         return withAssumptions(parentConfig
-            .withValue("samplingInterval", ConfigValueFactory.fromAnyRef(fork.samplingInterval()))
-            .withValue("accumulatedDeltaInterval", ConfigValueFactory.fromAnyRef(fork.accumulatedDeltaInterval()))
-            .withValue("snapshotInterval", ConfigValueFactory.fromAnyRef(fork.snapshotInterval()))
-            .withValue("chunkInterval", ConfigValueFactory.fromAnyRef(fork.chunkInterval())), fork.assumptions());
+            .withValue(Settings.SAMPLING_INTERVAL, ConfigValueFactory.fromAnyRef(fork.samplingInterval))
+            .withValue(Settings.ACCUMULATED_DELTA_INTERVAL, ConfigValueFactory.fromAnyRef(fork.accumulatedDeltaInterval))
+            .withValue(Settings.SNAPSHOT_INTERVAL, ConfigValueFactory.fromAnyRef(fork.snapshotInterval))
+            .withValue(Settings.CHUNK_INTERVAL, ConfigValueFactory.fromAnyRef(fork.chunkInterval)), fork.assumptions);
     }
 
     /**
      * Returns the given engine settings with the memory estimate's assumptions in place of theirs,
-     * as {@link EstimateAssumptions#fromConfig} reads them back.
+     * as {@link EstimateAssumptions#read} reads them back.
      */
     private static Config withAssumptions(Config settings, EstimateAssumptions assumptions) {
         return settings
@@ -652,38 +999,24 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * and values, and returns the artifact of every organism entry. The values bind the main
      * program's {@code .REQUIRE VALUE} of their names.
      *
-     * @param organismConfigs The organism entries of the configuration, each with a
-     *                        {@code program} and optionally {@code defines} and {@code values}.
+     * @param organisms       The configured organisms.
      * @param sourceRoots     The source roots every program is compiled with.
      * @param baseDirectory   The directory the compiler resolves a relative source root against.
      * @param envProps        The world the programs are laid out for.
      * @return One artifact per organism entry, in the order of the entries; entries of one
      *         variant share the same artifact instance.
-     * @throws IllegalArgumentException if an entry's flags are invalid (see
-     *                                  {@link #readDefines(Config, int)}) or name one flag twice
-     *                                  in different case, if its values are invalid (see
-     *                                  {@link #readValues(Config, int)}) or name one value twice
-     *                                  in different case, or a program cannot be read or compiled.
+     * @throws IllegalArgumentException if a program cannot be read or compiled.
      */
-    static List<ProgramArtifact> compileOrganismPrograms(List<? extends Config> organismConfigs,
+    static List<ProgramArtifact> compileOrganismPrograms(List<Settings.Organism> organisms,
                                                          List<SourceRoot> sourceRoots,
                                                          Path baseDirectory,
                                                          EnvironmentProperties envProps) {
         Compiler compiler = new Compiler();
         Map<ProgramVariant, ProgramArtifact> artifactsByVariant = new HashMap<>();
-        List<ProgramArtifact> organismArtifacts = new ArrayList<>(organismConfigs.size());
-        for (int index = 0; index < organismConfigs.size(); index++) {
-            Config orgConfig = organismConfigs.get(index);
-            String programPath = orgConfig.getString("program");
-            Map<String, FlagSetting> defines = readDefines(orgConfig, index);
-            Map<String, String> values = readValues(orgConfig, index);
-            CompilerOptions compilerOptions;
-            try {
-                compilerOptions = new CompilerOptions(sourceRoots, defines, values, baseDirectory);
-            } catch (IllegalArgumentException e) {
-                // The options say themselves whether the defines or the values are wrong
-                throw new IllegalArgumentException("organisms[" + index + "]: " + e.getMessage(), e);
-            }
+        List<ProgramArtifact> organismArtifacts = new ArrayList<>(organisms.size());
+        for (Settings.Organism organism : organisms) {
+            String programPath = organism.program;
+            CompilerOptions compilerOptions = new CompilerOptions(sourceRoots, organism.defines, organism.values, baseDirectory);
             ProgramVariant variant = new ProgramVariant(programPath, compilerOptions.defines(), compilerOptions.values());
             ProgramArtifact artifact = artifactsByVariant.get(variant);
             if (artifact == null) {
@@ -702,129 +1035,19 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     }
 
     /**
-     * Reads the preprocessor flags of one organism entry from its optional {@code defines}
-     * object. A key whose value is {@code true} is a flag set without a value, an integer a flag
-     * set with that value, {@code false} a flag switched off; an absent key says nothing about
-     * the flag. The names are returned as written; {@link CompilerOptions} normalises them.
-     *
-     * @param orgConfig The organism entry.
-     * @param index     The position of the entry in {@code organisms}, for the error message.
-     * @return The settings of the flags the entry names, by name as written.
-     * @throws IllegalArgumentException if {@code defines} is not an object, or a value is neither
-     *                                  a boolean nor an integer;
-     *                                  the message names the entry and the flag.
-     */
-    static Map<String, FlagSetting> readDefines(Config orgConfig, int index) {
-        if (!orgConfig.hasPath("defines")) {
-            return Map.of();
-        }
-        ConfigValue definesValue = orgConfig.getValue("defines");
-        if (definesValue.valueType() != ConfigValueType.OBJECT) {
-            throw new IllegalArgumentException("organisms[" + index + "].defines must be an object of flags, got "
-                    + definesValue.valueType().name().toLowerCase(Locale.ROOT));
-        }
-        Map<String, FlagSetting> defines = new HashMap<>();
-        for (Map.Entry<String, ConfigValue> entry : ((ConfigObject) definesValue).entrySet()) {
-            String name = entry.getKey();
-            Object value = entry.getValue().unwrapped();
-            if (value instanceof Boolean set) {
-                defines.put(name, set ? FlagSetting.set() : FlagSetting.off());
-            } else if (value instanceof Integer || value instanceof Long) {
-                defines.put(name, FlagSetting.set(((Number) value).longValue()));
-            } else {
-                throw new IllegalArgumentException("organisms[" + index + "].defines." + name
-                        + " must be true, false or an integer, got " + entry.getValue().render(ConfigRenderOptions.concise()));
-            }
-        }
-        return defines;
-    }
-
-    /**
-     * Reads the values of one organism entry from its optional {@code values} object: each key
-     * is a value name, each value a string, the text of an operand that the main program's
-     * {@code .REQUIRE VALUE} of that name takes in place of its default. The names are returned
-     * as written; {@link CompilerOptions} normalises them.
-     *
-     * @param orgConfig The organism entry.
-     * @param index     The position of the entry in {@code organisms}, for the error message.
-     * @return The values by name as written.
-     * @throws IllegalArgumentException if {@code values} is not an object, or a value is not a
-     *                                  string; the message names the entry and the value.
-     */
-    static Map<String, String> readValues(Config orgConfig, int index) {
-        if (!orgConfig.hasPath("values")) {
-            return Map.of();
-        }
-        ConfigValue valuesValue = orgConfig.getValue("values");
-        if (valuesValue.valueType() != ConfigValueType.OBJECT) {
-            throw new IllegalArgumentException("organisms[" + index + "].values must be an object of values, got "
-                    + valuesValue.valueType().name().toLowerCase(Locale.ROOT));
-        }
-        Map<String, String> values = new HashMap<>();
-        for (Map.Entry<String, ConfigValue> entry : ((ConfigObject) valuesValue).entrySet()) {
-            if (entry.getValue().valueType() != ConfigValueType.STRING) {
-                throw new IllegalArgumentException("organisms[" + index + "].values." + entry.getKey()
-                        + " must be a string, got " + entry.getValue().render(ConfigRenderOptions.concise()));
-            }
-            values.put(entry.getKey(), (String) entry.getValue().unwrapped());
-        }
-        return values;
-    }
-
-    /**
      * Initializes a new simulation from configuration.
+     *
+     * @param settings the settings of the engine
+     * @param config the configuration they were read from, which the metadata of the run records
      */
-    private InitializedState initializeNewSimulation(Config settings) {
+    private InitializedState initializeNewSimulation(Settings settings, Config config) {
         long startTimeMs = System.currentTimeMillis();
-        long seed = settings.hasPath("seed") ? settings.getLong("seed") : System.currentTimeMillis();
-        // Read first, so that an invalid setting fails before programs are compiled and the world built
-        RunSettings runSettings = readRunSettings(settings);
+        long seed = settings.seed.orElseGet(System::currentTimeMillis);
+        Settings.Recording recording = settings.recording;
+        EnvironmentProperties envProps = settings.environment.properties;
 
-        List<? extends Config> organismConfigs = settings.getConfigList("organisms");
-        if (organismConfigs.isEmpty()) {
-            throw new IllegalArgumentException("At least one organism must be configured.");
-        }
-
-        List<SourceRoot> sourceRoots;
-        if (settings.hasPath("compiler.source-roots")) {
-            List<? extends Config> rootConfigs = settings.getConfigList("compiler.source-roots");
-            sourceRoots = rootConfigs.stream()
-                    .map(rc -> new SourceRoot(rc.getString("path"),
-                            rc.hasPath("prefix") ? rc.getString("prefix") : null))
-                    .toList();
-        } else {
-            sourceRoots = CompilerOptions.defaults().sourceRoots();
-        }
-        // The compiler resolves a relative root against this directory, so that the roots of the
-        // configuration do not depend on the directory the node was started from
-        Path baseDirectory = Path.of(settings.hasPath("compiler.base-directory")
-                ? settings.getString("compiler.base-directory") : "");
-
-        String topology = settings.getString("environment.topology");
-        boolean isToroidal;
-        try {
-            isToroidal = Topology.parse(topology).isToroidal();
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(
-                "Invalid environment.topology: \"" + topology + "\". Must be \"TORUS\" or \"BOUND\".", e);
-        }
-        int[] shape = settings.getIntList("environment.shape").stream().mapToInt(i -> i).toArray();
-        for (int i = 0; i < shape.length; i++) {
-            if (shape[i] < 1) {
-                throw new IllegalArgumentException(
-                    "environment.shape[" + i + "] must be >= 1, got " + shape[i]);
-            }
-        }
-        EnvironmentProperties envProps = new EnvironmentProperties(shape, isToroidal);
-        // Asked before anything is compiled for this world, so that a shape the environment cannot
-        // hold is reported as such and not after, or instead of, a program's compile error
-        try {
-            Environment.requireValidWorld(envProps);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("environment.shape: " + e.getMessage(), e);
-        }
-
-        List<ProgramArtifact> organismArtifacts = compileOrganismPrograms(organismConfigs, sourceRoots, baseDirectory, envProps);
+        List<ProgramArtifact> organismArtifacts = compileOrganismPrograms(settings.organisms,
+            settings.compiler.sourceRoots, settings.compiler.baseDirectory, envProps);
         Map<String, ProgramArtifact> compiledPrograms = new HashMap<>();
         organismArtifacts.forEach(artifact -> compiledPrograms.putIfAbsent(artifact.programId(), artifact));
 
@@ -836,23 +1059,19 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         List<InterceptorWithConfig> interceptorsList = new ArrayList<>();
         List<DeathHandlerWithConfig> deathHandlersList = new ArrayList<>();
         List<BirthHandlerWithConfig> birthHandlersList = new ArrayList<>();
-        initializePlugins(settings.getConfigList("plugins"), randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList);
+        initializePlugins(settings.plugins, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList);
 
-        Config runtimeConfig = settings.hasPath("runtime") ? settings.getConfig("runtime") : com.typesafe.config.ConfigFactory.empty();
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(
-            runtimeConfig.hasPath("thermodynamics") ? runtimeConfig.getConfig("thermodynamics") : com.typesafe.config.ConfigFactory.empty());
-        Config organismConfig = runtimeConfig.hasPath("organism") ? runtimeConfig.getConfig("organism") : com.typesafe.config.ConfigFactory.empty();
+            settings.runtime.thermodynamics.orElseGet(com.typesafe.config.ConfigFactory::empty));
+        Config organismConfig = settings.runtime.organism.orElseGet(com.typesafe.config.ConfigFactory::empty);
 
         org.evochora.runtime.spi.ILabelMatchingStrategy labelMatchingStrategy =
-            Environment.createLabelMatchingStrategy(
-                runtimeConfig.hasPath("label-matching") ? runtimeConfig.getConfig("label-matching") : null);
-
-        int parallelism = runtimeConfig.hasPath("parallelism") ? runtimeConfig.getInt("parallelism") : 0;
+            Environment.createLabelMatchingStrategy(settings.runtime.labelMatching.orElse(null));
 
         Environment environment = new Environment(envProps, labelMatchingStrategy);
-        Simulation simulation = new Simulation(environment, policyManager, organismConfig, parallelism);
+        Simulation simulation = new Simulation(environment, policyManager, organismConfig, settings.runtime.parallelism);
 
-        applyParallelismScaling(simulation, runtimeConfig);
+        applyParallelismScaling(simulation, settings.runtime.parallelismScaling);
         simulation.setRandomProvider(randomProvider);
 
         // Register tick plugins with simulation
@@ -877,16 +1096,16 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
         // Create and place organisms
         int worldDimensions = envProps.getWorldShape().length;
-        for (int index = 0; index < organismConfigs.size(); index++) {
-            Config orgConfig = organismConfigs.get(index);
-            List<Integer> positions = orgConfig.getIntList("placement.positions");
+        for (int index = 0; index < settings.organisms.size(); index++) {
+            Settings.Organism configured = settings.organisms.get(index);
+            List<Integer> positions = configured.position;
             if (positions.size() != worldDimensions) {
                 throw new IllegalArgumentException(
                     "Organism placement mismatch: World has " + worldDimensions +
                     " dimensions but placement has " + positions.size() + " coordinates");
             }
 
-            String programPath = orgConfig.getString("program");
+            String programPath = configured.program;
             ProgramArtifact artifact = organismArtifacts.get(index);
             int[] startPosition = positions.stream().mapToInt(i -> i).toArray();
             if (!envProps.isToroidal() && !insideWorld(startPosition, envProps.getWorldShape())) {
@@ -896,11 +1115,11 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                     + Arrays.toString(envProps.getWorldShape()));
             }
 
-            int initialEnergy = orgConfig.getInt("initialEnergy");
+            int initialEnergy = configured.initialEnergy;
             int maxEnergy = simulation.getOrganismConfig().getInt("max-energy");
             if (initialEnergy > maxEnergy) {
                 throw new IllegalArgumentException(
-                    "Organism initialEnergy of program " + programPath + " is " + initialEnergy
+                    "Organism initial-energy of program " + programPath + " is " + initialEnergy
                     + ", above max-energy " + maxEnergy + ", which is the most an organism can hold");
             }
             Organism organism = Organism.create(simulation, startPosition, initialEnergy);
@@ -921,13 +1140,13 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
         return new InitializedState(
             simulation, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList, compiledPrograms, RunIds.create(), seed, startTimeMs, -1,
-            runSettings.samplingInterval(),
-            runSettings.accumulatedDeltaInterval(),
-            runSettings.snapshotInterval(),
-            runSettings.chunkInterval(),
-            runSettings.assumptions(),
+            recording.samplingInterval,
+            recording.accumulatedDeltaInterval,
+            recording.snapshotInterval,
+            recording.chunkInterval,
+            recording.assumptions,
             null,  // No resume snapshot for new simulations
-            settings,
+            config,
             null
         );
     }
@@ -1012,7 +1231,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 if (shouldAutoPause(tick)) {
                     boolean endOfFork = forkOrigin != null && tick == forkOrigin.getLastTick();
                     log.info("Simulation auto-paused at tick {} {}", tick,
-                            endOfFork ? "at the end of the forked stretch" : "due to pauseTicks configuration");
+                            endOfFork ? "at the end of the forked stretch" : "due to pause-ticks configuration");
                     pause();
                     continue;
                 }

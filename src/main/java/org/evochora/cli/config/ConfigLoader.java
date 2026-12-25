@@ -165,8 +165,8 @@ public final class ConfigLoader {
      * so a value given there wins over the system properties, the environment, the user
      * configuration file and {@code reference.conf} alike. The overrides are merged before
      * substitutions are resolved, which has two consequences: a value they set is seen by every
-     * {@code ${...}} reference to it further down (an override of {@code shared.runId} reaches
-     * {@code pipeline.services.simulation-engine.settings.resume.runId}), and the overrides may
+     * {@code ${...}} reference to it further down (an override of {@code shared.run-id} reaches
+     * {@code pipeline.services.simulation-engine.settings.resume.run-id}), and the overrides may
      * themselves carry substitutions that point into the lower layers (setting
      * {@code shared.run.recording = ${shared.presets.recordings.dense}} selects a recording profile defined in
      * {@code reference.conf}).

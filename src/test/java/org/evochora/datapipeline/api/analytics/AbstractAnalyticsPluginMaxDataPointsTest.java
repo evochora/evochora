@@ -83,7 +83,7 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
     private IAnalyticsContext runRecordingEvery(int interval) {
         SimulationMetadata metadata = SimulationMetadata.newBuilder()
             .setSimulationRunId("test-run")
-            .setResolvedConfigJson("{ \"samplingInterval\": " + interval + " }")
+            .setResolvedConfigJson("{ \"sampling-interval\": " + interval + " }")
             .build();
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }

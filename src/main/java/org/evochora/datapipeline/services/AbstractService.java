@@ -15,7 +15,6 @@ import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,7 +57,7 @@ public abstract class AbstractService implements IService, IMonitorable {
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
         public Settings(ConfigReader reader) {

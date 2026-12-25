@@ -14,7 +14,6 @@ import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.database.IMetadataWriter;
 import org.evochora.datapipeline.api.resources.database.ISchemaAwareDatabase;
-import org.evochora.datapipeline.api.resources.database.MetadataNotFoundException;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -321,7 +320,7 @@ public abstract class AbstractDatabaseResource extends AbstractResource
      * @param connection Database connection (with schema already set)
      * @param simulationRunId Simulation run ID (for validation)
      * @return Parsed SimulationMetadata protobuf
-     * @throws MetadataNotFoundException if metadata doesn't exist
+     * @throws org.evochora.datapipeline.api.resources.database.MetadataNotFoundException if metadata doesn't exist
      * @throws Exception for other database errors
      */
     protected abstract SimulationMetadata doGetMetadata(Object connection, String simulationRunId) 
@@ -356,7 +355,7 @@ public abstract class AbstractDatabaseResource extends AbstractResource
      *
      * @param connection Database connection (with schema already set)
      * @return Simulation run ID stored in current schema's metadata
-     * @throws MetadataNotFoundException if metadata doesn't exist in current schema
+     * @throws org.evochora.datapipeline.api.resources.database.MetadataNotFoundException if metadata doesn't exist in current schema
      * @throws Exception for other database errors
      */
     protected abstract String doGetRunIdInCurrentSchema(Object connection) 

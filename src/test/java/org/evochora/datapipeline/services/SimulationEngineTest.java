@@ -18,7 +18,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
+import org.evochora.util.ConfigReader;
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.compiler.api.CompilerOptions;
 import org.evochora.compiler.api.FlagSetting;
 import org.evochora.compiler.api.ProgramArtifact;
@@ -108,14 +111,14 @@ class SimulationEngineTest {
         );
 
         return ConfigFactory.parseMap(Map.of(
-                "samplingInterval", 1,
+                "sampling-interval", 1,
                 "environment", Map.of(
                         "shape", List.of(64, 32),
                         "topology", "TORUS"
                 ),
                 "organisms", List.of(Map.of(
                         "program", programFile.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(5, 5))
                 )),
                 "plugins", Collections.emptyList(),
@@ -134,7 +137,7 @@ class SimulationEngineTest {
                     generation-ticks = 10000
                     max-cells-per-organism = 20000
                 }
-                """));
+                """)).withFallback(SimulationEngineTestSettings.complete());
     }
 
     // ============ Constructor Validation Tests ============
@@ -158,39 +161,36 @@ class SimulationEngineTest {
                     generation-ticks = 10000
                     max-cells-per-organism = 20000
                 }
-                """));
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+                """)).withFallback(SimulationEngineTestSettings.complete());
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
                 () -> new SimulationEngine("test", emptyConfig, resources)
         );
-        assertEquals("At least one organism must be configured.", exception.getMessage());
+        assertEquals("setting 'organisms' must hold at least one organism, but was []", exception.getMessage());
     }
 
     @Test
     void constructor_shouldThrowException_whenProgramFileIsMissing() {
-        Config config = createValidConfig().withValue(
-                "organisms.0.program",
-                ConfigValueFactory.fromAnyRef("nonexistent/path/to/program.evo")
-        );
-        assertThrows(
+        Path missing = tempDir.resolve("nonexistent.evo");
+        Config config = placementConfig("TORUS", organism(missing, 0, 0));
+
+        IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
                 () -> new SimulationEngine("test", config, resources)
         );
+        assertTrue(exception.getMessage().endsWith("program file: " + missing), exception.getMessage());
     }
 
     @Test
     void constructor_shouldThrowException_whenProgramIsInvalid() throws IOException {
-        Path invalidProgram = tempDir.resolve("invalid.evo");
-        Files.writeString(invalidProgram, "INVALID SYNTAX HERE");
-        
-        Config config = createValidConfig().withValue(
-                "organisms.0.program",
-                ConfigValueFactory.fromAnyRef(invalidProgram.toString())
-        );
-        assertThrows(
+        Path invalidProgram = writeProgram("invalid.evo", "INVALID SYNTAX HERE");
+        Config config = placementConfig("TORUS", organism(invalidProgram, 0, 0));
+
+        IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
                 () -> new SimulationEngine("test", config, resources)
         );
+        assertEquals("Failed to compile program: " + invalidProgram, exception.getMessage());
     }
 
     /**
@@ -201,36 +201,36 @@ class SimulationEngineTest {
     void constructor_shouldThrowException_whenInitialEnergyExceedsMaxEnergy() {
         Config config = ConfigFactory.parseMap(Map.of("organisms", List.of(Map.of(
                         "program", programFile.toString(),
-                        "initialEnergy", 32768,
+                        "initial-energy", 32768,
                         "placement", Map.of("positions", List.of(5, 5))))))
                 .withFallback(createValidConfig());
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
                 () -> new SimulationEngine("test", config, resources)
         );
-        assertTrue(exception.getMessage().contains("initialEnergy") && exception.getMessage().contains("32768")
+        assertTrue(exception.getMessage().contains("initial-energy") && exception.getMessage().contains("32768")
                 && exception.getMessage().contains("max-energy") && exception.getMessage().contains("32767"),
                 exception.getMessage());
     }
 
     @Test
     void constructor_shouldThrowException_whenSamplingIntervalIsZero() {
-        Config config = createValidConfig().withValue("samplingInterval", ConfigValueFactory.fromAnyRef(0));
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        Config config = createValidConfig().withValue("sampling-interval", ConfigValueFactory.fromAnyRef(0));
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
                 () -> new SimulationEngine("test", config, resources)
         );
-        assertEquals("samplingInterval must be >= 1", exception.getMessage());
+        assertEquals("setting 'sampling-interval' must be at least 1, but was 0", exception.getMessage());
     }
 
     @Test
     void constructor_shouldThrowException_whenSamplingIntervalIsNegative() {
-        Config config = createValidConfig().withValue("samplingInterval", ConfigValueFactory.fromAnyRef(-1));
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        Config config = createValidConfig().withValue("sampling-interval", ConfigValueFactory.fromAnyRef(-1));
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
                 () -> new SimulationEngine("test", config, resources)
         );
-        assertEquals("samplingInterval must be >= 1", exception.getMessage());
+        assertEquals("setting 'sampling-interval' must be at least 1, but was -1", exception.getMessage());
     }
 
     @Test
@@ -261,7 +261,7 @@ class SimulationEngineTest {
                 "organisms",
                 ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", programFile.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(5)) // 1D position for 2D world
                 )))
         );
@@ -284,9 +284,9 @@ class SimulationEngineTest {
         Config config = createValidConfig().withValue(
                 "organisms",
                 ConfigValueFactory.fromAnyRef(List.of(
-                        Map.of("program", programFile.toString(), "initialEnergy", 1000, 
+                        Map.of("program", programFile.toString(), "initial-energy", 1000, 
                                "placement", Map.of("positions", List.of(2, 2))),
-                        Map.of("program", programFile.toString(), "initialEnergy", 500,
+                        Map.of("program", programFile.toString(), "initial-energy", 500,
                                "placement", Map.of("positions", List.of(7, 7)))
                 ))
         );
@@ -343,19 +343,20 @@ class SimulationEngineTest {
 
     @Test
     void constructor_shouldRejectEveryRunSettingOutsideItsRange() {
-        assertRejected("accumulatedDeltaInterval", 0, "accumulatedDeltaInterval must be >= 1");
-        assertRejected("snapshotInterval", 0, "snapshotInterval must be >= 1");
-        assertRejected("chunkInterval", -1, "chunkInterval must be >= 1");
-        assertRejected("memory-estimate.organism-density-factor", -0.5, "memory-estimate.organism-density-factor must be a number >= 0, got -0.5");
-        assertRejected("memory-estimate.cell-occupancy", 1.5, "memory-estimate.cell-occupancy must lie between 0 and 1, got 1.5");
-        assertRejected("memory-estimate.avg-call-stack-depth", -1, "memory-estimate.avg-call-stack-depth must be a number >= 0, got -1.0");
-        assertRejected("memory-estimate.generation-ticks", 0, "memory-estimate.generation-ticks must be >= 1, got 0");
+        assertRejected("accumulated-delta-interval", 0, "setting 'accumulated-delta-interval' must be at least 1, but was 0");
+        assertRejected("snapshot-interval", 0, "setting 'snapshot-interval' must be at least 1, but was 0");
+        assertRejected("chunk-interval", -1, "setting 'chunk-interval' must be at least 1, but was -1");
+        assertRejected("memory-estimate.organism-density-factor", -0.5, "setting 'memory-estimate.organism-density-factor' must be a finite number of at least 0, but was -0.5");
+        assertRejected("memory-estimate.cell-occupancy", 1.5, "setting 'memory-estimate.cell-occupancy' must lie between 0 and 1, but was 1.5");
+        assertRejected("memory-estimate.avg-call-stack-depth", -1, "setting 'memory-estimate.avg-call-stack-depth' must be a finite number of at least 0, but was -1.0");
+        assertRejected("memory-estimate.generation-ticks", 0, "setting 'memory-estimate.generation-ticks' must be at least 1, but was 0");
         Config overflowing = createValidConfig()
-                .withValue("accumulatedDeltaInterval", ConfigValueFactory.fromAnyRef(Integer.MAX_VALUE))
-                .withValue("snapshotInterval", ConfigValueFactory.fromAnyRef(2));
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                .withValue("accumulated-delta-interval", ConfigValueFactory.fromAnyRef(Integer.MAX_VALUE))
+                .withValue("snapshot-interval", ConfigValueFactory.fromAnyRef(2));
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", overflowing, resources));
-        assertTrue(exception.getMessage().startsWith("samplingInterval x accumulatedDeltaInterval"), exception.getMessage());
+        assertEquals("setting 'chunk-interval' gives a chunk of more than 2147483647 ticks: 1 x 2147483647 x 2 x 1",
+                exception.getMessage());
     }
 
     @Test
@@ -373,8 +374,8 @@ class SimulationEngineTest {
 
     private void assertRejected(String setting, Object value, String expectedMessage) {
         Config config = createValidConfig().withValue(setting, ConfigValueFactory.fromAnyRef(value));
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", config, resources)
         );
         assertEquals(expectedMessage, exception.getMessage());
@@ -391,11 +392,11 @@ class SimulationEngineTest {
     @Test
     void constructor_shouldRejectAMaxCellsPerOrganismBelowOne() {
         Config config = createValidConfig().withValue("memory-estimate.max-cells-per-organism", ConfigValueFactory.fromAnyRef(0));
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", config, resources)
         );
-        assertEquals("memory-estimate.max-cells-per-organism must be >= 1, got 0", exception.getMessage());
+        assertEquals("setting 'memory-estimate.max-cells-per-organism' must be at least 1, but was 0", exception.getMessage());
     }
 
     @Test
@@ -404,11 +405,11 @@ class SimulationEngineTest {
                 "environment.shape",
                 ConfigValueFactory.fromAnyRef(List.of(32, 40))
         );
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", config, resources)
         );
-        assertEquals("environment.shape: World dimension 1 is 40, which is not a multiple of 32; "
+        assertEquals("setting 'environment.shape' is rejected: World dimension 1 is 40, which is not a multiple of 32; "
                 + "the nearest valid sizes are 32 and 64", exception.getMessage());
     }
 
@@ -430,7 +431,7 @@ class SimulationEngineTest {
                 .withValue("environment.shape", ConfigValueFactory.fromAnyRef(List.of(32)))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", program1D.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(10))
                 ))));
         assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
@@ -445,7 +446,7 @@ class SimulationEngineTest {
                 .withValue("environment.shape", ConfigValueFactory.fromAnyRef(List.of(32, 32, 32)))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of(
                         "program", program3D.toString(),
-                        "initialEnergy", 1000,
+                        "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(5, 5, 5))
                 ))));
         assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
@@ -454,7 +455,7 @@ class SimulationEngineTest {
     @Test
     void constructor_shouldAcceptPauseTicksConfiguration() {
         Config config = createValidConfig().withValue(
-                "pauseTicks",
+                "pause-ticks",
                 ConfigValueFactory.fromAnyRef(List.of(10L, 20L, 30L))
         );
         assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
@@ -468,20 +469,13 @@ class SimulationEngineTest {
 
     @Test
     void constructor_shouldAcceptCustomSamplingInterval() {
-        Config config = createValidConfig().withValue("samplingInterval", ConfigValueFactory.fromAnyRef(10));
+        Config config = createValidConfig().withValue("sampling-interval", ConfigValueFactory.fromAnyRef(10));
         assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
     }
 
     @Test
-    void constructor_shouldDefaultSamplingIntervalTo1() {
-        Config config = createValidConfig().withoutPath("samplingInterval");
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
-        assertEquals(1, engine.getMetrics().get("sampling_interval"));
-    }
-
-    @Test
-    void constructor_shouldDefaultPauseTicksToEmpty() {
-        Config config = createValidConfig().withoutPath("pauseTicks");
+    void constructor_shouldAcceptWithoutPauseTicks() {
+        Config config = createValidConfig().withoutPath("pause-ticks");
         assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
     }
 
@@ -628,7 +622,7 @@ class SimulationEngineTest {
 
         assertEquals(Map.of("AGGRESSIVE", FlagSetting.set(), "REDUNDANCY", FlagSetting.set(2),
                         "OFF", FlagSetting.off()),
-                SimulationEngine.readDefines(entry, 0));
+                organismOf(entry).defines);
     }
 
     @Test
@@ -636,9 +630,9 @@ class SimulationEngineTest {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
         Config config = placementConfig("TORUS", organismWithDefines(program, Map.of("a", 1, "A", 2)));
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", config, resources));
-        assertTrue(exception.getMessage().contains("organisms[0]: Defines"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("organisms[0]: setting 'defines' is rejected: Defines"), exception.getMessage());
         assertTrue(exception.getMessage().contains("case-insensitive"), exception.getMessage());
     }
 
@@ -648,12 +642,12 @@ class SimulationEngineTest {
         Config text = placementConfig("TORUS", organismWithDefines(program, Map.of("EXTRA", "yes")));
         Config fraction = placementConfig("TORUS", organismWithDefines(program, Map.of("EXTRA", 2.5)));
 
-        IllegalArgumentException textException = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException textException = assertThrows(InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", text, resources));
-        assertTrue(textException.getMessage().contains("organisms[0].defines.EXTRA"), textException.getMessage());
-        IllegalArgumentException fractionException = assertThrows(IllegalArgumentException.class,
+        assertEquals("organisms[0]: setting 'defines.EXTRA' must be true, false or an integer, but was \"yes\"", textException.getMessage());
+        InvalidConfigurationException fractionException = assertThrows(InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", fraction, resources));
-        assertTrue(fractionException.getMessage().contains("organisms[0].defines.EXTRA"), fractionException.getMessage());
+        assertEquals("organisms[0]: setting 'defines.EXTRA' must be true, false or an integer, but was 2.5", fractionException.getMessage());
     }
 
     @Test
@@ -677,16 +671,16 @@ class SimulationEngineTest {
     void readValues_readsTheTextOfEveryValue() {
         Config entry = ConfigFactory.parseString("values { STEPS = \"DATA:20\", LIMIT = \"1|0\" }");
 
-        assertEquals(Map.of("STEPS", "DATA:20", "LIMIT", "1|0"), SimulationEngine.readValues(entry, 0));
+        assertEquals(Map.of("STEPS", "DATA:20", "LIMIT", "1|0"), organismOf(entry).values);
     }
 
     @Test
     void readValues_rejectsAValuesEntryThatIsNoObject() {
         Config entry = ConfigFactory.parseString("values = \"DATA:20\"");
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> SimulationEngine.readValues(entry, 0));
-        assertTrue(exception.getMessage().contains("organisms[0].values must be an object"), exception.getMessage());
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
+                () -> organismOf(entry));
+        assertTrue(exception.getMessage().startsWith("organisms[0]: setting 'values' must be a block of named entries"), exception.getMessage());
     }
 
     @Test
@@ -694,9 +688,9 @@ class SimulationEngineTest {
         Path program = writeProgram("valued.evo", VALUED_PROGRAM);
         Config config = placementConfig("TORUS", organismWithValues(program, Map.of("steps", "DATA:1", "STEPS", "DATA:2")));
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", config, resources));
-        assertTrue(exception.getMessage().contains("organisms[0]: Values"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("organisms[0]: setting 'values' is rejected: Values"), exception.getMessage());
         assertTrue(exception.getMessage().contains("case-insensitive"), exception.getMessage());
     }
 
@@ -709,7 +703,7 @@ class SimulationEngineTest {
                 .withValue("compiler.base-directory", ConfigValueFactory.fromAnyRef(project.toString()))
                 .withValue("compiler.source-roots", ConfigValueFactory.fromAnyRef(List.of(Map.of("path", "ancestors"))))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of("program", "mine/main.evo",
-                        "initialEnergy", 1000, "placement", Map.of("positions", List.of(0, 0))))));
+                        "initial-energy", 1000, "placement", Map.of("positions", List.of(0, 0))))));
 
         assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
     }
@@ -718,9 +712,9 @@ class SimulationEngineTest {
     void readValues_rejectsAValueThatIsNoString() {
         Config entry = ConfigFactory.parseString("values { STEPS = 20 }");
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> SimulationEngine.readValues(entry, 0));
-        assertTrue(exception.getMessage().contains("organisms[0].values.STEPS"), exception.getMessage());
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
+                () -> organismOf(entry));
+        assertTrue(exception.getMessage().startsWith("organisms[0]: setting 'values.STEPS' must be a string, but was 20"), exception.getMessage());
     }
 
     @Test
@@ -751,9 +745,22 @@ class SimulationEngineTest {
     }
 
     private static List<ProgramArtifact> compileOrganismPrograms(Config... entries) {
-        return SimulationEngine.compileOrganismPrograms(List.of(entries),
+        return SimulationEngine.compileOrganismPrograms(organismsOf(entries),
                 CompilerOptions.defaults().sourceRoots(), Path.of(""),
                 new EnvironmentProperties(new int[]{32, 32}, true));
+    }
+
+    /** The organism an entry of the list states, with its energy and its placement added. */
+    private static SimulationEngine.Settings.Organism organismOf(Config entry) {
+        return organismsOf(entry.withFallback(ConfigFactory.parseString("program = never-compiled.evo"))).get(0);
+    }
+
+    private static List<SimulationEngine.Settings.Organism> organismsOf(Config... entries) {
+        Config common = ConfigFactory.parseString("initial-energy = 1000, placement { positions = [0, 0] }");
+        Config settings = ConfigFactory.empty().withValue("organisms", ConfigValueFactory.fromIterable(
+                Stream.of(entries).map(entry -> entry.withFallback(common).root()).toList()));
+        return new SimulationEngine.Settings(ConfigReader.ofEntryWithoutKeyCheck(
+                settings.withFallback(SimulationEngineTestSettings.complete()))).organisms;
     }
 
     private static Config organismEntry(Path program, Map<String, Object> defines) {
@@ -761,12 +768,12 @@ class SimulationEngineTest {
     }
 
     private static Map<String, Object> organismWithValues(Path program, Map<String, Object> values) {
-        return Map.of("program", program.toString(), "initialEnergy", 1000,
+        return Map.of("program", program.toString(), "initial-energy", 1000,
                 "placement", Map.of("positions", List.of(0, 0)), "values", values);
     }
 
     private static Map<String, Object> organismWithDefines(Path program, Map<String, Object> defines) {
-        return Map.of("program", program.toString(), "initialEnergy", 1000,
+        return Map.of("program", program.toString(), "initial-energy", 1000,
                 "placement", Map.of("positions", List.of(0, 0)), "defines", defines);
     }
 
@@ -777,7 +784,7 @@ class SimulationEngineTest {
     }
 
     private static Map<String, Object> organism(Path program, int x, int y) {
-        return Map.of("program", program.toString(), "initialEnergy", 1000,
+        return Map.of("program", program.toString(), "initial-energy", 1000,
                 "placement", Map.of("positions", List.of(x, y)));
     }
 
@@ -817,11 +824,11 @@ class SimulationEngineTest {
         Config config = createValidConfig().withValue(
                 "organisms",
                 ConfigValueFactory.fromAnyRef(List.of(
-                        Map.of("program", programFile.toString(), "initialEnergy", 1000,
+                        Map.of("program", programFile.toString(), "initial-energy", 1000,
                                "placement", Map.of("positions", List.of(2, 2))),
-                        Map.of("program", programFile.toString(), "initialEnergy", 500,
+                        Map.of("program", programFile.toString(), "initial-energy", 500,
                                "placement", Map.of("positions", List.of(7, 7))),
-                        Map.of("program", programFile.toString(), "initialEnergy", 750,
+                        Map.of("program", programFile.toString(), "initial-energy", 750,
                                "placement", Map.of("positions", List.of(5, 5)))
                 ))
         );

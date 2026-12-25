@@ -144,7 +144,7 @@ class ConfigReaderTest {
     void aNumberWithAFractionIsNoInteger() {
         assertFault(() -> reader.requiredInt("factor"), "Broker 'queue': setting 'factor' must be an integer, but was 2.5");
         assertFault(() -> reader.requiredLong("factor"), "Broker 'queue': setting 'factor' must be an integer, but was 2.5");
-        assertFault(() -> reader.optionalInt("factor"), "Broker 'queue': setting 'factor' must be an integer, but was 2.5");
+        assertFault(() -> reader.optional("factor", reader::requiredInt), "Broker 'queue': setting 'factor' must be an integer, but was 2.5");
     }
 
     @Test
@@ -398,37 +398,96 @@ class ConfigReaderTest {
     }
 
     @Test
-    void anOptionalIntIsReturnedWhenPresentAndEmptyWhenMissingOrNull() {
-        assertThat(reader.optionalInt("count")).hasValue(3);
-        assertThat(reader.optionalInt("absent")).isEmpty();
-        assertThat(reader.optionalInt("unset")).isEmpty();
-        assertFault(() -> reader.optionalInt("name"), "Broker 'queue': setting 'name' must be an integer, but was \"queue\"");
+    void anOptionalValueIsReadWhenPresentAndEmptyWhenMissingOrNull() {
+        assertThat(reader.optional("count", reader::requiredInt)).hasValue(3);
+        assertThat(reader.optional("bytes", reader::requiredLong)).hasValue(5_000_000_000L);
+        assertThat(reader.optional("name", reader::requiredString)).hasValue("queue");
+        assertThat(reader.optional("absent", reader::requiredInt)).isEmpty();
+        assertThat(reader.optional("unset", reader::requiredInt)).isEmpty();
     }
 
     @Test
-    void anOptionalStringIsReturnedWhenPresentAndEmptyWhenMissingOrNull() {
-        assertThat(reader.optionalString("name")).hasValue("queue");
-        assertThat(reader.optionalString("absent")).isEmpty();
-        assertThat(reader.optionalString("unset")).isEmpty();
-        assertFault(() -> reader.optionalString("block"), "Broker 'queue': setting 'block' must be a string, but was a block");
+    void anOptionalListIsReadWhenPresentAnEmptyOneIncludedAndEmptyWhenMissing() {
+        ConfigReader lists = reader("ids = [a, b], ticks = [5000000000, 1], none = []");
+
+        assertThat(lists.optional("ids", lists::requiredStringList)).hasValue(List.of("a", "b"));
+        assertThat(lists.optional("ticks", lists::requiredLongList)).hasValue(List.of(5_000_000_000L, 1L));
+        assertThat(lists.optional("none", lists::requiredStringList)).hasValue(List.of());
+        assertThat(lists.optional("absent", lists::requiredStringList)).isEmpty();
     }
 
     @Test
-    void anOptionalListOfStringsIsReturnedWhenPresentAndEmptyWhenMissing() {
-        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Card", ConfigFactory.parseString("ids = [\"a\", \"b\"], none = []"));
+    void anOptionalBlockIsReadByAReaderOfItsOwnOrAsItStandsWhenPresentAndEmptyWhenMissingOrNull() {
+        assertThat(reader.optional("block", key -> reader.block(key, keys("nested"))))
+            .hasValueSatisfying(block -> assertThat(block.requiredInt("nested")).isEqualTo(7));
+        assertThat(reader.optional("block", reader::freeBlock))
+            .hasValueSatisfying(block -> assertThat(block.getInt("nested")).isEqualTo(7));
+        assertThat(reader.optional("absent", reader::freeBlock)).isEmpty();
+        assertThat(reader.optional("unset", key -> reader.block(key, keys("nested")))).isEmpty();
+    }
 
-        assertThat(lists.optionalStringList("ids")).hasValue(List.of("a", "b"));
-        assertThat(lists.optionalStringList("none")).hasValue(List.of());
-        assertThat(lists.optionalStringList("absent")).isEmpty();
-        assertFault(() -> reader.optionalStringList("block"),
+    @Test
+    void anOptionalSettingThatIsPresentIsRefusedAsTheMethodThatReadsItRefusesIt() {
+        assertFault(() -> reader.optional("name", reader::requiredInt),
+            "Broker 'queue': setting 'name' must be an integer, but was \"queue\"");
+        assertFault(() -> reader.optional("name", reader::requiredLong),
+            "Broker 'queue': setting 'name' must be an integer, but was \"queue\"");
+        assertFault(() -> reader.optional("name", reader::requiredLongList),
+            "Broker 'queue': setting 'name' must be a list of integers, but was \"queue\"");
+        assertFault(() -> reader.optional("block", reader::requiredString),
+            "Broker 'queue': setting 'block' must be a string, but was a block");
+        assertFault(() -> reader.optional("block", reader::requiredStringList),
             "Broker 'queue': setting 'block' must be a list of strings, but was a block");
+        assertFault(() -> reader.optional("count", reader::freeBlock),
+            "Broker 'queue': setting 'count' must be a block, but was 3");
+        assertFault(() -> reader.optional("block", key -> reader.block(key, keys("other"))),
+            "Broker 'queue': unknown setting 'block.nested'. Known settings: other");
     }
 
     @Test
-    void anOptionalFreeBlockIsReturnedAsItStandsWhenPresentAndEmptyWhenMissing() {
-        assertThat(reader.optionalFreeBlock("block")).hasValueSatisfying(block -> assertThat(block.getInt("nested")).isEqualTo(7));
-        assertThat(reader.optionalFreeBlock("absent")).isEmpty();
-        assertFault(() -> reader.optionalFreeBlock("count"), "Broker 'queue': setting 'count' must be a block, but was 3");
+    void theElementsOfAListAreReadByTheirPlacesInItsOrder() {
+        ConfigReader lists = reader("outer { list = [{ a = 1 }, { a = 2, x-own = 3 }, {}], none = [] }").block("outer", keys("list", "none"));
+
+        List<ConfigReader> elements = lists.elements("list", keys("a"));
+
+        assertThat(elements).hasSize(3);
+        assertThat(elements.get(0).requiredInt("a")).isEqualTo(1);
+        assertThat(elements.get(1).requiredInt("a")).isEqualTo(2);
+        assertFault(() -> elements.get(2).requiredInt("a"), "Resource 'storage': outer.list[2]: setting 'a' is missing");
+        assertThat(lists.elements("none", keys("a"))).isEmpty();
+    }
+
+    @Test
+    void anElementOfAnEntryIsNamedByItsPlaceAlone() {
+        ConfigReader entry = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("list = [{}]"));
+
+        assertFault(() -> entry.elements("list", keys("a")).get(0).requiredInt("a"), "list[0]: setting 'a' is missing");
+    }
+
+    @Test
+    void aListWhoseElementsCannotBeReadIsAFault() {
+        ConfigReader lists = reader("unknown = [{ a = 1 }, { b = 2 }], mixed = [{}, 5], unset = [null], text = no-list");
+
+        assertFault(() -> lists.elements("unknown", keys("a")),
+            "Resource 'storage': unknown[1]: unknown setting 'b'. Known settings: a");
+        assertFault(() -> lists.elements("mixed", keys("a")),
+            "Resource 'storage': mixed[1]: the element must be a block, but was 5");
+        assertFault(() -> lists.elements("unset", keys("a")),
+            "Resource 'storage': unset[0]: the element must be a block, but was null");
+        assertFault(() -> lists.elements("text", keys("a")),
+            "Resource 'storage': setting 'text' must be a list of blocks, but was \"no-list\"");
+        assertFault(() -> lists.elements("absent", keys("a")), "Resource 'storage': setting 'absent' is missing");
+    }
+
+    @Test
+    void theBlocksOfAListAreReturnedAsTheyStand() {
+        ConfigReader lists = reader("list = [{ a = 1 }, { b = 2 }], none = [], mixed = [{}, 5]");
+
+        assertThat(lists.freeBlocks("list"))
+            .containsExactly(ConfigFactory.parseString("a = 1"), ConfigFactory.parseString("b = 2"));
+        assertThat(lists.freeBlocks("none")).isEmpty();
+        assertFault(() -> lists.freeBlocks("mixed"), "Resource 'storage': mixed[1]: the element must be a block, but was 5");
+        assertFault(() -> lists.freeBlocks("absent"), "Resource 'storage': setting 'absent' is missing");
     }
 
     @Test

@@ -15,7 +15,6 @@ import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,7 +73,7 @@ public class DummyConsumerService<T> extends AbstractService {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
@@ -115,7 +114,7 @@ public class DummyConsumerService<T> extends AbstractService {
      * @param settings  The settings of the service, as {@link Settings} reads them.
      * @param resources A map of resource ports to lists of resources; the {@code input} port is
      *                  required, {@code idempotency-tracker} and {@code dlq} are optional.
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException if the {@code input} port is missing, or if any of the three
      *                               ports carries more than one resource or a resource of the
      *                               wrong type.

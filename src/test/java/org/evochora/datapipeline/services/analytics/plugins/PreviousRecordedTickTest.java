@@ -39,6 +39,6 @@ class PreviousRecordedTickTest {
 
         assertThatThrownBy(() -> new PreviousRecordedTick(metadata))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("'run'").hasMessageContaining("states no samplingInterval");
+            .hasMessageContaining("'run'").hasMessageContaining("states no sampling-interval");
     }
 }

@@ -7,7 +7,6 @@ import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerDefinition;
 import org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.ProcessStartException;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,7 +35,7 @@ import com.typesafe.config.Config;
  * {@link EmbeddedBrokerRegistry#readSettings(Config)} when it is built, which rejects a key
  * the broker does not know, and starts the broker with what was read;
  * {@code reference.conf} holds the blocks of the two brokers a node starts. A fault of the
- * settings is an {@link InvalidConfigurationException} that names the setting, and ends the start of
+ * settings is an {@link org.evochora.util.InvalidConfigurationException} that names the setting, and ends the start of
  * the node.
  * <p>
  * A broker whose data directory is held by another broker, such as the broker of a second node on
@@ -59,7 +58,7 @@ public class EmbeddedBrokerProcess extends AbstractProcess {
      * @param processName  The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param settings     The configuration for the embedded broker.
-     * @throws InvalidConfigurationException if a setting of the broker is missing, unknown or of the
+     * @throws org.evochora.util.InvalidConfigurationException if a setting of the broker is missing, unknown or of the
      *                                       wrong type, or the settings do not fit together; the
      *                                       message names the setting
      */

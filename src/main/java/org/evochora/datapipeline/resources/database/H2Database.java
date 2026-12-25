@@ -31,7 +31,6 @@ import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.protobuf.ProtobufConverter;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.h2.api.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,7 +88,7 @@ public class H2Database extends AbstractDatabaseResource
      *                {@code metadataCacheSize} (default 100) and the blocks
      *                {@code h2EnvironmentStrategy} and {@code h2OrganismStrategy}, both required with
      *                the {@code class-name} and the {@code settings} of the strategy
-     * @throws InvalidConfigurationException if the block of a strategy, its {@code class-name} or its
+     * @throws org.evochora.util.InvalidConfigurationException if the block of a strategy, its {@code class-name} or its
      *                                       {@code settings} are missing, or the class of a strategy is
      *                                       not found or of the wrong type
      * @throws IllegalArgumentException if the JDBC URL is missing or names {@code CACHE_SIZE}, {@code
@@ -211,7 +210,7 @@ public class H2Database extends AbstractDatabaseResource
      * @param className Fully qualified strategy class name
      * @param strategyConfig Configuration for strategy
      * @return Strategy instance
-     * @throws InvalidConfigurationException if the class is not found or of the wrong type
+     * @throws org.evochora.util.InvalidConfigurationException if the class is not found or of the wrong type
      * @throws IllegalArgumentException if the class has no such constructor or the constructor fails;
      *                                  the message is then that of the constructor's failure
      */
@@ -238,7 +237,7 @@ public class H2Database extends AbstractDatabaseResource
      * @param className Fully qualified strategy class name
      * @param strategyConfig Configuration for strategy
      * @return Strategy instance
-     * @throws InvalidConfigurationException if the class is not found or of the wrong type
+     * @throws org.evochora.util.InvalidConfigurationException if the class is not found or of the wrong type
      * @throws IllegalArgumentException if the class has no such constructor or the constructor fails;
      *                                  the message is then that of the constructor's failure
      */
@@ -661,17 +660,10 @@ public class H2Database extends AbstractDatabaseResource
     }
     
     /**
-     * POJO for deserializing 'simulation_info' metadata key.
-     * Matches structure written in doInsertMetadata().
+     * What is read of the metadata key 'simulation_info': the run id.
      */
     private static class SimulationInfo {
         String runId;
-        @SuppressWarnings("unused")
-        long startTime;
-        @SuppressWarnings("unused")
-        long seed;
-        @SuppressWarnings("unused")
-        int samplingInterval;
     }
 
     /**

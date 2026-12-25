@@ -42,7 +42,7 @@ message SimulationMetadata {
   //   - runtime.organism (max-energy, max-entropy, error-penalty-cost)
   //   - runtime.thermodynamics (energy/entropy policies)
   //   - runtime.label-matching (fuzzy jump strategy)
-  //   - samplingInterval, accumulatedDeltaInterval, snapshotInterval, chunkInterval
+  //   - sampling-interval, accumulated-delta-interval, snapshot-interval, chunk-interval
   //   - metadata (user-provided key-value pairs)
   string resolved_config_json = 5;
 

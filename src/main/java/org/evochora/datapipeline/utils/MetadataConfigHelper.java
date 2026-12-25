@@ -79,7 +79,7 @@ public final class MetadataConfigHelper {
      */
     public static int getSamplingInterval(SimulationMetadata metadata) {
         Config config = getResolvedConfig(metadata);
-        return config.hasPath("samplingInterval") ? config.getInt("samplingInterval") : 1;
+        return config.hasPath("sampling-interval") ? config.getInt("sampling-interval") : 1;
     }
 
     /**
@@ -92,22 +92,22 @@ public final class MetadataConfigHelper {
      * @param metadata The simulation metadata
      * @return The sampling interval, at least 1
      * @throws IllegalStateException if the metadata carries no run configuration, states no
-     *         {@code samplingInterval}, or states one below 1
+     *         {@code sampling-interval}, or states one below 1
      */
     public static int requireSamplingInterval(SimulationMetadata metadata) {
         if (metadata.getResolvedConfigJson().isEmpty()) {
             throw new IllegalStateException("The metadata of run '" + metadata.getSimulationRunId()
-                + "' carries no run configuration, so its samplingInterval is unknown");
+                + "' carries no run configuration, so its sampling-interval is unknown");
         }
         Config config = getResolvedConfig(metadata);
-        if (!config.hasPath("samplingInterval")) {
+        if (!config.hasPath("sampling-interval")) {
             throw new IllegalStateException("The metadata of run '" + metadata.getSimulationRunId()
-                + "' states no samplingInterval");
+                + "' states no sampling-interval");
         }
-        int samplingInterval = config.getInt("samplingInterval");
+        int samplingInterval = config.getInt("sampling-interval");
         if (samplingInterval < 1) {
             throw new IllegalStateException("The metadata of run '" + metadata.getSimulationRunId()
-                + "' states samplingInterval=" + samplingInterval + ", which is not a valid recording interval");
+                + "' states sampling-interval=" + samplingInterval + ", which is not a valid recording interval");
         }
         return samplingInterval;
     }
@@ -120,8 +120,8 @@ public final class MetadataConfigHelper {
      */
     public static int getAccumulatedDeltaInterval(SimulationMetadata metadata) {
         Config config = getResolvedConfig(metadata);
-        return config.hasPath("accumulatedDeltaInterval")
-            ? config.getInt("accumulatedDeltaInterval")
+        return config.hasPath("accumulated-delta-interval")
+            ? config.getInt("accumulated-delta-interval")
             : SimulationParameters.DEFAULT_ACCUMULATED_DELTA_INTERVAL;
     }
 
@@ -133,8 +133,8 @@ public final class MetadataConfigHelper {
      */
     public static int getSnapshotInterval(SimulationMetadata metadata) {
         Config config = getResolvedConfig(metadata);
-        return config.hasPath("snapshotInterval")
-            ? config.getInt("snapshotInterval")
+        return config.hasPath("snapshot-interval")
+            ? config.getInt("snapshot-interval")
             : SimulationParameters.DEFAULT_SNAPSHOT_INTERVAL;
     }
 
@@ -146,8 +146,8 @@ public final class MetadataConfigHelper {
      */
     public static int getChunkInterval(SimulationMetadata metadata) {
         Config config = getResolvedConfig(metadata);
-        return config.hasPath("chunkInterval")
-            ? config.getInt("chunkInterval")
+        return config.hasPath("chunk-interval")
+            ? config.getInt("chunk-interval")
             : SimulationParameters.DEFAULT_CHUNK_INTERVAL;
     }
 }

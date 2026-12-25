@@ -14,7 +14,6 @@ import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ISimulationRunAwareTopic;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.google.protobuf.Message;
 
@@ -65,11 +64,11 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
         public Settings(ConfigReader reader) {
-            runId = reader.optionalString(RUN_ID);
+            runId = reader.optional(RUN_ID, reader::requiredString);
             pollIntervalMs = reader.requiredInt(POLL_INTERVAL_MS);
             maxPollDurationMs = reader.requiredInt(MAX_POLL_DURATION_MS);
             base = new AbstractService.Settings(reader);

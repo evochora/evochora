@@ -21,7 +21,6 @@ import java.util.stream.Collectors;
 
 import org.evochora.compiler.api.CompilationException;
 import org.evochora.datapipeline.resume.ResumeException;
-import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.services.ISimulationSource;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
@@ -1206,7 +1205,7 @@ public class ServiceManager implements IMonitorable {
      * </ul>
      * <p>
      * <strong>Assumptions:</strong> the occupancy, organisms, changes and stack depths of the
-     * simulation engine's {@link EstimateAssumptions}; all queues and buffers at full capacity.
+     * simulation engine's {@link org.evochora.datapipeline.api.memory.EstimateAssumptions}; all queues and buffers at full capacity.
      */
     private void performMemoryEstimation() {
         // Only a simulation running in this process knows the environment and the recording it

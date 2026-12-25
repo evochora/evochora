@@ -1,7 +1,6 @@
 package org.evochora.datapipeline.backends.artemis;
 
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -55,7 +54,7 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
      *
      * @param config the broker's settings
      * @return the settings as read
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, if
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, if
      *                                       journal retention or the network is enabled for a broker
      *                                       without persistence or for one that does not force its
      *                                       writes to disk, or if the wait for the lock on the data

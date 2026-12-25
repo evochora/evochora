@@ -5,7 +5,6 @@ import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -24,7 +23,6 @@ import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.paths.FileTrees;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -71,7 +69,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
          * Reads the settings from the block of the resource.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, the root
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type, the root
          *                                       directory is not absolute, or a setting every batch
          *                                       storage has is refused as {@link
          *                                       AbstractBatchStorageResource.Settings} describes; the
@@ -102,7 +100,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      *
      * @param name     resource name from the configuration
      * @param settings resource configuration, as {@link Settings} reads it
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException    if the compression codec cannot run in this environment
      */
     public FileSystemStorageResource(String name, Config settings) {
@@ -322,7 +320,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * The first of these reads is where this call first looks at the entry: content found there is
      * {@link PutOutcome#HELD}, content found at any later read is {@link PutOutcome#APPEARED}.
      *
-     * @throws InterruptedIOException if the thread is interrupted while it waits for content; the
+     * @throws java.io.InterruptedIOException if the thread is interrupted while it waits for content; the
      *                                interrupt flag is set again
      */
     @Override
@@ -398,7 +396,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      *         {@link EntryState#FILLED} if it has content only at a later one,
      *         {@link EntryState#GONE} if it was removed meanwhile, {@link EntryState#ABSENT} if the
      *         wait is over without content
-     * @throws InterruptedIOException if the thread is interrupted while it waits
+     * @throws java.io.InterruptedIOException if the thread is interrupted while it waits
      */
     private EntryState awaitContent(String key, Path file) throws IOException {
         long deadline = System.nanoTime() + nameEntryTimeoutMs * 1_000_000L;

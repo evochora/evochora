@@ -145,8 +145,8 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
     /**
      * Builds the configuration layer that turns a node start into a fork of a run.
      * <p>
-     * The parent run is named to the simulation engine alone, as {@code resume.runId}, and not as
-     * {@code shared.runId}: the fork is written under a new ID, and an indexer pinned to the
+     * The parent run is named to the simulation engine alone, as {@code resume.run-id}, and not as
+     * {@code shared.run-id}: the fork is written under a new ID, and an indexer pinned to the
      * parent would never see it. {@code resume.fork} carries the window, and
      * {@code pipeline.startup.auto-start} makes the node's service manager start the services.
      * <p>
@@ -167,10 +167,10 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
             .append(ConfigUtil.quoteString("storage-read:" + storage)).append("\n")
             .append("pipeline.services.\"simulation-engine\".settings.resume {\n")
             .append("  enabled = true\n")
-            .append("  runId = ").append(ConfigUtil.quoteString(parentRunId)).append("\n")
+            .append("  run-id = ").append(ConfigUtil.quoteString(parentRunId)).append("\n")
             .append("  fork {\n")
-            .append("    fromTick = ").append(fromTick).append("\n")
-            .append("    toTick = ").append(toTick).append("\n")
+            .append("    from-tick = ").append(fromTick).append("\n")
+            .append("    to-tick = ").append(toTick).append("\n")
             .append("  }\n")
             .append("}\n");
         if (profile != null) {

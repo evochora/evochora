@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -98,12 +101,12 @@ class SimulationEngineResumeTest {
 
     @Test
     void resumeMode_WithoutRunId_ThrowsException() {
-        // Settings with resume.enabled=true but no runId
+        // Settings with resume.enabled = true but no resume.run-id
         Config settings = ConfigFactory.parseString("""
             resume {
                 enabled = true
             }
-            samplingInterval = 1
+            sampling-interval = 1
             shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
@@ -116,16 +119,16 @@ class SimulationEngineResumeTest {
                 generation-ticks = 10000
                 max-cells-per-organism = 20000
             }
-            accumulatedDeltaInterval = 40
-            snapshotInterval = 1000
-            chunkInterval = 100
-            metricsWindowSeconds = 1
-            pauseTicks = []
-            """);
+            accumulated-delta-interval = 40
+            snapshot-interval = 1000
+            chunk-interval = 100
+            metrics-window-seconds = 1
+            pause-ticks = []
+            """).withFallback(SimulationEngineTestSettings.complete());
 
         assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("resume.runId");
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'resume.run-id' is missing, but 'enabled' is true");
     }
 
     @Test
@@ -139,6 +142,20 @@ class SimulationEngineResumeTest {
         assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
             .isInstanceOf(ResumeException.class)
             .hasMessageContaining("Metadata not found");
+    }
+
+    /** A setting that is wrong in the configuration recorded with the run is not one the user can look up in his own. */
+    @Test
+    void resumeMode_FaultInTheRecordedConfiguration_NamesTheRun() throws IOException {
+        setupValidCheckpoint(1000);
+        SimulationMetadata metadata = createTestMetadata();
+        mockStorageResource.setMetadata(metadata.toBuilder().setResolvedConfigJson(
+            ConfigFactory.parseString(metadata.getResolvedConfigJson()).withoutPath("sampling-interval")
+                .root().render(com.typesafe.config.ConfigRenderOptions.concise())).build());
+
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", createResumeSettings(TEST_RUN_ID), resources))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("configuration recorded with run '" + TEST_RUN_ID + "': setting 'sampling-interval' is missing");
     }
 
     @Test
@@ -162,13 +179,13 @@ class SimulationEngineResumeTest {
         Config settings = ConfigFactory.parseString("""
             resume {
                 enabled = true
-                runId = "%s"
+                run-id = "%s"
                 fork {
-                    fromTick = 1090
-                    toTick = 1095
+                    from-tick = 1090
+                    to-tick = 1095
                 }
             }
-            samplingInterval = 1
+            sampling-interval = 1
             shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0002
@@ -181,12 +198,12 @@ class SimulationEngineResumeTest {
                 generation-ticks = 500
                 max-cells-per-organism = 1000
             }
-            accumulatedDeltaInterval = 40
-            snapshotInterval = 1
-            chunkInterval = 1
-            metricsWindowSeconds = 1
-            pauseTicks = []
-            """.formatted(TEST_RUN_ID));
+            accumulated-delta-interval = 40
+            snapshot-interval = 1
+            chunk-interval = 1
+            metrics-window-seconds = 1
+            pause-ticks = []
+            """.formatted(TEST_RUN_ID)).withFallback(SimulationEngineTestSettings.complete());
 
         SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
 
@@ -204,7 +221,7 @@ class SimulationEngineResumeTest {
         assertThat(announced.getValue().getFork().getFirstTick()).isEqualTo(1080);
         // The metadata carry the assumptions of the fork's memory estimate, not the parent's
         Config recorded = ConfigFactory.parseString(announced.getValue().getResolvedConfigJson());
-        assertThat(EstimateAssumptions.fromConfig(recorded))
+        assertThat(EstimateAssumptions.read(ConfigReader.ofEntryWithoutKeyCheck(recorded), "memory-estimate"))
             .isEqualTo(new EstimateAssumptions(0.0002, 0.25, 0.3, 1.5, 4, 3, 0, 500, 1_000));
     }
 
@@ -227,8 +244,8 @@ class SimulationEngineResumeTest {
         Config settings = createForkSettings(TEST_RUN_ID, 1100, 1050, 100);
 
         assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("toTick");
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'resume.fork.to-tick' must not be smaller than 'from-tick', but was 1050 and 1100");
     }
 
     @Test
@@ -238,10 +255,10 @@ class SimulationEngineResumeTest {
         Config settings = ConfigFactory.parseString("""
             resume {
                 enabled = true
-                runId = "%s"
-                fork { fromTick = 1050 }
+                run-id = "%s"
+                fork { from-tick = 1050 }
             }
-            samplingInterval = 1
+            sampling-interval = 1
             shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
@@ -254,16 +271,16 @@ class SimulationEngineResumeTest {
                 generation-ticks = 10000
                 max-cells-per-organism = 20000
             }
-            accumulatedDeltaInterval = 40
-            snapshotInterval = 1000
-            chunkInterval = 100
-            metricsWindowSeconds = 1
-            pauseTicks = []
-            """.formatted(TEST_RUN_ID));
+            accumulated-delta-interval = 40
+            snapshot-interval = 1000
+            chunk-interval = 100
+            metrics-window-seconds = 1
+            pause-ticks = []
+            """.formatted(TEST_RUN_ID)).withFallback(SimulationEngineTestSettings.complete());
 
         assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("fromTick and toTick");
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'resume.fork.to-tick' is missing");
     }
 
     @Test
@@ -344,7 +361,7 @@ class SimulationEngineResumeTest {
         // Parse and merge with runtime config
         com.typesafe.config.Config parsedConfig = com.typesafe.config.ConfigFactory.parseString(fullConfigJson);
         com.typesafe.config.Config runtimeConfig = com.typesafe.config.ConfigFactory.parseString(configJson);
-        String mergedJson = parsedConfig.withFallback(runtimeConfig)
+        String mergedJson = parsedConfig.withFallback(runtimeConfig).withFallback(SimulationEngineTestSettings.complete())
             .root().render(com.typesafe.config.ConfigRenderOptions.concise());
 
         return SimulationMetadata.newBuilder()
@@ -385,9 +402,9 @@ class SimulationEngineResumeTest {
         return ConfigFactory.parseString("""
             resume {
                 enabled = true
-                runId = "%s"
+                run-id = "%s"
             }
-            samplingInterval = 1
+            sampling-interval = 1
             shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
@@ -400,25 +417,25 @@ class SimulationEngineResumeTest {
                 generation-ticks = 10000
                 max-cells-per-organism = 20000
             }
-            accumulatedDeltaInterval = 40
-            snapshotInterval = 1000
-            chunkInterval = 100
-            metricsWindowSeconds = 1
-            pauseTicks = []
-            """.formatted(runId));
+            accumulated-delta-interval = 40
+            snapshot-interval = 1000
+            chunk-interval = 100
+            metrics-window-seconds = 1
+            pause-ticks = []
+            """.formatted(runId)).withFallback(SimulationEngineTestSettings.complete());
     }
 
     private Config createForkSettings(String runId, long fromTick, long toTick, int chunkInterval) {
         return ConfigFactory.parseString("""
             resume {
                 enabled = true
-                runId = "%s"
+                run-id = "%s"
                 fork {
-                    fromTick = %d
-                    toTick = %d
+                    from-tick = %d
+                    to-tick = %d
                 }
             }
-            samplingInterval = 1
+            sampling-interval = 1
             shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
@@ -431,12 +448,12 @@ class SimulationEngineResumeTest {
                 generation-ticks = 10000
                 max-cells-per-organism = 20000
             }
-            accumulatedDeltaInterval = 40
-            snapshotInterval = 1000
-            chunkInterval = %d
-            metricsWindowSeconds = 1
-            pauseTicks = []
-            """.formatted(runId, fromTick, toTick, chunkInterval));
+            accumulated-delta-interval = 40
+            snapshot-interval = 1000
+            chunk-interval = %d
+            metrics-window-seconds = 1
+            pause-ticks = []
+            """.formatted(runId, fromTick, toTick, chunkInterval)).withFallback(SimulationEngineTestSettings.complete());
     }
 
     /**

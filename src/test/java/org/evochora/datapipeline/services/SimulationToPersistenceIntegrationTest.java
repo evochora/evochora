@@ -2,6 +2,7 @@ package org.evochora.datapipeline.services;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.services.IService.State;
@@ -235,18 +236,18 @@ class SimulationToPersistenceIntegrationTest {
                                     )
                                 )
                             ),
-                            "samplingInterval", SAMPLING_INTERVAL,
+                            "sampling-interval", SAMPLING_INTERVAL,
                             // Delta compression: 1 sample = 1 chunk for testing
-                            "accumulatedDeltaInterval", 1,
-                            "snapshotInterval", 1,
-                            "chunkInterval", 1,
+                            "accumulated-delta-interval", 1,
+                            "snapshot-interval", 1,
+                            "chunk-interval", 1,
                             "environment", Map.of(
                                 "shape", List.of(64, 32),
                                 "topology", "TORUS"
                             ),
                             "organisms", List.of(Map.of(
                                 "program", programFile.toString(),
-                                "initialEnergy", 10000,
+                                "initial-energy", 10000,
                                 "placement", Map.of("positions", List.of(5, 5))
                             )),
                             "plugins", Collections.emptyList()
@@ -279,7 +280,8 @@ class SimulationToPersistenceIntegrationTest {
                 claimTimeout = 300
               }
             }
-            """.formatted(java.util.UUID.randomUUID()))));
+            """.formatted(java.util.UUID.randomUUID()))))
+            .withFallback(SimulationEngineTestSettings.complete().atPath("services.simulation-engine.settings"));
     }
 
     private Config createMultiInstanceConfig() {

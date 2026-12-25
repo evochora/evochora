@@ -4,7 +4,6 @@ import java.util.Locale;
 import java.util.OptionalInt;
 
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 /**
  * Factory for creating compression codecs: from the {@code compression} block of a
@@ -52,7 +51,7 @@ public class CompressionCodecFactory {
          * Reads the settings; {@code codec} and {@code level} only where {@code enabled} is true.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if {@code enabled} is missing, if {@code codec} or
+         * @throws org.evochora.util.InvalidConfigurationException if {@code enabled} is missing, if {@code codec} or
          *                                       {@code level} is missing where {@code enabled} is true,
          *                                       if a setting is of the wrong type, or if the codec or
          *                                       its level is not one a codec has; the message names the
@@ -82,7 +81,7 @@ public class CompressionCodecFactory {
      * @param key the key of the block in those settings
      * @return the codec the block names, or a {@link NoneCodec} where {@code enabled} is false or the
      *         codec is {@code none}
-     * @throws InvalidConfigurationException if the block or {@code enabled} is missing, if {@code
+     * @throws org.evochora.util.InvalidConfigurationException if the block or {@code enabled} is missing, if {@code
      *                                       codec} or {@code level} is missing where {@code enabled} is
      *                                       true, if the block holds a key it does not know or a
      *                                       setting of the wrong type, or if the codec or its level is

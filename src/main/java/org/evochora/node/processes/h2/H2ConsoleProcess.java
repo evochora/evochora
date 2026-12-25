@@ -10,7 +10,6 @@ import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.h2.tools.Server;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -120,7 +119,7 @@ public class H2ConsoleProcess extends AbstractProcess {
          * Reads the settings of the console.
          *
          * @param reader the reader of the {@code settings} block of the process
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or, in a
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or, in a
          *                                       nested block, unknown; the message names the setting
          */
         Settings(final ConfigReader reader) {
@@ -149,7 +148,7 @@ public class H2ConsoleProcess extends AbstractProcess {
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param settings The configuration for this process, as {@link Settings} reads it.
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type;
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type;
      *                                       the message names the setting
      */
     public H2ConsoleProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {

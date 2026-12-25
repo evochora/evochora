@@ -6,7 +6,6 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -43,12 +42,9 @@ class ShippedCommandsTest {
     private static final String NODE_SETTINGS = "commandline.commands.node.settings";
     private static final String ENGINE_SETTINGS = "pipeline.services.simulation-engine.settings";
 
-    /** The recording settings of the engine and the keys of a recording profile they take. */
-    private static final Map<String, String> ENGINE_RECORDING = Map.of(
-        "samplingInterval", "sampling-interval",
-        "accumulatedDeltaInterval", "accumulated-delta-interval",
-        "snapshotInterval", "snapshot-interval",
-        "chunkInterval", "chunk-interval");
+    /** The keys of the recording settings, which a recording profile and the engine share. */
+    private static final List<String> RECORDING_KEYS =
+        List.of("sampling-interval", "accumulated-delta-interval", "snapshot-interval", "chunk-interval");
 
     /** The root command the shipped commands are registered with. */
     @Command(name = "evochora")
@@ -186,9 +182,9 @@ class ShippedCommandsTest {
             assertThat(call.getStringList("pipeline.startup.sequence")).as(described)
                 .isEqualTo(call.getStringList("shared.presets.pipelines." + ConfigUtil.quoteString(choice)));
         } else if (sets.equals("shared.run.recording")) {
-            ENGINE_RECORDING.forEach((engineKey, profileKey) ->
-                assertThat(call.getInt(ENGINE_SETTINGS + "." + engineKey)).as(described + ": " + engineKey)
-                    .isEqualTo(call.getInt("shared.presets.recordings." + ConfigUtil.quoteString(choice) + "." + profileKey)));
+            RECORDING_KEYS.forEach(key ->
+                assertThat(call.getInt(ENGINE_SETTINGS + "." + key)).as(described + ": " + key)
+                    .isEqualTo(call.getInt("shared.presets.recordings." + ConfigUtil.quoteString(choice) + "." + key)));
         }
     }
 

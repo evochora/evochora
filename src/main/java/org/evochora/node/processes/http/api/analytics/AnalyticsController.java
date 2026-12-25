@@ -25,7 +25,6 @@ import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.node.spi.IController;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -81,7 +80,7 @@ public class AnalyticsController implements IController {
          * Reads the settings of the controller.
          *
          * @param reader the reader of the {@code settings} block of the controller
-         * @throws InvalidConfigurationException if {@code analytics-manifest-cache-ttl-seconds} is missing
+         * @throws org.evochora.util.InvalidConfigurationException if {@code analytics-manifest-cache-ttl-seconds} is missing
          *                                       or no integer, or the plugins, the pages or their order
          *                                       are refused, as {@link CardPlacements#read} says; the
          *                                       message names the setting
@@ -138,7 +137,7 @@ public class AnalyticsController implements IController {
      * @param dependencies What the HTTP server hands its controllers; it holds the
      *                     {@link IAnalyticsDataReader} to answer from
      * @param settings The settings of this controller, as {@link Settings} reads them
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or if the
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or if the
      *                                       plugins, the pages or their order are refused, as
      *                                       {@link CardPlacements#read} says; the message names the setting
      */

@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.evochora.datapipeline.api.resources.IRunCleanup;
-import org.evochora.datapipeline.api.resources.ResourceBuildException;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 
@@ -52,7 +51,7 @@ public class AnalyticsCleaner implements AutoCloseable {
      *
      * @return the run ids, each once
      * @throws IOException if a resource cannot list its runs
-     * @throws ResourceBuildException if a resource cannot be built; the message names it
+     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if a resource cannot be built; the message names it
      */
     public List<String> listRunIds() throws IOException {
         Set<String> runIds = new HashSet<>();
@@ -105,7 +104,7 @@ public class AnalyticsCleaner implements AutoCloseable {
      *
      * @return the cleaners of the resources, by the name of the resource, in the order of the
      *         definitions
-     * @throws ResourceBuildException if a resource cannot be built; the message names it
+     * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if a resource cannot be built; the message names it
      */
     private Map<String, ResourceCleaner> cleaners() {
         if (cleaners != null) {

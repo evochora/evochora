@@ -72,11 +72,11 @@ public final class PlatformFingerprint {
      */
     private static Config scenario(long lastTick) throws URISyntaxException {
         Path root = Path.of(PlatformFingerprint.class.getResource(RESOURCE_DIR + "scenario.conf").toURI()).getParent();
-        Config sourceRoots = ConfigFactory.parseMap(Map.of("compiler", Map.of("source-roots", List.of(
+        Config sourceRoots = ConfigFactory.parseMap(Map.of("compiler", Map.of("base-directory", "", "source-roots", List.of(
                 Map.of("path", root.resolve("ancestor").toString()),
                 Map.of("path", root.resolve("lib").toString(), "prefix", "LIB")))));
         return sourceRoots
-                .withValue("pauseTicks", ConfigValueFactory.fromIterable(List.of(lastTick)))
+                .withValue("pause-ticks", ConfigValueFactory.fromIterable(List.of(lastTick)))
                 .withFallback(ConfigFactory.parseResources(PlatformFingerprint.class, "scenario.conf"))
                 .resolve();
     }

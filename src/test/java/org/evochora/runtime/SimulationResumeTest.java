@@ -8,7 +8,6 @@ import java.util.SplittableRandom;
 import org.evochora.runtime.isa.Instruction;
 
 import it.unimi.dsi.fastutil.longs.LongArrayList;
-import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Organism;

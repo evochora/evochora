@@ -9,7 +9,6 @@ import java.util.Map;
 import org.evochora.node.processes.AbstractProcess;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.h2.tools.Server;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -99,7 +98,7 @@ public class H2TcpServerProcess extends AbstractProcess {
          * Reads the settings of the server.
          *
          * @param reader the reader of the {@code settings} block of the process
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or, in a
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or, in a
          *                                       nested block, unknown, or {@code database.jdbc-url} is no
          *                                       H2 URL; the message names the setting
          */
@@ -133,7 +132,7 @@ public class H2TcpServerProcess extends AbstractProcess {
      * @param processName The name of this process instance from the configuration.
      * @param dependencies Dependencies injected by the Node (currently none required).
      * @param settings The configuration for this process, as {@link Settings} reads it.
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
      *                                       {@code database.jdbc-url} is not the URL of an H2
      *                                       database file; the message names the setting
      */

@@ -3,7 +3,6 @@ package org.evochora.cli.commands.inspect;
 import org.evochora.cli.commands.CommandResources;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -34,7 +33,7 @@ record InspectCommandSettings(CommandResources resources, ResourceDefinition sto
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, the
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, the
      *                                       setting {@code storage} names no entry of {@code
      *                                       resources}, or that entry cannot be read; the message names
      *                                       the owner and the setting

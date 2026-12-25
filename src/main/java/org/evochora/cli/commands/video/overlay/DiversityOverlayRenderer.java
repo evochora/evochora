@@ -82,7 +82,7 @@ public class DiversityOverlayRenderer implements IOverlayRenderer {
             if (org.getIsDead()) continue;
             long hash = org.getGenomeHash();
             if (hash == 0L) continue;
-            genomeCounts.computeIfAbsent(hash, k -> new int[1])[0]++;
+            genomeCounts.computeIfAbsent(hash, _ -> new int[1])[0]++;
             totalAlive++;
         }
 

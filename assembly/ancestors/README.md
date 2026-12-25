@@ -37,7 +37,7 @@ compiler.source-roots = [
   { path = "assembly/lib", prefix = "LIB" }
 ]
 organisms = [
-  { program = "default/main.evo", initialEnergy = 100000, placement { positions = [1536, 576] } }
+  { program = "default/main.evo", initial-energy = 100000, placement { positions = [1536, 576] } }
 ]
 ```
 

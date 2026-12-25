@@ -18,6 +18,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.BuildInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -156,7 +157,7 @@ class ForkEndToEndTest {
             .as("the parent's snapshot becomes the fork's first tick and names the fork")
             .isEqualTo(metadata.getSimulationRunId());
         Config recordedConfig = ConfigFactory.parseString(metadata.getResolvedConfigJson());
-        assertThat(recordedConfig.getInt("samplingInterval")).isEqualTo(FORK_SAMPLING);
+        assertThat(recordedConfig.getInt("sampling-interval")).isEqualTo(FORK_SAMPLING);
         assertThat(recordedConfig.getConfigList("organisms")).hasSize(1);
         assertThat(parent.hasFork()).isFalse();
 
@@ -289,12 +290,12 @@ class ForkEndToEndTest {
 
     private Config engineConfig(int samplingInterval, String parentRunId, long fromTick) {
         String config = """
-            samplingInterval = %d
-            accumulatedDeltaInterval = %d
-            snapshotInterval = %d
-            chunkInterval = %d
-            metricsWindowSeconds = 1
-            pauseTicks = []
+            sampling-interval = %d
+            accumulated-delta-interval = %d
+            snapshot-interval = %d
+            chunk-interval = %d
+            metrics-window-seconds = 1
+            pause-ticks = []
             seed = 42
             shutdown-timeout = 5
             memory-estimate {
@@ -314,7 +315,7 @@ class ForkEndToEndTest {
             }
             organisms = [{
                 program = "%s"
-                initialEnergy = 10000
+                initial-energy = 10000
                 placement { positions = [10, 10] }
             }]
             plugins = []
@@ -344,15 +345,15 @@ class ForkEndToEndTest {
             config += """
                 resume {
                     enabled = true
-                    runId = "%s"
+                    run-id = "%s"
                     fork {
-                        fromTick = %d
-                        toTick = %d
+                        from-tick = %d
+                        to-tick = %d
                     }
                 }
                 """.formatted(parentRunId, fromTick, REQUESTED_TO);
         }
-        return ConfigFactory.parseString(config);
+        return ConfigFactory.parseString(config).withFallback(SimulationEngineTestSettings.complete());
     }
 
     // ========================================================================

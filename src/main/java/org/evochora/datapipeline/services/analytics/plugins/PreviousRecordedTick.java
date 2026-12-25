@@ -8,7 +8,7 @@ import org.evochora.datapipeline.utils.MetadataConfigHelper;
  * <p>
  * A plugin sees one recorded tick at a time and keeps nothing of the one before. An organism that
  * was born after the previous recorded tick is a newborn of this one, so a plugin that reports
- * births has to know where the previous recorded tick lies. It lies one {@code samplingInterval}
+ * births has to know where the previous recorded tick lies. It lies one {@code sampling-interval}
  * of the simulation before: the simulation records a tick exactly when it is a multiple of that
  * interval, and a pause or a resume does not shift this. The first recorded tick of a run has no
  * predecessor; the answer for it lies before the run begins, so the organisms the run starts with,

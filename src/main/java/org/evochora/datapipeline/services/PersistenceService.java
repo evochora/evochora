@@ -22,7 +22,6 @@ import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -90,7 +89,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range, or the longest wait after a failure is
          *                                       smaller than the first; the message names the setting
          */
@@ -153,7 +152,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * @param name      the service name
      * @param settings  the service's settings, as {@link Settings} reads them
      * @param resources the resource map
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException         if required resources are missing
      */
     public PersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {

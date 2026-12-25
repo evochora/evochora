@@ -944,7 +944,7 @@ public class ServiceManagerTest {
      * compiled or allocated, and the manager reports it as an error of the configuration.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'simulation-engine': environment\\.shape: "
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'simulation-engine': setting 'environment\\.shape' is rejected: "
             + "Environment too large: more than 2147483647 cells\\. Reduce environment dimensions\\. "
             + "Shape: \\[524256, 524256, 524256, 524256, 524256\\]")
     void anEnvironmentTooLargeForTheEngineIsReportedAsAConfigurationError() {
@@ -982,7 +982,7 @@ public class ServiceManagerTest {
                 }
               }
             }
-            """));
+            """).withFallback(SimulationEngineTestSettings.complete().atPath("services.simulation-engine.settings")));
         try {
             sm.startService("simulation-engine");
             assertEquals(IService.State.STOPPED, sm.getServiceStatus("simulation-engine").state());

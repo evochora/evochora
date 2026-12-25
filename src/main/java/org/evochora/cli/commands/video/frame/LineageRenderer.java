@@ -370,7 +370,7 @@ public class LineageRenderer extends AbstractFrameRenderer {
         final Map<Long, List<OrganismState>> groups = new LinkedHashMap<>();
         for (final OrganismState org : organisms) {
             if (org.getIsDead()) continue;
-            groups.computeIfAbsent(org.getGenomeHash(), k -> new ArrayList<>()).add(org);
+            groups.computeIfAbsent(org.getGenomeHash(), _ -> new ArrayList<>()).add(org);
         }
 
         // Render each genome hash group with its lineage color

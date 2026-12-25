@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.duckdb.DuckDBConnection;
-import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableDescription;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsCatalog;
@@ -35,7 +34,7 @@ import com.typesafe.config.Config;
  *       its schema.</li>
  *   <li><strong>One data table per described table</strong>, named by the table's id, with the
  *       columns of its {@link TableDescription}. A column's type is stored under its name in
- *       {@link ColumnType}, since DuckDB's names of these types are the same. The data tables
+ *       {@link org.evochora.datapipeline.api.analytics.ColumnType}, since DuckDB's names of these types are the same. The data tables
  *       have no primary key and no index.</li>
  *   <li><strong>Three catalog tables per run</strong>: {@value #TABLES_TABLE} holds one row per
  *       table with its id and its {@link TableDescription} as JSON, {@value #CARDS_TABLE} one row

@@ -8,7 +8,6 @@ import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMeta
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -49,7 +48,7 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
         Settings(ConfigReader reader) {
@@ -72,7 +71,7 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
      * @param settings  The settings of the indexer, as {@link Settings} reads them.
      * @param resources A map of resource ports to lists of resources; the {@code database} port
      *                  is required in addition to the ports required by the base class.
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type
      * @throws IllegalStateException if the {@code database} port is missing, carries more than
      *                               one resource, or carries a resource of the wrong type.
      */

@@ -163,7 +163,7 @@ class ShippedConfigurationTest {
                         shared.run.recording = ${shared.presets.recordings.%s}
                         """.formatted(ConfigUtil.quoteString(environment), ConfigUtil.quoteString(recording))),
                         (level, message) -> { }).config().getConfig("pipeline.services.simulation-engine.settings");
-                for (String value : List.of("samplingInterval", "accumulatedDeltaInterval", "snapshotInterval", "chunkInterval")) {
+                for (String value : List.of("sampling-interval", "accumulated-delta-interval", "snapshot-interval", "chunk-interval")) {
                     assertThat(engine.getInt(value))
                             .as("%s of the environment %s with the recording %s", value, environment, recording)
                             .isPositive();

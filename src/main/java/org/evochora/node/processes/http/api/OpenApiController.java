@@ -17,7 +17,6 @@ import org.evochora.node.processes.http.AbstractController;
 import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.node.spi.ControllerRoutes;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -83,7 +82,7 @@ public class OpenApiController extends AbstractController {
      * @param dependencies What the HTTP server hands its controllers; it holds the
      *                     {@link ControllerRoutes}.
      * @param settings The settings of this controller, as {@link Settings} reads them.
-     * @throws InvalidConfigurationException if the block holds a key; the message names it
+     * @throws org.evochora.util.InvalidConfigurationException if the block holds a key; the message names it
      */
     public OpenApiController(final ControllerDependencies dependencies, final Config settings) {
         super(dependencies);

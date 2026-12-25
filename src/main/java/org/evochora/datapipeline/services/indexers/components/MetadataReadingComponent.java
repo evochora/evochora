@@ -13,7 +13,7 @@ import java.util.concurrent.TimeoutException;
  * Component for reading and caching simulation metadata from the database.
  * <p>
  * Provides metadata polling (blocks until available) and caching for efficient access
- * to metadata fields like samplingInterval.
+ * to metadata fields like sampling-interval.
  * <p>
  * <strong>Thread Safety:</strong> Not thread-safe. Should be used by single indexer instance only.
  */

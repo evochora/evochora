@@ -15,7 +15,6 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -71,7 +70,7 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
          * Reads the settings from the block of the plugin.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is of the wrong type; the message names
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type; the message names
          *                                       the setting
          */
         Settings(ConfigReader reader) {
@@ -106,7 +105,7 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
      *
      * @param metricId the metric id of the plugin
      * @param settings the settings of the plugin, as {@link Settings} reads them
-     * @throws InvalidConfigurationException if a setting is unknown or of the wrong type
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is unknown or of the wrong type
      */
     public GenomeLineagePlugin(String metricId, Config settings) {
         this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));

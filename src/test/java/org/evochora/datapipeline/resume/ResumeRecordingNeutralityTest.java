@@ -124,7 +124,7 @@ class ResumeRecordingNeutralityTest {
         Config resumeConfig = ConfigFactory.parseString("""
                 resume {
                     enabled = true
-                    runId = "%s"
+                    run-id = "%s"
                 }
                 """.formatted(runId)).withFallback(config);
         RecordingHarness.runUntil(new SimulationEngine("resumed", resumeConfig,

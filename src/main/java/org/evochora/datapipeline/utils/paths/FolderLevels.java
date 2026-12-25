@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 /**
  * The folder hierarchy that files named by ticks are spread over: the ticks per folder on each
@@ -48,7 +47,7 @@ public final class FolderLevels {
          * Reads the settings.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if {@code levels} is missing or no list of integers, or
+         * @throws org.evochora.util.InvalidConfigurationException if {@code levels} is missing or no list of integers, or
          *                                       if it is empty, a level is not positive, or a level does
          *                                       not divide the level above it into at most
          *                                       {@value FolderLevels#FOLDERS_PER_LEVEL} folders; the
@@ -101,7 +100,7 @@ public final class FolderLevels {
      * @param reader the reader of the settings that hold the block
      * @param key the key of the block in those settings
      * @return the folder levels the block sets
-     * @throws InvalidConfigurationException if the block is missing, no block or holds a key it does
+     * @throws org.evochora.util.InvalidConfigurationException if the block is missing, no block or holds a key it does
      *                                       not know, or if its {@code levels} are refused as {@link
      *                                       Settings} describes; the message names the setting
      */

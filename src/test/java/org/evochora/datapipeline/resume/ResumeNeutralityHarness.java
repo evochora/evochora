@@ -138,10 +138,10 @@ final class ResumeNeutralityHarness {
         return """
             {
               "environment": { "shape": [%d, %d], "topology": "TORUS" },
-              "samplingInterval": 1,
-              "accumulatedDeltaInterval": 1,
-              "snapshotInterval": 1,
-              "chunkInterval": 1,
+              "sampling-interval": 1,
+              "accumulated-delta-interval": 1,
+              "snapshot-interval": 1,
+              "chunk-interval": 1,
               "plugins": %s,
               "organisms": [],
               "runtime": {

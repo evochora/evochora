@@ -40,10 +40,10 @@ public final class TestMetadataHelper {
                     "shape": [%d, %d],
                     "topology": "%s"
                 },
-                "samplingInterval": %d,
-                "accumulatedDeltaInterval": 100,
-                "snapshotInterval": 10,
-                "chunkInterval": 1,
+                "sampling-interval": %d,
+                "accumulated-delta-interval": 100,
+                "snapshot-interval": 10,
+                "chunk-interval": 1,
                 "plugins": [],
                 "organisms": [],
                 "runtime": {
@@ -147,10 +147,10 @@ public final class TestMetadataHelper {
                         "shape": [%d, %d],
                         "topology": "%s"
                     },
-                    "samplingInterval": %d,
-                    "accumulatedDeltaInterval": %d,
-                    "snapshotInterval": %d,
-                    "chunkInterval": %d,
+                    "sampling-interval": %d,
+                    "accumulated-delta-interval": %d,
+                    "snapshot-interval": %d,
+                    "chunk-interval": %d,
                     "plugins": %s,
                     "organisms": %s,
                     "runtime": {

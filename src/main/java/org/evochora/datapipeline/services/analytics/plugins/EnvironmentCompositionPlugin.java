@@ -19,7 +19,6 @@ import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.MoleculeTypeRegistry;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 /**
  * Tracks the composition of the environment by molecule type.
@@ -56,7 +55,7 @@ public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
          * Reads the settings from the block of the plugin.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
@@ -154,7 +153,7 @@ public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
      *
      * @param metricId the metric id of the plugin
      * @param settings the settings of the plugin, as {@link Settings} reads them
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
     public EnvironmentCompositionPlugin(String metricId, com.typesafe.config.Config settings) {
         this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));

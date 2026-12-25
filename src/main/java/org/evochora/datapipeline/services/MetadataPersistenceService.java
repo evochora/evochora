@@ -18,7 +18,6 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.google.protobuf.ByteString;
 import com.typesafe.config.Config;
@@ -114,7 +113,7 @@ public class MetadataPersistenceService extends AbstractService {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range, or the longest wait between two attempts is
          *                                       smaller than the first; the message names the setting
          */
@@ -157,7 +156,7 @@ public class MetadataPersistenceService extends AbstractService {
      * @param name service name for identification
      * @param settings the service's settings, as {@link Settings} reads them
      * @param resources resource map containing input queue, storage, and optional topic and DLQ
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException if required resources are missing
      */
     public MetadataPersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {

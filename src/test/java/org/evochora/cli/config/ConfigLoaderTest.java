@@ -144,7 +144,7 @@ class ConfigLoaderTest {
         assertEquals(profileInsertBatchSize, config.getInt("shared.run.recording.insert-batch-size"));
 
         // Downstream: simulation-engine picks up the recording via ${shared.run.recording.xxx}
-        assertEquals(profileSamplingInterval, config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
+        assertEquals(profileSamplingInterval, config.getInt("pipeline.services.simulation-engine.settings.sampling-interval"));
 
         // Downstream: indexer picks up the insert batch size the profile names
         assertEquals(profileInsertBatchSize, config.getInt("pipeline.services.environment-indexer-1.settings.insert-batch-size"));
@@ -168,14 +168,14 @@ class ConfigLoaderTest {
     }
 
     @Test
-    @DisplayName("Override of shared.runId should reach the simulation engine's resume.runId")
+    @DisplayName("Override of shared.run-id should reach the simulation engine's resume.run-id")
     void loadFromFile_runIdOverrideShouldReachResumeRunId() {
-        Config overrides = ConfigFactory.parseString("shared.runId = \"20260101-12000000-abc\"");
+        Config overrides = ConfigFactory.parseString("shared.run-id = \"20260101-12000000-abc\"");
 
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
         assertEquals("20260101-12000000-abc",
-                config.getString("pipeline.services.simulation-engine.settings.resume.runId"));
+                config.getString("pipeline.services.simulation-engine.settings.resume.run-id"));
     }
 
     @Test
@@ -188,7 +188,7 @@ class ConfigLoaderTest {
         int profileSamplingInterval = config.getInt("shared.presets.recordings.dense.sampling-interval");
         assertEquals(profileSamplingInterval, config.getInt("shared.run.recording.sampling-interval"));
         assertEquals(profileSamplingInterval,
-                config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
+                config.getInt("pipeline.services.simulation-engine.settings.sampling-interval"));
     }
 
     @Test
@@ -202,7 +202,7 @@ class ConfigLoaderTest {
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
         assertEquals(7, config.getInt("shared.run.recording.sampling-interval"));
-        assertEquals(7, config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
+        assertEquals(7, config.getInt("pipeline.services.simulation-engine.settings.sampling-interval"));
         // The rest of the profile still applies
         assertEquals(config.getInt("shared.presets.recordings.dense.snapshot-interval"),
                 config.getInt("shared.run.recording.snapshot-interval"));
@@ -216,7 +216,7 @@ class ConfigLoaderTest {
         Config config = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
 
         assertEquals(13, config.getInt("shared.run.recording.sampling-interval"));
-        assertEquals(13, config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
+        assertEquals(13, config.getInt("pipeline.services.simulation-engine.settings.sampling-interval"));
     }
 
     @Test

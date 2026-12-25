@@ -1,6 +1,5 @@
 package org.evochora.datapipeline.backends.artemis;
 
-import com.typesafe.config.Config;
 
 /**
  * The read and checked settings of one embedded broker, which carry them from

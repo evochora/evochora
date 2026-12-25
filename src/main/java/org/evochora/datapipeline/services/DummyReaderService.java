@@ -6,7 +6,6 @@ import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +52,7 @@ public class DummyReaderService extends AbstractService {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
         Settings(ConfigReader reader) {
@@ -90,7 +89,7 @@ public class DummyReaderService extends AbstractService {
      * @param settings  The settings of the service, as {@link Settings} reads them.
      * @param resources A map of resource ports to lists of resources; the {@code storage} port is
      *                  required.
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type
      * @throws IllegalStateException if the {@code storage} port is missing, carries more than one
      *                               resource, or carries a resource of the wrong type.
      */

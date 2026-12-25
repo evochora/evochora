@@ -1,9 +1,8 @@
 package org.evochora.datapipeline.api.memory;
 
-import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
+import java.util.Optional;
 
-import com.typesafe.config.Config;
+import org.evochora.util.ConfigReader;
 
 /**
  * What the memory estimate assumes about a run: the settings in the {@value #BLOCK} block of the
@@ -37,78 +36,139 @@ public record EstimateAssumptions(
     int maxCellsPerOrganism
 ) {
 
-    /** Option block of the simulation engine that holds the assumptions. */
+    /** The key of the block in the settings of the simulation engine that holds the assumptions. */
     public static final String BLOCK = "memory-estimate";
-    /** Option path of {@link #organismDensityFactor()}. */
-    public static final String ORGANISM_DENSITY_FACTOR = BLOCK + ".organism-density-factor";
-    /** Option path of {@link #cellOccupancy()}. */
-    public static final String CELL_OCCUPANCY = BLOCK + ".cell-occupancy";
-    /** Option path of {@link #cellChangesPerOrganismTick()}. */
-    public static final String CELL_CHANGES_PER_ORGANISM_TICK = BLOCK + ".cell-changes-per-organism-tick";
-    /** Option path of {@link #avgCallStackDepth()}. */
-    public static final String AVG_CALL_STACK_DEPTH = BLOCK + ".avg-call-stack-depth";
-    /** Option path of {@link #avgPersistentStateProcedures()}. */
-    public static final String AVG_PERSISTENT_STATE_PROCEDURES = BLOCK + ".avg-persistent-state-procedures";
-    /** Option path of {@link #avgDataStackDepth()}. */
-    public static final String AVG_DATA_STACK_DEPTH = BLOCK + ".avg-data-stack-depth";
-    /** Option path of {@link #avgLocationStackDepth()}. */
-    public static final String AVG_LOCATION_STACK_DEPTH = BLOCK + ".avg-location-stack-depth";
-    /** Option path of {@link #generationTicks()}. */
-    public static final String GENERATION_TICKS = BLOCK + ".generation-ticks";
-    /** Option path of {@link #maxCellsPerOrganism()}. */
-    public static final String MAX_CELLS_PER_ORGANISM = BLOCK + ".max-cells-per-organism";
+    /** The path of {@link #organismDensityFactor()} in the settings of the simulation engine. */
+    public static final String ORGANISM_DENSITY_FACTOR = BLOCK + "." + Settings.ORGANISM_DENSITY_FACTOR;
+    /** The path of {@link #cellOccupancy()} in the settings of the simulation engine. */
+    public static final String CELL_OCCUPANCY = BLOCK + "." + Settings.CELL_OCCUPANCY;
+    /** The path of {@link #cellChangesPerOrganismTick()} in the settings of the simulation engine. */
+    public static final String CELL_CHANGES_PER_ORGANISM_TICK = BLOCK + "." + Settings.CELL_CHANGES_PER_ORGANISM_TICK;
+    /** The path of {@link #avgCallStackDepth()} in the settings of the simulation engine. */
+    public static final String AVG_CALL_STACK_DEPTH = BLOCK + "." + Settings.AVG_CALL_STACK_DEPTH;
+    /** The path of {@link #avgPersistentStateProcedures()} in the settings of the simulation engine. */
+    public static final String AVG_PERSISTENT_STATE_PROCEDURES = BLOCK + "." + Settings.AVG_PERSISTENT_STATE_PROCEDURES;
+    /** The path of {@link #avgDataStackDepth()} in the settings of the simulation engine. */
+    public static final String AVG_DATA_STACK_DEPTH = BLOCK + "." + Settings.AVG_DATA_STACK_DEPTH;
+    /** The path of {@link #avgLocationStackDepth()} in the settings of the simulation engine. */
+    public static final String AVG_LOCATION_STACK_DEPTH = BLOCK + "." + Settings.AVG_LOCATION_STACK_DEPTH;
+    /** The path of {@link #generationTicks()} in the settings of the simulation engine. */
+    public static final String GENERATION_TICKS = BLOCK + "." + Settings.GENERATION_TICKS;
+    /** The path of {@link #maxCellsPerOrganism()} in the settings of the simulation engine. */
+    public static final String MAX_CELLS_PER_ORGANISM = BLOCK + "." + Settings.MAX_CELLS_PER_ORGANISM;
+
+    /**
+     * The settings that state the assumptions, read from the block that holds them. Every one of them
+     * is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String ORGANISM_DENSITY_FACTOR = KEYS.add("organism-density-factor");
+        private static final String CELL_OCCUPANCY = KEYS.add("cell-occupancy");
+        private static final String CELL_CHANGES_PER_ORGANISM_TICK = KEYS.add("cell-changes-per-organism-tick");
+        private static final String AVG_CALL_STACK_DEPTH = KEYS.add("avg-call-stack-depth");
+        private static final String AVG_PERSISTENT_STATE_PROCEDURES = KEYS.add("avg-persistent-state-procedures");
+        private static final String AVG_DATA_STACK_DEPTH = KEYS.add("avg-data-stack-depth");
+        private static final String AVG_LOCATION_STACK_DEPTH = KEYS.add("avg-location-stack-depth");
+        private static final String GENERATION_TICKS = KEYS.add("generation-ticks");
+        private static final String MAX_CELLS_PER_ORGANISM = KEYS.add("max-cells-per-organism");
+
+        /** The assumptions the settings state. */
+        final EstimateAssumptions assumptions;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or outside the
+         *                                       range {@link EstimateAssumptions} describes; the message
+         *                                       names the setting
+         */
+        Settings(ConfigReader reader) {
+            assumptions = new EstimateAssumptions(
+                requiredAmount(reader, ORGANISM_DENSITY_FACTOR),
+                requiredShare(reader, CELL_OCCUPANCY),
+                requiredAmount(reader, CELL_CHANGES_PER_ORGANISM_TICK),
+                requiredAmount(reader, AVG_CALL_STACK_DEPTH),
+                requiredAmount(reader, AVG_PERSISTENT_STATE_PROCEDURES),
+                requiredAmount(reader, AVG_DATA_STACK_DEPTH),
+                requiredAmount(reader, AVG_LOCATION_STACK_DEPTH),
+                reader.requiredLong(GENERATION_TICKS, 1),
+                reader.requiredInt(MAX_CELLS_PER_ORGANISM, 1));
+        }
+
+        private static double requiredAmount(ConfigReader reader, String key) {
+            double value = reader.requiredDouble(key);
+            faultOfAmount(value).ifPresent(fault -> {
+                throw reader.invalid(key, fault);
+            });
+            return value;
+        }
+
+        private static double requiredShare(ConfigReader reader, String key) {
+            double value = reader.requiredDouble(key);
+            faultOfShare(value).ifPresent(fault -> {
+                throw reader.invalid(key, fault);
+            });
+            return value;
+        }
+    }
 
     /**
      * Rejects a value no estimate can be built on: a negative or non-finite figure, an occupancy
      * outside the unit interval, a generation shorter than one tick, or an organism without a cell.
      *
-     * @throws IllegalArgumentException naming the setting of the first value out of range
+     * @throws IllegalArgumentException if a value is out of its range; the message names the first one
      */
     public EstimateAssumptions {
-        requireNotNegative(ORGANISM_DENSITY_FACTOR, organismDensityFactor);
-        if (!(cellOccupancy >= 0.0 && cellOccupancy <= 1.0)) {
-            throw new IllegalArgumentException(CELL_OCCUPANCY + " must lie between 0 and 1, got " + cellOccupancy);
-        }
-        requireNotNegative(CELL_CHANGES_PER_ORGANISM_TICK, cellChangesPerOrganismTick);
-        requireNotNegative(AVG_CALL_STACK_DEPTH, avgCallStackDepth);
-        requireNotNegative(AVG_PERSISTENT_STATE_PROCEDURES, avgPersistentStateProcedures);
-        requireNotNegative(AVG_DATA_STACK_DEPTH, avgDataStackDepth);
-        requireNotNegative(AVG_LOCATION_STACK_DEPTH, avgLocationStackDepth);
-        if (generationTicks < 1) {
-            throw new IllegalArgumentException(GENERATION_TICKS + " must be >= 1, got " + generationTicks);
-        }
-        if (maxCellsPerOrganism < 1) {
-            throw new IllegalArgumentException(MAX_CELLS_PER_ORGANISM + " must be >= 1, got " + maxCellsPerOrganism);
-        }
+        reject("organismDensityFactor", faultOfAmount(organismDensityFactor));
+        reject("cellOccupancy", faultOfShare(cellOccupancy));
+        reject("cellChangesPerOrganismTick", faultOfAmount(cellChangesPerOrganismTick));
+        reject("avgCallStackDepth", faultOfAmount(avgCallStackDepth));
+        reject("avgPersistentStateProcedures", faultOfAmount(avgPersistentStateProcedures));
+        reject("avgDataStackDepth", faultOfAmount(avgDataStackDepth));
+        reject("avgLocationStackDepth", faultOfAmount(avgLocationStackDepth));
+        reject("generationTicks", faultOfCount(generationTicks));
+        reject("maxCellsPerOrganism", faultOfCount(maxCellsPerOrganism));
     }
 
-    private static void requireNotNegative(String key, double value) {
-        if (!(value >= 0.0 && value < Double.POSITIVE_INFINITY)) {
-            throw new IllegalArgumentException(key + " must be a number >= 0, got " + value);
-        }
+    private static void reject(String component, Optional<String> fault) {
+        fault.ifPresent(text -> {
+            throw new IllegalArgumentException(component + " " + text);
+        });
+    }
+
+    /** The fault of a figure that has to be finite and not negative, as the end of a sentence. */
+    private static Optional<String> faultOfAmount(double value) {
+        return value >= 0.0 && value < Double.POSITIVE_INFINITY ? Optional.empty()
+            : Optional.of("must be a finite number of at least 0, but was " + value);
+    }
+
+    /** The fault of a share, which lies between 0 and 1, as the end of a sentence. */
+    private static Optional<String> faultOfShare(double value) {
+        return value >= 0.0 && value <= 1.0 ? Optional.empty()
+            : Optional.of("must lie between 0 and 1, but was " + value);
+    }
+
+    /** The fault of a count, which is at least one, as the end of a sentence. */
+    private static Optional<String> faultOfCount(long value) {
+        return value >= 1 ? Optional.empty() : Optional.of("must be at least 1, but was " + value);
     }
 
     /**
-     * Reads the assumptions from the {@value #BLOCK} block of a simulation engine's settings. Every
-     * one of them is required; the shipped values stand in {@code reference.conf}.
+     * Reads the block that states the assumptions.
      *
-     * @param engineSettings The settings of the simulation engine
-     * @return the assumptions the settings state
-     * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the message
-     *                                       names the setting
-     * @throws IllegalArgumentException if a setting is out of its range; the message names the setting
+     * @param reader the reader of the settings that hold the block
+     * @param key the key of the block in those settings
+     * @return the assumptions the block states
+     * @throws org.evochora.util.InvalidConfigurationException if the block is missing, no block or holds a key it does not
+     *                                       know, or if one of its settings is refused as {@link Settings}
+     *                                       describes; the message names the setting
      */
-    public static EstimateAssumptions fromConfig(Config engineSettings) {
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(engineSettings);
-        return new EstimateAssumptions(
-            reader.requiredDouble(ORGANISM_DENSITY_FACTOR),
-            reader.requiredDouble(CELL_OCCUPANCY),
-            reader.requiredDouble(CELL_CHANGES_PER_ORGANISM_TICK),
-            reader.requiredDouble(AVG_CALL_STACK_DEPTH),
-            reader.requiredDouble(AVG_PERSISTENT_STATE_PROCEDURES),
-            reader.requiredDouble(AVG_DATA_STACK_DEPTH),
-            reader.requiredDouble(AVG_LOCATION_STACK_DEPTH),
-            reader.requiredLong(GENERATION_TICKS),
-            reader.requiredInt(MAX_CELLS_PER_ORGANISM));
+    public static EstimateAssumptions read(ConfigReader reader, String key) {
+        return new Settings(reader.block(key, Settings.KEYS)).assumptions;
     }
 }

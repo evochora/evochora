@@ -18,6 +18,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -277,12 +278,12 @@ class ResumeEndToEndTest {
 
     private Config createEngineConfig(boolean isResume, String runId) {
         String configStr = """
-            samplingInterval = 1
-            accumulatedDeltaInterval = %d
-            snapshotInterval = %d
-            chunkInterval = %d
-            metricsWindowSeconds = 1
-            pauseTicks = []
+            sampling-interval = 1
+            accumulated-delta-interval = %d
+            snapshot-interval = %d
+            chunk-interval = %d
+            metrics-window-seconds = 1
+            pause-ticks = []
             seed = 42
             shutdown-timeout = 5
             memory-estimate {
@@ -302,7 +303,7 @@ class ResumeEndToEndTest {
             }
             organisms = [{
                 program = "%s"
-                initialEnergy = 10000
+                initial-energy = 10000
                 placement { positions = [10, 10] }
             }]
             plugins = []
@@ -337,12 +338,12 @@ class ResumeEndToEndTest {
             configStr += """
                 resume {
                     enabled = true
-                    runId = "%s"
+                    run-id = "%s"
                 }
                 """.formatted(runId);
         }
 
-        return ConfigFactory.parseString(configStr);
+        return ConfigFactory.parseString(configStr).withFallback(SimulationEngineTestSettings.complete());
     }
 
     private long findLastAccumulatedDeltaTick(List<TickDataChunk> chunks) {

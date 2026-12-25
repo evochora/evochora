@@ -9,7 +9,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.apache.activemq.artemis.core.server.ActiveMQLockAcquisitionTimeoutException;
 import org.apache.activemq.artemis.core.server.embedded.EmbeddedActiveMQ;
 import org.evochora.util.CauseChain;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -124,7 +123,7 @@ public final class EmbeddedBrokerRegistry {
      *
      * @param config the broker's settings
      * @return the definition of the broker
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
      *                                       the settings do not fit together; the message names the
      *                                       setting
      */

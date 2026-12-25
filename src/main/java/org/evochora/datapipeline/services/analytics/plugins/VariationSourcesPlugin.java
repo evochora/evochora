@@ -17,7 +17,6 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -88,7 +87,7 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
          * Reads the settings from the block of the plugin.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, or the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type, or the
          *                                       name of another metric is empty; the message names the
          *                                       setting
          */
@@ -178,7 +177,7 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
      *
      * @param metricId the metric id of the plugin
      * @param settings the settings of the plugin, as {@link Settings} reads them
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or the
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or the
      *                                       name of another metric is empty
      */
     public VariationSourcesPlugin(String metricId, Config settings) {

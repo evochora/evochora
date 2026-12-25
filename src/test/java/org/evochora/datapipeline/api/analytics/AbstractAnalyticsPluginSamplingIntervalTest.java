@@ -60,14 +60,14 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"environment\": {} }")))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("samplingInterval");
+            .hasMessageContaining("sampling-interval");
     }
 
     @Test
     void initialize_failsOnInvalidRecordingInterval() {
         TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
-        assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"samplingInterval\": 0 }")))
+        assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"sampling-interval\": 0 }")))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("not a valid recording interval");
     }
@@ -105,7 +105,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     void initialize_failsWhenIntervalExceedsIntRange() {
         TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1_000_000)));
 
-        assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"samplingInterval\": 10000 }")))
+        assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"sampling-interval\": 10000 }")))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("exceeds the supported range");
     }
@@ -116,7 +116,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
     private TestPlugin initializedPlugin(Map<String, ?> configMap, int recordingInterval) {
         TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(configMap));
-        plugin.initialize(contextWithConfig("{ \"samplingInterval\": " + recordingInterval + " }"));
+        plugin.initialize(contextWithConfig("{ \"sampling-interval\": " + recordingInterval + " }"));
         return plugin;
     }
 
@@ -142,7 +142,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     @Test
     void aPluginThatMustSeeEveryRecordedTickAnalyzesEveryOne() {
         FixedIntervalPlugin plugin = new FixedIntervalPlugin("test", ConfigFactory.empty());
-        plugin.initialize(contextWithConfig("{ \"samplingInterval\": 100 }"));
+        plugin.initialize(contextWithConfig("{ \"sampling-interval\": 100 }"));
 
         assertThat(plugin.getAnalysisInterval()).isEqualTo(1);
         assertThat(plugin.getTickInterval()).isEqualTo(100);

@@ -11,7 +11,6 @@ import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -63,7 +62,7 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
          * Reads the settings from the block of the plugin.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range, or the name of another metric is empty; the
          *                                       message names the setting
          */
@@ -99,7 +98,7 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
      *
      * @param metricId the metric id of the plugin
      * @param settings the settings of the plugin, as {@link Settings} reads them
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range, or the
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range, or the
      *                                       name of another metric is empty
      */
     public GenerationDepthPlugin(String metricId, Config settings) {

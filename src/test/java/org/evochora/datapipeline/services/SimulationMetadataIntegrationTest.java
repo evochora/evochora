@@ -14,6 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
@@ -335,7 +336,7 @@ class SimulationMetadataIntegrationTest {
                       }
                     }
                   }
-                  samplingInterval = 10
+                  sampling-interval = 10
                   seed = 42
                   shutdown-timeout = 5
                   memory-estimate {
@@ -367,7 +368,7 @@ class SimulationMetadataIntegrationTest {
                   organisms = [
                     {
                       program = "%s"
-                      initialEnergy = 10000
+                      initial-energy = 10000
                       placement {
                         positions = [50, 50]
                       }
@@ -403,7 +404,8 @@ class SimulationMetadataIntegrationTest {
             batchTopicJdbcUrl
         );
 
-        return ConfigFactory.parseString(hoconConfig);
+        return ConfigFactory.parseString(hoconConfig)
+            .withFallback(SimulationEngineTestSettings.complete().atPath("services.simulation-engine.settings"));
     }
 
     private Path findMetadataFile(Path storageRoot) throws IOException {

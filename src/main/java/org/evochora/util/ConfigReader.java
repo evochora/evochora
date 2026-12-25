@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -41,8 +40,8 @@ import com.typesafe.config.ConfigValueType;
  * A setting is optional only where its absence has a meaning of its own, as a card without an
  * upper bound of its points has. A value that would otherwise stand in the code is no reason: it
  * stands in {@code reference.conf}, and the setting is required. An optional setting is read
- * through an {@code optional} method, which returns an empty value for a missing setting and checks
- * a present one like the required method of its type.
+ * through {@link #optional(String, Function)}, which returns an empty value for a missing setting and
+ * reads a present one with the method for its type.
  * <p>
  * A reader built with the keys its block knows rejects every other key of the block at once, with
  * a message that names the key, where it was set and the keys the block knows. The check holds for
@@ -51,9 +50,12 @@ import com.typesafe.config.ConfigValueType;
  * its keys are then single keys. A nested block whose keys are names the user chooses and whose
  * values are entries of one form is read through {@link #entries(String, Function, Keys)}, which
  * gives a reader for each entry that checks its keys in the same way, or through
- * {@link #entry(String, String, String, Keys)} for the one entry of a given name. Any other nested block whose
+ * {@link #entry(String, String, String, Keys)} for the one entry of a given name. A list of blocks of
+ * one form is read through {@link #elements(String, Keys)}, which gives a reader for each block that
+ * names it by its place in the list, such as {@code organisms[2]}. Any other nested block whose
  * keys are names the user chooses is taken as it stands through {@link #freeBlock(String)}, and so
- * is a block whose keys another class checks.
+ * is a block whose keys another class checks; a list of such blocks is taken through {@link
+ * #freeBlocks(String)}.
  * A key that begins with {@code x-} passes every check: it belongs to whoever writes the configuration and holds a value of theirs that several entries of
  * the block refer to, and no code reads it. A reader built without known keys checks no key, and a key given
  * to it may also be a path into a nested block, such as {@code memory-estimate.cell-occupancy}.
@@ -391,52 +393,84 @@ public final class ConfigReader {
     }
 
     /**
-     * Reads an optional int setting, for a setting whose absence has a meaning of its own.
+     * Returns the blocks of a list as they stand, for a list of blocks whose keys another class
+     * checks, the one that receives them. The reader does not look into the blocks: their keys are not
+     * checked here, and what they hold is read by whoever receives them.
      *
-     * @param key the key of the setting
-     * @return the value of the setting, or an empty value if the setting is missing
-     * @throws InvalidConfigurationException if the value is no integer; the message names the setting
+     * @param key the key of the list
+     * @return the blocks in the order of the list, which may be none; unmodifiable
+     * @throws InvalidConfigurationException if the list is missing or no list, or if an element of it is
+     *                                       no block; the message names the setting and, for an element,
+     *                                       its place in the list
      */
-    public OptionalInt optionalInt(String key) {
-        return config.hasPath(key) ? OptionalInt.of(requiredInt(key)) : OptionalInt.empty();
+    public List<Config> freeBlocks(String key) {
+        List<ConfigValue> elements = required(key, "a list of blocks", config::getList);
+        List<Config> blocks = new ArrayList<>(elements.size());
+        for (int i = 0; i < elements.size(); i++) {
+            blocks.add(elementBlock(elements.get(i), ownerOfElement(key, i)));
+        }
+        return List.copyOf(blocks);
     }
 
     /**
-     * Reads an optional string setting, for a setting whose absence has a meaning of its own.
+     * Returns a reader for each block of a list of blocks of one form, such as the organisms of a run,
+     * in the order of the list. Each reader accepts only the keys a block of the list knows. Its
+     * messages name the owner of this reader, where there is one, then the block by the path of the
+     * list and its place in it, counted from 0, and a setting by its key in the block, such as {@code
+     * organisms[2]: setting 'program' is missing}.
      *
-     * @param key the key of the setting
-     * @return the value of the setting, or an empty value if the setting is missing
-     * @throws InvalidConfigurationException if the value is no string; the message names the setting
+     * @param key the key of the list
+     * @param knownKeys the keys a block of the list may hold directly; must not be null
+     * @return the readers of the blocks in the order of the list; empty if the list is empty
+     * @throws InvalidConfigurationException if the list is missing or no list, if an element of it is no
+     *                                       block, or if a block holds a key that is not one of {@code
+     *                                       knownKeys} and does not begin with {@code x-}; the message
+     *                                       names the list or the element
      */
-    public Optional<String> optionalString(String key) {
-        return config.hasPath(key) ? Optional.of(requiredString(key)) : Optional.empty();
+    public List<ConfigReader> elements(String key, Keys knownKeys) {
+        List<ConfigValue> elements = required(key, "a list of blocks", config::getList);
+        List<ConfigReader> readers = new ArrayList<>(elements.size());
+        for (int i = 0; i < elements.size(); i++) {
+            String owner = ownerOfElement(key, i);
+            readers.add(named(owner, elementBlock(elements.get(i), owner), knownKeys));
+        }
+        return readers;
+    }
+
+    /** What the messages call an element of a list: the owner of this reader and the element's place. */
+    private String ownerOfElement(String key, int index) {
+        return messagePrefix + pathOf(key) + "[" + index + "]";
     }
 
     /**
-     * Reads an optional list of strings, for a setting whose absence has a meaning of its own. An
-     * empty list is a value like any other.
+     * Returns the block an element of a list is.
      *
-     * @param key the key of the setting
-     * @return the value of the setting, or an empty value if the setting is missing
-     * @throws InvalidConfigurationException if the value is no list of strings; the message names the
-     *                                       setting
+     * @throws InvalidConfigurationException if the element is no block
      */
-    public Optional<List<String>> optionalStringList(String key) {
-        return config.hasPath(key) ? Optional.of(requiredStringList(key)) : Optional.empty();
+    private static Config elementBlock(ConfigValue element, String owner) {
+        if (!(element instanceof ConfigObject block)) {
+            throw new InvalidConfigurationException(owner + ": the element must be a block, but was "
+                + shown(element) + placeOf(element));
+        }
+        return block.toConfig();
     }
 
     /**
-     * Returns an optional block under a key as it stands, for a block whose absence has a meaning
-     * of its own. Like {@link #freeBlock(String)}, the reader does not look into the block: its
-     * keys are not checked here, and what it holds is read by whoever receives it.
+     * Reads a setting whose absence has a meaning of its own. A setting that is there is read by the
+     * given method of this reader and refused as that method refuses it:
+     * <pre>{@code
+     * seed = reader.optional(SEED, reader::requiredLong);
+     * fork = reader.optional(FORK, key -> reader.block(key, Fork.KEYS)).map(Fork::new);
+     * }</pre>
      *
-     * @param key the key of the block
-     * @return the block, which may be empty, or an empty value if the block is missing
-     * @throws InvalidConfigurationException if the value under the key is no block; the message names
-     *                                       the setting
+     * @param <T> the type of what the setting is read as
+     * @param key the key of the setting
+     * @param read reads the setting under the key it is given; it is not called for a missing setting
+     * @return what {@code read} reads, or an empty value if the setting is missing
+     * @throws InvalidConfigurationException if {@code read} refuses the setting
      */
-    public Optional<Config> optionalFreeBlock(String key) {
-        return config.hasPath(key) ? Optional.of(freeBlock(key)) : Optional.empty();
+    public <T> Optional<T> optional(String key, Function<String, T> read) {
+        return config.hasPath(key) ? Optional.of(read.apply(key)) : Optional.empty();
     }
 
     /**

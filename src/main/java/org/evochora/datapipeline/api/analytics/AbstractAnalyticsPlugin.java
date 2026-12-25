@@ -1,10 +1,9 @@
 package org.evochora.datapipeline.api.analytics;
 
-import java.util.OptionalInt;
+import java.util.Optional;
 
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 /**
  * Abstract base class for Analytics Plugins.
@@ -93,17 +92,17 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
          * The upper bound of the points a card of the plugin draws; without one the cards have no upper
          * bound.
          */
-        final OptionalInt maxDataPoints;
+        final Optional<Integer> maxDataPoints;
 
         /**
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is of the wrong type; the message names the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type; the message names the
          *                                       setting
          */
         public Settings(ConfigReader reader) {
-            maxDataPoints = reader.optionalInt(MAX_DATA_POINTS);
+            maxDataPoints = reader.optional(MAX_DATA_POINTS, reader::requiredInt);
         }
     }
 
@@ -127,7 +126,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * The upper bound of the points a card of this plugin draws; empty where the cards have no upper
      * bound.
      */
-    protected final OptionalInt maxDataPoints;
+    protected final Optional<Integer> maxDataPoints;
 
     /**
      * The ticks between two rows of the table, computed in {@link #initialize(IAnalyticsContext)}
@@ -158,7 +157,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      * @param setting the key of the setting
      * @param holds what the named metric holds, for the message
      * @return the metric id the setting names
-     * @throws InvalidConfigurationException if the setting is missing, of the wrong type or empty; the
+     * @throws org.evochora.util.InvalidConfigurationException if the setting is missing, of the wrong type or empty; the
      *                                       message names the setting
      */
     protected static String otherMetricId(ConfigReader reader, String setting, String holds) {
@@ -292,9 +291,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
      */
     protected void applyCommonConfig(ManifestEntry entry) {
         entry.tableId = metricId;
-        if (maxDataPoints.isPresent()) {
-            entry.maxDataPoints = maxDataPoints.getAsInt();
-        }
+        maxDataPoints.ifPresent(points -> entry.maxDataPoints = points);
 
         // Counts may not be dropped to fit a card, only added up; the browser has to know which
         // columns those are before it thins anything

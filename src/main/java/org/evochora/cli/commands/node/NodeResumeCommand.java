@@ -66,8 +66,8 @@ public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeComma
     /**
      * Builds the configuration layer that turns a node start into the continuation of a run.
      * <p>
-     * {@code shared.runId} names the run for the whole node — the engine's
-     * {@code resume.runId} is a substitution of it, and every indexer inherits it as the run to
+     * {@code shared.run-id} names the run for the whole node — the engine's
+     * {@code resume.run-id} is a substitution of it, and every indexer inherits it as the run to
      * index. {@code pipeline.startup.auto-start} makes the node's service manager start the services rather
      * than wait for the pipeline API, and {@code resume.enabled} tells the engine to restore a
      * checkpoint instead of seeding a new world.
@@ -78,7 +78,7 @@ public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeComma
      */
     Config overrides(final String targetRunId, final String storage) {
         return ConfigFactory.parseString("""
-            shared.runId = %s
+            shared.run-id = %s
             pipeline.startup.auto-start = true
             pipeline.services."simulation-engine".settings.resume.enabled = true
             pipeline.services."simulation-engine".resources.resume-storage = %s

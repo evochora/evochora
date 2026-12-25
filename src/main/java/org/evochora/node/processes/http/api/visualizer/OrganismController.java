@@ -32,7 +32,6 @@ import org.evochora.node.processes.http.api.visualizer.dto.OrganismMutationsResp
 import org.evochora.node.processes.http.api.visualizer.dto.OrganismsResponseDto;
 import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -104,7 +103,7 @@ public class OrganismController extends VisualizerBaseController {
          * Reads the settings of the controller.
          *
          * @param reader the reader of the {@code settings} block of the controller
-         * @throws InvalidConfigurationException if a setting is missing, negative, of the wrong type or, in a
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, negative, of the wrong type or, in a
          *                                       nested block, unknown; the message names the setting
          */
         Settings(final ConfigReader reader) {
@@ -133,7 +132,7 @@ public class OrganismController extends VisualizerBaseController {
      * @param dependencies What the HTTP server hands its controllers; it holds the reader provider of
      *                     the database.
      * @param settings The settings of this controller, as {@link Settings} reads them.
-     * @throws InvalidConfigurationException if a setting is missing, unknown, negative or of the wrong
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown, negative or of the wrong
      *                                       type; the message names the setting
      */
     public OrganismController(final ControllerDependencies dependencies, final Config settings) {

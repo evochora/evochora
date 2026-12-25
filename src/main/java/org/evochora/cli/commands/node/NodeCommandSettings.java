@@ -14,7 +14,6 @@ import java.util.regex.Pattern;
 import org.evochora.cli.commands.CommandResources;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
@@ -88,7 +87,7 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
      * @param owner the owner the messages name, the command by its entry
      * @param settings the settings of the command's entry
      * @return the settings as read
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, the
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, the
      *                                       setting {@code storage} names no entry of {@code resources}
      *                                       or one that cannot be read, {@code node} holds no {@code
      *                                       processes}, an entry under {@code switches} or {@code
@@ -154,7 +153,7 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
         /**
          * Reads one entry under {@code switches} and checks its rules.
          *
-         * @throws InvalidConfigurationException if a setting is missing or unknown, or a rule of a
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or unknown, or a rule of a
          *                                       switch is broken; the message names the switch and the
          *                                       setting
          */
@@ -230,7 +229,7 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
         /**
          * Reads one entry under {@code commands} and checks its rules.
          *
-         * @throws InvalidConfigurationException if a setting is missing or unknown, or a rule of a
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or unknown, or a rule of a
          *                                       command is broken; the message names the command and
          *                                       the setting
          */
@@ -254,7 +253,7 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
                     throw entry.invalid(SWITCHES_OF_COMMAND, "names '" + switchName + "' twice");
                 }
             }
-            return new CommandEntry(name, description, List.copyOf(switches), entry.optionalFreeBlock(OVERRIDES));
+            return new CommandEntry(name, description, List.copyOf(switches), entry.optional(OVERRIDES, entry::freeBlock));
         }
 
         /**

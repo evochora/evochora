@@ -58,7 +58,6 @@ import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -168,7 +167,7 @@ abstract class AbstractBatchStorageResource extends AbstractResource
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type, the
          *                                       folder levels break a rule of {@link
          *                                       FolderLevels#read(ConfigReader, String)}, the metrics
          *                                       window or the wait for an entry is below 1, or the
