@@ -4,20 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.typesafe.config.ConfigFactory;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for {@link FixedCostPolicy}, the minimal example of the thermodynamic extension
- * point: it charges its configured base values and prices no effect.
+ * point: it charges its configured base values, prices no effect, takes no setting for granted and
+ * rejects one it does not know.
  */
 @Tag("unit")
 class FixedCostPolicyTest {
 
     private static FixedCostPolicy policy(String config) {
-        var policy = new FixedCostPolicy();
-        policy.initialize(ConfigFactory.parseString(config));
-        return policy;
+        return new FixedCostPolicy(ConfigFactory.parseString(config));
     }
 
     @Test
@@ -30,18 +30,16 @@ class FixedCostPolicyTest {
     }
 
     @Test
-    void fallsBackToOneWhereNothingIsConfigured() {
-        var policy = policy("");
-
-        assertThat(policy.baseEnergy()).isEqualTo(1);
-        assertThat(policy.baseEntropy()).isEqualTo(1);
+    void aSettingThatIsMissingUnknownOrOfTheWrongTypeIsRejected() {
+        assertRejected("entropy = 1", "setting 'energy' is missing");
+        assertRejected("energy = 1", "setting 'entropy' is missing");
+        assertRejected("energy = much, entropy = 1", "setting 'energy' must be an integer, but was \"much\"");
+        assertRejected("energy = 1, entropy = 1, energy-cost = 2",
+            "unknown setting 'energy-cost'. Known settings: energy, entropy");
     }
 
-    @Test
-    void anUnknownSettingKeyIsRejected() {
-        assertThatThrownBy(() -> policy("energy-cost = 2"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("energy-cost")
-                .hasMessageContaining("energy, entropy");
+    private static void assertRejected(String config, String message) {
+        assertThatThrownBy(() -> policy(config))
+            .isExactlyInstanceOf(InvalidConfigurationException.class).hasMessage(message);
     }
 }

@@ -23,10 +23,10 @@ import com.tngtech.archunit.junit.ArchTest;
  * node         -&gt;  datapipeline, runtime
  * datapipeline -&gt;  compiler, runtime
  * compiler     -&gt;  runtime
- * runtime      -&gt;  (nothing)
+ * runtime      -&gt;  (nothing but util)
  * util         -&gt;  (nothing)
  * </pre>
- * Every package but {@code runtime} may reference {@code util}, which holds the helpers that
+ * Every package may reference {@code util}, which holds the helpers that
  * belong to no part of Evochora and therefore sits below all of them.
  * <p>
  * This class is the authoritative statement of that graph. An import creating an edge the graph does
@@ -73,19 +73,18 @@ class PackageDependencyRulesTest {
     private static final String ROOT = "org.evochora";
 
     /**
-     * {@code runtime} is the base of the graph and references no other package of the project, so
-     * that every part around the simulation core can be replaced without touching it.
+     * {@code runtime} is the base of the graph and references {@code util} only, so that every part
+     * around the simulation core can be replaced without touching it.
      */
     @ArchTest
-    static void runtimeDependsOnNoOtherTopLevelPackage(JavaClasses classes) {
+    static void runtimeDependsOnUtilOnly(JavaClasses classes) {
         noClasses().that().resideInAPackage(ROOT + ".runtime..")
                 .should().dependOnClassesThat().resideInAnyPackage(
                         ROOT,
                         ROOT + ".compiler..",
                         ROOT + ".datapipeline..",
                         ROOT + ".node..",
-                        ROOT + ".cli..",
-                        ROOT + ".util..")
+                        ROOT + ".cli..")
                 .check(classes);
     }
 

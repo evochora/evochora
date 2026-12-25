@@ -1,7 +1,5 @@
 package org.evochora.runtime.spi.thermodynamics;
 
-import com.typesafe.config.Config;
-
 /**
  * Service Provider Interface for defining thermodynamic policies.
  * <p>
@@ -23,8 +21,15 @@ import com.typesafe.config.Config;
  * booked separately and therefore before the effects, which matters at either clamp: a negative
  * {@link #baseEntropy()} is lost against the entropy floor, and a negative {@link #baseEnergy()}
  * against the energy ceiling, where the effects, booked together with them, would have carried
- * them. Every shipped configuration charges positive base values, for which the split makes no
- * difference.
+ * them.
+ * <p>
+ * An implementation has a public constructor {@code (com.typesafe.config.Config)}, which takes the block
+ * {@code settings} of the policy's entry in the configuration. It reads the block completely and rejects
+ * what it cannot use with an {@link org.evochora.util.InvalidConfigurationException}, as {@link
+ * org.evochora.util.ConfigReader} reports it. {@link ThermodynamicPolicyDefinition} calls it.
+ * <p>
+ * <strong>Thread Safety:</strong> one policy prices the instructions of many organisms at once, so its
+ * methods must be callable from several threads.
  */
 public interface IThermodynamicPolicy {
 
@@ -38,17 +43,6 @@ public interface IThermodynamicPolicy {
 
     /** The price of an effect a policy has no rule for. */
     Thermodynamics FREE = new Thermodynamics(0, 0);
-
-    /**
-     * Initializes the policy with its specific configuration object.
-     * This method is called by the {@code ThermodynamicPolicyManager} immediately
-     * after the policy is instantiated.
-     *
-     * @param settings The HOCON configuration object for this policy instance.
-     *                This can be an empty Config if no settings are provided in the
-     *                main configuration file.
-     */
-    void initialize(Config settings);
 
     /**
      * The energy every execution of the instruction costs, whatever it did.

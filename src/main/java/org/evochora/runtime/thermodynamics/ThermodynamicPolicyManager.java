@@ -1,24 +1,176 @@
 package org.evochora.runtime.thermodynamics;
 
-import java.lang.reflect.Constructor;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
+import org.evochora.runtime.spi.thermodynamics.ThermodynamicPolicyDefinition;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigUtil;
+
 /**
  * Manages the loading and retrieval of thermodynamic policies.
- * This class parses the runtime configuration and assigns policies to instructions
- * based on the configured rules (instruction overrides, family overrides, default).
+ * It assigns policies to instructions based on the configured rules (instruction overrides,
+ * family overrides, default). Its configuration is read as a whole when it is created, and
+ * every policy the configuration names is built then.
  * <p>
  * Optimized for performance: Uses array-based lookup by opcode ID for O(1) access.
  */
 public class ThermodynamicPolicyManager {
+
+    /** What the messages call the block the settings are read from. */
+    private static final String OWNER = "thermodynamics";
+
+    /**
+     * The settings of the manager, read from the block {@code thermodynamics}. Every setting is required;
+     * the blocks of the overrides may be empty.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String DEFAULT = KEYS.add("default");
+        private static final String OVERRIDES = KEYS.add("overrides");
+
+        /** The policy of every instruction no override applies to. */
+        final ThermodynamicPolicyDefinition defaultPolicy;
+
+        /** The policies of single instructions and of families of them. */
+        final Overrides overrides;
+
+        /**
+         * Reads the settings. The policies are not built, so their own settings are not checked here.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, unknown or of the wrong type; if an override names no instruction, one
+         *         that is not there, or one twice or that another override names as well; or if it names a
+         *         family that is not there. The message names the setting
+         */
+        Settings(ConfigReader reader) {
+            String owner = ownerOf(DEFAULT);
+            defaultPolicy = definition(owner,
+                ConfigReader.named(owner, reader.freeBlock(DEFAULT), ThermodynamicPolicyDefinition.Settings.KEYS));
+            overrides = new Overrides(reader.block(OVERRIDES, Overrides.KEYS));
+        }
+
+        /** What the messages call the policy whose entry stands at a place below {@code thermodynamics}. */
+        private static String ownerOf(String... path) {
+            return OWNER + "." + ConfigUtil.joinPath(path);
+        }
+
+        private static ThermodynamicPolicyDefinition definition(String owner, ConfigReader entry) {
+            return new ThermodynamicPolicyDefinition(owner, new ThermodynamicPolicyDefinition.Settings(entry));
+        }
+
+        /** The policies of single instructions and of families of them: the block {@code overrides}. */
+        static final class Overrides {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String INSTRUCTIONS = KEYS.add("instructions");
+            private static final String FAMILIES = KEYS.add("families");
+
+            /** The policies of single instructions; no instruction stands in two of them; unmodifiable. */
+            final List<InstructionOverride> instructions;
+
+            /** The policies by the class of the instructions they apply to; unmodifiable. */
+            final Map<Class<? extends Instruction>, ThermodynamicPolicyDefinition> families;
+
+            private Overrides(ConfigReader reader) {
+                instructions = readInstructions(reader);
+                families = readFamilies(reader);
+            }
+
+            private static List<InstructionOverride> readInstructions(ConfigReader reader) {
+                Set<String> known = Instruction.getInstructionSetInfo().stream()
+                    .map(Instruction.InstructionInfo::name).collect(Collectors.toSet());
+                List<InstructionOverride> overrides = new ArrayList<>();
+                Map<String, String> entryByInstruction = new HashMap<>();
+                for (ConfigReader.Entry entry : reader.entries(INSTRUCTIONS,
+                        name -> ownerOf(OVERRIDES, INSTRUCTIONS, name), InstructionOverride.KEYS)) {
+                    InstructionOverride override = new InstructionOverride(entry.reader(),
+                        ownerOf(OVERRIDES, INSTRUCTIONS, entry.name()), known);
+                    for (String instruction : override.instructions) {
+                        String earlier = entryByInstruction.putIfAbsent(instruction, entry.name());
+                        if (earlier != null) {
+                            throw entry.reader().invalid(InstructionOverride.INSTRUCTIONS,
+                                "names '" + instruction + "', which the entry '" + earlier + "' names as well");
+                        }
+                    }
+                    overrides.add(override);
+                }
+                return List.copyOf(overrides);
+            }
+
+            private static Map<Class<? extends Instruction>, ThermodynamicPolicyDefinition> readFamilies(ConfigReader reader) {
+                Map<Class<? extends Instruction>, ThermodynamicPolicyDefinition> policies = new LinkedHashMap<>();
+                for (ConfigReader.Entry entry : reader.entries(FAMILIES,
+                        name -> ownerOf(OVERRIDES, FAMILIES, name), ThermodynamicPolicyDefinition.Settings.KEYS)) {
+                    policies.put(readFamily(reader, entry.name()),
+                        definition(ownerOf(OVERRIDES, FAMILIES, entry.name()), entry.reader()));
+                }
+                return Collections.unmodifiableMap(policies);
+            }
+
+            private static Class<? extends Instruction> readFamily(ConfigReader reader, String className) {
+                Class<?> family;
+                try {
+                    family = Class.forName(className);
+                } catch (ClassNotFoundException e) {
+                    throw reader.invalid(ConfigUtil.joinPath(FAMILIES, className), "names a class that is not found");
+                }
+                if (!Instruction.class.isAssignableFrom(family)) {
+                    throw reader.invalid(ConfigUtil.joinPath(FAMILIES, className), "names a class that is no instruction");
+                }
+                return family.asSubclass(Instruction.class);
+            }
+        }
+
+        /** The policy of some instructions: an entry of the block {@code instructions}. */
+        static final class InstructionOverride {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(ThermodynamicPolicyDefinition.Settings.KEYS);
+            private static final String INSTRUCTIONS = KEYS.add("instructions");
+
+            /** The names of the instructions, in upper case, at least one; unmodifiable. */
+            final Set<String> instructions;
+
+            /** The policy of these instructions. */
+            final ThermodynamicPolicyDefinition policy;
+
+            private InstructionOverride(ConfigReader reader, String owner, Set<String> known) {
+                Set<String> names = new TreeSet<>();
+                for (String configured : reader.requiredStringList(INSTRUCTIONS)) {
+                    String name = configured.toUpperCase(Locale.ROOT);
+                    if (!known.contains(name)) {
+                        throw reader.invalid(INSTRUCTIONS, "names '" + configured + "', which is no instruction");
+                    }
+                    if (!names.add(name)) {
+                        throw reader.invalid(INSTRUCTIONS, "names '" + name + "' twice");
+                    }
+                }
+                if (names.isEmpty()) {
+                    throw reader.invalid(INSTRUCTIONS, "must name at least one instruction, but was []");
+                }
+                instructions = Collections.unmodifiableSet(names);
+                policy = definition(owner, reader);
+            }
+        }
+    }
 
     private static final Logger LOG = LoggerFactory.getLogger(ThermodynamicPolicyManager.class);
 
@@ -51,15 +203,38 @@ public class ThermodynamicPolicyManager {
     private final IThermodynamicPolicy[] policyByOpcodeId;
 
     /**
-     * Initializes the manager with the given configuration.
+     * Creates the manager and every policy its configuration names.
      * <p>
      * The policy array is sized to cover every registered opcode; asking for them registers the
      * instruction set if that has not happened yet.
      *
      * @param config The "thermodynamics" configuration block.
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if the block or the settings of a policy cannot be used: a setting is missing, unknown or of the
+     *         wrong type, an override names an instruction or a family that is not there, or an instruction
+     *         that stands there already, or a policy rejects a value; the message names the setting
+     * @throws IllegalStateException if a configured class cannot be constructed as a policy
      */
-    public ThermodynamicPolicyManager(com.typesafe.config.Config config) {
-        this.defaultPolicy = loadPolicies(config);
+    public ThermodynamicPolicyManager(Config config) {
+        this(new Settings(ConfigReader.named(OWNER, config, Settings.KEYS)));
+    }
+
+    private ThermodynamicPolicyManager(Settings settings) {
+        this.defaultPolicy = settings.defaultPolicy.build();
+        LOG.debug("Loaded default thermodynamic policy: {}", defaultPolicy.getClass().getSimpleName());
+
+        settings.overrides.instructions.forEach(override -> {
+            IThermodynamicPolicy policy = override.policy.build();
+            for (String name : override.instructions) {
+                instructionPolicies.put(name, policy);
+                LOG.debug("Registered policy {} for instruction {}", policy.getClass().getSimpleName(), name);
+            }
+        });
+        settings.overrides.families.forEach((family, definition) -> {
+            IThermodynamicPolicy policy = definition.build();
+            familyPolicies.put(family, policy);
+            LOG.debug("Registered policy {} for family {}", policy.getClass().getSimpleName(), family.getName());
+        });
         this.policyByOpcodeId = new IThermodynamicPolicy[highestOpcodeId() + 1];
     }
 
@@ -140,84 +315,5 @@ public class ThermodynamicPolicyManager {
 
         // 3. Fallback to default policy
         return defaultPolicy;
-    }
-
-    /**
-     * Loads the configured policies into the override maps and returns the default one.
-     * <p>
-     * The default is returned rather than assigned here, so that the constructor can hold it in a
-     * final field — which is what lets threads read policies without synchronisation.
-     *
-     * @param config the "thermodynamics" configuration block
-     * @return the policy to use where no override applies
-     */
-    private IThermodynamicPolicy loadPolicies(com.typesafe.config.Config config) {
-        if (!config.hasPath("default")) {
-            throw new IllegalStateException("Missing 'default' policy configuration in runtime.thermodynamics");
-        }
-        IThermodynamicPolicy loadedDefault = createPolicy(config.getConfig("default"));
-        LOG.debug("Loaded default thermodynamic policy: {}", loadedDefault.getClass().getSimpleName());
-
-        if (config.hasPath("overrides")) {
-            com.typesafe.config.Config overrides = config.getConfig("overrides");
-
-            // Load instruction overrides
-            if (overrides.hasPath("instructions")) {
-                com.typesafe.config.Config instructionsConfig = overrides.getConfig("instructions");
-                for (String key : instructionsConfig.root().keySet()) {
-                    IThermodynamicPolicy policy = createPolicy(instructionsConfig.getConfig("\"" + key + "\""));
-                    
-                    // Support comma-separated instruction names (e.g. "ADD, SUB, MUL")
-                    String[] instructionNames = key.split(",");
-                    for (String name : instructionNames) {
-                        String cleanName = name.trim().toUpperCase(Locale.ROOT);
-                        instructionPolicies.put(cleanName, policy);
-                        LOG.debug("Registered policy {} for instruction {}", policy.getClass().getSimpleName(), cleanName);
-                    }
-                }
-            }
-
-            // Load family overrides
-            if (overrides.hasPath("families")) {
-                com.typesafe.config.Config familiesConfig = overrides.getConfig("families");
-                for (String className : familiesConfig.root().keySet()) {
-                    try {
-                        Class<?> clazz = Class.forName(className);
-                        if (Instruction.class.isAssignableFrom(clazz)) {
-                            @SuppressWarnings("unchecked")
-                            Class<? extends Instruction> familyClass = (Class<? extends Instruction>) clazz;
-                            IThermodynamicPolicy policy = createPolicy(familiesConfig.getConfig("\"" + className + "\""));
-                            familyPolicies.put(familyClass, policy);
-                            LOG.debug("Registered policy {} for family {}", policy.getClass().getSimpleName(), className);
-                        } else {
-                            LOG.warn("Configured family class {} does not extend Instruction, skipping.", className);
-                        }
-                    } catch (ClassNotFoundException e) {
-                        LOG.warn("Configured family class {} not found, skipping.", className);
-                    }
-                }
-            }
-        }
-        return loadedDefault;
-    }
-
-    private IThermodynamicPolicy createPolicy(com.typesafe.config.Config policyConfig) {
-        String className = policyConfig.getString("class-name");
-        try {
-            Class<?> clazz = Class.forName(className);
-            if (!IThermodynamicPolicy.class.isAssignableFrom(clazz)) {
-                throw new IllegalArgumentException("Class " + className + " does not implement IThermodynamicPolicy");
-            }
-            Constructor<?> constructor = clazz.getConstructor();
-            IThermodynamicPolicy policy = (IThermodynamicPolicy) constructor.newInstance();
-
-            // Initialize with settings if present, otherwise empty config
-            com.typesafe.config.Config settings = policyConfig.hasPath("settings") ? policyConfig.getConfig("settings") : com.typesafe.config.ConfigFactory.empty();
-            policy.initialize(settings);
-
-            return policy;
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to instantiate thermodynamic policy: " + className, e);
-        }
     }
 }

@@ -14,7 +14,7 @@ This document describes how Evochora is built: its packages, the role each of th
 
 Evochora is one Java code base with five top-level packages under `org.evochora`. Each has one job.
 
-**Runtime** (`runtime`, [section 3](#3-the-runtime)) is the simulation itself: the [environment](#the-environment), the [organisms](#the-organism), the instruction set and the [plugins](#plugins). `Simulation` advances the simulation [tick](#the-tick) by tick. The runtime computes and does nothing else. It reads no file and writes none, and it depends on no other package. Everything around it can therefore change without touching it.
+**Runtime** (`runtime`, [section 3](#3-the-runtime)) is the simulation itself: the [environment](#the-environment), the [organisms](#the-organism), the instruction set and the [plugins](#plugins). `Simulation` advances the simulation [tick](#the-tick) by tick. The runtime computes and does nothing else. It reads no file and writes none, and it depends on no other package but the helpers in `util`. Everything around it can therefore change without touching it.
 
 **Compiler** (`compiler`, [section 2](#2-the-compiler)) turns a program written in [EvoASM](../EVOASM_SPEC.md) into the molecules that the runtime executes. Its result is a `ProgramArtifact`. It holds the machine code with the position of every molecule, and the maps that link each position back to the source line it came from. The compiler depends on the runtime, for the instruction set and for what else a program has to fit.
 
@@ -31,7 +31,7 @@ cli          →  node, datapipeline, compiler, runtime
 node         →  datapipeline, runtime
 datapipeline →  compiler, runtime
 compiler     →  runtime
-runtime      →  (nothing)
+runtime      →  (nothing but util)
 ```
 
 The same graph as layers, from the entry point down to the simulation. The list above is the rule, the picture only illustrates it:
@@ -54,7 +54,7 @@ The same graph as layers, from the entry point down to the simulation. The list 
             └───────────────────────────────────┘
 ```
 
-A sixth package, `util`, holds helpers that belong to no package in particular and depend on nothing. Every package but the runtime may use it. `PackageDependencyRulesTest` enforces this graph: an import that the graph does not allow fails the build and names the classes involved. The graph is repeated here for orientation. When the two disagree, the test is right.
+A sixth package, `util`, holds helpers that belong to no package in particular and depend on nothing. Every package may use it. `PackageDependencyRulesTest` enforces this graph: an import that the graph does not allow fails the build and names the classes involved. The graph is repeated here for orientation. When the two disagree, the test is right.
 
 ## 2. The compiler
 

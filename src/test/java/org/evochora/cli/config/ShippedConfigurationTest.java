@@ -73,9 +73,7 @@ class ShippedConfigurationTest {
                 .getConfig("pipeline.services.simulation-engine.settings.runtime");
 
         assertThatCode(() -> new ThermodynamicPolicyManager(
-                runtimeConfig.hasPath("thermodynamics")
-                        ? runtimeConfig.getConfig("thermodynamics")
-                        : ConfigFactory.empty()))
+                runtimeConfig.getConfig("thermodynamics")))
                 .doesNotThrowAnyException();
     }
 

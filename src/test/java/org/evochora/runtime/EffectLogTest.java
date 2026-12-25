@@ -55,9 +55,9 @@ class EffectLogTest {
          */
         static final List<Effect> RECORDED = new ArrayList<>();
 
-        @Override
-        public void initialize(com.typesafe.config.Config settings) {
-            // No rules: this policy observes, it does not price.
+        /** Takes no settings: this policy observes, it does not price. */
+        public RecordingPolicy(com.typesafe.config.Config settings) {
+            assertThat(settings.isEmpty()).isTrue();
         }
 
         @Override
@@ -100,6 +100,7 @@ class EffectLogTest {
                   class-name = "org.evochora.runtime.EffectLogTest$RecordingPolicy"
                   settings {}
                 }
+                overrides { instructions {}, families {} }
                 """);
         sim = new Simulation(env, new ThermodynamicPolicyManager(thermoConfig), organismConfig, 1);
         sim.setRandomProvider(new SeededRandomProvider(SEED));

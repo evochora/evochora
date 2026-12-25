@@ -41,6 +41,7 @@ class SimulationEngineSettingsTest {
         runtime {
           parallelism = 3
           parallelism-scaling = [{ organisms = 64, max-threads = 4 }, { organisms = 256, max-threads = 0 }]
+          thermodynamics { c = 3 }
         }
         sampling-interval = 2
         accumulated-delta-interval = 3
@@ -80,6 +81,7 @@ class SimulationEngineSettingsTest {
         assertThat(settings.runtime.parallelism).isEqualTo(3);
         assertThat(settings.runtime.parallelismScaling).extracting(step -> step.organisms, step -> step.maxThreads)
             .containsExactly(tuple(64, 4), tuple(256, 0));
+        assertThat(settings.runtime.thermodynamics).isEqualTo(ConfigFactory.parseString("c = 3"));
         assertThat(settings.recording.samplingInterval).isEqualTo(2);
         assertThat(settings.recording.accumulatedDeltaInterval).isEqualTo(3);
         assertThat(settings.recording.snapshotInterval).isEqualTo(4);
@@ -106,7 +108,6 @@ class SimulationEngineSettingsTest {
         assertThat(settings.resume.fork).isEmpty();
         assertThat(settings.runtime.organism).isEmpty();
         assertThat(settings.runtime.labelMatching).isEmpty();
-        assertThat(settings.runtime.thermodynamics).isEmpty();
         assertThat(settings.instructionWeights).isEmpty();
         assertThat(settings.organisms.get(0).defines).isEmpty();
         assertThat(settings.organisms.get(0).values).isEmpty();
@@ -118,7 +119,7 @@ class SimulationEngineSettingsTest {
             pause-ticks = [30, 10]
             seed = 42
             resume { enabled = true, run-id = "a-run", fork { from-tick = 5, to-tick = 5 } }
-            runtime { organism { a = 1 }, label-matching { b = 2 }, thermodynamics { c = 3 } }
+            runtime { organism { a = 1 }, label-matching { b = 2 } }
             instructionWeights { d = 4 }
             organisms = [{ program = "one.evo", initial-energy = 100, placement { positions = [1, 2] }
               defines { SET = true, OFF = false, NUMBER = 3, "dotted.name" = 4, UNSET = null }, values { STEPS = "DATA:20" } }]
@@ -133,7 +134,6 @@ class SimulationEngineSettingsTest {
         });
         assertThat(settings.runtime.organism).hasValue(ConfigFactory.parseString("a = 1"));
         assertThat(settings.runtime.labelMatching).hasValue(ConfigFactory.parseString("b = 2"));
-        assertThat(settings.runtime.thermodynamics).hasValue(ConfigFactory.parseString("c = 3"));
         assertThat(settings.instructionWeights).hasValue(ConfigFactory.parseString("d = 4"));
         assertThat(settings.organisms.get(0).defines).isEqualTo(Map.of("SET", FlagSetting.set(),
             "OFF", FlagSetting.off(), "NUMBER", FlagSetting.set(3), "dotted.name", FlagSetting.set(4)));
@@ -142,7 +142,7 @@ class SimulationEngineSettingsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"compiler", "compiler.base-directory", "compiler.source-roots", "resume", "resume.enabled",
-        "runtime", "runtime.parallelism", "runtime.parallelism-scaling", "sampling-interval",
+        "runtime", "runtime.parallelism", "runtime.parallelism-scaling", "runtime.thermodynamics", "sampling-interval",
         "accumulated-delta-interval", "snapshot-interval", "chunk-interval", "metrics-window-seconds", "environment",
         "environment.shape", "environment.topology", "memory-estimate", "memory-estimate.cell-occupancy", "plugins",
         "organisms", "metadata", "shutdown-timeout"})

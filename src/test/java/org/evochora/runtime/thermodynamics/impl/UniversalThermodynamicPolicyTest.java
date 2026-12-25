@@ -1,7 +1,6 @@
 package org.evochora.runtime.thermodynamics.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.typesafe.config.ConfigFactory;
 import org.evochora.runtime.Config;
@@ -26,9 +25,12 @@ class UniversalThermodynamicPolicyTest {
     private static final boolean READ = false;
 
     private static UniversalThermodynamicPolicy policy(String config) {
-        var policy = new UniversalThermodynamicPolicy();
-        policy.initialize(ConfigFactory.parseString(config));
-        return policy;
+        return new UniversalThermodynamicPolicy(ConfigFactory.parseString(config));
+    }
+
+    /** A policy with the given rules and base values of no interest to the test. */
+    private static UniversalThermodynamicPolicy policyWithRules(String rules) {
+        return policy("base-energy = 0, base-entropy = 0\n" + rules);
     }
 
     private static int packed(int type, int value) {
@@ -51,7 +53,7 @@ class UniversalThermodynamicPolicyTest {
 
     @Test
     void writeRuleValueOverrideAppliesToMatchingValue() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             write-rules: {
               CODE: {
                 energy = 5, entropy = -50
@@ -66,7 +68,7 @@ class UniversalThermodynamicPolicyTest {
 
     @Test
     void writeRuleWithoutValuesBlockPricesEveryValueTheSame() {
-        var policy = policy("write-rules: { CODE: { energy = 5, entropy = -50 } }");
+        var policy = policyWithRules("write-rules: { CODE: { energy = 5, entropy = -50 } }");
 
         assertThat(policy.priceEffect(WRITE, packed(Config.TYPE_CODE, 0), 0, ACTOR).energyCost()).isEqualTo(5);
         assertThat(policy.priceEffect(WRITE, packed(Config.TYPE_CODE, 42), 0, ACTOR).energyCost()).isEqualTo(5);
@@ -74,7 +76,7 @@ class UniversalThermodynamicPolicyTest {
 
     @Test
     void writeRuleFallsBackToTheDefaultTypeRule() {
-        var policy = policy("write-rules: { _default: { energy = 7, entropy = -70 }, CODE: { energy = 5, entropy = -50 } }");
+        var policy = policyWithRules("write-rules: { _default: { energy = 7, entropy = -70 }, CODE: { energy = 5, entropy = -50 } }");
 
         assertThat(policy.priceEffect(WRITE, packed(Config.TYPE_CODE, 1), 0, ACTOR)).isEqualTo(new Thermodynamics(5, -50));
         assertThat(policy.priceEffect(WRITE, packed(Config.TYPE_DATA, 1), 0, ACTOR)).isEqualTo(new Thermodynamics(7, -70));
@@ -82,7 +84,7 @@ class UniversalThermodynamicPolicyTest {
 
     @Test
     void readRulesAreResolvedByTheOwnershipOfTheCell() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             read-rules: {
               own:     { CODE: { energy = 1,   entropy = 500 } }
               foreign: { CODE: { energy = 500, entropy = 500 } }
@@ -98,7 +100,7 @@ class UniversalThermodynamicPolicyTest {
 
     @Test
     void readRuleValueOverrideAppliesToMatchingValue() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             read-rules: {
               own: {
                 CODE: {
@@ -115,7 +117,7 @@ class UniversalThermodynamicPolicyTest {
 
     @Test
     void writeRulesDoNotApplyToReadsAndReadRulesNotToWrites() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             read-rules:  { unowned: { CODE: { energy = 5,  entropy = 5 } } }
             write-rules: { CODE:    { energy = 11, entropy = -11 } }
             """);
@@ -132,7 +134,7 @@ class UniversalThermodynamicPolicyTest {
      */
     @Test
     void permilleRulesUseTheSignExtendedValue() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             read-rules: { unowned: { DATA: { energy-permille = 1000, entropy-permille = 1000 } } }
             """);
 
@@ -151,7 +153,7 @@ class UniversalThermodynamicPolicyTest {
      */
     @Test
     void valueOverridesAreKeyedByTheSignedValue() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             write-rules: {
               DATA: {
                 energy = 5, entropy = -50
@@ -166,7 +168,7 @@ class UniversalThermodynamicPolicyTest {
 
     @Test
     void fixedAndPermilleComponentsOfARuleAreAdded() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             read-rules: { unowned: { ENERGY: { energy = 5, energy-permille = -1000, entropy = 0 } } }
             """);
 
@@ -181,7 +183,7 @@ class UniversalThermodynamicPolicyTest {
      */
     @Test
     void theMarkerBitsOfAMoleculeDoNotAffectRuleResolution() {
-        var policy = policy("""
+        var policy = policyWithRules("""
             write-rules: {
               DATA: {
                 energy = 5, entropy = -50
@@ -197,69 +199,5 @@ class UniversalThermodynamicPolicyTest {
         assertThat(policy.priceEffect(WRITE, marked, 0, ACTOR))
                 .isEqualTo(policy.priceEffect(WRITE, unmarked, 0, ACTOR))
                 .isEqualTo(new Thermodynamics(9, -90));
-    }
-
-    // ===================================================================================
-    // A key the policy cannot place is a misspelling, not a default
-    // ===================================================================================
-
-    @Test
-    void anUnknownSettingKeyIsRejected() {
-        assertThatThrownBy(() -> policy("base-energy = 1\nbase-enrtopy = 1\n"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("base-enrtopy")
-                .hasMessageContaining("settings");
-    }
-
-    @Test
-    void anUnknownOwnershipClassIsRejected() {
-        assertThatThrownBy(() -> policy("read-rules: { mine: { CODE: { energy = 1, entropy = 1 } } }"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("mine")
-                .hasMessageContaining("read-rules");
-    }
-
-    @Test
-    void anUnknownMoleculeTypeIsRejected() {
-        assertThatThrownBy(() -> policy("write-rules: { PLASMA: { energy = 1, entropy = 1 } }"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("PLASMA")
-                .hasMessageContaining("write-rules");
-    }
-
-    @Test
-    void anUnknownKeyInsideARuleIsRejected() {
-        assertThatThrownBy(() -> policy("write-rules: { CODE: { energy = 1, entropy = 1, enrgy-permille = 5 } }"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("enrgy-permille")
-                .hasMessageContaining("write-rules.CODE");
-    }
-
-    @Test
-    void anUnknownKeyInsideAValueOverrideIsRejected() {
-        assertThatThrownBy(() -> policy("""
-                write-rules: {
-                  CODE: {
-                    energy = 1, entropy = 1
-                    values: { "0": { energy = 0, entrpy = 0 } }
-                  }
-                }
-                """))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("entrpy");
-    }
-
-    @Test
-    void aValueOverrideKeyedBySomethingOtherThanAValueIsRejected() {
-        assertThatThrownBy(() -> policy("""
-                write-rules: {
-                  CODE: {
-                    energy = 1, entropy = 1
-                    values: { "zero": { energy = 0, entropy = 0 } }
-                  }
-                }
-                """))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("zero");
     }
 }

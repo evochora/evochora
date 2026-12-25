@@ -56,7 +56,8 @@ public class SimulationTestUtils {
             }
             overrides {
               instructions {
-                "PEEK, PEKI, PEKS, POKE, POKI, POKS, PPKR, PPKI, PPKS" {
+                cell-access {
+                  instructions = [PEEK, PEKI, PEKS, POKE, POKI, POKS, PPKR, PPKI, PPKS]
                   class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                   settings {
                     base-energy = 0

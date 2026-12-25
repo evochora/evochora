@@ -18,6 +18,13 @@ public final class SimulationEngineTestSettings {
         runtime {
           parallelism = 0
           parallelism-scaling = []
+          thermodynamics {
+            default {
+              class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
+              settings { base-energy = 1, base-entropy = 1 }
+            }
+            overrides { instructions {}, families {} }
+          }
         }
         sampling-interval = 1
         accumulated-delta-interval = 5

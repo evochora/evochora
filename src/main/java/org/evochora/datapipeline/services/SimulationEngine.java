@@ -338,7 +338,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             final Optional<Config> labelMatching;
 
             /** The policies of the energy and the entropy, unread. */
-            final Optional<Config> thermodynamics;
+            final Config thermodynamics;
 
             private Runtime(ConfigReader reader) {
                 parallelism = reader.requiredInt(PARALLELISM, 0);
@@ -346,7 +346,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                     .map(ParallelismScaling::new).toList();
                 organism = reader.optional(ORGANISM, reader::freeBlock);
                 labelMatching = reader.optional(LABEL_MATCHING, reader::freeBlock);
-                thermodynamics = reader.optional(THERMODYNAMICS, reader::freeBlock);
+                thermodynamics = reader.freeBlock(THERMODYNAMICS);
             }
         }
 
@@ -1061,8 +1061,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         List<BirthHandlerWithConfig> birthHandlersList = new ArrayList<>();
         initializePlugins(settings.plugins, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList);
 
-        ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(
-            settings.runtime.thermodynamics.orElseGet(com.typesafe.config.ConfigFactory::empty));
+        ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(settings.runtime.thermodynamics);
         Config organismConfig = settings.runtime.organism.orElseGet(com.typesafe.config.ConfigFactory::empty);
 
         org.evochora.runtime.spi.ILabelMatchingStrategy labelMatchingStrategy =

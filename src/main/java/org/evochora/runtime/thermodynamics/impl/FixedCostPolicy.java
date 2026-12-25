@@ -1,9 +1,9 @@
 package org.evochora.runtime.thermodynamics.impl;
 
-import java.util.Set;
+import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
-import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
 
 /**
  * A simple policy that applies fixed energy costs and entropy deltas.
@@ -12,37 +12,63 @@ import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
  * It prices nothing beyond its base values: an instruction under this policy costs the same
  * whether it touched a cell or not.
  * <p>
- * Configuration settings:
+ * Configuration settings, both required:
  * <ul>
- *   <li>{@code energy}: The fixed energy cost (default: 1)</li>
- *   <li>{@code entropy}: The fixed entropy change (default: 1)</li>
+ *   <li>{@code energy}: The fixed energy cost</li>
+ *   <li>{@code entropy}: The fixed entropy change</li>
  * </ul>
+ * <p>
+ * <strong>Thread Safety:</strong> immutable.
  */
 public class FixedCostPolicy implements IThermodynamicPolicy {
 
-    /** Keys this policy accepts under its {@code settings} block. */
-    private static final Set<String> SETTING_KEYS = Set.of("energy", "entropy");
+    /**
+     * The settings of the policy, read from the block {@code settings} of its entry.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
 
-    private int energyCost;
-    private int entropyDelta;
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String ENERGY = KEYS.add("energy");
+        private static final String ENTROPY = KEYS.add("entropy");
+
+        /** The energy an instruction costs; negative for a gain. */
+        final int energy;
+
+        /** The entropy an instruction adds; negative where it takes some away. */
+        final int entropy;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing or of the wrong type; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            energy = reader.requiredInt(ENERGY);
+            entropy = reader.requiredInt(ENTROPY);
+        }
+    }
+
+    private final int energyCost;
+    private final int entropyDelta;
 
     /**
-     * {@inheritDoc}
+     * Creates the policy.
      *
-     * @throws IllegalStateException if the settings carry a key this policy does not understand,
-     *         which would otherwise be dropped in silence and leave the instruction priced by
-     *         the defaults.
+     * @param settings the block {@code settings} of the policy's entry
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown or of the wrong type; the message names the setting
      */
-    @Override
-    public void initialize(Config settings) {
-        for (String key : settings.root().keySet()) {
-            if (!SETTING_KEYS.contains(key)) {
-                throw new IllegalStateException("Unknown key '" + key
-                        + "' in settings of FixedCostPolicy. Accepted keys: energy, entropy");
-            }
-        }
-        this.energyCost = settings.hasPath("energy") ? settings.getInt("energy") : 1;
-        this.entropyDelta = settings.hasPath("entropy") ? settings.getInt("entropy") : 1;
+    public FixedCostPolicy(Config settings) {
+        this(new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private FixedCostPolicy(Settings settings) {
+        this.energyCost = settings.energy;
+        this.entropyDelta = settings.entropy;
     }
 
     @Override

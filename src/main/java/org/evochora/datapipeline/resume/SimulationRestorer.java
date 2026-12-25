@@ -221,7 +221,7 @@ public class SimulationRestorer {
         // 2. Create ThermodynamicPolicyManager
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(thermoConfig);
 
-        // 3. Create label matching strategy from config (was previously using default!)
+        // 3. Create label matching strategy from config
         ILabelMatchingStrategy labelMatchingStrategy = Environment.createLabelMatchingStrategy(
             runtimeConfig.hasPath("label-matching") ? runtimeConfig.getConfig("label-matching") : null);
 
