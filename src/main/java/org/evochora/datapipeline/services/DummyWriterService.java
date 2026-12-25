@@ -9,6 +9,8 @@ import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.DeltaType;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -21,6 +23,57 @@ import java.util.concurrent.atomic.AtomicLong;
  * Used for integration testing of storage resources.
  */
 public class DummyWriterService extends AbstractService {
+
+    /**
+     * The settings of a {@link DummyWriterService}, read from its {@code settings} block. Every setting is
+     * required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String INTERVAL_MS = KEYS.add("interval-ms");
+        private static final String CHUNKS_PER_WRITE = KEYS.add("chunks-per-write");
+        private static final String TICKS_PER_CHUNK = KEYS.add("ticks-per-chunk");
+        private static final String MAX_WRITES = KEYS.add("max-writes");
+        private static final String RUN_ID_PREFIX = KEYS.add("run-id-prefix");
+
+        /** The milliseconds between two write cycles. */
+        final int intervalMs;
+
+        /** The chunks written per cycle. */
+        final int chunksPerWrite;
+
+        /** The ticks one chunk holds. */
+        final int ticksPerChunk;
+
+        /** The write cycles after which the service stops; -1 for no limit. */
+        final int maxWrites;
+
+        /** The run written is the one named by this prefix followed by {@code _run}. */
+        final String runIdPrefix;
+
+        /** The settings every service has. */
+        final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            intervalMs = reader.requiredInt(INTERVAL_MS);
+            chunksPerWrite = reader.requiredInt(CHUNKS_PER_WRITE);
+            ticksPerChunk = reader.requiredInt(TICKS_PER_CHUNK);
+            maxWrites = reader.requiredInt(MAX_WRITES);
+            runIdPrefix = reader.requiredString(RUN_ID_PREFIX);
+            base = new AbstractService.Settings(reader);
+        }
+    }
+
     private final IBatchStorageWrite storage;
     private final int intervalMs;
     private final int chunksPerWrite;
@@ -35,30 +88,28 @@ public class DummyWriterService extends AbstractService {
     private long currentTick = 0;
 
     /**
-     * Constructs the writer, resolves the storage resource and reads its configuration.
-     * <p>
-     * Configuration keys read from {@code settings}: {@code intervalMs} (pause between write
-     * cycles, default 1000), {@code chunksPerWrite} (chunks written per cycle, default 10),
-     * {@code ticksPerChunk} (ticks contained in one chunk, default 10), {@code maxWrites}
-     * (number of write cycles after which the service stops, values below 1 mean unlimited,
-     * default -1) and {@code runIdPrefix} (the run written is the one named by this prefix followed by
-     * {@code _run}, default "test").
+     * Constructs the writer from its settings and resolves the storage resource.
      *
      * @param name      The name of the service instance.
-     * @param settings  The configuration for this service.
+     * @param settings  The settings of the service, as {@link Settings} reads them.
      * @param resources A map of resource ports to lists of resources; the {@code storage} port is
      *                  required.
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type
      * @throws IllegalStateException if the {@code storage} port is missing, carries more than one
      *                               resource, or carries a resource of the wrong type.
      */
     public DummyWriterService(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private DummyWriterService(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
         this.storage = getRequiredResource("storage", IBatchStorageWrite.class);
-        this.intervalMs = settings.hasPath("intervalMs") ? settings.getInt("intervalMs") : 1000;
-        this.chunksPerWrite = settings.hasPath("chunksPerWrite") ? settings.getInt("chunksPerWrite") : 10;
-        this.ticksPerChunk = settings.hasPath("ticksPerChunk") ? settings.getInt("ticksPerChunk") : 10;
-        this.maxWrites = settings.hasPath("maxWrites") ? settings.getInt("maxWrites") : -1;
-        this.runIdPrefix = settings.hasPath("runIdPrefix") ? settings.getString("runIdPrefix") : "test";
+        this.intervalMs = settings.intervalMs;
+        this.chunksPerWrite = settings.chunksPerWrite;
+        this.ticksPerChunk = settings.ticksPerChunk;
+        this.maxWrites = settings.maxWrites;
+        this.runIdPrefix = settings.runIdPrefix;
     }
 
     @Override

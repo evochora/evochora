@@ -214,15 +214,15 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     @Test
     void anIndexerGetsTheCountingWrapperAndNoOtherUseIsHandedOut() {
         try (DuckDbAnalyticsResource store = open(dir.resolve("analytics.duckdb"), Map.of())) {
-            ResourceContext write = new ResourceContext("indexer", "analyticsOutput", "analytics-write",
+            ResourceContext write = new ResourceContext("indexer", "analytics-output", "analytics-write",
                 "analytics-store", Map.of());
 
             assertThat(store.getWrappedResource(write)).isInstanceOf(MonitoredAnalyticsDataWriter.class);
             assertThatThrownBy(() -> store.getWrappedResource(
-                new ResourceContext("indexer", "analyticsOutput", null, "analytics-store", Map.of())))
+                new ResourceContext("indexer", "analytics-output", null, "analytics-store", Map.of())))
                 .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> store.getWrappedResource(
-                new ResourceContext("indexer", "analyticsOutput", "storage-read", "analytics-store", Map.of())))
+                new ResourceContext("indexer", "analytics-output", "storage-read", "analytics-store", Map.of())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("storage-read");
         }

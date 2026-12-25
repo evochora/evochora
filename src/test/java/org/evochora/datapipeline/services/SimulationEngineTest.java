@@ -76,8 +76,8 @@ class SimulationEngineTest {
         mockMetadataOutput = metadataQueue;
 
         resources = new HashMap<>();
-        resources.put("tickData", Collections.singletonList(mockTickDataOutput));
-        resources.put("metadataOutput", Collections.singletonList(mockMetadataOutput));
+        resources.put("tick-data", Collections.singletonList(mockTickDataOutput));
+        resources.put("metadata-output", Collections.singletonList(mockMetadataOutput));
 
         Path sourceProgram = Path.of("src/test/resources/org/evochora/datapipeline/services/simple.evo");
         programFile = tempDir.resolve("simple.evo");
@@ -122,6 +122,7 @@ class SimulationEngineTest {
                 "seed", 12345L,
                 "runtime", runtimeConfig
         )).withFallback(ConfigFactory.parseString("""
+                shutdown-timeout = 5
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -145,6 +146,7 @@ class SimulationEngineTest {
                 "environment", Map.of("shape", List.of(32, 32), "topology", "TORUS"),
                 "plugins", Collections.emptyList()
         )).withFallback(ConfigFactory.parseString("""
+                shutdown-timeout = 5
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -233,24 +235,24 @@ class SimulationEngineTest {
 
     @Test
     void constructor_shouldThrowException_whenRequiredResourceIsMissing() {
-        resources.remove("tickData");
+        resources.remove("tick-data");
         Config config = createValidConfig();
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
                 () -> new SimulationEngine("test", config, resources)
         );
-        assertEquals("Resource port 'tickData' is not configured.", exception.getMessage());
+        assertEquals("Resource port 'tick-data' is not configured.", exception.getMessage());
     }
 
     @Test
     void constructor_shouldThrowException_whenMetadataOutputIsMissing() {
-        resources.remove("metadataOutput");
+        resources.remove("metadata-output");
         Config config = createValidConfig();
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
                 () -> new SimulationEngine("test", config, resources)
         );
-        assertEquals("Resource port 'metadataOutput' is not configured.", exception.getMessage());
+        assertEquals("Resource port 'metadata-output' is not configured.", exception.getMessage());
     }
 
     @Test

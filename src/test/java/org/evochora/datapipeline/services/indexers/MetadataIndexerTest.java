@@ -46,6 +46,14 @@ import com.typesafe.config.ConfigFactory;
 @ExtendWith(LogWatchExtension.class)
 class MetadataIndexerTest {
 
+    /** The settings the indexer requires. */
+    private static final Config SETTINGS = ConfigFactory.parseString("""
+        topic-poll-timeout-ms = 30000
+        poll-interval-ms = 1000
+        max-poll-duration-ms = 300000
+        shutdown-timeout = 5
+        """);
+
     private IResourceBatchStorageRead mockStorage;
     private IResourceSchemaAwareMetadataWriter mockDatabase;
     private IResourceTopicReader<MetadataInfo, Object> mockTopic;
@@ -80,7 +88,7 @@ class MetadataIndexerTest {
     @Test
     void successfulPath_processesMessageAndStops() throws Exception {
         // Arrange
-        Config config = ConfigFactory.parseString("runId = \"" + testRunId + "\"");
+        Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\"").withFallback(SETTINGS);
         MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, resources);
         
         // Mock topic message with MetadataInfo
@@ -121,7 +129,7 @@ class MetadataIndexerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "MetadataIndexer stopped with ERROR")
     void databaseFailure_entersErrorState() throws Exception {
         // Arrange
-        Config config = ConfigFactory.parseString("runId = \"" + testRunId + "\"");
+        Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\"").withFallback(SETTINGS);
         MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, resources);
         
         // Mock topic message with MetadataInfo
@@ -167,7 +175,7 @@ class MetadataIndexerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "MetadataIndexer stopped with ERROR")
     void topicPollTimeout_entersErrorState() throws Exception {
         // Arrange
-        Config config = ConfigFactory.parseString("runId = \"" + testRunId + "\", topicPollTimeoutMs = 100");
+        Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\", topic-poll-timeout-ms = 100").withFallback(SETTINGS);
         MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, resources);
         
         // Mock topic.poll() to return null (timeout)
@@ -200,9 +208,9 @@ class MetadataIndexerTest {
         when(mockTopic.poll(anyLong(), any(TimeUnit.class))).thenReturn(null);
         
         Config indexerConfig = ConfigFactory.parseString("""
-                runId = "test-run-123"
-                topicPollTimeoutMs = 50
-                """);
+                run-id = "test-run-123"
+                topic-poll-timeout-ms = 50
+                """).withFallback(SETTINGS);
         
         MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, resources);
         

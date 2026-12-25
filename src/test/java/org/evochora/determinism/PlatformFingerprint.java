@@ -91,8 +91,8 @@ public final class PlatformFingerprint {
         InMemoryBlockingQueue<SimulationMetadata> metadata = new InMemoryBlockingQueue<>("fingerprint-metadata",
                 ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
         Map<String, List<IResource>> resources = Map.of(
-                "tickData", List.of(tickData),
-                "metadataOutput", List.of(metadata));
+                "tick-data", List.of(tickData),
+                "metadata-output", List.of(metadata));
 
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         List<String> lines = new ArrayList<>();

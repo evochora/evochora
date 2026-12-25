@@ -55,6 +55,7 @@ import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -141,7 +142,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void testStreamingAckAfterSuccessfulProcessing() throws Exception {
-        // Given: 3 chunks, insertBatchSize=3 (exactly one commit during forEachChunk,
+        // Given: 3 chunks, insert-batch-size=3 (exactly one commit during forEachChunk,
         // then completeBatch triggers ackCompletedBatches → ACK)
         String runId = "test-run-s01";
         SimulationMetadata metadata = createTestMetadata(runId);
@@ -170,7 +171,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void testStreamingMultipleCommitsPerBatch() throws Exception {
-        // Given: 7 chunks, insertBatchSize=3 (not a multiple!)
+        // Given: 7 chunks, insert-batch-size=3 (not a multiple!)
         // → 2 threshold commits (at chunks 3 and 6) + 1 timeout commit for the remainder (chunk 7)
         String runId = "test-run-s02";
         SimulationMetadata metadata = createTestMetadata(runId);
@@ -185,7 +186,7 @@ class AbstractBatchIndexerTest {
             .thenAnswer(emptyPoll());
         storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), chunks);
 
-        // When: flushTimeoutMs=200 so the remainder chunk commits quickly on timeout
+        // When: flush-timeout-ms=200 so the remainder chunk commits quickly on timeout
         streamingIndexer = createStreamingIndexer(runId, 3, 200);
         streamingIndexer.start();
 
@@ -200,7 +201,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void testStreamingCrossBatchAckOrder() throws Exception {
-        // Given: batch1=5 chunks, batch2=4 chunks, insertBatchSize=3 (not a multiple of either!)
+        // Given: batch1=5 chunks, batch2=4 chunks, insert-batch-size=3 (not a multiple of either!)
         // Commit #1 at chunk 3: first 3 of batch1 committed
         // Commit #2 at chunk 6: remaining 2 of batch1 + first 1 of batch2 → batch1 fully committed → ACK batch1
         // Commit #3 at chunk 9: remaining 3 of batch2 → batch2 fully committed → ACK batch2 after completeBatch
@@ -305,7 +306,7 @@ class AbstractBatchIndexerTest {
     @AllowLog(level = LogLevel.WARN, messagePattern = "Batch .* could not be processed and is tried again.*")
     @AllowLog(level = LogLevel.WARN, messagePattern = "Final streaming commit failed.*")
     void testStreamingNoAckOnCommitError() throws Exception {
-        // Given: 3 chunks, insertBatchSize=3 → commit triggered after chunk 3 but fails
+        // Given: 3 chunks, insert-batch-size=3 → commit triggered after chunk 3 but fails
         String runId = "test-run-s06";
         SimulationMetadata metadata = createTestMetadata(runId);
         List<TickDataChunk> chunks = createTestChunks(runId, 0, 3);
@@ -319,7 +320,7 @@ class AbstractBatchIndexerTest {
             .thenAnswer(emptyPoll());
         storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), chunks);
 
-        // When: commit error (insertBatchSize=3 triggers commit after all 3 chunks processed)
+        // When: commit error (insert-batch-size=3 triggers commit after all 3 chunks processed)
         streamingIndexer = createStreamingIndexerWithError(runId, false, true);
         streamingIndexer.start();
 
@@ -334,7 +335,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void testStreamingTimeoutBasedCommit() throws Exception {
-        // Given: 2 chunks, insertBatchSize=100 (never reached), flushTimeoutMs=100
+        // Given: 2 chunks, insert-batch-size=100 (never reached), flush-timeout-ms=100
         // No commit during processing → timeout triggers commit → ACK
         String runId = "test-run-s07";
         SimulationMetadata metadata = createTestMetadata(runId);
@@ -349,7 +350,7 @@ class AbstractBatchIndexerTest {
             .thenAnswer(emptyPoll());
         storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), chunks);
 
-        // When: insertBatchSize too large to trigger during processing, timeout will trigger
+        // When: insert-batch-size too large to trigger during processing, timeout will trigger
         streamingIndexer = createStreamingIndexer(runId, 100, 100);
         streamingIndexer.start();
 
@@ -363,46 +364,54 @@ class AbstractBatchIndexerTest {
 
     @Test
     void constructorRejectsNonPositiveInsertBatchSize() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
             () -> createStreamingIndexer("test-run-c01", 0, 100));
-        assertEquals("'insertBatchSize' must be positive, but was 0", ex.getMessage());
+        assertEquals("setting 'insert-batch-size' must be at least 1, but was 0", ex.getMessage());
     }
 
     @Test
     void constructorRequiresInsertBatchSize() {
         InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
             () -> createStreamingIndexer(ConfigFactory.parseString("""
-                runId = "test-run-c03"
-                metadataPollIntervalMs = 100
-                metadataMaxPollDurationMs = 5000
-                flushTimeoutMs = 5000
+                run-id = "test-run-c03"
+                metadata-poll-interval-ms = 100
+                metadata-max-poll-duration-ms = 5000
+                flush-timeout-ms = 5000
+                max-retries = 3
+                poll-interval-ms = 1000
+                max-poll-duration-ms = 300000
+                shutdown-timeout = 5
                 """)));
-        assertEquals("setting 'insertBatchSize' is missing", ex.getMessage());
+        assertEquals("setting 'insert-batch-size' is missing", ex.getMessage());
     }
 
     @Test
     void constructorRequiresFlushTimeout() {
         InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
             () -> createStreamingIndexer(ConfigFactory.parseString("""
-                runId = "test-run-c04"
-                metadataPollIntervalMs = 100
-                metadataMaxPollDurationMs = 5000
-                insertBatchSize = 3
+                run-id = "test-run-c04"
+                metadata-poll-interval-ms = 100
+                metadata-max-poll-duration-ms = 5000
+                insert-batch-size = 3
+                max-retries = 3
+                poll-interval-ms = 1000
+                max-poll-duration-ms = 300000
+                shutdown-timeout = 5
                 """)));
-        assertEquals("setting 'flushTimeoutMs' is missing", ex.getMessage());
+        assertEquals("setting 'flush-timeout-ms' is missing", ex.getMessage());
     }
 
     @Test
     void constructorRejectsNonPositiveFlushTimeout() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
             () -> createStreamingIndexer("test-run-c02", 3, 0));
-        assertTrue(ex.getMessage().contains("flushTimeoutMs"), ex.getMessage());
+        assertEquals("setting 'flush-timeout-ms' must be at least 1, but was 0", ex.getMessage());
     }
 
     @Test
     void testStreamingTimeoutCommitBoundsPendingChunkAgeUnderSparseStream() throws Exception {
-        // Given: one-chunk batches arriving every 50ms, insertBatchSize=100 (never reached),
-        // flushTimeoutMs=300. The topic is never silent for 300ms while the stream flows.
+        // Given: one-chunk batches arriving every 50ms, insert-batch-size=100 (never reached),
+        // flush-timeout-ms=300. The topic is never silent for 300ms while the stream flows.
         String runId = "test-run-s10";
         SimulationMetadata metadata = createTestMetadata(runId);
         int streamLength = 20;
@@ -437,7 +446,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void testStreamingMetricsTracking() throws Exception {
-        // Given: 2 batches × 3 chunks each, insertBatchSize=3
+        // Given: 2 batches × 3 chunks each, insert-batch-size=3
         String runId = "test-run-s08";
         SimulationMetadata metadata = createTestMetadata(runId);
 
@@ -486,11 +495,15 @@ class AbstractBatchIndexerTest {
         List<TickDataChunk> chunks = createTestChunks(runId, 0, 3);
 
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 100
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 100
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
 
         Map<String, List<IResource>> resources = new java.util.HashMap<>();
@@ -554,7 +567,7 @@ class AbstractBatchIndexerTest {
         TopicMessage<BatchInfo, String> during = new TopicMessage<>(
             duringBatch, System.currentTimeMillis(), "msg-p01b", "test-consumer", "ack-p01b");
         lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
-        // One chunk stays pending: insertBatchSize 3 is not reached, flushTimeoutMs not either
+        // One chunk stays pending: insert-batch-size 3 is not reached, flush-timeout-ms not either
         storedChunks.put(StoragePath.of(beforeBatch.getStoragePath()), createTestChunks(runId, 0, 1));
         storedChunks.put(StoragePath.of(duringBatch.getStoragePath()), createTestChunks(runId, 1, 3));
         java.util.concurrent.atomic.AtomicBoolean published = new java.util.concurrent.atomic.AtomicBoolean();
@@ -608,17 +621,21 @@ class AbstractBatchIndexerTest {
         storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
 
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 3
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 3
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         Map<String, List<IResource>> resources = new HashMap<>();
         resources.put("storage", List.of((IResource) mockStorage));
         resources.put("topic", List.of((IResource) mockTopic));
         resources.put("metadata", List.of((IResource) mockMetadataReader));
-        resources.put("idempotency", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
+        resources.put("idempotency-tracker", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
             ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"))));
         streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
         streamingIndexer.start();
@@ -653,17 +670,21 @@ class AbstractBatchIndexerTest {
         storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), createTestChunks(runId, 0, 3));
 
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 3
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 3
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         Map<String, List<IResource>> resources = new HashMap<>();
         resources.put("storage", List.of((IResource) mockStorage));
         resources.put("topic", List.of((IResource) mockTopic));
         resources.put("metadata", List.of((IResource) mockMetadataReader));
-        resources.put("idempotency", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
+        resources.put("idempotency-tracker", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
             ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"))));
         streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
         streamingIndexer.start();
@@ -713,11 +734,15 @@ class AbstractBatchIndexerTest {
         // More chunks fit one commit than the batch holds, so the first message is still
         // unacknowledged when the second one arrives
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 10
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 10
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         Map<String, List<IResource>> resources = new HashMap<>();
         resources.put("storage", List.of((IResource) mockStorage));
@@ -814,7 +839,7 @@ class AbstractBatchIndexerTest {
     }
 
     /**
-     * With {@code maxRetries = 0} a batch is not tried again: it is moved to the dead letter queue
+     * With {@code max-retries = 0} a batch is not tried again: it is moved to the dead letter queue
      * at its first failure and never released.
      */
     @Test
@@ -849,7 +874,7 @@ class AbstractBatchIndexerTest {
 
     /**
      * A stop that breaks off the handling of a batch is not a failure of the batch: it is not
-     * counted, not reported and, with {@code maxRetries = 0}, not moved to the dead letter queue.
+     * counted, not reported and, with {@code max-retries = 0}, not moved to the dead letter queue.
      */
     @Test
     void aStopThatBreaksOffTheHandlingOfABatchIsNotAFailureOfTheBatch() throws Exception {
@@ -950,7 +975,7 @@ class AbstractBatchIndexerTest {
         when(tracker.incrementAndGetRetryCount(any())).thenThrow(new IllegalStateException("tracker down"));
         NullDeadLetterQueue<BatchInfo> dlq = new NullDeadLetterQueue<>("indexer-dlq", ConfigFactory.empty());
 
-        // maxRetries = 0 moves a counted batch at its first failure; an uncounted one stays
+        // max-retries = 0 moves a counted batch at its first failure; an uncounted one stays
         streamingIndexer = createRetryingIndexer(runId, tracker, dlq, 0);
         streamingIndexer.start();
 
@@ -1045,7 +1070,7 @@ class AbstractBatchIndexerTest {
             .thenReturn(finished)
             .thenReturn(failed)
             .thenAnswer(emptyPoll());
-        // One chunk stays pending: insertBatchSize 3 is not reached, flushTimeoutMs not either
+        // One chunk stays pending: insert-batch-size 3 is not reached, flush-timeout-ms not either
         storedChunks.put(StoragePath.of(finishedBatch.getStoragePath()), createTestChunks(runId, 0, 1));
         doThrow(new IOException("Storage read failed"))
             .when(mockStorage).forEachChunk(eq(StoragePath.of(failedBatch.getStoragePath())), any(), any());
@@ -1062,24 +1087,20 @@ class AbstractBatchIndexerTest {
     }
 
     @Test
-    void aBoundDeadLetterQueueRequiresMaxRetries() {
-        Config config = ConfigFactory.parseString("""
-            runId = "test-run-r06"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            """);
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
-        resources.put("retryTracker", List.of((IResource) newRetryTracker()));
-        resources.put("dlq", List.of((IResource) new NullDeadLetterQueue<BatchInfo>("indexer-dlq", ConfigFactory.empty())));
+    void maxRetriesIsRequired() {
+        InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class,
+            () -> createStreamingIndexer(ConfigFactory.parseString("""
+                run-id = "test-run-r06"
+                metadata-poll-interval-ms = 100
+                metadata-max-poll-duration-ms = 5000
+                insert-batch-size = 3
+                flush-timeout-ms = 5000
+                poll-interval-ms = 1000
+                max-poll-duration-ms = 300000
+                shutdown-timeout = 5
+                """)));
 
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-            () -> new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false));
-
-        assertEquals("'maxRetries' is required because a dead letter queue is bound to the service",
-            e.getMessage());
+        assertEquals("setting 'max-retries' is missing", e.getMessage());
     }
 
     /**
@@ -1120,9 +1141,15 @@ class AbstractBatchIndexerTest {
     @Test
     void aStopDoesNotInterruptTheIndexerWhileItPreparesItsTables() throws Exception {
         Config config = ConfigFactory.parseString("""
-            runId = "test-run-tables"
-            insertBatchSize = 5
-            flushTimeoutMs = 5000
+            run-id = "test-run-tables"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 5
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """);
         Map<String, List<IResource>> resources = new HashMap<>();
         resources.put("storage", List.of((IResource) mockStorage));
@@ -1187,11 +1214,15 @@ class AbstractBatchIndexerTest {
 
     private StreamingTestBatchIndexer createStreamingIndexer(String runId, int insertBatchSize, long flushTimeoutMs) {
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = %d
-            flushTimeoutMs = %d
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = %d
+            flush-timeout-ms = %d
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId, insertBatchSize, flushTimeoutMs));
         return createStreamingIndexer(config);
     }
@@ -1209,11 +1240,15 @@ class AbstractBatchIndexerTest {
                                                                       boolean throwOnProcess,
                                                                       boolean throwOnCommit) {
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 3
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 3
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
 
         Map<String, List<IResource>> resources = new java.util.HashMap<>();
@@ -1235,19 +1270,22 @@ class AbstractBatchIndexerTest {
     private StreamingTestBatchIndexer createRetryingIndexer(String runId, IRetryTracker tracker,
                                                             IDeadLetterQueueResource<BatchInfo> dlq, int maxRetries) {
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 3
-            flushTimeoutMs = 5000
-            maxRetries = %d
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 3
+            flush-timeout-ms = 5000
+            max-retries = %d
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId, maxRetries));
 
         Map<String, List<IResource>> resources = new java.util.HashMap<>();
         resources.put("storage", List.of((IResource) mockStorage));
         resources.put("topic", List.of((IResource) mockTopic));
         resources.put("metadata", List.of((IResource) mockMetadataReader));
-        resources.put("retryTracker", List.of((IResource) tracker));
+        resources.put("retry-tracker", List.of((IResource) tracker));
         if (dlq != null) {
             resources.put("dlq", List.of((IResource) dlq));
         }
@@ -1307,7 +1345,7 @@ class AbstractBatchIndexerTest {
 
         StreamingTestBatchIndexer(String name, Config settings, Map<String, List<IResource>> resources,
                                   boolean throwOnProcessChunk, boolean throwOnCommit) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
             this.throwOnProcessChunk = throwOnProcessChunk;
             this.throwOnCommit = throwOnCommit;
         }

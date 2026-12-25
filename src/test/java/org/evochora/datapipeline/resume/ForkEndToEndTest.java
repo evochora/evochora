@@ -279,10 +279,10 @@ class ForkEndToEndTest {
                                        CapturingQueue<TickDataChunk> chunks,
                                        CapturingQueue<SimulationMetadata> metadata) {
         Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tickData", List.of(chunks));
-        resources.put("metadataOutput", List.of(metadata));
+        resources.put("tick-data", List.of(chunks));
+        resources.put("metadata-output", List.of(metadata));
         if (parentRunId != null) {
-            resources.put("resumeStorage", List.of(storage));
+            resources.put("resume-storage", List.of(storage));
         }
         return new SimulationEngine("engine", engineConfig(samplingInterval, parentRunId, fromTick), resources);
     }
@@ -296,6 +296,7 @@ class ForkEndToEndTest {
             metricsWindowSeconds = 1
             pauseTicks = []
             seed = 42
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5

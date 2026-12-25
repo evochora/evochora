@@ -3,6 +3,8 @@ package org.evochora.datapipeline.services.indexers;
 import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -32,14 +34,49 @@ import java.util.Set;
 public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
 
     /**
+     * The settings of a {@link DummyIndexer}, read from its {@code settings} block. Every setting is
+     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractBatchIndexer.Settings.KEYS);
+
+        /** The settings every batch indexer has. */
+        final AbstractBatchIndexer.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractBatchIndexer.Settings(reader);
+        }
+    }
+
+    private final int metadataPollIntervalMs;
+    private final int metadataMaxPollDurationMs;
+
+    /**
      * Creates a new DummyIndexer.
      *
      * @param name Service name (must not be null/blank)
-     * @param settings Configuration for this indexer (must not be null)
+     * @param settings The settings of the indexer, as {@link Settings} reads them
      * @param resources Resources for this indexer (must not be null)
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
     public DummyIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private DummyIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
+        this.metadataPollIntervalMs = settings.base.metadataPollIntervalMs;
+        this.metadataMaxPollDurationMs = settings.base.metadataMaxPollDurationMs;
     }
 
     @Override
@@ -61,7 +98,6 @@ public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
     @Override
     protected void logStarted() {
         log.debug("DummyIndexer started: metadata=[pollInterval={}ms, maxPollDuration={}ms]",
-            settings.hasPath("metadataPollIntervalMs") ? settings.getInt("metadataPollIntervalMs") : "default",
-            settings.hasPath("metadataMaxPollDurationMs") ? settings.getInt("metadataMaxPollDurationMs") : "default");
+            metadataPollIntervalMs, metadataMaxPollDurationMs);
     }
 }

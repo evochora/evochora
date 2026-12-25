@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 
 import org.evochora.datapipeline.api.resources.IResource;
@@ -12,9 +13,10 @@ import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ISimulationRunAwareTopic;
 import org.evochora.datapipeline.services.AbstractService;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.google.protobuf.Message;
-import com.typesafe.config.Config;
 
 /**
  * An abstract base class for indexer services that process data from a simulation run.
@@ -32,6 +34,47 @@ import com.typesafe.config.Config;
  * @param <ACK> The acknowledgment token type (implementation-specific, e.g., H2's AckToken)
  */
 public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractService {
+
+    /**
+     * The settings every indexer has. They are required, except for the run to index; the shipped
+     * values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    protected static final class Settings {
+
+        /** The keys of these settings, with which the keys of an implementation begin. */
+        public static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String RUN_ID = KEYS.add("run-id");
+        private static final String POLL_INTERVAL_MS = KEYS.add("poll-interval-ms");
+        private static final String MAX_POLL_DURATION_MS = KEYS.add("max-poll-duration-ms");
+
+        /** The run to index; without one the indexer waits for a run that starts after it. */
+        final Optional<String> runId;
+
+        /** The milliseconds between two looks into the storage while the indexer waits for a run. */
+        final int pollIntervalMs;
+
+        /** The milliseconds the indexer waits for a run before it fails. */
+        final int maxPollDurationMs;
+
+        /** The settings every service has. */
+        final AbstractService.Settings base;
+
+        /**
+         * Reads these settings from the block of an implementation.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         *                                       message names the setting
+         */
+        public Settings(ConfigReader reader) {
+            runId = reader.optionalString(RUN_ID);
+            pollIntervalMs = reader.requiredInt(POLL_INTERVAL_MS);
+            maxPollDurationMs = reader.requiredInt(MAX_POLL_DURATION_MS);
+            base = new AbstractService.Settings(reader);
+        }
+    }
 
     /** Storage the run's data files are read from; bound for the lifetime of the service. */
     protected final IResourceBatchStorageRead storage;
@@ -58,28 +101,26 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
     }
 
     /**
-     * Binds the indexer to its storage and topic and reads the settings governing run discovery.
+     * Binds the indexer to its storage and topic and takes the settings governing run discovery.
      * <p>
      * Neither resource is contacted here: discovery and indexing begin when the service thread
      * runs.
      *
      * @param name      resource name from the configuration
-     * @param settings  configuration of this indexer; read here are {@code runId} (a fixed run
-     *                  instead of discovery), {@code pollIntervalMs} (default 1000) and
-     *                  {@code maxPollDurationMs} (default 300000)
+     * @param settings  the settings every indexer has
      * @param resources the bound resources; {@code storage} and {@code topic} are required
      */
-    protected AbstractIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+    protected AbstractIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
         this.storage = getRequiredResource("storage", IResourceBatchStorageRead.class);
         
         @SuppressWarnings("unchecked")
         IResourceTopicReader<T, ACK> topicReader = (IResourceTopicReader<T, ACK>) getRequiredResource("topic", IResourceTopicReader.class);
         this.topic = topicReader;
         
-        this.configuredRunId = settings.hasPath("runId") ? settings.getString("runId") : null;
-        this.pollIntervalMs = settings.hasPath("pollIntervalMs") ? settings.getInt("pollIntervalMs") : 1000;
-        this.maxPollDurationMs = settings.hasPath("maxPollDurationMs") ? settings.getInt("maxPollDurationMs") : 300000;
+        this.configuredRunId = settings.runId.orElse(null);
+        this.pollIntervalMs = settings.pollIntervalMs;
+        this.maxPollDurationMs = settings.maxPollDurationMs;
         this.indexerStartTime = Instant.now();
     }
 
@@ -93,7 +134,7 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
      *
      * @return the run id to index
      * @throws InterruptedException if the wait is interrupted
-     * @throws TimeoutException     if no run appears within {@code maxPollDurationMs}
+     * @throws TimeoutException     if no run appears within {@code max-poll-duration-ms}
      */
     protected String discoverRunId() throws InterruptedException, TimeoutException {
         String runId = null;
@@ -105,8 +146,8 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
             try {
                 if (storage.findMetadataPath(configuredRunId).isEmpty()) {
                     throw new IllegalArgumentException(
-                        "No simulation data found in storage for configured runId: " + configuredRunId +
-                        ". Verify that the runId is correct.");
+                        "No simulation data found in storage for configured run-id: " + configuredRunId +
+                        ". Verify that the run-id is correct.");
                 }
             } catch (IOException e) {
                 log.warn("Could not validate runId in storage: {}", e.getMessage());

@@ -82,8 +82,8 @@ class SimulationEngineBirthMutationsTest {
         InMemoryBlockingQueue<SimulationMetadata> metadataQueue = new InMemoryBlockingQueue<>("meta-test",
                 ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
         Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tickData", Collections.singletonList(tickDataQueue));
-        resources.put("metadataOutput", Collections.singletonList(metadataQueue));
+        resources.put("tick-data", Collections.singletonList(tickDataQueue));
+        resources.put("metadata-output", Collections.singletonList(metadataQueue));
 
         Config config = ConfigFactory.parseMap(Map.of(
                 "samplingInterval", 1,
@@ -108,6 +108,7 @@ class SimulationEngineBirthMutationsTest {
                                         "settings", Map.of("base-energy", 1, "base-entropy", 1)),
                                 "overrides", Map.of("instructions", Map.of(), "families", Map.of())))
         )).withFallback(ConfigFactory.parseString("""
+                shutdown-timeout = 5
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5

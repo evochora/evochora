@@ -397,8 +397,8 @@ class SamplingNeutralityTest {
         CapturingQueue<TickDataChunk> tickData = new CapturingQueue<>();
         CapturingQueue<SimulationMetadata> metadata = new CapturingQueue<>();
         Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tickData", List.of(tickData));
-        resources.put("metadataOutput", List.of(metadata));
+        resources.put("tick-data", List.of(tickData));
+        resources.put("metadata-output", List.of(metadata));
 
         SimulationEngine engine = new SimulationEngine("sampling-" + samplingInterval,
                 RecordingHarness.engineConfig(programFile, samplingInterval, accumulatedDeltaInterval,

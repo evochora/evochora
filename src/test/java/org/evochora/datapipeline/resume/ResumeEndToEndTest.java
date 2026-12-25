@@ -254,8 +254,8 @@ class ResumeEndToEndTest {
             CapturingQueue<SimulationMetadata> metadataQueue) {
 
         Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tickData", List.of(tickQueue));
-        resources.put("metadataOutput", List.of(metadataQueue));
+        resources.put("tick-data", List.of(tickQueue));
+        resources.put("metadata-output", List.of(metadataQueue));
 
         Config settings = createEngineConfig(false, null);
         return new SimulationEngine("test-engine", settings, resources);
@@ -267,9 +267,9 @@ class ResumeEndToEndTest {
             CapturingQueue<SimulationMetadata> metadataQueue) {
 
         Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tickData", List.of(tickQueue));
-        resources.put("metadataOutput", List.of(metadataQueue));
-        resources.put("resumeStorage", List.of(storage));
+        resources.put("tick-data", List.of(tickQueue));
+        resources.put("metadata-output", List.of(metadataQueue));
+        resources.put("resume-storage", List.of(storage));
 
         Config settings = createEngineConfig(true, runId);
         return new SimulationEngine("resume-engine", settings, resources);
@@ -284,6 +284,7 @@ class ResumeEndToEndTest {
             metricsWindowSeconds = 1
             pauseTicks = []
             seed = 42
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5

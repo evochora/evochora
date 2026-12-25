@@ -78,16 +78,16 @@ public class ServiceManagerTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue?window=5" }
-                settings { intervalMs = 10, maxMessages = %s }
+                settings { interval-ms = 10, max-messages = %s, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
               consumer {
                 class-name = "org.evochora.datapipeline.services.DummyConsumerService"
                 resources {
                   input = "queue-in:test-queue"
-                  idempotencyTracker = "tracker:consumer-idempotency-tracker"
+                  idempotency-tracker = "tracker:consumer-idempotency-tracker"
                   dlq = "queue-out:consumer-dlq"
                 }
-                settings { maxMessages = %s }
+                settings { max-messages = %s, processing-delay-ms = 0, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
               }
             }
         """, maxMessages, maxMessages));
@@ -524,12 +524,12 @@ public class ServiceManagerTest {
      * service once and then the setting.
      */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'persistence-service-1': setting 'maxBatchSize' is missing")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'persistence-service-1': setting 'max-batch-size' is missing")
     void aServiceThatLacksASettingIsNamedOnceWithTheSetting() {
         Config config = ConfigFactory.parseString("""
             services.persistence-service-1 {
               class-name = "org.evochora.datapipeline.ServiceManagerTest$PersistenceServiceOnMocks"
-              settings { batchTimeoutSeconds = 1, retryBackoffMs = 1, maxRetryBackoffMs = 1 }
+              settings { batch-timeout-seconds = 1, retry-backoff-ms = 1, max-retry-backoff-ms = 1, shutdown-timeout = 5 }
               resources {}
             }
             """).withFallback(recordingConfig());
@@ -573,7 +573,7 @@ public class ServiceManagerTest {
                 "storage", List.of(mock(IResourceBatchStorageRead.class)),
                 "topic", List.of(mock(IResourceTopicReader.class)),
                 "metadata", List.of(mock(IResourceSchemaAwareMetadataReader.class)),
-                "analyticsOutput", List.of(mock(IAnalyticsDataWriter.class))));
+                "analytics-output", List.of(mock(IAnalyticsDataWriter.class))));
         }
     }
 
@@ -583,7 +583,8 @@ public class ServiceManagerTest {
             services.first {
               class-name = "org.evochora.datapipeline.ServiceManagerTest$AnalyticsIndexerOnMocks"
               settings {
-                insertBatchSize = 1, flushTimeoutMs = 1000, metadataPollIntervalMs = 1, metadataMaxPollDurationMs = 1000
+                insert-batch-size = 1, flush-timeout-ms = 1000, metadata-poll-interval-ms = 1, metadata-max-poll-duration-ms = 1000
+                max-retries = 3, poll-interval-ms = 1000, max-poll-duration-ms = 300000, shutdown-timeout = 5
                 plugins = [{ class-name = "%s", metric-id = m, settings {} }]
               }
             }
@@ -641,7 +642,7 @@ public class ServiceManagerTest {
     /** A service whose construction fails for a reason the manager does not recognise. */
     public static class ConstructionFailingService extends org.evochora.datapipeline.services.AbstractService {
         public ConstructionFailingService(String name, Config settings, java.util.Map<String, java.util.List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
             throw new IllegalStateException("test-induced defect");
         }
 
@@ -653,7 +654,7 @@ public class ServiceManagerTest {
     /** A service that starts its thread and then fails, as a defect after the start would. */
     public static class StartAnnouncementFailingService extends org.evochora.datapipeline.services.AbstractService {
         public StartAnnouncementFailingService(String name, Config settings, java.util.Map<String, java.util.List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -678,7 +679,7 @@ public class ServiceManagerTest {
             startup.auto-start = true
             startup.sequence = ["first", "broken", "last"]
             startup.excluded-resources = []
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings {}, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings { shutdown-timeout = 5 }, resources {} }
         """).withFallback(recordingConfig());
 
         ServiceStartException thrown = assertThrows(ServiceStartException.class, () -> new ServiceManager(config));
@@ -696,7 +697,7 @@ public class ServiceManagerTest {
     void aSingleStartPassesADefectOnWithoutLoggingIt() {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = false
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings {}, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings { shutdown-timeout = 5 }, resources {} }
         """).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -716,7 +717,7 @@ public class ServiceManagerTest {
             startup.auto-start = true
             startup.sequence = ["first", "broken", "last"]
             startup.excluded-resources = []
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService", settings {}, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService", settings { shutdown-timeout = 5 }, resources {} }
         """).withFallback(recordingConfig());
 
         ServiceStartException thrown = assertThrows(ServiceStartException.class, () -> new ServiceManager(config));
@@ -728,7 +729,7 @@ public class ServiceManagerTest {
     /** A service whose construction runs out of memory; the reflection that builds it wraps the error. */
     public static class ConstructionOutOfMemoryService extends org.evochora.datapipeline.services.AbstractService {
         public ConstructionOutOfMemoryService(String name, Config settings, java.util.Map<String, java.util.List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
             throw new OutOfMemoryError("test-induced");
         }
 
@@ -740,7 +741,7 @@ public class ServiceManagerTest {
     /** A service that runs out of memory while it is started, outside the reflection that builds it. */
     public static class StartOutOfMemoryService extends org.evochora.datapipeline.services.AbstractService {
         public StartOutOfMemoryService(String name, Config settings, java.util.Map<String, java.util.List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -768,7 +769,7 @@ public class ServiceManagerTest {
     private void assertOutOfMemoryAtStartLeavesTheServiceStopped(String serviceClass) {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = false
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$%s", settings {}, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$%s", settings { shutdown-timeout = 5 }, resources {} }
         """.formatted(serviceClass)).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -841,7 +842,7 @@ public class ServiceManagerTest {
     /** A service that runs until it is stopped, whatever it is bound to. */
     public static class BoundIdleService extends org.evochora.datapipeline.services.AbstractService {
         public BoundIdleService(String name, Config settings, java.util.Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -866,7 +867,7 @@ public class ServiceManagerTest {
             services {
               bound {
                 class-name = "org.evochora.datapipeline.ServiceManagerTest$%s"
-                settings {}
+                settings { shutdown-timeout = 5 }
                 resources { port = "any:recorded" }
               }
             }
@@ -954,10 +955,11 @@ public class ServiceManagerTest {
             services {
               "simulation-engine" {
                 class-name = "org.evochora.datapipeline.services.SimulationEngine"
-                resources { tickData = "queue-out:ticks", metadataOutput = "queue-out:metadata" }
+                resources { tick-data = "queue-out:ticks", metadata-output = "queue-out:metadata" }
                 settings {
                   environment { shape = [524256, 524256, 524256, 524256, 524256], topology = "TORUS" }
                   organisms = [{ program = "never-compiled.evo" }]
+                  shutdown-timeout = 5
                   memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -1146,21 +1148,21 @@ public class ServiceManagerTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue?window=5" }
-                settings { intervalMs = 10, maxMessages = -1 }
+                settings { interval-ms = 10, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
               consumer {
                 class-name = "org.evochora.datapipeline.services.DummyConsumerService"
                 resources {
                   input = "queue-in:test-queue"
-                  idempotencyTracker = "tracker:consumer-idempotency-tracker"
+                  idempotency-tracker = "tracker:consumer-idempotency-tracker"
                   dlq = "queue-out:consumer-dlq"
                 }
-                settings { maxMessages = -1 }
+                settings { max-messages = -1, processing-delay-ms = 0, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
               }
               "extra-producer" {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue?window=5" }
-                settings { intervalMs = 10, maxMessages = -1 }
+                settings { interval-ms = 10, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
             }
         """);
@@ -1308,7 +1310,8 @@ public class ServiceManagerTest {
         FirstConstructionFailingService.reset();
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
             services.producer.class-name = "org.evochora.datapipeline.ServiceManagerTest$FirstConstructionFailingService"
-            """).withFallback(createTestConfig(true)));
+            services.producer.settings { shutdown-timeout = 5 }
+            """).withFallback(createTestConfig(true).withoutPath("services.producer.settings")));
         java.util.concurrent.atomic.AtomicReference<RuntimeException> firstFailure = new java.util.concurrent.atomic.AtomicReference<>();
         Thread first = new Thread(() -> {
             try {
@@ -1414,7 +1417,7 @@ public class ServiceManagerTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue?window=5" }
-                settings { intervalMs = 10, maxMessages = 1 }
+                settings { interval-ms = 10, max-messages = 1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
             }
             """));
@@ -1440,7 +1443,7 @@ public class ServiceManagerTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue?window=5" }
-                settings { intervalMs = 10, maxMessages = 1 }
+                settings { interval-ms = 10, max-messages = 1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
               gone = null
             }
@@ -1474,7 +1477,7 @@ public class ServiceManagerTest {
                   output = "queue-out:test-queue?window=5"
                   gone = null
                 }
-                settings { intervalMs = 10, maxMessages = -1 }
+                settings { interval-ms = 10, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
             }
             """));

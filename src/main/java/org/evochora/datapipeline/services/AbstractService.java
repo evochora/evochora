@@ -14,10 +14,10 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.typesafe.config.Config;
 
 /**
  * An abstract base class for all services, providing common lifecycle management,
@@ -29,8 +29,42 @@ import com.typesafe.config.Config;
  * The failure that ends the service is recorded by this class itself, as
  * {@link OperationalError#SERVICE_FAILED}, so that a service in {@link IService.State#ERROR}
  * reports why.
+ * <p>
+ * Settings: A subclass reads its block through a type {@code Settings} of its own, whose keys begin
+ * with those of {@link Settings}, and hands the {@link Settings} every service has to the
+ * constructor.
  */
 public abstract class AbstractService implements IService, IMonitorable {
+
+    /**
+     * The settings every service has. They are required; the shipped values stand in
+     * {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    protected static final class Settings {
+
+        /** The keys of these settings, with which the keys of an implementation begin. */
+        public static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String SHUTDOWN_TIMEOUT = KEYS.add("shutdown-timeout");
+
+        /**
+         * The seconds a stop waits for the service's thread to end before it interrupts it whatever it
+         * is doing.
+         */
+        final int shutdownTimeoutSeconds;
+
+        /**
+         * Reads these settings from the block of an implementation.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         *                                       message names the setting
+         */
+        public Settings(ConfigReader reader) {
+            shutdownTimeoutSeconds = reader.requiredInt(SHUTDOWN_TIMEOUT);
+        }
+    }
 
     /**
      * Logger bound to the concrete subclass rather than to this base class, so that log output
@@ -44,13 +78,6 @@ public abstract class AbstractService implements IService, IMonitorable {
      * transitions, so several instances of the same service class can be told apart by it.
      */
     protected final String serviceName;
-
-    /**
-     * The configuration block belonging to this service instance, fixed for its lifetime.
-     * This class reads only {@code shutdownTimeout} from it; every other key is interpreted
-     * by the subclass.
-     */
-    protected final Config settings;
 
     /**
      * The resources wired to this service, keyed by port name. A port maps to a list because
@@ -113,21 +140,16 @@ public abstract class AbstractService implements IService, IMonitorable {
     }
 
     /**
-     * Constructs an AbstractService with its configuration and resources.
+     * Constructs an AbstractService with its settings and resources.
      *
      * @param name      The name of the service instance.
-     * @param settings  The configuration for this service.
+     * @param settings  The settings every service has.
      * @param resources A map of resource ports to lists of resources.
      */
-    protected AbstractService(String name, Config settings, Map<String, List<IResource>> resources) {
+    protected AbstractService(String name, Settings settings, Map<String, List<IResource>> resources) {
         this.serviceName = name;
-        this.settings = settings;
         this.resources = resources;
-        
-        // Read shutdown timeout from service settings (default: 5 seconds)
-        this.shutdownTimeoutSeconds = settings.hasPath("shutdownTimeout")
-            ? settings.getInt("shutdownTimeout")
-            : 5;
+        this.shutdownTimeoutSeconds = settings.shutdownTimeoutSeconds;
     }
 
     @Override

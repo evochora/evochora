@@ -29,8 +29,6 @@ import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
-import com.typesafe.config.Config;
-
 /**
  * Abstract base class for batch indexers that process TickDataChunks from batch notifications.
  * <p>
@@ -43,8 +41,8 @@ import com.typesafe.config.Config;
  * </ul>
  * <p>
  * <strong>Streaming Processing:</strong> Chunks are processed one at a time via
- * {@link #processChunk}. Commits are triggered every {@code insertBatchSize} chunks, or once
- * the oldest uncommitted chunk has waited {@code flushTimeoutMs}. That age is checked before
+ * {@link #processChunk}. Commits are triggered every {@code insert-batch-size} chunks, or once
+ * the oldest uncommitted chunk has waited {@code flush-timeout-ms}. That age is checked before
  * every poll, so a batch that is already being processed finishes first. Each parsed chunk
  * is GC-eligible immediately after {@code processChunk}
  * returns. Peak heap usage is O(chunkSize), not O(n &times; chunkSize).
@@ -57,7 +55,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Component System:</strong> Subclasses declare which components to use via
  * {@link #getRequiredComponents()}. Components are created automatically by the
- * final {@link #createComponents()} method.
+ * final {@link #createComponents(Settings)} method.
  * <p>
  * <strong>Thread Safety:</strong> This class is <strong>NOT thread-safe</strong>.
  * Each service instance must run in exactly one thread. Components are also
@@ -82,6 +80,60 @@ import com.typesafe.config.Config;
  */
 public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInfo, ACK> {
 
+    /**
+     * The settings every batch indexer has. They are required, except for the run to index; the
+     * shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    protected static final class Settings {
+
+        /** The keys of these settings, with which the keys of an implementation begin. */
+        public static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractIndexer.Settings.KEYS);
+        private static final String METADATA_POLL_INTERVAL_MS = KEYS.add("metadata-poll-interval-ms");
+        private static final String METADATA_MAX_POLL_DURATION_MS = KEYS.add("metadata-max-poll-duration-ms");
+        private static final String INSERT_BATCH_SIZE = KEYS.add("insert-batch-size");
+        private static final String FLUSH_TIMEOUT_MS = KEYS.add("flush-timeout-ms");
+        private static final String MAX_RETRIES = KEYS.add("max-retries");
+
+        /** The milliseconds between two looks into the database while the indexer waits for the metadata. */
+        final int metadataPollIntervalMs;
+
+        /** The milliseconds the indexer waits for the metadata before it fails. */
+        final int metadataMaxPollDurationMs;
+
+        /** The chunks after which the indexer commits; at least 1. */
+        final int insertBatchSize;
+
+        /** The milliseconds after which an uncommitted chunk is committed; at least 1. */
+        final long flushTimeoutMs;
+
+        /**
+         * How often a batch may fail before it is moved to the dead letter queue, where 0 moves it at
+         * its first failure; at least 0. It has an effect only with a dead letter queue.
+         */
+        final int maxRetries;
+
+        /** The settings every indexer has. */
+        final AbstractIndexer.Settings base;
+
+        /**
+         * Reads these settings from the block of an implementation.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        public Settings(ConfigReader reader) {
+            metadataPollIntervalMs = reader.requiredInt(METADATA_POLL_INTERVAL_MS);
+            metadataMaxPollDurationMs = reader.requiredInt(METADATA_MAX_POLL_DURATION_MS);
+            insertBatchSize = reader.requiredInt(INSERT_BATCH_SIZE, 1);
+            flushTimeoutMs = reader.requiredLong(FLUSH_TIMEOUT_MS, 1);
+            maxRetries = reader.requiredInt(MAX_RETRIES, 0);
+            base = new AbstractIndexer.Settings(reader);
+        }
+    }
+
     private final BatchIndexerComponents components;
 
     // Metrics (shared by all batch indexers)
@@ -101,35 +153,24 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     /**
      * Creates a new batch indexer.
      * <p>
-     * Automatically calls {@link #createComponents()} to initialize components
+     * Automatically calls {@link #createComponents(Settings)} to initialize components
      * based on {@link #getRequiredComponents()}.
      *
      * @param name Service name (must not be null/blank)
-     * @param settings Configuration for this indexer (must not be null); {@code insertBatchSize}
-     *                and {@code flushTimeoutMs} are required
+     * @param settings The settings every batch indexer has
      * @param resources Resources for this indexer (must not be null)
-     * @throws InvalidConfigurationException if {@code insertBatchSize} or {@code flushTimeoutMs} is
-     *                                       missing or no integer
-     * @throws IllegalArgumentException if one of the two is not positive
      */
     protected AbstractBatchIndexer(String name,
-                                   Config settings,
+                                   Settings settings,
                                    Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        super(name, settings.base, resources);
 
         // Template method: Let subclass configure components
-        this.components = createComponents();
+        this.components = createComponents(settings);
 
         // Initialize streaming processing
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
-        this.streamingInsertBatchSize = reader.requiredInt("insertBatchSize");
-        this.streamingFlushTimeoutMs = reader.requiredLong("flushTimeoutMs");
-        if (streamingInsertBatchSize <= 0) {
-            throw new IllegalArgumentException("'insertBatchSize' must be positive, but was " + streamingInsertBatchSize);
-        }
-        if (streamingFlushTimeoutMs <= 0) {
-            throw new IllegalArgumentException("'flushTimeoutMs' must be positive, but was " + streamingFlushTimeoutMs);
-        }
+        this.streamingInsertBatchSize = settings.insertBatchSize;
+        this.streamingFlushTimeoutMs = settings.flushTimeoutMs;
         this.streamingTracker = new StreamingAckTracker<>();
     }
 
@@ -145,12 +186,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         /** Idempotency component (skip duplicate storage reads). */
         IDEMPOTENCY,
 
-        /** Retry count component (count the failures of a batch; needs the resource {@code retryTracker}). */
+        /** Retry count component (count the failures of a batch; needs the resource {@code retry-tracker}). */
         RETRY_COUNT,
 
         /**
-         * DLQ component (move a batch to the DLQ after more than {@code maxRetries} failures; needs the
-         * resources {@code retryTracker} and {@code dlq}, and brings the retry count component with it).
+         * DLQ component (move a batch to the DLQ after more than {@code max-retries} failures; needs the
+         * resources {@code retry-tracker} and {@code dlq}, and brings the retry count component with it).
          */
         DLQ
     }
@@ -229,13 +270,14 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * <p>
      * All components use standardized config parameters:
      * <ul>
-     *   <li>Metadata: {@code metadataPollIntervalMs}, {@code metadataMaxPollDurationMs}</li>
-     *   <li>DLQ: {@code maxRetries}, required when a DLQ is bound and not read otherwise</li>
+     *   <li>Metadata: {@code metadata-poll-interval-ms}, {@code metadata-max-poll-duration-ms}</li>
+     *   <li>DLQ: {@code max-retries}</li>
      * </ul>
      *
+     * @param settings the settings every batch indexer has
      * @return component configuration (may be null if no components requested)
      */
-    protected final BatchIndexerComponents createComponents() {
+    protected final BatchIndexerComponents createComponents(Settings settings) {
         Set<ComponentType> required = getRequiredComponents();
         Set<ComponentType> optional = getOptionalComponents();
 
@@ -247,16 +289,16 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // REQUIRED component - exception if resource missing
         if (required.contains(ComponentType.METADATA)) {
             IResourceSchemaAwareMetadataReader metadataReader = getRequiredResource("metadata", IResourceSchemaAwareMetadataReader.class);
-            int pollIntervalMs = settings.getInt("metadataPollIntervalMs");
-            int maxPollDurationMs = settings.getInt("metadataMaxPollDurationMs");
+            int pollIntervalMs = settings.metadataPollIntervalMs;
+            int maxPollDurationMs = settings.metadataMaxPollDurationMs;
             builder.withMetadata(new MetadataReadingComponent(
                 metadataReader, pollIntervalMs, maxPollDurationMs));
         }
         // OPTIONAL metadata component - graceful skip if resource missing
         else if (optional.contains(ComponentType.METADATA)) {
             getOptionalResource("metadata", IResourceSchemaAwareMetadataReader.class).ifPresent(metadataReader -> {
-                int pollIntervalMs = settings.getInt("metadataPollIntervalMs");
-                int maxPollDurationMs = settings.getInt("metadataMaxPollDurationMs");
+                int pollIntervalMs = settings.metadataPollIntervalMs;
+                int maxPollDurationMs = settings.metadataMaxPollDurationMs;
                 builder.withMetadata(new MetadataReadingComponent(
                     metadataReader, pollIntervalMs, maxPollDurationMs));
             });
@@ -266,12 +308,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // REQUIRED component - exception if resource missing
         if (required.contains(ComponentType.IDEMPOTENCY)) {
             @SuppressWarnings("unchecked")
-            IIdempotencyTracker<String> tracker = (IIdempotencyTracker<String>) getRequiredResource("idempotency", IIdempotencyTracker.class);
+            IIdempotencyTracker<String> tracker = (IIdempotencyTracker<String>) getRequiredResource("idempotency-tracker", IIdempotencyTracker.class);
             builder.withIdempotency(new IdempotencyComponent(tracker, topic.getConsumerGroup()));
         }
         // OPTIONAL idempotency component - graceful skip if resource missing
         else if (optional.contains(ComponentType.IDEMPOTENCY)) {
-            getOptionalResource("idempotency", IIdempotencyTracker.class).ifPresent(rawTracker -> {
+            getOptionalResource("idempotency-tracker", IIdempotencyTracker.class).ifPresent(rawTracker -> {
                 @SuppressWarnings("unchecked")
                 IIdempotencyTracker<String> tracker = (IIdempotencyTracker<String>) rawTracker;
                 builder.withIdempotency(new IdempotencyComponent(tracker, topic.getConsumerGroup()));
@@ -283,21 +325,21 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         RetryCountComponent retryCount = null;
         String consumerGroup = topic.getConsumerGroup();
         if (required.contains(ComponentType.RETRY_COUNT) || required.contains(ComponentType.DLQ)) {
-            retryCount = new RetryCountComponent(getRequiredResource("retryTracker", IRetryTracker.class), consumerGroup);
+            retryCount = new RetryCountComponent(getRequiredResource("retry-tracker", IRetryTracker.class), consumerGroup);
         } else if (optional.contains(ComponentType.RETRY_COUNT) || optional.contains(ComponentType.DLQ)) {
-            retryCount = getOptionalResource("retryTracker", IRetryTracker.class)
+            retryCount = getOptionalResource("retry-tracker", IRetryTracker.class)
                 .map(tracker -> new RetryCountComponent(tracker, consumerGroup))
                 .orElse(null);
         }
         builder.withRetryCount(retryCount);
 
         // Component 4: DLQ
-        // DLQ requires BOTH retryTracker AND dlq resources to be present, and the setting maxRetries
+        // DLQ requires BOTH retry-tracker AND dlq resources to be present
         // REQUIRED component - exception if resources missing
         if (required.contains(ComponentType.DLQ)) {
             @SuppressWarnings("unchecked")
             IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) getRequiredResource("dlq", IDeadLetterQueueResource.class);
-            builder.withDlq(new DlqComponent<>(dlq, requiredMaxRetries(), this.serviceName));
+            builder.withDlq(new DlqComponent<>(dlq, settings.maxRetries, this.serviceName));
         }
         // OPTIONAL DLQ component - graceful skip if resources missing
         else if (optional.contains(ComponentType.DLQ)) {
@@ -306,32 +348,14 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
                 if (retryCount != null) {
                     @SuppressWarnings("unchecked")
                     IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) dlqOpt.get();
-                    builder.withDlq(new DlqComponent<>(dlq, requiredMaxRetries(), this.serviceName));
+                    builder.withDlq(new DlqComponent<>(dlq, settings.maxRetries, this.serviceName));
                 } else {
-                    log.warn("DLQ resource configured but retryTracker missing - DLQ component not created (poison messages will rotate indefinitely)");
+                    log.warn("DLQ resource configured but retry-tracker missing - DLQ component not created (poison messages will rotate indefinitely)");
                 }
             }
         }
 
         return builder.build();
-    }
-
-    /**
-     * Reads the setting {@code maxRetries}, which a bound dead letter queue requires.
-     *
-     * @return how often a batch may fail before it is moved to the DLQ; 0 moves it at its first
-     *         failure
-     * @throws IllegalArgumentException if the setting is not set or negative
-     */
-    private int requiredMaxRetries() {
-        if (!settings.hasPath("maxRetries")) {
-            throw new IllegalArgumentException("'maxRetries' is required because a dead letter queue is bound to the service");
-        }
-        int maxRetries = settings.getInt("maxRetries");
-        if (maxRetries < 0) {
-            throw new IllegalArgumentException("'maxRetries' cannot be negative, but was " + maxRetries);
-        }
-        return maxRetries;
     }
 
     @Override
@@ -415,7 +439,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
 
     /**
      * Commits the pending chunks and acknowledges the batches that are finished with them: when
-     * the oldest of them has reached {@code flushTimeoutMs}, before a failed batch is released,
+     * the oldest of them has reached {@code flush-timeout-ms}, before a failed batch is released,
      * and when the indexer is paused.
      * <p>
      * A failed commit is logged and recorded here and goes no further; what it leaves behind is
@@ -480,7 +504,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * indexer goes on with other batches. With a retry count component, the first
      * failure of a batch is logged as WARN and recorded, a further one only at DEBUG; without
      * one, every failure is logged as WARN and recorded. With a DLQ component, a batch that has
-     * failed more than {@code maxRetries} times is moved to the DLQ and acknowledged; a move that
+     * failed more than {@code max-retries} times is moved to the DLQ and acknowledged; a move that
      * fails ends the indexer. A failed batch that is not moved is released to the topic, after the
      * pending chunks have been committed and the finished batches acknowledged, so that only
      * failed batches are unacknowledged when the topic hands them out again.
@@ -678,7 +702,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * Processes a batch using the streaming path.
      * <p>
      * Reads chunks one at a time via {@code forEachChunk}, calling {@link #processChunk}
-     * for each. Commits are triggered every {@code insertBatchSize} chunks. Batch completion
+     * for each. Commits are triggered every {@code insert-batch-size} chunks. Batch completion
      * and ACK tracking are managed by {@link StreamingAckTracker}.
      *
      * @param batch     The batch info from the topic message
@@ -732,7 +756,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * <p>
      * Must be called once per chunk in {@link #readAndProcessChunks} after the chunk
      * has been processed. Tracks chunk completion in {@link StreamingAckTracker} and
-     * triggers a commit when {@code insertBatchSize} uncommitted chunks have accumulated.
+     * triggers a commit when {@code insert-batch-size} uncommitted chunks have accumulated.
      *
      * @param messageId The id of the message that announced the batch
      * @param tickCount Number of ticks in the processed chunk
@@ -755,8 +779,8 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     /**
      * Commits processed chunks and acknowledges completed batches.
      * <p>
-     * Called when the uncommitted chunk count reaches {@code insertBatchSize}, when the oldest
-     * uncommitted chunk has waited {@code flushTimeoutMs}, or during shutdown. After committing,
+     * Called when the uncommitted chunk count reaches {@code insert-batch-size}, when the oldest
+     * uncommitted chunk has waited {@code flush-timeout-ms}, or during shutdown. After committing,
      * drains all fully completed batches from the tracker and ACKs their topic messages.
      * <p>
      * A failed commit discards every pending chunk and every batch the tracker holds, whichever
@@ -791,7 +815,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * from storage) and committed (written to database). Called after every commit in
      * {@link #streamingCommitAndAck()}, and also after {@link StreamingAckTracker#completeBatch}
      * to handle the case where all chunks were already committed before the batch finished
-     * streaming (chunk count is exact multiple of {@code insertBatchSize}).
+     * streaming (chunk count is exact multiple of {@code insert-batch-size}).
      */
     @SuppressWarnings("unchecked")
     private void ackCompletedBatches() {
@@ -916,7 +940,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * <p>
      * Called once per chunk during {@code forEachChunk} iteration. Implementations should
      * write the chunk's data to the database without committing — commits are handled by
-     * {@link #commitProcessedChunks()} based on {@code insertBatchSize}.
+     * {@link #commitProcessedChunks()} based on {@code insert-batch-size}.
      *
      * <strong>Thread Safety:</strong> Called from the single service thread only.
      *
@@ -928,7 +952,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     /**
      * Commits all chunks processed since the last commit.
      * <p>
-     * Called when {@code insertBatchSize} chunks have been processed, on timeout, or
+     * Called when {@code insert-batch-size} chunks have been processed, on timeout, or
      * during shutdown. Implementations should commit all accumulated database writes.
      *
      * <strong>Thread Safety:</strong> Called from the single service thread only.

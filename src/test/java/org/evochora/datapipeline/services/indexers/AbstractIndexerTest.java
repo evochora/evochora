@@ -32,6 +32,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.util.ConfigReader;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,6 +48,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(LogWatchExtension.class)
 class AbstractIndexerTest {
 
+    /** The settings an indexer requires. */
+    private static final Config SETTINGS = ConfigFactory.parseString("""
+        poll-interval-ms = 1000
+        max-poll-duration-ms = 300000
+        shutdown-timeout = 5
+        """);
+
     @Mock
     private IResourceBatchStorageRead mockStorage;
 
@@ -61,7 +69,7 @@ class AbstractIndexerTest {
         private String indexedRunId = null;
 
         protected TestIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -83,7 +91,7 @@ class AbstractIndexerTest {
         when(mockStorage.findMetadataPath("test-run-configured"))
             .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
 
-        Config config = ConfigFactory.parseString("runId = \"test-run-configured\"");
+        Config config = ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
 
         String runId = indexer.discoverRunId();
@@ -96,7 +104,7 @@ class AbstractIndexerTest {
         when(mockStorage.findMetadataPath("nonexistent-run"))
             .thenReturn(Optional.empty());
 
-        Config config = ConfigFactory.parseString("runId = \"nonexistent-run\"");
+        Config config = ConfigFactory.parseString("run-id = \"nonexistent-run\"").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, indexer::discoverRunId);
@@ -110,7 +118,7 @@ class AbstractIndexerTest {
         when(mockStorage.findMetadataPath("test-run-configured"))
             .thenThrow(new IOException("Storage unavailable"));
 
-        Config config = ConfigFactory.parseString("runId = \"test-run-configured\"");
+        Config config = ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
 
         String runId = indexer.discoverRunId();
@@ -120,7 +128,7 @@ class AbstractIndexerTest {
 
     @Test
     void discoverRunId_timestampBased_discoversRun() throws IOException, InterruptedException, TimeoutException {
-        Config config = ConfigFactory.empty();
+        Config config = SETTINGS;
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
 
         when(mockStorage.listRunIds(any(Instant.class))).thenReturn(List.of("discovered-run-id"));
@@ -132,7 +140,7 @@ class AbstractIndexerTest {
 
     @Test
     void discoverRunId_timestampBased_pollsUntilRunAppears() throws IOException, InterruptedException, TimeoutException {
-        Config config = ConfigFactory.parseString("pollIntervalMs = 10");
+        Config config = ConfigFactory.parseString("poll-interval-ms = 10").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
 
         when(mockStorage.listRunIds(any(Instant.class)))
@@ -147,7 +155,7 @@ class AbstractIndexerTest {
 
     @Test
     void discoverRunId_timestampBased_throwsTimeoutException() throws IOException {
-        Config config = ConfigFactory.parseString("maxPollDurationMs = 50, pollIntervalMs = 10");
+        Config config = ConfigFactory.parseString("max-poll-duration-ms = 50, poll-interval-ms = 10").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
 
         when(mockStorage.listRunIds(any(Instant.class))).thenReturn(Collections.emptyList());
@@ -160,7 +168,7 @@ class AbstractIndexerTest {
         when(mockStorage.findMetadataPath("test-run-configured"))
             .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
 
-        Config config = ConfigFactory.parseString("runId = \"test-run-configured\"");
+        Config config = ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
 
         indexer.start();
@@ -194,7 +202,7 @@ class AbstractIndexerTest {
             "topic", List.of(mockTopic),
             "database", List.of(database));
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test",
-            ConfigFactory.parseString("runId = \"test-run-configured\""), withDatabase);
+            ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS), withDatabase);
 
         indexer.start();
         assertTrue(schemaEntered.await(5, TimeUnit.SECONDS), "the indexer sets its schema");
@@ -215,7 +223,7 @@ class AbstractIndexerTest {
     /** An indexer whose indexing waits without checking for a stop, as waiting for metadata does. */
     private static class WaitingIndexer extends AbstractIndexer<MetadataInfo, Object> {
         WaitingIndexer(Config settings, Map<String, List<IResource>> resources) {
-            super("waiting", settings, resources);
+            super("waiting", new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -243,7 +251,7 @@ class AbstractIndexerTest {
             "database", List.of(database));
         // The shutdown timeout is an hour, so only an interrupt can end the indexer's wait
         WaitingIndexer indexer = new WaitingIndexer(
-            ConfigFactory.parseString("runId = \"test-run-configured\"\nshutdownTimeout = 3600"), withDatabase);
+            ConfigFactory.parseString("run-id = \"test-run-configured\"\nshutdown-timeout = 3600").withFallback(SETTINGS), withDatabase);
 
         indexer.start();
         assertTrue(schemaEntered.await(5, TimeUnit.SECONDS), "the indexer sets its schema");

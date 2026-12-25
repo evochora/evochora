@@ -180,11 +180,15 @@ class EnvironmentControllerIntegrationTest {
 
         // When: Start indexer
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
 
         indexer = createEnvironmentIndexer("test-indexer", config);
@@ -273,11 +277,15 @@ class EnvironmentControllerIntegrationTest {
         writeBatchAndNotify(runId, batch1);
         
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createEnvironmentIndexer("test-indexer", config);
@@ -337,11 +345,15 @@ class EnvironmentControllerIntegrationTest {
         ));
 
         indexer = createEnvironmentIndexer("test-indexer", ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId)));
         indexer.start();
         await().atMost(10, TimeUnit.SECONDS)
@@ -501,11 +513,15 @@ class EnvironmentControllerIntegrationTest {
         writeBatchAndNotifyWithTopic(oldRunId, oldBatch, oldBatchTopic);
         
         Config oldConfig = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(oldRunId));
         
         EnvironmentIndexer<?> oldIndexer = createEnvironmentIndexerWithTopic("old-indexer", oldConfig, oldBatchTopic);
@@ -535,11 +551,15 @@ class EnvironmentControllerIntegrationTest {
         writeBatchAndNotify(newRunId, newBatch);
         
         Config newConfig = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(newRunId));
         
         indexer = createEnvironmentIndexer("new-indexer", newConfig);
@@ -599,11 +619,15 @@ class EnvironmentControllerIntegrationTest {
         writeBatchAndNotify(runId, batch1);
         
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createEnvironmentIndexer("test-indexer", config);
@@ -662,11 +686,15 @@ class EnvironmentControllerIntegrationTest {
         }
         
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createEnvironmentIndexer("test-indexer", config);
@@ -895,11 +923,15 @@ class EnvironmentControllerIntegrationTest {
         writeChunksAndNotify(runId, List.of(chunk), testBatchTopic);
 
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
 
         indexer = createEnvironmentIndexer("test-indexer", config);
@@ -1082,11 +1114,15 @@ class EnvironmentControllerIntegrationTest {
     /** Starts the environment indexer for a run and waits until the single tick is indexed. */
     private void startIndexer(String runId) throws Exception {
         indexer = createEnvironmentIndexer("test-indexer", ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId)));
         indexer.start();
 

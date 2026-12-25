@@ -77,9 +77,9 @@ class SimulationEngineResumeTest {
         mockStorageResource = new StorageResourceMock();
 
         resources = new HashMap<>();
-        resources.put("tickData", List.of(mockTickDataResource));
-        resources.put("metadataOutput", List.of(mockMetadataResource));
-        resources.put("resumeStorage", List.of(mockStorageResource));
+        resources.put("tick-data", List.of(mockTickDataResource));
+        resources.put("metadata-output", List.of(mockMetadataResource));
+        resources.put("resume-storage", List.of(mockStorageResource));
     }
 
     @Test
@@ -104,6 +104,7 @@ class SimulationEngineResumeTest {
                 enabled = true
             }
             samplingInterval = 1
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5
@@ -168,6 +169,7 @@ class SimulationEngineResumeTest {
                 }
             }
             samplingInterval = 1
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0002
                 cell-occupancy = 0.25
@@ -240,6 +242,7 @@ class SimulationEngineResumeTest {
                 fork { fromTick = 1050 }
             }
             samplingInterval = 1
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5
@@ -385,6 +388,7 @@ class SimulationEngineResumeTest {
                 runId = "%s"
             }
             samplingInterval = 1
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5
@@ -415,6 +419,7 @@ class SimulationEngineResumeTest {
                 }
             }
             samplingInterval = 1
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5

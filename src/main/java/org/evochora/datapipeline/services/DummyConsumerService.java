@@ -14,6 +14,8 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,25 +26,66 @@ import com.typesafe.config.Config;
  * optional idempotency guarantees and dead letter queue support.
  * It serves as a test service and a reference implementation for production-ready message processing.
  *
- * <h2>Configuration Settings:</h2>
- * <ul>
- *   <li><b>processingDelayMs</b>: Artificial delay per message in milliseconds (default: 0).</li>
- *   <li><b>logReceivedMessages</b>: Whether to log received messages at DEBUG level (default: false).</li>
- *   <li><b>maxMessages</b>: Maximum messages to process, -1 for unlimited (default: -1).</li>
- *   <li><b>metricsWindowSeconds</b>: Time window in seconds for throughput calculation (default: 30).</li>
- *   <li><b>maxRetries</b>: Maximum processing attempts before sending to DLQ (default: 3).</li>
- * </ul>
- *
  * <h2>Resources:</h2>
  * <ul>
  *   <li><b>input</b>: IInputQueueResource&lt;T&gt; - Required input queue</li>
- *   <li><b>idempotencyTracker</b>: IIdempotencyTracker&lt;Integer&gt; - Optional idempotency tracker</li>
+ *   <li><b>idempotency-tracker</b>: IIdempotencyTracker&lt;Integer&gt; - Optional idempotency tracker</li>
  *   <li><b>dlq</b>: IDeadLetterQueueResource&lt;T&gt; - Optional dead letter queue</li>
  * </ul>
  *
  * @param <T> The type of messages consumed from the input queue
  */
 public class DummyConsumerService<T> extends AbstractService {
+
+    /**
+     * The settings of a {@link DummyConsumerService}, read from its {@code settings} block. Every setting is
+     * required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String PROCESSING_DELAY_MS = KEYS.add("processing-delay-ms");
+        private static final String LOG_RECEIVED_MESSAGES = KEYS.add("log-received-messages");
+        private static final String MAX_MESSAGES = KEYS.add("max-messages");
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String MAX_RETRIES = KEYS.add("max-retries");
+
+        /** The milliseconds the service waits for every message, as if it were working on it. */
+        final long processingDelayMs;
+
+        /** Whether every received message is logged at DEBUG. */
+        final boolean logReceivedMessages;
+
+        /** The messages after which the service stops; -1 for no limit. */
+        final long maxMessages;
+
+        /** The seconds over which the throughput metric is averaged; at least 1. */
+        final int metricsWindowSeconds;
+
+        /** The attempts at a message after which it is given up. */
+        final int maxRetries;
+
+        /** The settings every service has. */
+        final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            processingDelayMs = reader.requiredLong(PROCESSING_DELAY_MS);
+            logReceivedMessages = reader.requiredBoolean(LOG_RECEIVED_MESSAGES);
+            maxMessages = reader.requiredLong(MAX_MESSAGES);
+            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            maxRetries = reader.requiredInt(MAX_RETRIES);
+            base = new AbstractService.Settings(reader);
+        }
+    }
 
     private static final Logger logger = LoggerFactory.getLogger(DummyConsumerService.class);
 
@@ -51,7 +94,6 @@ public class DummyConsumerService<T> extends AbstractService {
     private final long processingDelayMs;
     private final boolean logReceivedMessages;
     private final long maxMessages;
-    private final int metricsWindowSeconds;
     private final int maxRetries;
 
     private final IIdempotencyTracker<Integer> idempotencyTracker;
@@ -63,29 +105,32 @@ public class DummyConsumerService<T> extends AbstractService {
     private final Map<Integer, RetryInfo> retryTracker = new HashMap<>();
 
     /**
-     * Constructs the consumer, reads its configuration and resolves its queue resources.
+     * Constructs the consumer from its settings and resolves its queue resources.
      * <p>
      * The idempotency tracker and the dead letter queue are optional. Without a tracker no
      * duplicate detection takes place; without a dead letter queue a message that exhausts its
      * retries is lost and only reported through a warning and a recorded operational error.
      *
      * @param name      The name of the service instance.
-     * @param settings  The configuration for this service; the supported keys and their defaults
-     *                  are listed in the class documentation.
+     * @param settings  The settings of the service, as {@link Settings} reads them.
      * @param resources A map of resource ports to lists of resources; the {@code input} port is
-     *                  required, {@code idempotencyTracker} and {@code dlq} are optional.
+     *                  required, {@code idempotency-tracker} and {@code dlq} are optional.
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException if the {@code input} port is missing, or if any of the three
      *                               ports carries more than one resource or a resource of the
      *                               wrong type.
      */
     public DummyConsumerService(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
-        this.processingDelayMs = settings.hasPath("processingDelayMs") ? settings.getLong("processingDelayMs") : 0L;
-        this.logReceivedMessages = settings.hasPath("logReceivedMessages") && settings.getBoolean("logReceivedMessages");
-        this.maxMessages = settings.hasPath("maxMessages") ? settings.getLong("maxMessages") : -1L;
-        this.metricsWindowSeconds = settings.hasPath("metricsWindowSeconds") ? settings.getInt("metricsWindowSeconds") : 30;
-        this.maxRetries = settings.hasPath("maxRetries") ? settings.getInt("maxRetries") : 3;
-        this.throughputCounter = new SlidingWindowCounter(metricsWindowSeconds);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private DummyConsumerService(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
+        this.processingDelayMs = settings.processingDelayMs;
+        this.logReceivedMessages = settings.logReceivedMessages;
+        this.maxMessages = settings.maxMessages;
+        this.maxRetries = settings.maxRetries;
+        this.throughputCounter = new SlidingWindowCounter(settings.metricsWindowSeconds);
 
         // Get required resources
         @SuppressWarnings("unchecked")
@@ -94,7 +139,7 @@ public class DummyConsumerService<T> extends AbstractService {
 
         // Get optional resources
         @SuppressWarnings("unchecked")
-        IIdempotencyTracker<Integer> tracker = (IIdempotencyTracker<Integer>) getOptionalResource("idempotencyTracker", IIdempotencyTracker.class)
+        IIdempotencyTracker<Integer> tracker = (IIdempotencyTracker<Integer>) getOptionalResource("idempotency-tracker", IIdempotencyTracker.class)
                 .map(t -> {
                     logger.debug("Idempotency tracker configured for service '{}'", name);
                     return t;

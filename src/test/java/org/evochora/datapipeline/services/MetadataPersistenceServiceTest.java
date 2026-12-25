@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -45,7 +47,7 @@ import static org.mockito.Mockito.*;
  * Tests cover configuration validation, message processing, the retries that go on until the
  * metadata is written or, with a dead letter queue, given up, and one-shot service lifecycle.
  * The wait between two attempts is
- * {@code retryBackoffMs = 1}, so that no test waits for it.
+ * {@code retry-backoff-ms = 1}, so that no test waits for it.
  */
 @Tag("unit")
 @ExtendWith(MockitoExtension.class)
@@ -76,8 +78,10 @@ class MetadataPersistenceServiceTest {
         resources.put("topic", Collections.singletonList(mockTopic));
 
         config = ConfigFactory.parseMap(Map.of(
-            "retryBackoffMs", 1,
-            "maxRetryBackoffMs", 1
+            "retry-backoff-ms", 1,
+            "max-retry-backoff-ms", 1,
+            "max-retries", 3,
+            "shutdown-timeout", 5
         ));
     }
 
@@ -109,58 +113,64 @@ class MetadataPersistenceServiceTest {
     @Test
     void testConstructorWithInvalidMaxRetries() {
         resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxRetries", -1, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("max-retries", -1, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources));
 
-        assertTrue(exception.getMessage().contains("maxRetries cannot be negative"));
+        assertEquals("setting 'max-retries' must be at least 0, but was -1", exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void maxRetriesIsRequiredWithAndWithoutADeadLetterQueue(boolean withDeadLetterQueue) {
+        if (withDeadLetterQueue) {
+            resources.put("dlq", Collections.singletonList(mockDLQ));
+        }
+
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
+            new MetadataPersistenceService("test-metadata-persistence", config.withoutPath("max-retries"), resources));
+
+        assertEquals("setting 'max-retries' is missing", exception.getMessage());
     }
 
     @Test
-    void aBoundDeadLetterQueueRequiresMaxRetries() {
-        resources.put("dlq", Collections.singletonList(mockDLQ));
+    void withoutADeadLetterQueueMaxRetriesIsCheckedToo() {
+        Config wrongType = ConfigFactory.parseMap(Map.of("max-retries", "not a number")).withFallback(config);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", config, resources));
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
+            new MetadataPersistenceService("test-metadata-persistence", wrongType, resources));
 
-        assertEquals("'maxRetries' is required because a dead letter queue is bound to the service",
-            exception.getMessage());
-    }
-
-    @Test
-    void withoutADeadLetterQueueMaxRetriesIsNotRead() {
-        Config wrongType = ConfigFactory.parseMap(Map.of("maxRetries", "not a number", "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
-
-        assertDoesNotThrow(() -> new MetadataPersistenceService("test-metadata-persistence", wrongType, resources));
+        assertEquals("setting 'max-retries' must be an integer, but was \"not a number\"", exception.getMessage());
     }
 
     @Test
     void aCapOfTheWaitBelowTheFirstWaitIsRejected() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("retryBackoffMs", 100, "maxRetryBackoffMs", 99));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 99)).withFallback(config);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources));
 
-        assertEquals("maxRetryBackoffMs cannot be smaller than retryBackoffMs", exception.getMessage());
+        assertEquals("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100",
+            exception.getMessage());
     }
 
     @Test
     void aCapOfTheWaitEqualToTheFirstWaitIsAccepted() {
-        Config capped = ConfigFactory.parseMap(Map.of("retryBackoffMs", 100, "maxRetryBackoffMs", 100));
+        Config capped = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 100)).withFallback(config);
 
         assertDoesNotThrow(() -> new MetadataPersistenceService("test-metadata-persistence", capped, resources));
     }
 
     @Test
     void testConstructorWithInvalidRetryBackoff() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("retryBackoffMs", -1, "maxRetryBackoffMs", 1));
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("retry-backoff-ms", -1, "max-retry-backoff-ms", 1)).withFallback(config);
 
         InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
             new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources);
         });
 
-        assertTrue(exception.getMessage().contains("'retryBackoffMs' must be at least 1"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("'retry-backoff-ms' must be at least 1"), exception.getMessage());
     }
 
     @Test
@@ -198,26 +208,26 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void bothWaitsBetweenAttemptsAreRequired() {
-        Config withoutCap = ConfigFactory.parseMap(Map.of("retryBackoffMs", 1));
-        Config withoutFirstWait = ConfigFactory.parseMap(Map.of("maxRetryBackoffMs", 1));
+        Config withoutCap = config.withoutPath("max-retry-backoff-ms");
+        Config withoutFirstWait = config.withoutPath("retry-backoff-ms");
 
         InvalidConfigurationException noCap = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", withoutCap, resources));
         InvalidConfigurationException noFirstWait = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", withoutFirstWait, resources));
 
-        assertTrue(noCap.getMessage().contains("maxRetryBackoffMs"), noCap.getMessage());
-        assertTrue(noFirstWait.getMessage().contains("retryBackoffMs"), noFirstWait.getMessage());
+        assertEquals("setting 'max-retry-backoff-ms' is missing", noCap.getMessage());
+        assertEquals("setting 'retry-backoff-ms' is missing", noFirstWait.getMessage());
     }
 
     @Test
     void aFirstWaitOfZeroIsRejected() {
-        Config noWait = ConfigFactory.parseMap(Map.of("retryBackoffMs", 0, "maxRetryBackoffMs", 1));
+        Config noWait = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 0, "max-retry-backoff-ms", 1)).withFallback(config);
 
         InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
             new MetadataPersistenceService("test-metadata-persistence", noWait, resources));
 
-        assertTrue(exception.getMessage().contains("'retryBackoffMs' must be at least 1"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("'retry-backoff-ms' must be at least 1"), exception.getMessage());
     }
 
     // ========== Message Processing Tests ==========
@@ -356,7 +366,7 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata of run sim-stop could not be written and is tried again; .*")
     void aStopEndsTheWaitBetweenTwoAttemptsAndLeavesTheMessageUncommitted() throws Exception {
-        Config longWait = ConfigFactory.parseMap(Map.of("retryBackoffMs", 60000, "maxRetryBackoffMs", 60000, "shutdownTimeout", 1));
+        Config longWait = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 60000, "max-retry-backoff-ms", 60000, "shutdown-timeout", 1)).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", longWait, resources);
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -386,7 +396,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "Metadata of run sim-456 given up after 2 retries and moved to the dead letter queue")
     void withADeadLetterQueueMetadataIsGivenUpAfterMoreThanMaxRetriesFailures() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
+        Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, resources);
         AtomicBoolean committed = new AtomicBoolean();
         SimulationMetadata metadata = createTestMetadata("sim-456");
@@ -427,7 +437,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "MetadataPersistenceService stopped with ERROR")
     void aDeadLetterQueueThatFailsToTakeTheMetadataEndsTheServiceWithoutCommitting() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config noRetry = ConfigFactory.parseMap(Map.of("maxRetries", 0, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
+        Config noRetry = ConfigFactory.parseMap(Map.of("max-retries", 0, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", noRetry, resources);
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -453,7 +463,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "Metadata without a simulation run ID handed to the dead letter queue")
     void withADeadLetterQueueMetadataWithoutARunIdIsHandedToIt() throws Exception {
         resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config twoRetries = ConfigFactory.parseMap(Map.of("maxRetries", 2, "retryBackoffMs", 1, "maxRetryBackoffMs", 1));
+        Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, resources);
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))

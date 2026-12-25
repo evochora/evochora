@@ -147,7 +147,7 @@ class ConfigLoaderTest {
         assertEquals(profileSamplingInterval, config.getInt("pipeline.services.simulation-engine.settings.samplingInterval"));
 
         // Downstream: indexer picks up the insert batch size the profile names
-        assertEquals(profileInsertBatchSize, config.getInt("pipeline.services.environment-indexer-1.settings.insertBatchSize"));
+        assertEquals(profileInsertBatchSize, config.getInt("pipeline.services.environment-indexer-1.settings.insert-batch-size"));
 
         // Downstream: the analytics plugins pick up the analysis interval through shared.analytics
         assertEquals(profileAnalysisInterval, config.getInt("shared.analytics.analysis-interval"));

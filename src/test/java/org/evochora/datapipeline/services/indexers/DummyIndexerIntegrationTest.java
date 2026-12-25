@@ -146,11 +146,15 @@ class DummyIndexerIntegrationTest {
         
         // Configure DummyIndexer in post-mortem mode
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 5
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 5
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createDummyIndexer("test-indexer", config);
@@ -185,11 +189,15 @@ class DummyIndexerIntegrationTest {
         testStorage.writeMetadata(metadata);
 
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 5
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 5
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
 
         indexer = createDummyIndexer("test-indexer", config);
@@ -223,11 +231,15 @@ class DummyIndexerIntegrationTest {
         String runId = "test-run-" + UUID.randomUUID();
 
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 300
-            insertBatchSize = 5
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 300
+            insert-batch-size = 5
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
 
         indexer = createDummyIndexer("test-indexer", config);
@@ -250,10 +262,14 @@ class DummyIndexerIntegrationTest {
     void testMetadataReading_ParallelMode() throws Exception {
         // Given: Setup DummyIndexer in parallel mode (no runId specified)
         Config config = ConfigFactory.parseString("""
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 5
-            flushTimeoutMs = 5000
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 5
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """);
         
         indexer = createDummyIndexer("test-indexer", config);
@@ -307,11 +323,15 @@ class DummyIndexerIntegrationTest {
         
         // Create indexer with real topic (not mock!)
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 3
-            flushTimeoutMs = 5000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 3
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createDummyIndexerWithRealTopic("test-indexer", config);
@@ -350,7 +370,7 @@ class DummyIndexerIntegrationTest {
         SimulationMetadata metadata = createTestMetadata(runId, 10);
         indexMetadata(runId, metadata);
         
-        // Write 3 chunks to storage (100 ticks each), insertBatchSize=3 (chunks)
+        // Write 3 chunks to storage (100 ticks each), insert-batch-size=3 (chunks)
         List<TickDataChunk> chunks1 = createTestChunks(runId, 0, 100);
         List<TickDataChunk> chunks2 = createTestChunks(runId, 100, 100);
         List<TickDataChunk> chunks3 = createTestChunks(runId, 200, 100);
@@ -359,13 +379,17 @@ class DummyIndexerIntegrationTest {
         StoragePath key2 = testStorage.writeChunkBatchStreaming(chunks2.iterator()).path();
         StoragePath key3 = testStorage.writeChunkBatchStreaming(chunks3.iterator()).path();
         
-        // Create indexer WITH buffering (insertBatchSize=3 chunks)
+        // Create indexer WITH buffering (insert-batch-size=3 chunks)
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 3
-            flushTimeoutMs = 10000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 3
+            flush-timeout-ms = 10000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);
@@ -379,7 +403,7 @@ class DummyIndexerIntegrationTest {
         sendBatchInfoToTopic(runId, key2.asString(), 100, 199);
         sendBatchInfoToTopic(runId, key3.asString(), 200, 299);
         
-        // Then: Verify flush triggered by size (buffer: 3 chunks >= insertBatchSize: 3)
+        // Then: Verify flush triggered by size (buffer: 3 chunks >= insert-batch-size: 3)
         await().atMost(10, TimeUnit.SECONDS)
             .until(() -> indexer.getMetrics().get("ticks_processed").longValue() >= 300);
         
@@ -396,17 +420,21 @@ class DummyIndexerIntegrationTest {
         SimulationMetadata metadata = createTestMetadata(runId, 10);
         indexMetadata(runId, metadata);
         
-        // Write one chunk (< insertBatchSize of 10 chunks)
+        // Write one chunk (< insert-batch-size of 10 chunks)
         List<TickDataChunk> chunks1 = createTestChunks(runId, 0, 50);
         StoragePath key1 = testStorage.writeChunkBatchStreaming(chunks1.iterator()).path();
         
-        // Create indexer with short flush timeout (insertBatchSize=10 chunks, but only 1 chunk sent)
+        // Create indexer with short flush timeout (insert-batch-size=10 chunks, but only 1 chunk sent)
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 10
-            flushTimeoutMs = 300
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 10
+            flush-timeout-ms = 300
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);
@@ -428,7 +456,7 @@ class DummyIndexerIntegrationTest {
     
     @Test
     void testBuffering_CrossBatchAck() throws Exception {
-        // Given: insertBatchSize=3 chunks, each batch message contains 1 chunk with 100 ticks
+        // Given: insert-batch-size=3 chunks, each batch message contains 1 chunk with 100 ticks
         String runId = "20251018-142000-" + UUID.randomUUID();
         SimulationMetadata metadata = createTestMetadata(runId, 10);
         indexMetadata(runId, metadata);
@@ -447,11 +475,15 @@ class DummyIndexerIntegrationTest {
         StoragePath key5 = testStorage.writeChunkBatchStreaming(chunks5.iterator()).path();
         
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 3
-            flushTimeoutMs = 500
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 3
+            flush-timeout-ms = 500
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);
@@ -491,7 +523,7 @@ class DummyIndexerIntegrationTest {
         SimulationMetadata metadata = createTestMetadata(runId, 10);
         indexMetadata(runId, metadata);
         
-        // Write 3 chunks: first 2 will trigger flush (insertBatchSize=2), 3rd will remain in buffer
+        // Write 3 chunks: first 2 will trigger flush (insert-batch-size=2), 3rd will remain in buffer
         List<TickDataChunk> chunks1 = createTestChunks(runId, 0, 100);
         List<TickDataChunk> chunks2 = createTestChunks(runId, 100, 100);
         List<TickDataChunk> chunks3 = createTestChunks(runId, 200, 100);
@@ -501,11 +533,15 @@ class DummyIndexerIntegrationTest {
         StoragePath key3 = testStorage.writeChunkBatchStreaming(chunks3.iterator()).path();
         
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 2
-            flushTimeoutMs = 60000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 2
+            flush-timeout-ms = 60000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);
@@ -567,7 +603,7 @@ class DummyIndexerIntegrationTest {
             "topic", List.of(wrappedTopic)
         );
         
-        // DummyIndexer uses streaming with insertBatchSize-based commits
+        // DummyIndexer uses streaming with commits by insert-batch-size
         return new DummyIndexer<>(name, config, resources);
     }
     

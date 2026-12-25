@@ -50,6 +50,14 @@ import com.typesafe.config.ConfigFactory;
 @AllowLog(level = LogLevel.WARN, loggerPattern = ".*MetadataIndexer.*", messagePattern = "Run .* was written by .* and is read by .*")
 class MetadataIndexerIntegrationTest {
 
+    /** The settings the indexer requires. */
+    private static final Config SETTINGS = ConfigFactory.parseString("""
+        topic-poll-timeout-ms = 30000
+        poll-interval-ms = 1000
+        max-poll-duration-ms = 300000
+        shutdown-timeout = 5
+        """);
+
     private H2Database testDatabase;
     private FileSystemStorageResource testStorage;
     private H2TopicResource<MetadataInfo> testTopic;
@@ -131,7 +139,7 @@ class MetadataIndexerIntegrationTest {
         ResourceContext topicReaderContext = new ResourceContext("test-indexer", "topic", "topic-read", "metadata-topic", Map.of("consumerGroup", "metadata"));
         IResource wrappedTopic = testTopic.getWrappedResource(topicReaderContext);
 
-        Config indexerConfig = ConfigFactory.parseString("runId = \"" + runId + "\"");
+        Config indexerConfig = ConfigFactory.parseString("run-id = \"" + runId + "\"").withFallback(SETTINGS);
         Map<String, List<IResource>> resources = Map.of(
             "storage", List.of(testStorage), 
             "database", List.of(wrappedDatabase),
@@ -157,7 +165,7 @@ class MetadataIndexerIntegrationTest {
         ResourceContext topicReaderContext = new ResourceContext("test-indexer", "topic", "topic-read", "metadata-topic", Map.of("consumerGroup", "metadata"));
         IResource wrappedTopic = testTopic.getWrappedResource(topicReaderContext);
 
-        Config indexerConfig = ConfigFactory.parseString("pollIntervalMs = 50");
+        Config indexerConfig = ConfigFactory.parseString("poll-interval-ms = 50").withFallback(SETTINGS);
         Map<String, List<IResource>> resources = Map.of(
             "storage", List.of(testStorage), 
             "database", List.of(wrappedDatabase),

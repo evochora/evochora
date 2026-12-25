@@ -7,6 +7,8 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -26,6 +28,36 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
 
+    /**
+     * The settings of a {@link MetadataIndexer}, read from its {@code settings} block. Every setting is
+     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractIndexer.Settings.KEYS);
+        private static final String TOPIC_POLL_TIMEOUT_MS = KEYS.add("topic-poll-timeout-ms");
+
+        /** The milliseconds the indexer waits for the metadata notification before it fails. */
+        final int topicPollTimeoutMs;
+
+        /** The settings every indexer has. */
+        final AbstractIndexer.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            topicPollTimeoutMs = reader.requiredInt(TOPIC_POLL_TIMEOUT_MS);
+            base = new AbstractIndexer.Settings(reader);
+        }
+    }
+
     private final IResourceSchemaAwareMetadataWriter database;
     private final int topicPollTimeoutMs;
     
@@ -34,23 +66,24 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
     private final AtomicLong metadataFailed = new AtomicLong(0);
 
     /**
-     * Constructs the metadata indexer, resolves the database resource and reads the timeout
-     * that bounds the wait for the metadata notification.
+     * Constructs the metadata indexer from its settings and resolves the database resource.
      *
      * @param name      The name of the service instance.
-     * @param settings  The configuration for this indexer; {@code topicPollTimeoutMs} bounds the
-     *                  wait for the metadata notification and defaults to 30000.
+     * @param settings  The settings of the indexer, as {@link Settings} reads them.
      * @param resources A map of resource ports to lists of resources; the {@code database} port
      *                  is required in addition to the ports required by the base class.
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type
      * @throws IllegalStateException if the {@code database} port is missing, carries more than
      *                               one resource, or carries a resource of the wrong type.
      */
     public MetadataIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private MetadataIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
         this.database = getRequiredResource("database", IResourceSchemaAwareMetadataWriter.class);
-        this.topicPollTimeoutMs = settings.hasPath("topicPollTimeoutMs") 
-            ? settings.getInt("topicPollTimeoutMs") 
-            : 30000;  // Default: 30 seconds
+        this.topicPollTimeoutMs = settings.topicPollTimeoutMs;
     }
 
     @Override

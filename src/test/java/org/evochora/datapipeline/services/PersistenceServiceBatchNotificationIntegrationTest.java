@@ -226,8 +226,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               simulation-engine {
                 class-name = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {
-                  tickData = "queue-out:raw-tick-data"
-                  metadataOutput = "queue-out:context-data"
+                  tick-data = "queue-out:raw-tick-data"
+                  metadata-output = "queue-out:context-data"
                 }
                 settings {
                   runtime {
@@ -249,6 +249,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   }
                   samplingInterval = 10
                   seed = 42
+                  shutdown-timeout = 5
                   memory-estimate {
                       organism-density-factor = 0.0001
                       cell-occupancy = 0.5
@@ -285,10 +286,11 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   topic = "topic-write:batch-topic"
                 }
                 settings {
-                  maxBatchSize = 100
-                  batchTimeoutSeconds = 2
-                  retryBackoffMs = 100
-                  maxRetryBackoffMs = 1000
+                  max-batch-size = 100
+                  batch-timeout-seconds = 2
+                  retry-backoff-ms = 100
+                  max-retry-backoff-ms = 1000
+                  shutdown-timeout = 5
                 }
               }
             }
@@ -314,10 +316,11 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                     "topic", "topic-write:batch-topic"
                 ),
                 "settings", Map.of(
-                    "maxBatchSize", 50,
-                    "batchTimeoutSeconds", 2,
-                    "retryBackoffMs", 100,
-                    "maxRetryBackoffMs", 1000
+                    "max-batch-size", 50,
+                    "batch-timeout-seconds", 2,
+                    "retry-backoff-ms", 100,
+                    "max-retry-backoff-ms", 1000,
+                    "shutdown-timeout", 5
                 )
             )).root()
         ).withValue("startup.sequence",

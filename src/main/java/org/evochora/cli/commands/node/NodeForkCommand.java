@@ -163,7 +163,7 @@ public class NodeForkCommand extends AbstractSubcommand<NodeCommand, NodeCommand
     Config overrides(final String parentRunId, final String storage) {
         final StringBuilder document = new StringBuilder()
             .append("pipeline.startup.auto-start = true\n")
-            .append("pipeline.services.\"simulation-engine\".resources.resumeStorage = ")
+            .append("pipeline.services.\"simulation-engine\".resources.resume-storage = ")
             .append(ConfigUtil.quoteString("storage-read:" + storage)).append("\n")
             .append("pipeline.services.\"simulation-engine\".settings.resume {\n")
             .append("  enabled = true\n")

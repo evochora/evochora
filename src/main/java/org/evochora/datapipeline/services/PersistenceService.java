@@ -46,8 +46,8 @@ import com.typesafe.config.Config;
  * cannot be persisted stays in it, the queue fills, and the producer waits.
  * <p>
  * <strong>Pause after a failure:</strong> After a batch that could not be persisted the service
- * waits before it takes the next one, {@code retryBackoffMs} at first and twice as long after every
- * further failure, up to {@code maxRetryBackoffMs}. The first batch that is committed again ends
+ * waits before it takes the next one, {@code retry-backoff-ms} at first and twice as long after every
+ * further failure, up to {@code max-retry-backoff-ms}. The first batch that is committed again ends
  * that: the wait after a later failure starts over.
  * <p>
  * Multiple instances can run concurrently as competing consumers on the same queue.
@@ -56,6 +56,57 @@ import com.typesafe.config.Config;
  * needed between instances - queue handles distribution, idempotency tracker is thread-safe.
  */
 public class PersistenceService extends AbstractService implements IMemoryEstimatable {
+
+    /**
+     * The settings of a {@link PersistenceService}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String MAX_BATCH_SIZE = KEYS.add("max-batch-size");
+        private static final String BATCH_TIMEOUT_SECONDS = KEYS.add("batch-timeout-seconds");
+        private static final String RETRY_BACKOFF_MS = KEYS.add("retry-backoff-ms");
+        private static final String MAX_RETRY_BACKOFF_MS = KEYS.add("max-retry-backoff-ms");
+
+        /** The chunks of a batch at most; at least 1. */
+        final int maxBatchSize;
+
+        /** The seconds the service waits for a batch to fill; at least 1. */
+        final int batchTimeoutSeconds;
+
+        /** The milliseconds the service waits after the first failed batch; at least 1. */
+        final int retryBackoffMs;
+
+        /** The milliseconds the wait grows to at most; not below {@code retryBackoffMs}. */
+        final int maxRetryBackoffMs;
+
+        /** The settings every service has. */
+        final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, or the longest wait after a failure is
+         *                                       smaller than the first; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            maxBatchSize = reader.requiredInt(MAX_BATCH_SIZE, 1);
+            batchTimeoutSeconds = reader.requiredInt(BATCH_TIMEOUT_SECONDS, 1);
+            retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 1);
+            maxRetryBackoffMs = reader.requiredInt(MAX_RETRY_BACKOFF_MS, 1);
+            base = new AbstractService.Settings(reader);
+
+            if (maxRetryBackoffMs < retryBackoffMs) {
+                throw reader.invalid(MAX_RETRY_BACKOFF_MS, "must not be smaller than '" + RETRY_BACKOFF_MS
+                    + "', but was " + maxRetryBackoffMs + " and " + retryBackoffMs);
+            }
+        }
+    }
 
     // Required resources
     private final IInputQueueResource<TickDataChunk> inputQueue;
@@ -96,23 +147,21 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * </ul>
      * <strong>Optional resources:</strong>
      * <ul>
-     *   <li>{@code idempotencyTracker}: {@link IIdempotencyTracker} for duplicate chunk detection</li>
+     *   <li>{@code idempotency-tracker}: {@link IIdempotencyTracker} for duplicate chunk detection</li>
      * </ul>
      *
      * @param name      the service name
-     * @param settings  HOCON config with {@code maxBatchSize}, {@code batchTimeoutSeconds},
-     *                  {@code retryBackoffMs} and {@code maxRetryBackoffMs}, all required
+     * @param settings  the service's settings, as {@link Settings} reads them
      * @param resources the resource map
-     * @throws InvalidConfigurationException if one of the four settings is missing or no integer, or
-     *                                       {@code retryBackoffMs} or {@code maxRetryBackoffMs} is
-     *                                       below 1
-     * @throws IllegalArgumentException if {@code maxBatchSize} or {@code batchTimeoutSeconds} is not
-     *                                  positive, or {@code maxRetryBackoffMs} is smaller than {@code
-     *                                  retryBackoffMs}
-     * @throws IllegalStateException    if required resources are missing
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws IllegalStateException         if required resources are missing
      */
     public PersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private PersistenceService(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
 
         // Required resources
         @SuppressWarnings("unchecked")
@@ -127,25 +176,13 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         this.batchTopic = writer;
 
         @SuppressWarnings("unchecked")
-        IIdempotencyTracker<Long> tracker = (IIdempotencyTracker<Long>) getOptionalResource("idempotencyTracker", IIdempotencyTracker.class).orElse(null);
+        IIdempotencyTracker<Long> tracker = (IIdempotencyTracker<Long>) getOptionalResource("idempotency-tracker", IIdempotencyTracker.class).orElse(null);
         this.idempotencyTracker = tracker;
 
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
-        this.maxBatchSize = reader.requiredInt("maxBatchSize");
-        this.batchTimeoutSeconds = reader.requiredInt("batchTimeoutSeconds");
-        this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);
-        this.maxRetryBackoffMs = reader.requiredInt("maxRetryBackoffMs", 1);
-
-        // Validation
-        if (maxBatchSize <= 0) {
-            throw new IllegalArgumentException("maxBatchSize must be positive");
-        }
-        if (batchTimeoutSeconds <= 0) {
-            throw new IllegalArgumentException("batchTimeoutSeconds must be positive");
-        }
-        if (maxRetryBackoffMs < retryBackoffMs) {
-            throw new IllegalArgumentException("maxRetryBackoffMs cannot be smaller than retryBackoffMs");
-        }
+        this.maxBatchSize = settings.maxBatchSize;
+        this.batchTimeoutSeconds = settings.batchTimeoutSeconds;
+        this.retryBackoffMs = settings.retryBackoffMs;
+        this.maxRetryBackoffMs = settings.maxRetryBackoffMs;
 
         log.debug("PersistenceService initialized: maxBatchSize={}, batchTimeout={}s, idempotency={}",
             maxBatchSize, batchTimeoutSeconds, idempotencyTracker != null ? "enabled" : "disabled");

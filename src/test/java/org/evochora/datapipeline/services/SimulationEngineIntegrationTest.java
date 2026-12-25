@@ -69,8 +69,8 @@ class SimulationEngineIntegrationTest {
                 ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
 
         resources = new HashMap<>();
-        resources.put("tickData", Collections.singletonList(tickDataQueue));
-        resources.put("metadataOutput", Collections.singletonList(metadataQueue));
+        resources.put("tick-data", Collections.singletonList(tickDataQueue));
+        resources.put("metadata-output", Collections.singletonList(metadataQueue));
 
         Path sourceProgram = Path.of("src/test/resources/org/evochora/datapipeline/services/simple.evo");
         programFile = tempDir.resolve("simple.evo");
@@ -123,6 +123,7 @@ class SimulationEngineIntegrationTest {
                 "seed", 12345L,
                 "runtime", runtimeConfig
         )).withFallback(ConfigFactory.parseString("""
+                shutdown-timeout = 5
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5

@@ -16,6 +16,7 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.datapipeline.services.AbstractService;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -53,7 +54,7 @@ public final class TickHashConsumer extends AbstractService {
 
     @SuppressWarnings("unchecked")
     public TickHashConsumer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
         this.input = (IInputQueueResource<TickDataChunk>) getRequiredResource("input", IInputQueueResource.class);
         if (settings.hasPath("dumpDir")) {
             this.dumpDir = Path.of(settings.getString("dumpDir"));

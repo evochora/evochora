@@ -118,11 +118,15 @@ class EnvironmentIndexerIntegrationTest {
         
         // Configure EnvironmentIndexer
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         // When: Create indexer
@@ -146,11 +150,15 @@ class EnvironmentIndexerIntegrationTest {
         indexMetadata(runId, metadata);
         
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createEnvironmentIndexer("test-indexer-1d", config);
@@ -169,11 +177,15 @@ class EnvironmentIndexerIntegrationTest {
         indexMetadata(runId, metadata);
         
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createEnvironmentIndexer("test-indexer-3d", config);
@@ -217,11 +229,15 @@ class EnvironmentIndexerIntegrationTest {
         
         // When: Start indexer (real code path!)
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createEnvironmentIndexer("test-indexer-e2e", config);
@@ -279,11 +295,15 @@ class EnvironmentIndexerIntegrationTest {
         
         // When: Start indexer (real code path!)
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         indexer = createEnvironmentIndexer("test-indexer-idempotency", config);
@@ -324,11 +344,15 @@ class EnvironmentIndexerIntegrationTest {
         
         // When: Start TWO indexers with SAME consumer group (competing consumers)
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
         
         // Use SAME consumer group for both indexers

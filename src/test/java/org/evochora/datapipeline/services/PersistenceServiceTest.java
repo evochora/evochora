@@ -95,10 +95,11 @@ class PersistenceServiceTest {
         // topic is optional - add it per test as needed
 
         config = ConfigFactory.parseMap(Map.of(
-            "maxBatchSize", 100,
-            "batchTimeoutSeconds", 2,
-            "retryBackoffMs", 1,
-            "maxRetryBackoffMs", 1
+            "max-batch-size", 100,
+            "batch-timeout-seconds", 2,
+            "retry-backoff-ms", 1,
+            "max-retry-backoff-ms", 1,
+            "shutdown-timeout", 5
         ));
     }
 
@@ -125,7 +126,7 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithOptionalResources() {
-        resources.put("idempotencyTracker", Collections.singletonList(mockIdempotencyTracker));
+        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
 
         service = new PersistenceService("test-persistence", config, resources);
 
@@ -135,49 +136,49 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithInvalidMaxBatchSize() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("maxBatchSize", 0)).withFallback(config);
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("max-batch-size", 0)).withFallback(config);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
             new PersistenceService("test-persistence", invalidConfig, resources);
         });
 
-        assertTrue(exception.getMessage().contains("maxBatchSize must be positive"));
+        assertEquals("setting 'max-batch-size' must be at least 1, but was 0", exception.getMessage());
     }
 
     @Test
     void testConstructorWithInvalidBatchTimeout() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("batchTimeoutSeconds", -1)).withFallback(config);
+        Config invalidConfig = ConfigFactory.parseMap(Map.of("batch-timeout-seconds", -1)).withFallback(config);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
             new PersistenceService("test-persistence", invalidConfig, resources);
         });
 
-        assertTrue(exception.getMessage().contains("batchTimeoutSeconds must be positive"));
+        assertEquals("setting 'batch-timeout-seconds' must be at least 1, but was -1", exception.getMessage());
     }
 
     @Test
     void testConstructorWithoutMaxBatchSize() {
-        Config incomplete = config.withoutPath("maxBatchSize");
+        Config incomplete = config.withoutPath("max-batch-size");
 
         InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
 
-        assertEquals("setting 'maxBatchSize' is missing", exception.getMessage());
+        assertEquals("setting 'max-batch-size' is missing", exception.getMessage());
     }
 
     @Test
     void testConstructorWithoutBatchTimeout() {
-        Config incomplete = config.withoutPath("batchTimeoutSeconds");
+        Config incomplete = config.withoutPath("batch-timeout-seconds");
 
         InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
             () -> new PersistenceService("test-persistence", incomplete, resources));
 
-        assertEquals("setting 'batchTimeoutSeconds' is missing",
+        assertEquals("setting 'batch-timeout-seconds' is missing",
             exception.getMessage());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"retryBackoffMs", "maxRetryBackoffMs"})
+    @ValueSource(strings = {"retry-backoff-ms", "max-retry-backoff-ms"})
     void testConstructorNeedsBothSettingsOfTheWaitAndRejectsAValueBelowOne(String setting) {
         assertThatThrownBy(() -> new PersistenceService("test-persistence", config.withoutPath(setting), resources))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -189,11 +190,11 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorRejectsALongestWaitBelowTheFirst() {
-        Config invalid = ConfigFactory.parseMap(Map.of("retryBackoffMs", 100, "maxRetryBackoffMs", 99)).withFallback(config);
+        Config invalid = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 99)).withFallback(config);
 
         assertThatThrownBy(() -> new PersistenceService("test-persistence", invalid, resources))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("maxRetryBackoffMs cannot be smaller than retryBackoffMs");
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100");
     }
 
     @Test
@@ -397,7 +398,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = "Duplicate chunk detected: .*", occurrences = -1)
     void testDuplicateChunkFiltering() throws Exception {
-        resources.put("idempotencyTracker", Collections.singletonList(mockIdempotencyTracker));
+        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
         service = new PersistenceService("test-persistence", config, resources);
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -445,7 +446,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = "Duplicate chunk detected: .*", occurrences = -1)
     void testAllDuplicatesSkipped() throws Exception {
-        resources.put("idempotencyTracker", Collections.singletonList(mockIdempotencyTracker));
+        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
         service = new PersistenceService("test-persistence", config, resources);
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -641,8 +642,8 @@ class PersistenceServiceTest {
     }
 
     private Config waiting(int retryBackoffMs, int maxRetryBackoffMs) {
-        return waiting("retryBackoffMs", retryBackoffMs)
-            .withValue("maxRetryBackoffMs", ConfigValueFactory.fromAnyRef(maxRetryBackoffMs));
+        return waiting("retry-backoff-ms", retryBackoffMs)
+            .withValue("max-retry-backoff-ms", ConfigValueFactory.fromAnyRef(maxRetryBackoffMs));
     }
 
     /**
@@ -744,7 +745,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
                messagePattern = "Duplicate chunk detected: firstTick=1000000")
     void aBatchOfDuplicatesThatIsCommittedLetsTheWaitStartOver() throws Exception {
-        resources.put("idempotencyTracker", Collections.singletonList(mockIdempotencyTracker));
+        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
         when(mockIdempotencyTracker.isProcessed(any())).thenAnswer(call -> call.getArgument(0).equals(DUPLICATE_TICK));
         service = new PersistenceService("test-persistence", waiting(1, Integer.MAX_VALUE), resources);
 

@@ -404,6 +404,14 @@ class ConfigReaderTest {
     }
 
     @Test
+    void anOptionalStringIsReturnedWhenPresentAndEmptyWhenMissingOrNull() {
+        assertThat(reader.optionalString("name")).hasValue("queue");
+        assertThat(reader.optionalString("absent")).isEmpty();
+        assertThat(reader.optionalString("unset")).isEmpty();
+        assertFault(() -> reader.optionalString("block"), "Broker 'queue': setting 'block' must be a string, but was a block");
+    }
+
+    @Test
     void anOptionalListOfStringsIsReturnedWhenPresentAndEmptyWhenMissing() {
         ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Card", ConfigFactory.parseString("ids = [\"a\", \"b\"], none = []"));
 

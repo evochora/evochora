@@ -15,6 +15,7 @@ import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -80,11 +81,11 @@ class ServiceManagerMemoryEstimateTest {
          * Creates the service as the service manager does.
          *
          * @param name      The name of the service
-         * @param settings  Not read
+         * @param settings  The settings every service has
          * @param resources Not used
          */
         public SimulationSource(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -131,11 +132,11 @@ class ServiceManagerMemoryEstimateTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:test-queue" }
-                settings { intervalMs = 60000, maxMessages = -1 }
+                settings { interval-ms = 60000, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
               simulation {
                 class-name = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
-                settings {}
+                settings { shutdown-timeout = 5 }
                 resources {}
               }
               "simulation-engine" {
@@ -143,6 +144,7 @@ class ServiceManagerMemoryEstimateTest {
                 resources {}
                 settings {
                   environment { shape = [32, 32] }
+                  shutdown-timeout = 5
                   memory-estimate {
                       organism-density-factor = 0.0001
                       cell-occupancy = 0.5

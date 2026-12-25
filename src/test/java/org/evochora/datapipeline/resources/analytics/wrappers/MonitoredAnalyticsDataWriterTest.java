@@ -78,7 +78,7 @@ class MonitoredAnalyticsDataWriterTest {
     }
 
     private static ResourceContext binding(Map<String, String> parameters) {
-        return new ResourceContext("indexer", "analyticsOutput", "analytics-write", "analytics-store", parameters);
+        return new ResourceContext("indexer", "analytics-output", "analytics-write", "analytics-store", parameters);
     }
 
     private static TableDescription table() {

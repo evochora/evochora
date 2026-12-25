@@ -27,8 +27,10 @@ public class EndToEndServiceTest {
 
     @Test
     void testProducerToConsumerFlow() {
-        Config producerConfig = ConfigFactory.parseString("maxMessages=20, intervalMs=10, messagePrefix=\"E2E\"");
-        Config consumerConfig = ConfigFactory.parseString("maxMessages=20, processingDelayMs=5");
+        Config producerConfig = ConfigFactory.parseString("max-messages=20, interval-ms=10, message-prefix=\"E2E\", "
+            + "metrics-window-seconds=30, shutdown-timeout=5");
+        Config consumerConfig = ConfigFactory.parseString("max-messages=20, processing-delay-ms=5, "
+            + "log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
 
         InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("e2e-queue", ConfigFactory.parseString("capacity=10, metrics-window-seconds=30, coalescing-delay-ms=0, disable-timestamps=false, estimated-bytes-per-item=0"));
         IDeadLetterQueueResource<DummyMessage> dlq = new NullDeadLetterQueue<>("e2e-dlq", ConfigFactory.empty());
@@ -42,7 +44,7 @@ public class EndToEndServiceTest {
         Map<String, List<IResource>> consumerResources = new HashMap<>();
         consumerResources.put("input", Collections.singletonList(queue));
         consumerResources.put("dlq", Collections.singletonList(dlq));
-        consumerResources.put("idempotencyTracker", Collections.singletonList(idempotencyTracker));
+        consumerResources.put("idempotency-tracker", Collections.singletonList(idempotencyTracker));
         DummyConsumerService<DummyMessage> consumer = new DummyConsumerService<>("test-consumer", consumerConfig, consumerResources);
 
         consumer.start();
@@ -64,8 +66,10 @@ public class EndToEndServiceTest {
 
     @Test
     void testPauseAndResume() {
-        Config producerConfig = ConfigFactory.parseString("intervalMs=10, messagePrefix=\"PauseTest\"");
-        Config consumerConfig = ConfigFactory.empty();
+        Config producerConfig = ConfigFactory.parseString("interval-ms=10, message-prefix=\"PauseTest\", "
+            + "max-messages=-1, metrics-window-seconds=30, shutdown-timeout=5");
+        Config consumerConfig = ConfigFactory.parseString("max-messages=-1, processing-delay-ms=0, "
+            + "log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
 
         InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("pause-queue", ConfigFactory.parseString("capacity=100, metrics-window-seconds=30, coalescing-delay-ms=0, disable-timestamps=false, estimated-bytes-per-item=0"));
         IDeadLetterQueueResource<DummyMessage> dlq = new NullDeadLetterQueue<>("pause-dlq", ConfigFactory.empty());
@@ -79,7 +83,7 @@ public class EndToEndServiceTest {
         Map<String, List<IResource>> consumerResources = new HashMap<>();
         consumerResources.put("input", Collections.singletonList(queue));
         consumerResources.put("dlq", Collections.singletonList(dlq));
-        consumerResources.put("idempotencyTracker", Collections.singletonList(idempotencyTracker));
+        consumerResources.put("idempotency-tracker", Collections.singletonList(idempotencyTracker));
         DummyConsumerService<DummyMessage> consumer = new DummyConsumerService<>("test-consumer", consumerConfig, consumerResources);
 
         consumer.start();

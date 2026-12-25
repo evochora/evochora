@@ -23,6 +23,8 @@ import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.runtime.model.EnvironmentProperties;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +44,7 @@ import com.typesafe.config.Config;
  * Each parsed chunk is GC-eligible immediately after {@code processChunk} returns.
  * Peak heap is dominated by the JDBC batch buffers, not by buffered parsed chunks: they hold the
  * compressed BLOBs of every organism of every tick written since the last commit, which comes
- * only after {@code insertBatchSize} chunks.
+ * only after {@code insert-batch-size} chunks.
  * <p>
  * <strong>Wire-level filtering:</strong> {@link ChunkFieldFilter#SKIP_CELLS} avoids
  * parsing ~550 MB of environment cell data per snapshot at the protobuf wire level.
@@ -51,9 +53,36 @@ import com.typesafe.config.Config;
  */
 public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements IMemoryEstimatable {
 
+    /**
+     * The settings of an {@link OrganismIndexer}, read from its {@code settings} block. Every setting is
+     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractBatchIndexer.Settings.KEYS);
+
+        /** The settings every batch indexer has. */
+        final AbstractBatchIndexer.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractBatchIndexer.Settings(reader);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(OrganismIndexer.class);
 
     private final IResourceSchemaAwareOrganismDataWriter database;
+    private final int metadataPollIntervalMs;
+    private final int metadataMaxPollDurationMs;
 
     /**
      * The world the run took place in, needed to turn the flat index of a mutated cell into a
@@ -65,11 +94,18 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      * Creates a new OrganismIndexer.
      *
      * @param name      Service name
-     * @param settings  Indexer configuration
+     * @param settings  The settings of the indexer, as {@link Settings} reads them
      * @param resources Bound resources (storage, topic, metadata, database, etc.)
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
     public OrganismIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private OrganismIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
+        this.metadataPollIntervalMs = settings.base.metadataPollIntervalMs;
+        this.metadataMaxPollDurationMs = settings.base.metadataMaxPollDurationMs;
         this.database = getRequiredResource("database", IResourceSchemaAwareOrganismDataWriter.class);
     }
 
@@ -245,8 +281,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
     @Override
     protected void logStarted() {
         log.debug("OrganismIndexer started: metadata=[pollInterval={}ms, maxPollDuration={}ms]",
-                settings.hasPath("metadataPollIntervalMs") ? settings.getInt("metadataPollIntervalMs") : "default",
-                settings.hasPath("metadataMaxPollDurationMs") ? settings.getInt("metadataMaxPollDurationMs") : "default");
+                metadataPollIntervalMs, metadataMaxPollDurationMs);
     }
 
     // ==================== IMemoryEstimatable ====================
@@ -260,8 +295,8 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      * <ul>
      *   <li>JDBC batch buffers: every recorded tick is handed to the database, whose storage
      *       strategy serializes the organisms of the tick into compressed BLOBs and adds them to
-     *       the JDBC batch; the batch is executed at the commit, after {@code insertBatchSize}
-     *       chunks. Counted as {@code insertBatchSize × samplesPerChunk × maxOrganisms ×
+     *       the JDBC batch; the batch is executed at the commit, after {@code insert-batch-size}
+     *       chunks. Counted as {@code insert-batch-size × samplesPerChunk × maxOrganisms ×
      *       serializedOrganismBytes}: worst-case assumes compression achieves no reduction, so a
      *       BLOB is as large as the organisms it holds.</li>
      *   <li>One parsed chunk transient: organisms-only (SKIP_CELLS) per tick</li>
@@ -276,7 +311,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
             Math.multiplyExact((long) params.maxOrganisms(), params.serializedOrganismBytes()));
 
         String batchExplanation = String.format(
-            "%d insertBatchSize x %d samples/chunk x %d organisms x %s/organism serialized, "
+            "%d insert-batch-size x %d samples/chunk x %d organisms x %s/organism serialized, "
                 + "no compression (JDBC batch buffers)",
             batchSize,
             params.samplesPerChunk(),

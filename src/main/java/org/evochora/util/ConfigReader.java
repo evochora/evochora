@@ -372,6 +372,17 @@ public final class ConfigReader {
     }
 
     /**
+     * Reads an optional string setting, for a setting whose absence has a meaning of its own.
+     *
+     * @param key the key of the setting
+     * @return the value of the setting, or an empty value if the setting is missing
+     * @throws InvalidConfigurationException if the value is no string; the message names the setting
+     */
+    public Optional<String> optionalString(String key) {
+        return config.hasPath(key) ? Optional.of(requiredString(key)) : Optional.empty();
+    }
+
+    /**
      * Reads an optional list of strings, for a setting whose absence has a meaning of its own. An
      * empty list is a value like any other.
      *

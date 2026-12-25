@@ -30,6 +30,7 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +43,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Architecture:</strong> Plugins define their tables and extract rows from a recorded tick;
  * the indexer feeds them the ticks of every chunk and hands their rows to the store bound as
- * {@code analyticsOutput}, an {@link IAnalyticsDataWriter}. How the store keeps the rows is its
+ * {@code analytics-output}, an {@link IAnalyticsDataWriter}. How the store keeps the rows is its
  * own business.
  * <p>
  * <strong>Lifecycle:</strong>
@@ -53,7 +54,7 @@ import com.typesafe.config.Config;
  *       samples are handed to it, and its rows are held per table in memory together with the
  *       tick range of the chunk: from its first tick to the tick before the next chunk
  *       begins.</li>
- *   <li><strong>Commit</strong> ({@link #commitProcessedChunks}): after {@code insertBatchSize}
+ *   <li><strong>Commit</strong> ({@link #commitProcessedChunks}): after {@code insert-batch-size}
  *       chunks, on timeout or at shutdown, every table gets one
  *       {@link IAnalyticsDataWriter#replaceRows} with the tick ranges of all chunks collected
  *       since the last commit, also a table that got no row in them, so that a chunk delivered
@@ -127,16 +128,17 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      *
      * @param name Service name
      * @param settings Configuration settings
-     * @param resources Resource map (must contain "analyticsOutput", an {@link IAnalyticsDataWriter})
-     * @throws InvalidConfigurationException if an entry of {@code plugins} lacks a key it requires,
+     * @param resources Resource map (must contain "analytics-output", an {@link IAnalyticsDataWriter})
+     * @throws InvalidConfigurationException if a setting every batch indexer has is missing or out of
+     *                                       its range, or if an entry of {@code plugins} lacks a key it requires,
      *                                       holds one it does not know or repeats the metric id of an
      *                                       earlier entry, as {@link AnalyticsPluginEntry#readAll}
      *                                       reads the list
      * @throws RuntimeException if a plugin cannot be built or refuses its settings
      */
     public AnalyticsIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
-        this.analyticsOutput = getRequiredResource("analyticsOutput", IAnalyticsDataWriter.class);
+        super(name, new AbstractBatchIndexer.Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
+        this.analyticsOutput = getRequiredResource("analytics-output", IAnalyticsDataWriter.class);
         loadPlugins(settings);
     }
 
@@ -554,8 +556,8 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     /**
      * {@inheritDoc}
      * <p>
-     * The rows of every table are held until a commit, which covers {@code insertBatchSize}
-     * chunks and so {@code insertBatchSize} times the simulation ticks of a chunk. Each plugin
+     * The rows of every table are held until a commit, which covers {@code insert-batch-size}
+     * chunks and so {@code insert-batch-size} times the simulation ticks of a chunk. Each plugin
      * states the most rows it returns for that span ({@link IAnalyticsPlugin#maxRowsIn}); the
      * estimate adds up those bounds, each row at the heap its schema's columns take.
      */
@@ -573,7 +575,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
             MemoryEstimate.Category.SERVICE_BATCH
         ));
 
-        // 2. The rows of every table held until a commit, over insertBatchSize chunks
+        // 2. The rows of every table held until a commit, over insert-batch-size chunks
         int insertBatchSize = getInsertBatchSize();
         long commitTicks = (long) insertBatchSize * params.simulationTicksPerChunk();
         long heldRowBytes = 0;

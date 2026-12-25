@@ -202,10 +202,10 @@ class ResumeRecordingNeutralityTest {
                                                    CapturingQueue<SimulationMetadata> metadata,
                                                    boolean resume) {
         Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tickData", List.of(tickData));
-        resources.put("metadataOutput", List.of(metadata));
+        resources.put("tick-data", List.of(tickData));
+        resources.put("metadata-output", List.of(metadata));
         if (resume) {
-            resources.put("resumeStorage", List.of(storage));
+            resources.put("resume-storage", List.of(storage));
         }
         return resources;
     }

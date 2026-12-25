@@ -35,7 +35,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testMessageSending() throws InterruptedException {
-        Config config = ConfigFactory.parseString("intervalMs=10, maxMessages=3, messagePrefix=\"Test\"");
+        Config config = ConfigFactory.parseString("interval-ms=10, max-messages=3, message-prefix=\"Test\", "
+            + "metrics-window-seconds=30, shutdown-timeout=5");
         DummyProducerService service = new DummyProducerService("test-producer", config, resources);
 
         service.start();
@@ -55,7 +56,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testLifecycle() throws InterruptedException {
-        Config config = ConfigFactory.empty();
+        Config config = ConfigFactory.parseString("interval-ms=1000, max-messages=-1, "
+            + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
         DummyProducerService service = new DummyProducerService("test-producer", config, resources);
 
         assertEquals(IService.State.STOPPED, service.getCurrentState());
@@ -72,7 +74,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testMetrics() throws InterruptedException {
-        Config config = ConfigFactory.parseString("maxMessages=5, intervalMs=10");
+        Config config = ConfigFactory.parseString("max-messages=5, interval-ms=10, "
+            + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
         DummyProducerService service = new DummyProducerService("test-producer", config, resources);
 
         service.start();
@@ -87,7 +90,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testMaxMessages() throws InterruptedException {
-        Config config = ConfigFactory.parseString("maxMessages=2, intervalMs=1");
+        Config config = ConfigFactory.parseString("max-messages=2, interval-ms=1, "
+            + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
         DummyProducerService service = new DummyProducerService("test-producer", config, resources);
         service.start();
         await().atMost(5, TimeUnit.SECONDS)

@@ -165,6 +165,7 @@ class SimulationToPersistenceIntegrationTest {
     private Config createIntegrationConfig() {
         return ConfigFactory.parseString("""
             services.simulation-engine.settings {
+                shutdown-timeout = 5
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -210,8 +211,8 @@ class SimulationToPersistenceIntegrationTest {
                     "simulation-engine", Map.of(
                         "class-name", "org.evochora.datapipeline.services.SimulationEngine",
                         "resources", Map.of(
-                            "tickData", "queue-out:raw-tick-data",
-                            "metadataOutput", "queue-out:metadata-queue"
+                            "tick-data", "queue-out:raw-tick-data",
+                            "metadata-output", "queue-out:metadata-queue"
                         ),
                         "settings", Map.of(
                             "runtime", Map.of(
@@ -257,14 +258,14 @@ class SimulationToPersistenceIntegrationTest {
                             "input", "queue-in:raw-tick-data",
                             "storage", "storage-write:storage-main",
                             "topic", "topic-write:batch-topic",
-                            "idempotencyTracker", "persistence-idempotency"
+                            "idempotency-tracker", "persistence-idempotency"
                         ),
                         "settings", Map.of(
-                            "maxBatchSize", 50,
-                            "batchTimeoutSeconds", 2,
-                            "maxRetries", 2,
-                            "retryBackoffMs", 100,
-                            "maxRetryBackoffMs", 1000
+                            "max-batch-size", 50,
+                            "batch-timeout-seconds", 2,
+                            "retry-backoff-ms", 100,
+                            "max-retry-backoff-ms", 1000,
+                            "shutdown-timeout", 5
                         )
                     )
                 )
@@ -290,14 +291,14 @@ class SimulationToPersistenceIntegrationTest {
                     "input", "queue-in:raw-tick-data",
                     "storage", "storage-write:storage-main",
                     "topic", "topic-write:batch-topic",
-                    "idempotencyTracker", "persistence-idempotency"
+                    "idempotency-tracker", "persistence-idempotency"
                 ),
                 "settings", Map.of(
-                    "maxBatchSize", 50,
-                    "batchTimeoutSeconds", 2,
-                    "maxRetries", 2,
-                    "retryBackoffMs", 100,
-                    "maxRetryBackoffMs", 1000
+                    "max-batch-size", 50,
+                    "batch-timeout-seconds", 2,
+                    "retry-backoff-ms", 100,
+                    "max-retry-backoff-ms", 1000,
+                    "shutdown-timeout", 5
                 )
             )).root()
         ).withValue("startup.sequence",

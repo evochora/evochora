@@ -39,14 +39,14 @@ import com.typesafe.config.Config;
  * <p>
  * Until the metadata is written, the run cannot be resumed or forked and is not indexed. A write
  * that fails is tried again after a wait that doubles with every attempt, up to
- * {@code maxRetryBackoffMs}. The first failure is logged as WARN and recorded, further ones at
+ * {@code max-retry-backoff-ms}. The first failure is logged as WARN and recorded, further ones at
  * DEBUG, and a write that succeeds after failures is logged at INFO.
  * <ul>
  *   <li><strong>Without a dead letter queue</strong> the metadata is never given up: it is tried
  *       until it is written. Metadata without a simulation run ID can never be written; the
  *       service ends in ERROR on it.</li>
  *   <li><strong>With a dead letter queue</strong> (resource {@code dlq}) the metadata is given up
- *       once it has failed more than {@code maxRetries} times, and so is metadata without a
+ *       once it has failed more than {@code max-retries} times, and so is metadata without a
  *       simulation run ID: it is handed to the dead letter queue, the input message is committed
  *       and the service ends. The giving up is a WARN with a recorded error.</li>
  * </ul>
@@ -72,13 +72,64 @@ import com.typesafe.config.Config;
  *     topic = "topic-write:metadata-topic"
  *   }
  *   settings {
- *     retryBackoffMs = 1000
- *     maxRetryBackoffMs = 60000
+ *     retry-backoff-ms = 1000
+ *     max-retry-backoff-ms = 60000
+ *     max-retries = 3
+ *     shutdown-timeout = 5
  *   }
  * }
  * </pre>
  */
 public class MetadataPersistenceService extends AbstractService {
+
+    /**
+     * The settings of a {@link MetadataPersistenceService}, read from its {@code settings} block.
+     * Every setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String RETRY_BACKOFF_MS = KEYS.add("retry-backoff-ms");
+        private static final String MAX_RETRY_BACKOFF_MS = KEYS.add("max-retry-backoff-ms");
+        private static final String MAX_RETRIES = KEYS.add("max-retries");
+
+        /** The milliseconds the service waits after the first failed attempt; at least 1. */
+        final int retryBackoffMs;
+
+        /** The milliseconds the wait grows to at most; not below {@code retryBackoffMs}. */
+        final int maxRetryBackoffMs;
+
+        /**
+         * How often the metadata may fail before it is given up, at least 0; it has an effect only
+         * with a dead letter queue.
+         */
+        final int maxRetries;
+
+        /** The settings every service has. */
+        final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, or the longest wait between two attempts is
+         *                                       smaller than the first; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 1);
+            maxRetryBackoffMs = reader.requiredInt(MAX_RETRY_BACKOFF_MS, 1);
+            maxRetries = reader.requiredInt(MAX_RETRIES, 0);
+            base = new AbstractService.Settings(reader);
+
+            if (maxRetryBackoffMs < retryBackoffMs) {
+                throw reader.invalid(MAX_RETRY_BACKOFF_MS, "must not be smaller than '" + RETRY_BACKOFF_MS
+                    + "', but was " + maxRetryBackoffMs + " and " + retryBackoffMs);
+            }
+        }
+    }
 
     // Required resources
     private final IInputQueueResource<SimulationMetadata> inputQueue;
@@ -89,7 +140,7 @@ public class MetadataPersistenceService extends AbstractService {
     private final IDeadLetterQueueResource<SystemContracts.DeadLetterMessage> dlq;
 
     // Configuration
-    /** How often the metadata may fail before it is given up; read only with a dead letter queue, 0 without. */
+    /** How often the metadata may fail before it is given up; it has an effect only with a dead letter queue. */
     private final int maxRetries;
     private final int retryBackoffMs;
     /** The longest wait between two attempts, in milliseconds; the doubling does not exceed it. */
@@ -104,20 +155,17 @@ public class MetadataPersistenceService extends AbstractService {
      * Creates a new MetadataPersistenceService.
      *
      * @param name service name for identification
-     * @param settings configuration settings: {@code retryBackoffMs} and {@code maxRetryBackoffMs},
-     *                both required and at least 1, the second not smaller than the first, and
-     *                {@code maxRetries}, which is required when a dead letter queue is bound and
-     *                not read otherwise
+     * @param settings the service's settings, as {@link Settings} reads them
      * @param resources resource map containing input queue, storage, and optional topic and DLQ
-     * @throws InvalidConfigurationException if {@code retryBackoffMs} or {@code maxRetryBackoffMs} is
-     *                                       missing, no integer or below 1
-     * @throws IllegalArgumentException if {@code maxRetryBackoffMs} is smaller than {@code
-     *                                  retryBackoffMs}, or a dead letter queue is bound and {@code
-     *                                  maxRetries} is missing or negative
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException if required resources are missing
      */
     public MetadataPersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private MetadataPersistenceService(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
 
         // Required resources
         @SuppressWarnings("unchecked")
@@ -141,35 +189,12 @@ public class MetadataPersistenceService extends AbstractService {
         }
 
         // Configuration
-        this.maxRetries = dlq != null ? requiredMaxRetries(settings) : 0;
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
-        this.retryBackoffMs = reader.requiredInt("retryBackoffMs", 1);
-        this.maxRetryBackoffMs = reader.requiredInt("maxRetryBackoffMs", 1);
-
-        // Validation
-        if (dlq != null && maxRetries < 0) {
-            throw new IllegalArgumentException("maxRetries cannot be negative");
-        }
-        if (maxRetryBackoffMs < retryBackoffMs) {
-            throw new IllegalArgumentException("maxRetryBackoffMs cannot be smaller than retryBackoffMs");
-        }
+        this.maxRetries = settings.maxRetries;
+        this.retryBackoffMs = settings.retryBackoffMs;
+        this.maxRetryBackoffMs = settings.maxRetryBackoffMs;
 
         log.debug("MetadataPersistenceService initialized: maxRetries={}, retryBackoff={}ms, maxRetryBackoff={}ms",
             maxRetries, retryBackoffMs, maxRetryBackoffMs);
-    }
-
-    /**
-     * Reads the setting {@code maxRetries}, which a bound dead letter queue requires.
-     *
-     * @param settings the service's settings
-     * @return how often writing the metadata may fail before it is given up
-     * @throws IllegalArgumentException if the setting is not set
-     */
-    private static int requiredMaxRetries(Config settings) {
-        if (!settings.hasPath("maxRetries")) {
-            throw new IllegalArgumentException("'maxRetries' is required because a dead letter queue is bound to the service");
-        }
-        return settings.getInt("maxRetries");
     }
 
     @Override
@@ -247,7 +272,7 @@ public class MetadataPersistenceService extends AbstractService {
     /**
      * Writes metadata to storage, trying again until it is written, and sends the topic
      * notification. With a dead letter queue, metadata that has failed more than
-     * {@code maxRetries} times is handed to it instead.
+     * {@code max-retries} times is handed to it instead.
      * <p>
      * Called in {@link ShutdownPhase#PROCESSING}. The wait between two attempts runs in
      * {@link ShutdownPhase#WAITING}; the method returns in PROCESSING.
@@ -311,7 +336,7 @@ public class MetadataPersistenceService extends AbstractService {
     }
 
     /**
-     * Gives the metadata up after more than {@code maxRetries} failed attempts: hands it to the
+     * Gives the metadata up after more than {@code max-retries} failed attempts: hands it to the
      * dead letter queue and, once the queue has accepted it, reports and records the move. Called
      * only with a dead letter queue.
      *

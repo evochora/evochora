@@ -54,12 +54,13 @@ public class DummyConsumerServiceTest {
         resources = new HashMap<>();
         resources.put("input", Collections.singletonList(mockInputQueue));
         resources.put("dlq", Collections.singletonList(mockDLQ)); // Add DLQ to avoid warning
-        resources.put("idempotencyTracker", Collections.singletonList(idempotencyTracker));
+        resources.put("idempotency-tracker", Collections.singletonList(idempotencyTracker));
     }
 
     @Test
     void testMessageReceiving() throws InterruptedException {
-        Config config = ConfigFactory.parseString("maxMessages=2");
+        Config config = ConfigFactory.parseString("max-messages=2, "
+            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources);
 
         // Use unique IDs for idempotency tracking
@@ -80,7 +81,8 @@ public class DummyConsumerServiceTest {
 
     @Test
     void testLifecycle() throws InterruptedException {
-        Config config = ConfigFactory.parseString("maxMessages=-1");
+        Config config = ConfigFactory.parseString("max-messages=-1, "
+            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources);
 
         // Make the mock return empty batch (no message) - service will poll and check isStopRequested
@@ -101,7 +103,8 @@ public class DummyConsumerServiceTest {
 
     @Test
     void testMetrics() throws InterruptedException {
-        Config config = ConfigFactory.parseString("maxMessages=3");
+        Config config = ConfigFactory.parseString("max-messages=3, "
+            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources);
 
         // Use unique IDs to avoid idempotency filtering
@@ -125,7 +128,8 @@ public class DummyConsumerServiceTest {
 
     @Test
     void testMaxMessages() throws InterruptedException {
-        Config config = ConfigFactory.parseString("maxMessages=2");
+        Config config = ConfigFactory.parseString("max-messages=2, "
+            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources);
         // Use unique IDs so messages aren't filtered as duplicates
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -139,7 +143,8 @@ public class DummyConsumerServiceTest {
 
     @Test
     void testIdempotency_duplicatesAreFiltered() throws InterruptedException {
-        Config config = ConfigFactory.parseString("maxMessages=3");
+        Config config = ConfigFactory.parseString("max-messages=3, "
+            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources);
 
         // Send same ID twice - second one should be filtered

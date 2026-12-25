@@ -304,17 +304,18 @@ class SimulationMetadataIntegrationTest {
                   topic = "topic-write:metadata-topic"
                 }
                 settings {
-                  maxRetries = 3
-                  retryBackoffMs = 100
-                  maxRetryBackoffMs = 1000
+                  max-retries = 3
+                  retry-backoff-ms = 100
+                  max-retry-backoff-ms = 1000
+                  shutdown-timeout = 5
                 }
               }
 
               simulation-engine {
                 class-name = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {
-                  tickData = "queue-out:raw-tick-data"
-                  metadataOutput = "queue-out:context-data"
+                  tick-data = "queue-out:raw-tick-data"
+                  metadata-output = "queue-out:context-data"
                 }
                 settings {
                   runtime {
@@ -336,6 +337,7 @@ class SimulationMetadataIntegrationTest {
                   }
                   samplingInterval = 10
                   seed = 42
+                  shutdown-timeout = 5
                   memory-estimate {
                       organism-density-factor = 0.0001
                       cell-occupancy = 0.5
@@ -386,10 +388,11 @@ class SimulationMetadataIntegrationTest {
                   dlq = "queue-out:dlq-queue"
                 }
                 settings {
-                  maxBatchSize = 100
-                  batchTimeoutSeconds = 2
-                  retryBackoffMs = 100
-                  maxRetryBackoffMs = 1000
+                  max-batch-size = 100
+                  batch-timeout-seconds = 2
+                  retry-backoff-ms = 100
+                  max-retry-backoff-ms = 1000
+                  shutdown-timeout = 5
                 }
               }
             }

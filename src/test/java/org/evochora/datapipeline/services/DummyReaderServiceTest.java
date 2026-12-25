@@ -85,6 +85,6 @@ class DummyReaderServiceTest {
     }
 
     private static Config config(int maxFiles) {
-        return ConfigFactory.parseString("runIdPrefix = test\nintervalMs = 10\nmaxFiles = " + maxFiles);
+        return ConfigFactory.parseString("run-id-prefix = test\ninterval-ms = 10\nvalidate-data = true\nshutdown-timeout = 5\nmax-files = " + maxFiles);
     }
 }

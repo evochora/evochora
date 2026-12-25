@@ -70,7 +70,7 @@ class NodeForkCommandTest {
 
         Config overrides = command.overrides("20260101-12000000-a-run", "archive");
 
-        assertThat(overrides.getString("pipeline.services.simulation-engine.resources.resumeStorage"))
+        assertThat(overrides.getString("pipeline.services.simulation-engine.resources.resume-storage"))
             .isEqualTo("storage-read:archive");
     }
 
@@ -82,7 +82,7 @@ class NodeForkCommandTest {
         Config config = resolve(command.overrides(PARENT_RUN, "tick-storage"));
 
         assertThat(config.getString(ENGINE_SETTINGS + ".resume.runId")).isEqualTo(PARENT_RUN);
-        assertThat(config.hasPath("pipeline.services.environment-indexer-1.settings.runId")).isFalse();
+        assertThat(config.hasPath("pipeline.services.environment-indexer-1.settings.run-id")).isFalse();
     }
 
     @Test

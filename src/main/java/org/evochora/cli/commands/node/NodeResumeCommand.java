@@ -81,7 +81,7 @@ public class NodeResumeCommand extends AbstractSubcommand<NodeCommand, NodeComma
             shared.runId = %s
             pipeline.startup.auto-start = true
             pipeline.services."simulation-engine".settings.resume.enabled = true
-            pipeline.services."simulation-engine".resources.resumeStorage = %s
+            pipeline.services."simulation-engine".resources.resume-storage = %s
             """.formatted(ConfigUtil.quoteString(targetRunId), ConfigUtil.quoteString("storage-read:" + storage)));
     }
 }

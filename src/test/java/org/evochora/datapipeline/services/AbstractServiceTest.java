@@ -7,6 +7,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.util.ConfigReader;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
 import ch.qos.logback.classic.Level;
@@ -38,7 +39,7 @@ public class AbstractServiceTest {
 
     @BeforeEach
     void setUp() {
-        config = ConfigFactory.empty();
+        config = ConfigFactory.parseString("shutdown-timeout = 5");
         resources = new HashMap<>();
     }
 
@@ -49,7 +50,7 @@ public class AbstractServiceTest {
         volatile boolean isRunning = false;
 
         protected TestService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -86,7 +87,7 @@ public class AbstractServiceTest {
 
         protected FailingService(String name, Config settings, Map<String, List<IResource>> resources,
                                  Throwable defect) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
             this.defect = defect;
         }
 
@@ -137,7 +138,7 @@ public class AbstractServiceTest {
         private final RuntimeException announcementFailure = new IllegalStateException("test-induced defect");
 
         protected AnnouncementFailingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -414,7 +415,7 @@ public class AbstractServiceTest {
         private final CountDownLatch runningLatch = new CountDownLatch(1);
 
         protected WaitingPhaseService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -438,7 +439,7 @@ public class AbstractServiceTest {
 
         protected ProcessingPhaseService(String name, Config settings, Map<String, List<IResource>> resources,
                                          long processingDurationMs) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
             this.processingDurationMs = processingDurationMs;
         }
 
@@ -483,7 +484,7 @@ public class AbstractServiceTest {
         // interrupt of the WAITING phase can end it: that stop() returns at all is the proof, and
         // the timeout of this test turns its absence into a failure rather than a hanging build.
         // A stopwatch would say the same and would fail on a stalled machine.
-        Config longTimeout = config.withValue("shutdownTimeout", ConfigValueFactory.fromAnyRef(3600));
+        Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(3600));
         WaitingPhaseService service = new WaitingPhaseService("waiting-svc", longTimeout, resources);
         service.start();
         assertTrue(service.runningLatch.await(2, TimeUnit.SECONDS), "Service should be running");
@@ -501,7 +502,7 @@ public class AbstractServiceTest {
         final CountDownLatch processingLatch = new CountDownLatch(1);
 
         StopDuringProcessingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override
@@ -522,7 +523,7 @@ public class AbstractServiceTest {
         // The stop finds the service processing and leaves it alone; afterwards the service waits
         // for ever and its shutdown timeout is an hour. Only the interrupt that the switch back to
         // WAITING delivers can end it: that stop() returns at all is the proof.
-        Config longTimeout = config.withValue("shutdownTimeout", ConfigValueFactory.fromAnyRef(3600));
+        Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(3600));
         StopDuringProcessingService service = new StopDuringProcessingService("stop-during-processing", longTimeout, resources);
         service.start();
         assertTrue(service.processingLatch.await(2, TimeUnit.SECONDS), "Service should be processing");
@@ -558,7 +559,7 @@ public class AbstractServiceTest {
         private final AtomicBoolean interruptedWhileProcessing = new AtomicBoolean(true);
 
         protected InterruptedBeforeProcessingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
         }
 
         @Override

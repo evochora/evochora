@@ -158,11 +158,15 @@ class SimulationControllerIntegrationTest {
 
         // Start indexer
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 1
-            flushTimeoutMs = 1000
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 1
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """.formatted(runId));
 
         indexer = createEnvironmentIndexer("test-indexer", config);

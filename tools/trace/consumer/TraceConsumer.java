@@ -46,6 +46,7 @@ import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.MoleculeTypeRegistry;
 import org.evochora.runtime.model.Topology;
+import org.evochora.util.ConfigReader;
 
 import com.google.protobuf.util.JsonFormat;
 import com.typesafe.config.ConfigFactory;
@@ -149,7 +150,7 @@ public final class TraceConsumer extends AbstractService {
 
     @SuppressWarnings("unchecked")
     public TraceConsumer(String name, com.typesafe.config.Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
         this.input = (IInputQueueResource<TickDataChunk>) getRequiredResource("input", IInputQueueResource.class);
         this.metadata = (IInputQueueResource<SimulationMetadata>) getRequiredResource("metadata", IInputQueueResource.class);
         this.outputDir = Path.of(settings.getString("outputDir"));

@@ -141,6 +141,7 @@ final class RecordingHarness {
             metricsWindowSeconds = 1
             pauseTicks = []
             seed = %d
+            shutdown-timeout = 5
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5

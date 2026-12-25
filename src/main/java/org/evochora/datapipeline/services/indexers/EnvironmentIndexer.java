@@ -14,6 +14,8 @@ import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareEnvi
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.runtime.model.EnvironmentProperties;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,6 +60,31 @@ import com.typesafe.config.Config;
  */
 public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implements IMemoryEstimatable {
 
+    /**
+     * The settings of an {@link EnvironmentIndexer}, read from its {@code settings} block. Every setting is
+     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractBatchIndexer.Settings.KEYS);
+
+        /** The settings every batch indexer has. */
+        final AbstractBatchIndexer.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractBatchIndexer.Settings(reader);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(EnvironmentIndexer.class);
 
     private final IResourceSchemaAwareEnvironmentDataWriter database;
@@ -69,11 +96,16 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
      * Uses streaming raw-byte processing (no chunk buffering).
      *
      * @param name Service name (must not be null/blank)
-     * @param settings Configuration for this indexer (must not be null)
+     * @param settings The settings of the indexer, as {@link Settings} reads them
      * @param resources Resources for this indexer (must not be null)
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
      */
     public EnvironmentIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private EnvironmentIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
         this.database = getRequiredResource("database", IResourceSchemaAwareEnvironmentDataWriter.class);
     }
 
@@ -157,7 +189,7 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
      * <p>
      * Chunks are streamed as raw protobuf bytes without being parsed, one at a time. The database
      * compresses each chunk, writes it to its file at once and keeps only its tick range for the
-     * commit, so no chunk is held until the commit and {@code insertBatchSize} does not change
+     * commit, so no chunk is held until the commit and {@code insert-batch-size} does not change
      * the figure.
      * <p>
      * Peak heap is reached while a chunk is compressed: the raw chunk, the buffer the compressed

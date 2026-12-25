@@ -5,6 +5,8 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -15,17 +17,54 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Test service that reads and validates TickDataChunk batches from storage using the chunk batch API.
  * Used for integration testing of storage resources.
- * 
- * <h2>Configuration Settings:</h2>
- * <ul>
- *   <li><b>runIdPrefix</b>: The run read is the one named by this prefix followed by "_run"
- *       (default: "test").</li>
- *   <li><b>intervalMs</b>: Milliseconds between polling cycles (default: 1000).</li>
- *   <li><b>validateData</b>: Enable data validation (default: true).</li>
- *   <li><b>maxFiles</b>: Maximum files to process, -1 for unlimited (default: -1).</li>
- * </ul>
  */
 public class DummyReaderService extends AbstractService {
+
+    /**
+     * The settings of a {@link DummyReaderService}, read from its {@code settings} block. Every setting is
+     * required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String RUN_ID_PREFIX = KEYS.add("run-id-prefix");
+        private static final String INTERVAL_MS = KEYS.add("interval-ms");
+        private static final String VALIDATE_DATA = KEYS.add("validate-data");
+        private static final String MAX_FILES = KEYS.add("max-files");
+
+        /** The run read is the one named by this prefix followed by {@code _run}. */
+        final String runIdPrefix;
+
+        /** The milliseconds between two polling cycles. */
+        final int intervalMs;
+
+        /** Whether the order of the chunks in a batch is checked. */
+        final boolean validateData;
+
+        /** The files after which the service stops; -1 for no limit. */
+        final int maxFiles;
+
+        /** The settings every service has. */
+        final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            runIdPrefix = reader.requiredString(RUN_ID_PREFIX);
+            intervalMs = reader.requiredInt(INTERVAL_MS);
+            validateData = reader.requiredBoolean(VALIDATE_DATA);
+            maxFiles = reader.requiredInt(MAX_FILES);
+            base = new AbstractService.Settings(reader);
+        }
+    }
+
     private final IBatchStorageRead storage;
     private final String runIdPrefix;
     private final int intervalMs;
@@ -45,23 +84,27 @@ public class DummyReaderService extends AbstractService {
     private long maxTickSeen = Long.MIN_VALUE;
 
     /**
-     * Constructs the reader, resolves the storage resource and reads its configuration.
+     * Constructs the reader from its settings and resolves the storage resource.
      *
      * @param name      The name of the service instance.
-     * @param settings  The configuration for this service; the supported keys and their defaults
-     *                  are listed in the class documentation.
+     * @param settings  The settings of the service, as {@link Settings} reads them.
      * @param resources A map of resource ports to lists of resources; the {@code storage} port is
      *                  required.
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type
      * @throws IllegalStateException if the {@code storage} port is missing, carries more than one
      *                               resource, or carries a resource of the wrong type.
      */
     public DummyReaderService(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    }
+
+    private DummyReaderService(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
         this.storage = getRequiredResource("storage", IBatchStorageRead.class);
-        this.runIdPrefix = settings.hasPath("runIdPrefix") ? settings.getString("runIdPrefix") : "test";
-        this.intervalMs = settings.hasPath("intervalMs") ? settings.getInt("intervalMs") : 1000;
-        this.validateData = settings.hasPath("validateData") ? settings.getBoolean("validateData") : true;
-        this.maxFiles = settings.hasPath("maxFiles") ? settings.getInt("maxFiles") : -1;
+        this.runIdPrefix = settings.runIdPrefix;
+        this.intervalMs = settings.intervalMs;
+        this.validateData = settings.validateData;
+        this.maxFiles = settings.maxFiles;
     }
 
     @Override

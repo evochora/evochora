@@ -442,7 +442,7 @@ class AnalyticsIndexerEndToEndTest {
     }
 
     private static ResourceContext binding() {
-        return new ResourceContext("indexer", "analyticsOutput", "analytics-write", "analytics-store", Map.of());
+        return new ResourceContext("indexer", "analytics-output", "analytics-write", "analytics-store", Map.of());
     }
 
     private static String newRunId() {
@@ -542,11 +542,15 @@ class AnalyticsIndexerEndToEndTest {
     private AnalyticsIndexer<?> indexer(String runId, int insertBatchSize, String plugins, IResource analyticsOutput,
                                         long flushTimeoutMs) {
         Config config = ConfigFactory.parseString("""
-            runId = "%s"
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 10000
-            insertBatchSize = %d
-            flushTimeoutMs = %d
+            run-id = "%s"
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 10000
+            insert-batch-size = %d
+            flush-timeout-ms = %d
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             plugins = [ %s ]
             """.formatted(runId, insertBatchSize, flushTimeoutMs, plugins));
         String name = "indexer-" + UUID.randomUUID();
@@ -558,7 +562,7 @@ class AnalyticsIndexerEndToEndTest {
             "storage", List.of(testStorage),
             "metadata", List.of(metadata),
             "topic", List.of(topic),
-            "analyticsOutput", List.of(analyticsOutput)));
+            "analytics-output", List.of(analyticsOutput)));
         indexers.add(indexer);
         return indexer;
     }

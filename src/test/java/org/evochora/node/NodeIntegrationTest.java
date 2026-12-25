@@ -73,17 +73,17 @@ class NodeIntegrationTest {
               services {
                 test-consumer {
                   class-name = "org.evochora.datapipeline.services.DummyConsumerService"
-                  settings {}
+                  settings { max-messages = -1, processing-delay-ms = 0, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
                   resources {
                     input = "queue-in:test-queue"
-                    idempotencyTracker = "tracker:test-idempotency-tracker"
+                    idempotency-tracker = "tracker:test-idempotency-tracker"
                     dlq = "queue-out:test-consumer-dlq"
                   }
                 }
                 test-producer {
                   class-name = "org.evochora.datapipeline.services.DummyProducerService"
                   resources { output = "queue-out:test-queue" }
-                  settings { intervalMs = 1000 }
+                  settings { interval-ms = 1000, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
                 }
               }
             }

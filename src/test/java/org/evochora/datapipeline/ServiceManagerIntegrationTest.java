@@ -46,16 +46,16 @@ public class ServiceManagerIntegrationTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output = "queue-out:message-queue" }
-                settings { intervalMs = 10, maxMessages = 50 }
+                settings { interval-ms = 10, max-messages = 50, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
               consumer {
                 class-name = "org.evochora.datapipeline.services.DummyConsumerService"
                 resources {
                   input = "queue-in:message-queue"
-                  idempotencyTracker = "tracker:consumer-idempotency-tracker"
+                  idempotency-tracker = "tracker:consumer-idempotency-tracker"
                   dlq = "queue-out:consumer-dlq"
                 }
-                settings { processingDelayMs = 5, maxMessages = 50 }
+                settings { processing-delay-ms = 5, max-messages = 50, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
               }
             }
         """);
@@ -82,7 +82,7 @@ public class ServiceManagerIntegrationTest {
 
         assertTrue(serviceManager.isHealthy(), "Pipeline should be healthy after a successful run.");
 
-        // The services stop on their own after reaching maxMessages.
+        // The services stop on their own after reaching max-messages.
         // Calling stopAll() again would (and should) throw an exception with the new strict lifecycle rules.
         // The await block above has already confirmed they are stopped.
     }

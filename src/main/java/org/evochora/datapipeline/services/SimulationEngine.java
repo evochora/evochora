@@ -68,6 +68,7 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.Topology;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.google.protobuf.ByteString;
@@ -84,14 +85,14 @@ import com.typesafe.config.ConfigValueFactory;
  * The service thread advances the {@link Simulation} tick by tick. Every
  * {@code samplingInterval} ticks the environment, the organism states, the tick plugin states
  * and the state of the random provider are handed to a {@link DeltaCodec.Encoder}; each time
- * the encoder completes a chunk, that chunk is put on the {@code tickData} output queue.
+ * the encoder completes a chunk, that chunk is put on the {@code tick-data} output queue.
  * Partial chunks are never published: data the encoder still holds when the service stops is
  * discarded and produced again when the run is resumed, which keeps chunk boundaries identical
  * across a resume.
  * <p>
  * <strong>Run modes:</strong> for a fresh run the configured programs are compiled, the initial
  * organisms are placed, a run ID is generated, and a {@link SimulationMetadata} message is
- * published once to the {@code metadataOutput} queue before the tick loop starts. With
+ * published once to the {@code metadata-output} queue before the tick loop starts. With
  * {@code resume.enabled} the simulation is restored from the latest checkpoint of an existing
  * run instead; the seed and the sampling, delta, snapshot and chunk intervals then come from
  * that run's metadata rather than from the current configuration, and no metadata message is
@@ -118,9 +119,9 @@ import com.typesafe.config.ConfigValueFactory;
  * <p>
  * <strong>Resources:</strong>
  * <ul>
- *   <li>{@code tickData} - Required: output queue for the encoded tick data chunks</li>
- *   <li>{@code metadataOutput} - Required: output queue for the run metadata</li>
- *   <li>{@code resumeStorage} - Required in resume mode: storage the checkpoint is read from</li>
+ *   <li>{@code tick-data} - Required: output queue for the encoded tick data chunks</li>
+ *   <li>{@code metadata-output} - Required: output queue for the run metadata</li>
+ *   <li>{@code resume-storage} - Required in resume mode: storage the checkpoint is read from</li>
  * </ul>
  */
 public class SimulationEngine extends AbstractService implements IMemoryEstimatable, ISimulationSource {
@@ -287,14 +288,14 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *
      * @param name      The name of the service instance.
      * @param settings  The configuration for this service.
-     * @param resources A map of resource ports to lists of resources; {@code tickData} and
-     *                  {@code metadataOutput} are required, {@code resumeStorage} additionally
+     * @param resources A map of resource ports to lists of resources; {@code tick-data} and
+     *                  {@code metadata-output} are required, {@code resume-storage} additionally
      *                  in resume mode.
      * @throws IllegalStateException if a required resource port is missing or carries a resource
      *                               of the wrong type, or if the configured environment has more
      *                               cells than an {@code int} can address.
-     * @throws InvalidConfigurationException if a setting under {@code memory-estimate} is missing or of
-     *                                       the wrong type
+     * @throws InvalidConfigurationException if {@code shutdown-timeout} or a setting under
+     *                                       {@code memory-estimate} is missing or of the wrong type
      * @throws IllegalArgumentException if the configuration is invalid, for example no configured
      *                                  organism, an unknown environment topology, a shape
      *                                  component below one, a placement whose coordinate count
@@ -304,7 +305,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *                                  or a checkpoint that cannot be loaded.
      */
     public SimulationEngine(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, settings, resources);
+        super(name, new AbstractService.Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
 
         // Initialize instruction set (required for both modes)
         org.evochora.runtime.isa.Instruction.init();
@@ -373,12 +374,12 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
     @SuppressWarnings("unchecked")
     private IOutputQueueResource<TickDataChunk> initializeTickQueue() {
-        return (IOutputQueueResource<TickDataChunk>) getRequiredResource("tickData", IOutputQueueResource.class);
+        return (IOutputQueueResource<TickDataChunk>) getRequiredResource("tick-data", IOutputQueueResource.class);
     }
 
     @SuppressWarnings("unchecked")
     private IOutputQueueResource<SimulationMetadata> initializeMetadataQueue() {
-        return (IOutputQueueResource<SimulationMetadata>) getRequiredResource("metadataOutput", IOutputQueueResource.class);
+        return (IOutputQueueResource<SimulationMetadata>) getRequiredResource("metadata-output", IOutputQueueResource.class);
     }
 
     private int readInt(Config settings, String path, int defaultValue) {
@@ -442,7 +443,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         log.debug("Initializing from checkpoint ({} mode)", forkRequest == null ? "resume" : "fork");
 
         // Get storage resource (read-only, no write needed since we don't truncate)
-        IBatchStorageRead storageRead = (IBatchStorageRead) getRequiredResource("resumeStorage", IBatchStorageRead.class);
+        IBatchStorageRead storageRead = (IBatchStorageRead) getRequiredResource("resume-storage", IBatchStorageRead.class);
 
         try {
             SnapshotLoader snapshotLoader = new SnapshotLoader(storageRead);

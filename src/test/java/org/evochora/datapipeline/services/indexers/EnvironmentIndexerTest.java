@@ -64,10 +64,14 @@ class EnvironmentIndexerTest {
         mockMetadata = mock(IResourceSchemaAwareMetadataReader.class);
 
         config = ConfigFactory.parseString("""
-            metadataPollIntervalMs = 100
-            metadataMaxPollDurationMs = 5000
-            insertBatchSize = 100
-            flushTimeoutMs = 1000
+            metadata-poll-interval-ms = 100
+            metadata-max-poll-duration-ms = 5000
+            insert-batch-size = 100
+            flush-timeout-ms = 1000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
             """);
 
         resources = Map.of(
@@ -197,7 +201,7 @@ class EnvironmentIndexerTest {
 
     @Test
     void estimateWorstCaseMemory_doesNotDependOnInsertBatchSize() {
-        Config smallBatches = ConfigFactory.parseString("insertBatchSize = 1").withFallback(config);
+        Config smallBatches = ConfigFactory.parseString("insert-batch-size = 1").withFallback(config);
         EnvironmentIndexer<?> large = new EnvironmentIndexer<>("test-indexer", config, resources);
         EnvironmentIndexer<?> small = new EnvironmentIndexer<>("test-indexer", smallBatches, resources);
         SimulationParameters params = estimateParameters();
