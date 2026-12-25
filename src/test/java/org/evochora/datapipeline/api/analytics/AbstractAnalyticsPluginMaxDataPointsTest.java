@@ -8,6 +8,7 @@ import java.util.Map;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,13 +24,13 @@ import com.typesafe.config.ConfigFactory;
 class AbstractAnalyticsPluginMaxDataPointsTest {
 
     @Test
-    void configure_maxDataPointsFromConfig() {
+    void maxDataPointsAreReadFromTheSettings() {
         TestPlugin plugin = createPlugin(Map.of("analysis-interval", 1, "max-data-points", 200));
         assertThat(plugin.maxDataPoints).hasValue(200);
     }
 
     @Test
-    void configure_maxDataPointsDefaultNull() {
+    void withoutTheSettingThereAreNoMaxDataPoints() {
         TestPlugin plugin = createPlugin(Map.of("analysis-interval", 1));
         assertThat(plugin.maxDataPoints).isEmpty();
     }
@@ -56,8 +57,7 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
 
     @Test
     void getManifestEntries_returnsEmptyForNullEntry() {
-        NullEntryPlugin plugin = new NullEntryPlugin();
-        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
+        NullEntryPlugin plugin = new NullEntryPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         List<ManifestEntry> entries = plugin.getManifestEntries();
 
@@ -69,13 +69,12 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
     // ========================================================================
 
     /**
-     * A configured and initialized plugin, as the indexer hands a plugin the recording interval of
+     * A plugin with the given settings, initialized, as the indexer hands a plugin the recording interval of
      * the run before it asks for its manifest entry.
      */
     private TestPlugin createPlugin(Map<String, ?> configMap) {
-        TestPlugin plugin = new TestPlugin();
         Config config = ConfigFactory.parseMap(configMap);
-        plugin.configure("test", config);
+        TestPlugin plugin = new TestPlugin("test", config);
         plugin.initialize(runRecordingEvery(100));
         return plugin;
     }
@@ -94,6 +93,17 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
 
     /** Minimal concrete plugin for testing AbstractAnalyticsPlugin. */
     private static class TestPlugin extends AbstractAnalyticsPlugin {
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+
+        TestPlugin(String metricId, Config settings) {
+            this(metricId, ConfigReader.ofEntry(settings, KEYS));
+        }
+
+        private TestPlugin(String metricId, ConfigReader reader) {
+            super(metricId, reader.requiredInt(ANALYSIS_INTERVAL, 1), new Settings(reader));
+        }
+
         @Override
         public TableSchema getSchema() {
             return TableSchema.builder("A table of a test.")
@@ -116,6 +126,10 @@ class AbstractAnalyticsPluginMaxDataPointsTest {
 
     /** Plugin that returns null from getManifestEntry. */
     private static class NullEntryPlugin extends TestPlugin {
+        NullEntryPlugin(String metricId, Config settings) {
+            super(metricId, settings);
+        }
+
         @Override
         public ManifestEntry getManifestEntry() {
             return null;

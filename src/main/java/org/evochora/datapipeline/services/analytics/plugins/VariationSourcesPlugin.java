@@ -16,6 +16,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
@@ -44,7 +45,8 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Why it must see every recording.</strong> A birth appears as a newborn in exactly one
  * recording, and an organism's mutation events are written with that recording and dropped
- * afterwards. A plugin that skips it does not see those births later - it never sees them.
+ * afterwards. A plugin that skips it does not see those births later - it never sees them. The
+ * plugin therefore reads every recorded tick and has no setting {@code analysis-interval}.
  * <p>
  * <strong>What a row of a tick range holds.</strong> The counts are declared
  * {@link Aggregation#SUM}, so a row that stands for a tick range adds up the recordings of the
@@ -67,19 +69,50 @@ import com.typesafe.config.Config;
 public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
 
     /**
+     * The settings of a {@link VariationSourcesPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String BIRTHS_METRIC_ID = KEYS.add("births-metric-id");
+
+        /** The metric holding the single births the success of a mutation kind is counted over. */
+        final String birthsMetricId;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, or the
+         *                                       name of another metric is empty; the message names the
+         *                                       setting
+         */
+        Settings(ConfigReader reader) {
+            birthsMetricId = otherMetricId(reader, BIRTHS_METRIC_ID,
+                "the single births the success of a mutation kind is counted over");
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
+
+    /**
      * The count columns, in the order they follow the tick in a row and stack in the chart: one per
      * class a birth is sorted into, in the order those classes are numbered in.
      */
     private static final List<String> COUNT_COLUMNS = BirthVariation.CLASSES;
+
+    /** The series the kinds are held against, which rests on no kind's births. */
+    private static final String CONTROL_SERIES = "no_plugin_mutation";
 
     /**
      * The series of the mutation success card, in the order it draws them: the births no mutation
      * plugin touched, which the other series are measured against, and then the five kinds a
      * mutation plugin of this project reports.
      */
-    /** The series the kinds are held against, which rests on no kind's births. */
-    private static final String CONTROL_SERIES = "no_plugin_mutation";
-
     private static final List<String> SUCCESS_SERIES = List.of(
         "no_plugin_mutation",
         "duplication",
@@ -98,11 +131,8 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
 
     private static final TableSchema SCHEMA = buildSchema();
 
-    /** The setting naming the metric that holds the single births. */
-    private static final String BIRTHS_METRIC_ID = "births-metric-id";
-
     /** Metric holding the single births the success of a mutation kind is counted over. */
-    private String birthsMetricId;
+    private final String birthsMetricId;
 
     /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
     private PreviousRecordedTick previousRecordedTick;
@@ -143,30 +173,21 @@ public class VariationSourcesPlugin extends AbstractAnalyticsPlugin {
         return builder.build();
     }
 
-    @Override
-    protected Fixed fixedAnalysisInterval() {
-        return new Fixed(1, "a birth is reported as a newborn in exactly one recording, so a "
-            + "skipped recording loses its births for good - births are events, not a state that "
-            + "can be sampled");
-    }
-
     /**
-     * {@inheritDoc}
+     * Creates the plugin.
      *
-     * @throws InvalidConfigurationException if {@code births-metric-id} is missing or empty, which
-     *                                       would leave the mutation success card looking for a table
-     *                                       under no name and showing nothing
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or the
+     *                                       name of another metric is empty
      */
-    @Override
-    public void configure(String metricId, Config settings) {
-        super.configure(metricId, settings);
-        this.birthsMetricId = otherMetricId(BIRTHS_METRIC_ID,
-            "the single births the success of a mutation kind is counted over");
+    public VariationSourcesPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
-    @Override
-    protected List<String> additionalSettings() {
-        return List.of(BIRTHS_METRIC_ID);
+    private VariationSourcesPlugin(String metricId, Settings settings) {
+        super(metricId, EVERY_RECORDED_TICK, settings.base);
+        this.birthsMetricId = settings.birthsMetricId;
     }
 
     /**

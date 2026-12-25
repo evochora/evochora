@@ -30,8 +30,7 @@ class InstructionFailuresPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new InstructionFailuresPlugin();
-        plugin.configure("instruction_failures", ConfigFactory.parseString("analysis-interval = 1"));
+        plugin = new InstructionFailuresPlugin("instruction_failures", ConfigFactory.parseString("analysis-interval = 1"));
         plugin.initialize(null);
         addr = opcode("ADDR");
         jmpi = opcode("JMPI");

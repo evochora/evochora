@@ -1,15 +1,18 @@
 package org.evochora.node.processes.http.api.analytics;
 
-import com.typesafe.config.Config;
-import org.evochora.datapipeline.api.analytics.AnalyticsPluginEntry;
+import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Where the analyzer puts the card of each metric: its group, whether it takes a row of its own,
@@ -18,17 +21,148 @@ import java.util.Map;
  * These are properties of the view, not of a run's data, so they come from the node's
  * configuration when the manifest is served rather than from the run. A run indexed long ago is
  * laid out like one indexed today, and a regrouping in the configuration shows at once. The
- * source is the plugin list the analytics indexer is configured with, read through
- * {@link AnalyticsPluginEntry}: an entry's block {@code card} with its {@code group} and
- * {@code full-width}, read through {@link CardSettings}, and the entry's position in the list. A
- * manifest entry belongs to the plugin whose {@code metric-id} is its {@link ManifestEntry#tableId},
- * so the entries of a plugin that writes several share its placement. Among themselves they stand
- * in the order {@code card.cards} names their ids in; those it does not name follow in the order
- * they arrived, which is all of them where the setting is absent. An entry without a block
- * {@code card} places its cards in no group, at its position in the list. Entries of no configured
- * plugin come last, in the order they arrived.
+ * source are the analytics plugins the analytics indexer is configured with and the pages of the
+ * analyzer, which {@link #read(ConfigReader)} reads: a page names the plugins whose cards it shows, in
+ * their order, and the block {@code card} of a plugin gives the width of its cards. The pages follow
+ * each other in the order the configuration gives them.
+ * <p>
+ * A manifest entry belongs to the plugin whose name is its {@link ManifestEntry#tableId}, so the
+ * entries of a plugin that writes several share its placement. Among themselves they stand in the order
+ * {@code card.cards} names their ids in; those it does not name follow in the order they arrived, which
+ * is all of them where the setting is absent. The entries of a plugin without a block {@code card} stand
+ * on no page and follow those that do. Entries of no configured plugin come last, in the order they
+ * arrived.
  */
 final class CardPlacements {
+
+    /**
+     * The settings of the placements, read from the block that holds the analytics plugins, the pages and
+     * the order of the pages. Every setting is required; the shipped values stand in {@code
+     * reference.conf}.
+     * <p>
+     * A page names only plugins with a block {@code card}, and each plugin with such a block stands on
+     * exactly one page, once.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        /** The keys of these settings, with which the keys of the block that holds them begin. */
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String PLUGINS = KEYS.add("plugins");
+        private static final String PAGES = KEYS.add("pages");
+        private static final String PAGE_ORDER = KEYS.add("page-order");
+
+        /**
+         * The analytics plugins by their names, in the alphabetical order of the names, each with its block
+         * {@code card}, which is empty for a plugin that has none; unmodifiable.
+         */
+        final Map<String, Optional<Card>> plugins;
+
+        /** The pages in the order they stand in; unmodifiable. */
+        final List<Page> pages;
+
+        /**
+         * Reads the settings of the placements.
+         *
+         * @param reader the reader of the block that holds them
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type; if a plugin,
+         *                                       its block {@code card} or a page lacks a setting or holds
+         *                                       one it does not know or one of the wrong type; if a page
+         *                                       names a plugin that has no entry, one without a block
+         *                                       {@code card}, or one that a page has named before; if a
+         *                                       plugin with a block {@code card} stands on no page; or if
+         *                                       the order names a page that has no entry or one twice. The
+         *                                       message names the setting, and the plugin or the page it
+         *                                       belongs to
+         */
+        Settings(ConfigReader reader) {
+            Map<String, Optional<Card>> cardsOfPlugins = new LinkedHashMap<>();
+            AnalyticsPluginDefinition.Settings.readAll(reader, PLUGINS).forEach((name, entry) ->
+                cardsOfPlugins.put(name, new AnalyticsPluginDefinition(name, entry).card().map(card ->
+                    new Card(ConfigReader.named(AnalyticsPluginDefinition.Settings.ownerOf(name) + ": card", card, Card.KEYS)))));
+            plugins = Collections.unmodifiableMap(cardsOfPlugins);
+
+            Map<String, Page> pagesByName = new LinkedHashMap<>();
+            Map<String, String> pageOfPlugin = new HashMap<>();
+            for (ConfigReader.Entry entry : reader.entries(PAGES, Page::ownerOf, Page.KEYS)) {
+                Page page = new Page(entry.reader());
+                for (String plugin : page.plugins) {
+                    checkHasCard(entry.reader(), plugin);
+                    String earlier = pageOfPlugin.putIfAbsent(plugin, entry.name());
+                    if (earlier != null) {
+                        throw entry.reader().invalid(Page.CARDS, "names '" + plugin + "'" + (earlier.equals(entry.name())
+                            ? " twice" : ", which " + Page.ownerOf(earlier) + " names as well"));
+                    }
+                }
+                pagesByName.put(entry.name(), page);
+            }
+            plugins.forEach((name, card) -> {
+                if (card.isPresent() && !pageOfPlugin.containsKey(name)) {
+                    throw reader.invalid(PAGES, "has no page that names '" + name + "' under " + Page.CARDS
+                        + ", but its entry under " + PLUGINS + " has a block 'card'");
+                }
+            });
+            pages = reader.requiredEntryOrder(PAGE_ORDER, PAGES, pagesByName.keySet()).stream().map(pagesByName::get).toList();
+        }
+
+        /** Makes sure that a plugin a page names has an entry with a block {@code card}. */
+        private void checkHasCard(ConfigReader page, String plugin) {
+            if (!plugins.containsKey(plugin)) {
+                throw page.invalid(Page.CARDS, "names '" + plugin + "', which has no entry under " + PLUGINS + ". Entries: "
+                    + String.join(", ", plugins.keySet()));
+            }
+            if (plugins.get(plugin).isEmpty()) {
+                throw page.invalid(Page.CARDS, "names '" + plugin + "', whose entry under " + PLUGINS + " has no block 'card'");
+            }
+        }
+
+        /** A page of the analyzer, read from its entry in the block of pages. */
+        static final class Page {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String TITLE = KEYS.add("title");
+            private static final String CARDS = KEYS.add("cards");
+
+            /** The name of the page the analyzer shows. */
+            final String title;
+
+            /** The names of the plugins whose cards stand on the page, in their order; unmodifiable. */
+            final List<String> plugins;
+
+            private Page(ConfigReader reader) {
+                title = reader.requiredString(TITLE);
+                if (title.isBlank()) {
+                    throw reader.invalid(TITLE, "must not be empty");
+                }
+                plugins = List.copyOf(reader.requiredStringList(CARDS));
+            }
+
+            /** Returns what the messages call a page, from its name, its key in the block of pages. */
+            private static String ownerOf(String name) {
+                return "page '" + name + "'";
+            }
+        }
+
+        /** The block {@code card} of an analytics plugin: how the cards of the plugin are shown. */
+        static final class Card {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String FULL_WIDTH = KEYS.add("full-width");
+            private static final String CARDS = KEYS.add("cards");
+
+            /** Whether each card takes a row of the analyzer on its own. */
+            final boolean fullWidth;
+
+            /** The ids of the plugin's cards in the order they stand in; without it, the storage gives the order. */
+            final Optional<List<String>> cards;
+
+            private Card(ConfigReader reader) {
+                fullWidth = reader.requiredBoolean(FULL_WIDTH);
+                cards = reader.optionalStringList(CARDS).map(List::copyOf);
+            }
+        }
+    }
 
     /** The placement of one plugin's cards and the ids of its cards in the order they stand in. */
     private record Placement(String group, Boolean fullWidth, int order, List<String> cards) { }
@@ -40,35 +174,37 @@ final class CardPlacements {
     /** How many plugins were configured; the cards of no plugin come after all of theirs. */
     private final int pluginCount;
 
-    /**
-     * Reads the placements from a plugin list as the analytics indexer is configured with.
-     *
-     * @param plugins the entries of the plugin list, each read through {@link AnalyticsPluginEntry}
-     *                and its block {@code card}, where it has one, through {@link CardSettings}
-     * @throws InvalidConfigurationException if an entry or its block {@code card} lacks a key it
-     *                                       requires or holds one it does not know or of the wrong
-     *                                       type, or if two entries share a metric id; the message
-     *                                       names the entry or the metric and the setting
-     */
-    CardPlacements(List<? extends Config> plugins) {
-        List<AnalyticsPluginEntry> entries = AnalyticsPluginEntry.readAll(plugins);
-        this.pluginCount = entries.size();
-        for (int index = 0; index < entries.size(); index++) {
-            AnalyticsPluginEntry entry = entries.get(index);
-            Placement placement;
-            if (entry.card().isPresent()) {
-                CardSettings card = CardSettings.fromConfig(entry.metricId(), entry.card().get());
+    private CardPlacements(Settings settings) {
+        for (Settings.Page page : settings.pages) {
+            for (String plugin : page.plugins) {
+                Settings.Card card = settings.plugins.get(plugin).orElseThrow();
                 // Without a named order, every card of the plugin follows in the order it arrived in
-                placement = new Placement(card.group(), card.fullWidth(), index, card.cards().orElse(List.of()));
-            } else {
-                placement = new Placement(null, null, index, List.of());
+                byMetricId.put(plugin, new Placement(page.title, card.fullWidth, byMetricId.size(), card.cards.orElse(List.of())));
             }
-            byMetricId.put(entry.metricId(), placement);
         }
+        for (String plugin : settings.plugins.keySet()) {
+            if (!byMetricId.containsKey(plugin)) {
+                byMetricId.put(plugin, new Placement(null, null, byMetricId.size(), List.of()));
+            }
+        }
+        this.pluginCount = byMetricId.size();
     }
 
     /**
-     * Says whether a plugin of this name is in the list the node is configured with.
+     * Reads the analytics plugins and the pages of the analyzer, and places the cards by them.
+     *
+     * @param reader the reader of the block that holds them; it knows the keys of {@link Settings}
+     * @return the placements the block sets
+     * @throws InvalidConfigurationException if the plugins, the pages or their order are refused as
+     *                                       {@link Settings} describes; the message names the setting, and
+     *                                       the plugin or the page it belongs to
+     */
+    static CardPlacements read(ConfigReader reader) {
+        return new CardPlacements(new Settings(reader));
+    }
+
+    /**
+     * Says whether the node is configured with a plugin of this name.
      *
      * @param metricId The metric id to look for
      * @return {@code true} if a configured plugin writes under that name
@@ -77,16 +213,11 @@ final class CardPlacements {
         return byMetricId.containsKey(metricId);
     }
 
-    /** Placements of no plugin at all: every card keeps the order it arrived in. */
-    static CardPlacements none() {
-        return new CardPlacements(List.of());
-    }
-
     /**
      * Writes the placements into the entries and puts the entries into their order.
      *
      * @param entries Manifest entries as read from the run
-     * @return The entries in the order of their plugins, those of one plugin in the order its
+     * @return The entries in the order of the pages and their plugins, those of one plugin in the order its
      *         {@code cards} name them and the rest of them as they arrived, those of no configured
      *         plugin last; {@code order} counts them from 0 without gaps
      */

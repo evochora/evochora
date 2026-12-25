@@ -17,6 +17,7 @@ import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.isa.Instruction.InstructionInfo;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
@@ -47,31 +48,47 @@ import com.typesafe.config.Config;
  */
 public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
 
+    /**
+     * The settings of an {@link InstructionUsagePlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+        private static final String FAILURES_METRIC_ID = KEYS.add("failures-metric-id");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The metric holding the failed instructions and their failure texts. */
+        final String failuresMetricId;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, or the name of another metric is empty; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            failuresMetricId = otherMetricId(reader, FAILURES_METRIC_ID,
+                "the failed instructions shown below the shares");
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
+
     /** Largest number of instructions the failure half names; the rest is one group. */
     private static final int FAILURE_GROUPS = 8;
 
-    /** The setting naming the metric that holds the failed instructions. */
-    private static final String FAILURES_METRIC_ID = "failures-metric-id";
-
     /** Metric holding the failed instructions and their failure texts. */
-    private String failuresMetricId;
-
-    /**
-     * {@inheritDoc}
-     *
-     * @throws InvalidConfigurationException if {@code failures-metric-id} is missing or empty
-     */
-    @Override
-    public void configure(String metricId, Config settings) {
-        super.configure(metricId, settings);
-        this.failuresMetricId = otherMetricId(FAILURES_METRIC_ID,
-            "the failed instructions shown below the shares");
-    }
-
-    @Override
-    protected List<String> additionalSettings() {
-        return List.of(FAILURES_METRIC_ID);
-    }
+    private final String failuresMetricId;
 
     private static final Map<Integer, String> OPCODE_TO_FAMILY_NAME = new HashMap<>();
     private static final List<String> FAMILY_NAMES;
@@ -109,6 +126,23 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
         builder.column("failure_count", ColumnType.INTEGER,
             "Living organisms whose instruction at the tick failed, whatever its family.");
         SCHEMA = builder.build();
+    }
+
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range, or the
+     *                                       name of another metric is empty
+     */
+    public InstructionUsagePlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private InstructionUsagePlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
+        this.failuresMetricId = settings.failuresMetricId;
     }
 
     @Override

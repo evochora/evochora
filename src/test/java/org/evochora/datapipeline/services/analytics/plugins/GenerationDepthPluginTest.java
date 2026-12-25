@@ -32,10 +32,9 @@ class GenerationDepthPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new GenerationDepthPlugin();
         Config config = ConfigFactory.parseString(
             "analysis-interval = 1, population-metric-id = genome_population, lineage-metric-id = genome_lineage");
-        plugin.configure("depth", config);
+        plugin = new GenerationDepthPlugin("depth", config);
         plugin.initialize(null);
     }
 
@@ -146,8 +145,7 @@ class GenerationDepthPluginTest {
 
     @Test
     void theCompanionMetricsCanBeRenamed() {
-        GenerationDepthPlugin renamed = new GenerationDepthPlugin();
-        renamed.configure("depth", ConfigFactory.parseMap(Map.of("analysis-interval", 1,
+        GenerationDepthPlugin renamed = new GenerationDepthPlugin("depth", ConfigFactory.parseMap(Map.of("analysis-interval", 1,
             "population-metric-id", "pop", "lineage-metric-id", "lin")));
 
         ManifestEntry entry = renamed.getManifestEntry();
@@ -161,9 +159,7 @@ class GenerationDepthPluginTest {
 
     @Test
     void anEmptyCompanionMetricIsRefused() {
-        GenerationDepthPlugin empty = new GenerationDepthPlugin();
-
-        assertThatThrownBy(() -> empty.configure("depth", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new GenerationDepthPlugin("depth", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 1, "population-metric-id", "genome_population", "lineage-metric-id", " "))))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("lineage-metric-id");

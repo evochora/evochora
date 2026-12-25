@@ -49,9 +49,8 @@ class VitalStatsPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new VitalStatsPlugin();
         Config config = ConfigFactory.empty();
-        plugin.configure("vital_stats", config);
+        plugin = new VitalStatsPlugin("vital_stats", config);
         plugin.initialize(createTestContext());
     }
 
@@ -129,8 +128,7 @@ class VitalStatsPluginTest {
 
     @Test
     void withoutAContextTheCauseOfADeathCannotBeRead() {
-        VitalStatsPlugin uninitialized = new VitalStatsPlugin();
-        uninitialized.configure("vital_stats", ConfigFactory.empty());
+        VitalStatsPlugin uninitialized = new VitalStatsPlugin("vital_stats", ConfigFactory.empty());
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
@@ -140,12 +138,11 @@ class VitalStatsPluginTest {
 
     @Test
     void theSamplingIntervalCannotBeConfigured() {
-        VitalStatsPlugin configured = new VitalStatsPlugin();
-
-        assertThatThrownBy(() -> configured.configure("vital_stats", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new VitalStatsPlugin("vital_stats", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 10))))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageContaining("analysis-interval");
+            .hasMessageStartingWith("unknown setting 'analysis-interval'")
+            .hasMessageEndingWith("Known settings: max-data-points");
     }
 
     @Test

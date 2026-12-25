@@ -9,11 +9,15 @@ import java.util.Map;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
@@ -52,8 +56,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
     @Test
     void initialize_failsWhenMetadataStatesNoRecordingInterval() {
-        TestPlugin plugin = new TestPlugin();
-        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
+        TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"environment\": {} }")))
             .isInstanceOf(IllegalStateException.class)
@@ -62,8 +65,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
     @Test
     void initialize_failsOnInvalidRecordingInterval() {
-        TestPlugin plugin = new TestPlugin();
-        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
+        TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"samplingInterval\": 0 }")))
             .isInstanceOf(IllegalStateException.class)
@@ -72,8 +74,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
     @Test
     void tickInterval_failsWhenPluginWasInitializedWithoutContext() {
-        TestPlugin plugin = new TestPlugin();
-        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
+        TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
         plugin.initialize(null);
 
         assertThatThrownBy(() -> plugin.getTickInterval())
@@ -85,8 +86,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     void initialize_failsWhenContextCarriesNoRunConfiguration() {
         // A context whose metadata exists but states nothing would otherwise leave the intervals
         // unset, and the failure would surface inside the indexer's per-plugin bulkhead
-        TestPlugin plugin = new TestPlugin();
-        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
+        TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("")))
             .isInstanceOf(IllegalStateException.class)
@@ -94,8 +94,8 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     }
 
     @Test
-    void configure_rejectsAnIntervalBelowOne() {
-        assertThatThrownBy(() -> new TestPlugin().configure("test", ConfigFactory.parseMap(
+    void anIntervalBelowOneIsRejected() {
+        assertThatThrownBy(() -> new TestPlugin("test", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 0))))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("'analysis-interval' must be at least 1");
@@ -103,8 +103,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
 
     @Test
     void initialize_failsWhenIntervalExceedsIntRange() {
-        TestPlugin plugin = new TestPlugin();
-        plugin.configure("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1_000_000)));
+        TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(Map.of("analysis-interval", 1_000_000)));
 
         assertThatThrownBy(() -> plugin.initialize(contextWithConfig("{ \"samplingInterval\": 10000 }")))
             .isInstanceOf(IllegalStateException.class)
@@ -116,8 +115,7 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     // ========================================================================
 
     private TestPlugin initializedPlugin(Map<String, ?> configMap, int recordingInterval) {
-        TestPlugin plugin = new TestPlugin();
-        plugin.configure("test", ConfigFactory.parseMap(configMap));
+        TestPlugin plugin = new TestPlugin("test", ConfigFactory.parseMap(configMap));
         plugin.initialize(contextWithConfig("{ \"samplingInterval\": " + recordingInterval + " }"));
         return plugin;
     }
@@ -142,44 +140,60 @@ class AbstractAnalyticsPluginSamplingIntervalTest {
     }
 
     @Test
-    void fixedSetting_isTakenWithoutBeingConfigured() {
-        FixedIntervalPlugin plugin = new FixedIntervalPlugin();
-
-        plugin.configure("test", ConfigFactory.empty());
+    void aPluginThatMustSeeEveryRecordedTickAnalyzesEveryOne() {
+        FixedIntervalPlugin plugin = new FixedIntervalPlugin("test", ConfigFactory.empty());
+        plugin.initialize(contextWithConfig("{ \"samplingInterval\": 100 }"));
 
         assertThat(plugin.getAnalysisInterval()).isEqualTo(1);
+        assertThat(plugin.getTickInterval()).isEqualTo(100);
     }
 
-    @Test
-    void fixedSetting_refusesToBeConfigured() {
-        assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(
-                Map.of("analysis-interval", 5))))
+    @ParameterizedTest
+    @ValueSource(ints = {1, 5})
+    void aPluginThatMustSeeEveryRecordedTickHasNoSettingForIt(int configured) {
+        assertThatThrownBy(() -> new FixedIntervalPlugin("test", ConfigFactory.parseMap(
+                Map.of("analysis-interval", configured))))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageContaining("analysis-interval")
-            .hasMessageContaining("cannot be configured")
-            .hasMessageContaining("every recording carries what happened since the previous one");
+            .hasMessageStartingWith("unknown setting 'analysis-interval'")
+            .hasMessageEndingWith("Known settings: max-data-points");
     }
 
-    @Test
-    void fixedSetting_refusesEvenAConfiguredValueThatAgrees() {
-        // Two places holding the same number are two places that can drift apart, and the
-        // configuration would then quietly win over the plugin that needs the value
-        assertThatThrownBy(() -> new FixedIntervalPlugin().configure("test", ConfigFactory.parseMap(
-                Map.of("analysis-interval", 1))))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageContaining("cannot be configured");
-    }
+    /** A plugin that analyzes every recorded tick and has no setting for it. */
+    private static class FixedIntervalPlugin extends AbstractAnalyticsPlugin {
+        FixedIntervalPlugin(String metricId, Config settings) {
+            super(metricId, EVERY_RECORDED_TICK, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+        }
 
-    /** A plugin for which only one analysis interval is right. */
-    private static class FixedIntervalPlugin extends TestPlugin {
         @Override
-        protected Fixed fixedAnalysisInterval() {
-            return new Fixed(1, "every recording carries what happened since the previous one");
+        public TableSchema getSchema() {
+            return TableSchema.builder("A table of a test.")
+                .column("tick", ColumnType.BIGINT, "The recorded tick the row describes.").build();
+        }
+
+        @Override
+        public List<Object[]> extractRows(TickData tick) {
+            return List.of();
+        }
+
+        @Override
+        public ManifestEntry getManifestEntry() {
+            return null;
         }
     }
 
     /** Minimal concrete plugin for testing AbstractAnalyticsPlugin. */
     private static class TestPlugin extends AbstractAnalyticsPlugin {
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+
+        TestPlugin(String metricId, Config settings) {
+            this(metricId, ConfigReader.ofEntry(settings, KEYS));
+        }
+
+        private TestPlugin(String metricId, ConfigReader reader) {
+            super(metricId, reader.requiredInt(ANALYSIS_INTERVAL, 1), new Settings(reader));
+        }
+
         @Override
         public TableSchema getSchema() {
             return TableSchema.builder("A table of a test.")

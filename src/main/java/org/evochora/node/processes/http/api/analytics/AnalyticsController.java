@@ -60,34 +60,35 @@ public class AnalyticsController implements IController {
     /**
      * The settings of an {@link AnalyticsController}, read from its {@code settings} block.
      * <p>
-     * {@code plugins} is the list of the analytics plugins, which belongs to the plugins: it is held as it
-     * stands and read by {@link CardPlacements}. Without it, the cards have no place of their own.
+     * The analytics plugins, the pages of the analyzer and the order of the pages stand in this block as
+     * well; {@link CardPlacements} reads them. Every setting is required; the shipped values stand in
+     * {@code reference.conf}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
     static final class Settings {
 
-        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(CardPlacements.Settings.KEYS);
         private static final String MANIFEST_CACHE_TTL_SECONDS = KEYS.add("analytics-manifest-cache-ttl-seconds");
-        private static final String PLUGINS = KEYS.add("plugins");
 
         /** The seconds the manifest of a run is served from the cache. */
         final int manifestCacheTtlSeconds;
 
-        /** The entries of the analytics plugins as they stand, or an empty value without the list. */
-        final Optional<List<Config>> plugins;
+        /** Where the analyzer puts the cards of each plugin; the analytics plugins and the pages say so. */
+        final CardPlacements placements;
 
         /**
          * Reads the settings of the controller.
          *
          * @param reader the reader of the {@code settings} block of the controller
          * @throws InvalidConfigurationException if {@code analytics-manifest-cache-ttl-seconds} is missing
-         *                                       or no integer, or {@code plugins} is no list of blocks; the
+         *                                       or no integer, or the plugins, the pages or their order
+         *                                       are refused, as {@link CardPlacements#read} says; the
          *                                       message names the setting
          */
         Settings(ConfigReader reader) {
             manifestCacheTtlSeconds = reader.requiredInt(MANIFEST_CACHE_TTL_SECONDS);
-            plugins = reader.optionalFreeBlockList(PLUGINS);
+            placements = CardPlacements.read(reader);
         }
     }
 
@@ -100,7 +101,7 @@ public class AnalyticsController implements IController {
     private final Gson gson = new GsonBuilder().create();
 
     private final long cacheTtlMs;
-    /** Where the analyzer puts each card, from the plugin list this node is configured with. */
+    /** Where the analyzer puts each card, from the plugins and pages this node is configured with. */
     private final CardPlacements placements;
     private final ConcurrentHashMap<String, CacheEntry> manifestCache = new ConcurrentHashMap<>();
     /**
@@ -137,16 +138,15 @@ public class AnalyticsController implements IController {
      * @param dependencies What the HTTP server hands its controllers; it holds the
      *                     {@link IAnalyticsDataReader} to answer from
      * @param settings The settings of this controller, as {@link Settings} reads them
-     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, if an
-     *                                       entry of {@code plugins} or its block {@code card} lacks a
-     *                                       key it requires or holds one it does not know, or if two
-     *                                       entries share a metric id; the message names the setting
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or if the
+     *                                       plugins, the pages or their order are refused, as
+     *                                       {@link CardPlacements#read} says; the message names the setting
      */
     public AnalyticsController(ControllerDependencies dependencies, Config settings) {
         Settings controllerSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
         this.reader = dependencies.get(IAnalyticsDataReader.class);
         this.cacheTtlMs = controllerSettings.manifestCacheTtlSeconds * 1000L;
-        this.placements = controllerSettings.plugins.map(CardPlacements::new).orElseGet(CardPlacements::none);
+        this.placements = controllerSettings.placements;
     }
 
     @Override
@@ -660,7 +660,7 @@ public class AnalyticsController implements IController {
                 if (!held.contains(companion.tableId())
                         && !placements.knowsMetric(companion.tableId())
                         && reportedMissingCompanions.add(runId + "/" + card.id + "/" + companion.tableId())) {
-                    log.warn("Run {}: the card '{}' reads the table '{}', which this run holds nothing under and no plugin of this node writes; the card cannot be drawn until an analytics indexer runs a plugin with that metric-id",
+                    log.warn("Run {}: the card '{}' reads the table '{}', which this run holds nothing under and no plugin of this node writes; the card cannot be drawn until an analytics indexer runs a plugin with that metric id",
                         runId, card.id, companion.tableId());
                 }
             }

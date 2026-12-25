@@ -7,6 +7,9 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.ConfigReader;
+
+import com.typesafe.config.Config;
 
 /**
  * An analytics plugin that returns its row with the tick of the next recorded tick, for the
@@ -21,19 +24,19 @@ public class WrongTickTestPlugin extends AbstractAnalyticsPlugin {
         .column("organisms", ColumnType.INTEGER, "Organisms of the recorded tick.")
         .build();
 
-    private static final String STEP = "step";
+    private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(Settings.KEYS);
+    private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+    private static final String STEP = KEYS.add("step");
 
-    private long step;
+    private final long step;
 
-    @Override
-    public void configure(String metricId, com.typesafe.config.Config settings) {
-        super.configure(metricId, settings);
-        this.step = settings().requiredLong(STEP);
+    public WrongTickTestPlugin(String metricId, Config settings) {
+        this(metricId, ConfigReader.ofEntry(settings, KEYS));
     }
 
-    @Override
-    protected List<String> additionalSettings() {
-        return List.of(STEP);
+    private WrongTickTestPlugin(String metricId, ConfigReader reader) {
+        super(metricId, reader.requiredInt(ANALYSIS_INTERVAL, 1), new Settings(reader));
+        this.step = reader.requiredLong(STEP);
     }
 
     @Override

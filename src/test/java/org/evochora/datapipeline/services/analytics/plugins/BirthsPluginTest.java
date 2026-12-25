@@ -64,8 +64,7 @@ class BirthsPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new BirthsPlugin();
-        plugin.configure("births", ConfigFactory.empty());
+        plugin = new BirthsPlugin("births", ConfigFactory.empty());
         plugin.initialize(context());
     }
 
@@ -221,8 +220,7 @@ class BirthsPluginTest {
 
     @Test
     void withoutAContextTheWindowOfARecordingIsUnknown() {
-        BirthsPlugin uninitialized = new BirthsPlugin();
-        uninitialized.configure("births", ConfigFactory.empty());
+        BirthsPlugin uninitialized = new BirthsPlugin("births", ConfigFactory.empty());
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))

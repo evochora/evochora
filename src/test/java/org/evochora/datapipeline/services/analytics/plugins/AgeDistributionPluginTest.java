@@ -21,8 +21,7 @@ class AgeDistributionPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new AgeDistributionPlugin();
-        plugin.configure("age", ConfigFactory.parseString("analysis-interval = 1"));
+        plugin = new AgeDistributionPlugin("age", ConfigFactory.parseString("analysis-interval = 1"));
         plugin.initialize(null);
     }
 

@@ -46,8 +46,7 @@ class DeathsPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new DeathsPlugin();
-        plugin.configure("deaths", ConfigFactory.parseString("births-metric-id = births"));
+        plugin = new DeathsPlugin("deaths", ConfigFactory.parseString("births-metric-id = births"));
         plugin.initialize(contextOfARun());
     }
 
@@ -124,8 +123,7 @@ class DeathsPluginTest {
 
     @Test
     void withoutAContextTheCauseOfADeathCannotBeRead() {
-        DeathsPlugin uninitialized = new DeathsPlugin();
-        uninitialized.configure("deaths", ConfigFactory.parseString("births-metric-id = births"));
+        DeathsPlugin uninitialized = new DeathsPlugin("deaths", ConfigFactory.parseString("births-metric-id = births"));
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
@@ -135,12 +133,11 @@ class DeathsPluginTest {
 
     @Test
     void theSamplingIntervalCannotBeConfigured() {
-        DeathsPlugin configured = new DeathsPlugin();
-
-        assertThatThrownBy(() -> configured.configure("deaths", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new DeathsPlugin("deaths", ConfigFactory.parseMap(
                 Map.of("births-metric-id", "births", "analysis-interval", 10))))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageContaining("analysis-interval");
+            .hasMessageStartingWith("unknown setting 'analysis-interval'")
+            .hasMessageEndingWith("Known settings: births-metric-id, max-data-points");
     }
 
     @Test
@@ -173,8 +170,7 @@ class DeathsPluginTest {
 
     @Test
     void theBirthsTableCanBeConfiguredUnderAnotherName() {
-        DeathsPlugin renamed = new DeathsPlugin();
-        renamed.configure("deaths", ConfigFactory.parseMap(Map.of("births-metric-id", "life_table")));
+        DeathsPlugin renamed = new DeathsPlugin("deaths", ConfigFactory.parseMap(Map.of("births-metric-id", "life_table")));
         renamed.initialize(contextOfARun());
 
         ManifestEntry entry = renamed.getManifestEntry();
@@ -186,9 +182,7 @@ class DeathsPluginTest {
     @Test
     void aBirthsTableWithoutANameIsRefused() {
         // The card would look for a table under no name and show nothing
-        DeathsPlugin unnamed = new DeathsPlugin();
-
-        assertThatThrownBy(() -> unnamed.configure("deaths", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new DeathsPlugin("deaths", ConfigFactory.parseMap(
                 Map.of("births-metric-id", ""))))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("births-metric-id");

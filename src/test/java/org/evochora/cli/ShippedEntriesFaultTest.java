@@ -43,7 +43,8 @@ import picocli.CommandLine.Command;
  * entry once and then the setting.
  * <p>
  * An entry whose class does not reject unknown settings yet stands by its name in the list of
- * exceptions of its kind. No shipped service rejects them yet, so the services have no such test.
+ * exceptions of its kind. The services are not built here: all but the simulation engine reject a
+ * setting they do not know, which the tests of their settings show.
  */
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)

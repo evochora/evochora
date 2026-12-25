@@ -1,9 +1,7 @@
 package org.evochora.cli;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 
@@ -69,30 +67,9 @@ final class CommandLoader {
         Settings(ConfigReader reader) {
             Map<String, CommandDefinition.Settings> entries = CommandDefinition.Settings.readAll(reader, COMMANDS);
             Map<String, CommandDefinition> ordered = new LinkedHashMap<>();
-            helpOrder(reader, entries).forEach(name -> ordered.put(name, new CommandDefinition(name, entries.get(name))));
+            reader.requiredEntryOrder(HELP_ORDER, COMMANDS, entries.keySet()).forEach(name ->
+                ordered.put(name, new CommandDefinition(name, entries.get(name))));
             commands = Collections.unmodifiableMap(ordered);
-        }
-
-        /**
-         * Returns the names of the commands in the order {@code --help} lists them.
-         *
-         * @throws InvalidConfigurationException if {@code help-order} names a command that has no
-         *                                       entry, or one twice
-         */
-        private static List<String> helpOrder(ConfigReader reader, Map<String, CommandDefinition.Settings> entries) {
-            List<String> order = new ArrayList<>();
-            for (String name : reader.requiredStringList(HELP_ORDER)) {
-                if (!entries.containsKey(name)) {
-                    throw reader.invalid(HELP_ORDER, "names '" + name + "', which has no entry under " + COMMANDS + ". Entries: "
-                        + String.join(", ", entries.keySet()));
-                }
-                if (order.contains(name)) {
-                    throw reader.invalid(HELP_ORDER, "names '" + name + "' twice");
-                }
-                order.add(name);
-            }
-            entries.keySet().stream().filter(name -> !order.contains(name)).forEach(order::add);
-            return order;
         }
     }
 

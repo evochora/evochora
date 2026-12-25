@@ -18,6 +18,8 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.MoleculeTypeRegistry;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 /**
  * Tracks the composition of the environment by molecule type.
@@ -33,6 +35,35 @@ import org.evochora.runtime.model.MoleculeTypeRegistry;
  * are the remainder of the world size, which also covers CODE:0 cells held by an organism.
  */
 public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of an {@link EnvironmentCompositionPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     /**
      * The count column for each registered molecule type, in registration order, followed by the
@@ -116,6 +147,21 @@ public class EnvironmentCompositionPlugin extends AbstractAnalyticsPlugin {
      */
     private static int rawIndex(int type) {
         return (type & Config.TYPE_MASK) >>> Config.TYPE_SHIFT;
+    }
+
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     */
+    public EnvironmentCompositionPlugin(String metricId, com.typesafe.config.Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private EnvironmentCompositionPlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
     }
 
     @Override

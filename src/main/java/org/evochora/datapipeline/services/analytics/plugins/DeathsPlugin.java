@@ -14,6 +14,7 @@ import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
@@ -35,13 +36,45 @@ import com.typesafe.config.Config;
  * <strong>Causes.</strong> {@link DeathCause} reads the cause from the dead organism's state.
  * <p>
  * <strong>Why it must see every recording.</strong> A plugin that skips the recording a death is
- * reported in does not see that death later - it never sees it.
+ * reported in does not see that death later - it never sees it. The plugin therefore reads every
+ * recorded tick and has no setting {@code analysis-interval}.
  * <p>
  * <strong>Why it is a list of events.</strong> A selection from a table of individual deaths is
  * not a coarser picture of the run's deaths but a different set of them: the organisms it leaves
  * out would read as still alive. The table is therefore read with all its rows.
  */
 public class DeathsPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of a {@link DeathsPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String BIRTHS_METRIC_ID = KEYS.add("births-metric-id");
+
+        /** The metric holding the births the card reads every lifetime's beginning from. */
+        final String birthsMetricId;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing or of the wrong type, or the
+         *                                       name of another metric is empty; the message names the
+         *                                       setting
+         */
+        Settings(ConfigReader reader) {
+            birthsMetricId = otherMetricId(reader, BIRTHS_METRIC_ID,
+                "the births the card reads every lifetime's beginning from");
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     private static final TableSchema SCHEMA = TableSchema.builder(
             "Every death of the run. One row per organism that died. Joined with the births table "
@@ -60,36 +93,24 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
     /** Reads the cause of a death; {@code null} until a run has been supplied. */
     private DeathCause deathCause;
 
-    /** The setting naming the metric that holds the births. */
-    private static final String BIRTHS_METRIC_ID = "births-metric-id";
-
     /** Metric holding the births the card reads every lifetime's beginning from. */
-    private String birthsMetricId;
+    private final String birthsMetricId;
 
     /**
-     * {@inheritDoc}
+     * Creates the plugin.
      *
-     * @throws InvalidConfigurationException if {@code births-metric-id} is missing or empty, which
-     *                                       would leave the card looking for a table under no name and
-     *                                       showing nothing
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or the
+     *                                       name of another metric is empty
      */
-    @Override
-    public void configure(String metricId, Config settings) {
-        super.configure(metricId, settings);
-        this.birthsMetricId = otherMetricId(BIRTHS_METRIC_ID,
-            "the births the card reads every lifetime's beginning from");
+    public DeathsPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
-    @Override
-    protected List<String> additionalSettings() {
-        return List.of(BIRTHS_METRIC_ID);
-    }
-
-    @Override
-    protected Fixed fixedAnalysisInterval() {
-        return new Fixed(1, "a dead organism is reported in exactly one recording and removed "
-            + "afterwards, so a skipped recording loses its deaths for good - deaths are events, "
-            + "not a state that can be sampled");
+    private DeathsPlugin(String metricId, Settings settings) {
+        super(metricId, EVERY_RECORDED_TICK, settings.base);
+        this.birthsMetricId = settings.birthsMetricId;
     }
 
     /**

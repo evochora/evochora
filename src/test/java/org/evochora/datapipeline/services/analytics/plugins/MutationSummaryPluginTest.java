@@ -44,8 +44,7 @@ class MutationSummaryPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new MutationSummaryPlugin();
-        plugin.configure("mutation_summary", ConfigFactory.empty());
+        plugin = new MutationSummaryPlugin("mutation_summary", ConfigFactory.empty());
         plugin.initialize(context(true));
     }
 
@@ -283,11 +282,11 @@ class MutationSummaryPluginTest {
     void samplingIntervalCannotBeConfigured() {
         // The value follows from what the metric is, so a configuration file stating it would be
         // a second place to hold it - and the place that wins when the two disagree
-        assertThatThrownBy(() -> new MutationSummaryPlugin().configure("m", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new MutationSummaryPlugin("m", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 10))))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageContaining("analysis-interval")
-            .hasMessageContaining("loses them for good");
+            .hasMessageStartingWith("unknown setting 'analysis-interval'")
+            .hasMessageEndingWith("Known settings: max-data-points");
     }
 
     @Test

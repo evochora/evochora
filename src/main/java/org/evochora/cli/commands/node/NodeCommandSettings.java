@@ -115,35 +115,11 @@ record NodeCommandSettings(CommandResources resources, ResourceDefinition storag
             commands.put(entry.name(), CommandEntry.read(reader, entry, switches.keySet()));
         }
         List<CommandEntry> ordered = new ArrayList<>();
-        for (String name : helpOrder(reader, commands.keySet())) {
+        for (String name : reader.requiredEntryOrder(HELP_ORDER, COMMANDS, commands.keySet())) {
             ordered.add(commands.get(name));
         }
         return new NodeCommandSettings(resources, storage, profiles, node, showWelcomeMessage,
             Collections.unmodifiableMap(switches), List.copyOf(ordered));
-    }
-
-    /**
-     * Returns the names of the commands in the order {@code node --help} lists them: those
-     * {@code help-order} names, in its order, then the others in alphabetical order.
-     *
-     * @throws InvalidConfigurationException if {@code help-order} names a command that has no entry, or
-     *                                       one twice
-     */
-    private static List<String> helpOrder(ConfigReader reader, Set<String> entries) {
-        List<String> order = new ArrayList<>();
-        for (String name : reader.requiredStringList(HELP_ORDER)) {
-            if (!entries.contains(name)) {
-                throw reader.invalid(HELP_ORDER, "names '" + name
-                    + "', which has no entry under " + COMMANDS + ". Entries: "
-                    + String.join(", ", new TreeSet<>(entries)));
-            }
-            if (order.contains(name)) {
-                throw reader.invalid(HELP_ORDER, "names '" + name + "' twice");
-            }
-            order.add(name);
-        }
-        entries.stream().filter(name -> !order.contains(name)).sorted().forEach(order::add);
-        return order;
     }
 
     /**

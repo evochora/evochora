@@ -17,6 +17,10 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+
+import com.typesafe.config.Config;
 
 /**
  * The beginning of every life of a run: who came into it when, from whom, with which genome and
@@ -48,7 +52,8 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  * itself rather than from a table of all the earlier ones.
  * <p>
  * <strong>Why it must see every recording.</strong> A birth appears as a newborn in exactly one
- * recording. A plugin that skips it does not see that birth later - it never sees it.
+ * recording. A plugin that skips it does not see that birth later - it never sees it. The plugin
+ * therefore reads every recorded tick and has no setting {@code analysis-interval}.
  * <p>
  * <strong>Why it is a list of events.</strong> A selection from a table of individual births is
  * not a coarser picture of the run's births but a different set of them: the lines it keeps would
@@ -57,6 +62,30 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  * rows.
  */
 public class BirthsPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of a {@link BirthsPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is of the wrong type; the message names
+         *                                       the setting
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     private static final TableSchema SCHEMA = TableSchema.builder(
             "Every organism of the run, at the beginning of its life: the newborn, its parent, their "
@@ -93,11 +122,19 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
     /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
     private PreviousRecordedTick previousRecordedTick;
 
-    @Override
-    protected Fixed fixedAnalysisInterval() {
-        return new Fixed(1, "a birth is reported as a newborn in exactly one recording, so a "
-            + "skipped recording loses its births for good - births are events, not a state that "
-            + "can be sampled");
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is unknown or of the wrong type
+     */
+    public BirthsPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private BirthsPlugin(String metricId, Settings settings) {
+        super(metricId, EVERY_RECORDED_TICK, settings.base);
     }
 
     /**

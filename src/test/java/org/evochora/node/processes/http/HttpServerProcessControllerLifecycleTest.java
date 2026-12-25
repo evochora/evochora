@@ -228,7 +228,8 @@ class HttpServerProcessControllerLifecycleTest {
     @Test
     void aControllerWhoseResourceIsNotBoundEndsTheStartNamingTheInterface() {
         final HttpServerProcess process = new HttpServerProcess("http-test", Map.of("service-manager", serviceManager()),
-            HttpSettings.with(controller("analytics", AnalyticsController.class, "analytics-manifest-cache-ttl-seconds = 30")));
+            HttpSettings.with(controller("analytics", AnalyticsController.class,
+                "analytics-manifest-cache-ttl-seconds = 30, plugins {}, pages {}, page-order = []")));
 
         assertStartEndsWith(process, "controller 'analytics': needs " + IAnalyticsDataReader.class.getName()
             + ", which setting 'resource-bindings' does not bind to a resource");
@@ -285,8 +286,8 @@ class HttpServerProcessControllerLifecycleTest {
 
     /** The whole line of the log, as the node writes it: process, controller, card and setting, each named once. */
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'http': controller 'analytics': card of metric 'births': "
-        + "unknown setting 'colour'\\. Known settings: cards, full-width, group")
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'http': controller 'analytics': analytics plugin 'births': card: "
+        + "unknown setting 'colour'\\. Known settings: cards, full-width")
     void aFaultyCardEndsTheStartOfTheNodeWithOneLine() {
         assertNodeDoesNotStartWith("""
             controllers.analytics {
@@ -294,7 +295,9 @@ class HttpServerProcessControllerLifecycleTest {
               path = /analyzer
               settings {
                 analytics-manifest-cache-ttl-seconds = 30
-                plugins = [{ class-name = X, metric-id = births, settings {}, card { group = A, full-width = true, colour = red } }]
+                plugins.births { class-name = X, settings {}, card { full-width = true, colour = red } }
+                pages.a { title = A, cards = [births] }
+                page-order = []
               }
             }
             """.formatted(AnalyticsController.class.getName()));

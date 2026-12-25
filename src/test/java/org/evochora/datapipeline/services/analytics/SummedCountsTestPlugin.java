@@ -10,6 +10,7 @@ import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -38,22 +39,22 @@ public class SummedCountsTestPlugin extends AbstractAnalyticsPlugin {
         .column("alive", ColumnType.INTEGER, "Organisms alive at the tick.")
         .build();
 
-    private static final String SKIP_MULTIPLES_OF = "skipMultiplesOf";
-    private static final String ROWS_PER_RECORDING = "rowsPerRecording";
+    private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(Settings.KEYS);
+    private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+    private static final String SKIP_MULTIPLES_OF = KEYS.add("skipMultiplesOf");
+    private static final String ROWS_PER_RECORDING = KEYS.add("rowsPerRecording");
 
-    private int skipMultiplesOf;
-    private int rowsPerRecording = 1;
+    private final int skipMultiplesOf;
+    private final int rowsPerRecording;
 
-    @Override
-    public void configure(String metricId, Config settings) {
-        super.configure(metricId, settings);
-        settings().optionalInt(SKIP_MULTIPLES_OF).ifPresent(value -> this.skipMultiplesOf = value);
-        settings().optionalInt(ROWS_PER_RECORDING).ifPresent(value -> this.rowsPerRecording = value);
+    public SummedCountsTestPlugin(String metricId, Config settings) {
+        this(metricId, ConfigReader.ofEntry(settings, KEYS));
     }
 
-    @Override
-    protected List<String> additionalSettings() {
-        return List.of(SKIP_MULTIPLES_OF, ROWS_PER_RECORDING);
+    private SummedCountsTestPlugin(String metricId, ConfigReader reader) {
+        super(metricId, reader.requiredInt(ANALYSIS_INTERVAL, 1), new Settings(reader));
+        this.skipMultiplesOf = reader.optionalInt(SKIP_MULTIPLES_OF).orElse(0);
+        this.rowsPerRecording = reader.optionalInt(ROWS_PER_RECORDING).orElse(1);
     }
 
     @Override

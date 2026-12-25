@@ -24,8 +24,7 @@ class InstructionUsagePluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new InstructionUsagePlugin();
-        plugin.configure("instructions", ConfigFactory.parseString(
+        plugin = new InstructionUsagePlugin("instructions", ConfigFactory.parseString(
             "analysis-interval = 1, failures-metric-id = instruction_failures"));
         plugin.initialize(null);
     }
@@ -103,8 +102,7 @@ class InstructionUsagePluginTest {
 
     @Test
     void theFailuresTableCanBeRenamed() {
-        InstructionUsagePlugin renamed = new InstructionUsagePlugin();
-        renamed.configure("instructions", ConfigFactory.parseMap(
+        InstructionUsagePlugin renamed = new InstructionUsagePlugin("instructions", ConfigFactory.parseMap(
             Map.of("analysis-interval", 1, "failures-metric-id", "fails")));
 
         ManifestEntry entry = renamed.getManifestEntry();

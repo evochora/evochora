@@ -15,6 +15,10 @@ import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+
+import com.typesafe.config.Config;
 
 /**
  * Tracks births and deaths over time, the deaths split by what killed the organism.
@@ -35,6 +39,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
  * <p>
  * <strong>Why this plugin must see every recording.</strong> A newborn and a dead organism are each
  * reported by exactly one recording, so the counts are complete only if no recording is skipped.
+ * The plugin therefore reads every recorded tick and has no setting {@code analysis-interval}.
  * <p>
  * <strong>Tick intervals.</strong> The organisms alive are a state and are sampled. The births
  * and the deaths by cause are events of one recording and are declared {@link Aggregation#SUM}, so
@@ -48,6 +53,30 @@ import org.evochora.datapipeline.api.contracts.TickData;
  * </pre>
  */
 public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of a {@link VitalStatsPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is of the wrong type; the message names
+         *                                       the setting
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     /** How many columns stand before the deaths by cause: tick, births and alive_count. */
     private static final int COLUMNS_BEFORE_CAUSES = 3;
@@ -102,10 +131,19 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
     /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
     private PreviousRecordedTick previousRecordedTick;
 
-    @Override
-    protected Fixed fixedAnalysisInterval() {
-        return new Fixed(1, "a dead organism is reported in exactly one recording and removed "
-            + "afterwards, so a skipped recording loses the cause of its deaths for good");
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is unknown or of the wrong type
+     */
+    public VitalStatsPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private VitalStatsPlugin(String metricId, Settings settings) {
+        super(metricId, EVERY_RECORDED_TICK, settings.base);
     }
 
     @Override

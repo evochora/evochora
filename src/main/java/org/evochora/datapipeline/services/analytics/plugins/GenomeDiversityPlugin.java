@@ -14,6 +14,10 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+
+import com.typesafe.config.Config;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 
@@ -32,6 +36,35 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
  * reused across ticks.
  */
 public class GenomeDiversityPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of a {@link GenomeDiversityPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     private static final TableSchema SCHEMA = TableSchema.builder(
             "How varied the genomes of the living organisms are. One row per recorded tick. Living "
@@ -60,6 +93,21 @@ public class GenomeDiversityPlugin extends AbstractAnalyticsPlugin {
 
     /** Reusable singleton list wrapping resultRow. */
     private List<Object[]> resultList;
+
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     */
+    public GenomeDiversityPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private GenomeDiversityPlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
+    }
 
     @Override
     public void initialize(IAnalyticsContext context) {

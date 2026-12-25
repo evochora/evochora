@@ -5,19 +5,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.evochora.cli.config.ConfigLoader;
+import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,7 +48,7 @@ class AnalyticsChartTypesTest {
         ConfigFactory.invalidateCaches();
     }
 
-    private static final String PLUGINS = "shared.analytics.plugins";
+    private static final String PLUGINS = "plugins";
     private static final Path CHART_DIR = Path.of("src/main/web/analyzer/js/charts");
     // Matches the registration as it is written today: the chart type is a quoted literal directly
     // after the call. Registered any other way it is not seen here, and the plugin naming that type
@@ -60,27 +62,22 @@ class AnalyticsChartTypesTest {
         List<String> registered = registeredChartTypes();
         assertThat(registered).as("chart types registered in %s", CHART_DIR).isNotEmpty();
 
-        Config config = ConfigFactory.load();
-        List<? extends Config> plugins = config.getConfigList(PLUGINS);
-        assertThat(plugins).as("plugins configured under %s", PLUGINS).isNotEmpty();
+        Map<String, AnalyticsPluginDefinition.Settings> plugins = AnalyticsPluginDefinition.Settings.readAll(
+                ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.load().getConfig("shared.analytics")), PLUGINS);
+        assertThat(plugins).as("analytics plugins of the shipped configuration").isNotEmpty();
 
-        for (Config pluginConfig : plugins) {
-            String className = pluginConfig.getString("class-name");
-            ManifestEntry entry = manifestOf(className, pluginConfig.getString("metric-id"),
-                    pluginConfig.getConfig("settings"));
-            if (entry == null || entry.visualization == null) {
-                continue;
+        plugins.forEach((name, settings) -> {
+            ManifestEntry entry = manifestOf(new AnalyticsPluginDefinition(name, settings));
+            if (entry != null && entry.visualization != null) {
+                assertThat(entry.visualization.type)
+                        .as("%s asks for a chart type the frontend registers", name)
+                        .isIn(registered);
             }
-            assertThat(entry.visualization.type)
-                    .as("%s asks for a chart type the frontend registers", className)
-                    .isIn(registered);
-        }
+        });
     }
 
-    private static ManifestEntry manifestOf(String className, String metricId, Config settings) throws Exception {
-        IAnalyticsPlugin plugin = (IAnalyticsPlugin) Class.forName(className)
-                .getDeclaredConstructor().newInstance();
-        plugin.configure(metricId, settings);
+    private static ManifestEntry manifestOf(AnalyticsPluginDefinition definition) {
+        IAnalyticsPlugin plugin = definition.build();
         plugin.initialize(null);
         return plugin.getManifestEntry();
     }

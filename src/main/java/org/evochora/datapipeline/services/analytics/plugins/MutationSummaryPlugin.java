@@ -15,6 +15,10 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+
+import com.typesafe.config.Config;
 
 /**
  * Records what the mutation plugins did to each newborn, one row per event.
@@ -33,13 +37,38 @@ import org.evochora.datapipeline.utils.MetadataConfigHelper;
  * <p>
  * <strong>Why it must see every recording.</strong> The engine writes an organism's events with the
  * first recording after its birth and drops them afterwards. A plugin that skips that recording
- * does not see the events later - it never sees them.
+ * does not see the events later - it never sees them. The plugin therefore reads every recorded
+ * tick and has no setting {@code analysis-interval}.
  * <p>
  * An event without cells - the label mask, which changes every label by the same amount and no
  * molecule of its own - keeps its row with a cell count of zero, so that what a birth reported is
  * complete and a consumer decides for itself what counts as a cause.
  */
 public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of a {@link MutationSummaryPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is of the wrong type; the message names
+         *                                       the setting
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     /** Mutations a newborn is assumed to carry: one, and the label mask beside it. */
     private static final int EVENTS_PER_NEWBORN = 2;
@@ -89,11 +118,19 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
     /** Holds the offset of the cell being compared against it. */
     private int[] candidate;
 
-    @Override
-    protected Fixed fixedAnalysisInterval() {
-        return new Fixed(1, "an organism's mutation events are written with the first recording "
-            + "after its birth and dropped afterwards, so a skipped recording loses them for good "
-            + "- they are events, not a state that can be sampled");
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is unknown or of the wrong type
+     */
+    public MutationSummaryPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private MutationSummaryPlugin(String metricId, Settings settings) {
+        super(metricId, EVERY_RECORDED_TICK, settings.base);
     }
 
     /**

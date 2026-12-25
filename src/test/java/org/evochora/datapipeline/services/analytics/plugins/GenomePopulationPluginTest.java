@@ -36,8 +36,7 @@ class GenomePopulationPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new GenomePopulationPlugin();
-        plugin.configure("genome_population", ConfigFactory.parseString(
+        plugin = new GenomePopulationPlugin("genome_population", ConfigFactory.parseString(
             "analysis-interval = 1, lineage-metric-id = genome_lineage, mutation-summary-metric-id = mutation_summary"));
         plugin.initialize(null);
     }
@@ -205,8 +204,7 @@ class GenomePopulationPluginTest {
 
     @Test
     void theCompanionMetricsCanBeNamedInConfiguration() {
-        GenomePopulationPlugin configured = new GenomePopulationPlugin();
-        configured.configure("genome_population", ConfigFactory.parseMap(Map.of(
+        GenomePopulationPlugin configured = new GenomePopulationPlugin("genome_population", ConfigFactory.parseMap(Map.of(
             "analysis-interval", 1,
             "lineage-metric-id", "other_lineage",
             "mutation-summary-metric-id", "other_summary")));
@@ -221,9 +219,7 @@ class GenomePopulationPluginTest {
 
     @Test
     void aCompanionMetricCannotBeNamedEmpty() {
-        GenomePopulationPlugin configured = new GenomePopulationPlugin();
-
-        assertThatThrownBy(() -> configured.configure("genome_population", ConfigFactory.parseMap(Map.of(
+        assertThatThrownBy(() -> new GenomePopulationPlugin("genome_population", ConfigFactory.parseMap(Map.of(
                 "analysis-interval", 1,
                 "lineage-metric-id", "genome_lineage",
                 "mutation-summary-metric-id", "  "))))

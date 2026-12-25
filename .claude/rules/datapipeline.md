@@ -14,7 +14,7 @@ paths:
 - **Services**: Long-running components that process data (e.g., SimulationEngine, PersistenceService)
 - **Resources**: Abstractions for I/O (queues, databases, storage) with consistent lifecycle management
 - **ServiceManager**: Orchestrates service lifecycle, creates resources, manages bindings
-- **Definitions**: `ResourceDefinition` and `ServiceDefinition` build a resource and a service whose class the configuration names; their nested `Settings` read the entry
+- **Definitions**: `ResourceDefinition`, `ServiceDefinition` and `AnalyticsPluginDefinition` build a resource, a service and an analytics plugin whose class the configuration names; their nested `Settings` read the entry
 - **Flow**: SimulationEngine → Queue → PersistenceService → Storage → IndexerService → Database
 
 **Design Principles**:

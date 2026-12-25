@@ -14,6 +14,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
@@ -39,6 +40,48 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
  */
 public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
 
+    /**
+     * The settings of a {@link GenomePopulationPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+        private static final String LINEAGE_METRIC_ID = KEYS.add("lineage-metric-id");
+        private static final String MUTATION_SUMMARY_METRIC_ID = KEYS.add("mutation-summary-metric-id");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The metric holding the lineage the clade view reads alongside the counts. */
+        final String lineageMetricId;
+
+        /** The metric holding the mutation events a band's founding mutation is named from. */
+        final String mutationSummaryMetricId;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, or the name of another metric is empty; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            lineageMetricId = otherMetricId(reader, LINEAGE_METRIC_ID,
+                "the lineage this chart groups the population by");
+            mutationSummaryMetricId = otherMetricId(reader, MUTATION_SUMMARY_METRIC_ID,
+                "the mutation events a band's founding mutation is named from");
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
+
     private static final TableSchema SCHEMA = TableSchema.builder(
             "The living organisms by genome. One row per recorded tick and genome that has at least "
             + "one living carrier. Living organisms without a genome are left out.")
@@ -54,38 +97,28 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
     /** Reused across ticks; holds the carriers per genome of the current recording. */
     private Long2IntOpenHashMap genomeCounts;
 
-    /** The setting naming the metric that holds the genome lineage. */
-    private static final String LINEAGE_METRIC_ID = "lineage-metric-id";
-
-    /** The setting naming the metric that holds the mutation summary. */
-    private static final String MUTATION_SUMMARY_METRIC_ID = "mutation-summary-metric-id";
-
     /** Metric holding the lineage the clade view reads alongside these counts. */
-    private String lineageMetricId;
+    private final String lineageMetricId;
 
     /** Metric holding the mutation events a band's founding mutation is named from. */
-    private String mutationSummaryMetricId;
+    private final String mutationSummaryMetricId;
 
     /**
-     * {@inheritDoc}
+     * Creates the plugin.
      *
-     * @throws InvalidConfigurationException if {@code lineage-metric-id} or {@code
-     *                                       mutation-summary-metric-id} is missing or empty, which
-     *                                       would leave the chart looking for a table under no name and
-     *                                       showing nothing
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range, or the
+     *                                       name of another metric is empty
      */
-    @Override
-    public void configure(String metricId, Config settings) {
-        super.configure(metricId, settings);
-        this.lineageMetricId = otherMetricId(LINEAGE_METRIC_ID,
-            "the lineage this chart groups the population by");
-        this.mutationSummaryMetricId = otherMetricId(MUTATION_SUMMARY_METRIC_ID,
-            "the mutation events a band's founding mutation is named from");
+    public GenomePopulationPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
-    @Override
-    protected List<String> additionalSettings() {
-        return List.of(LINEAGE_METRIC_ID, MUTATION_SUMMARY_METRIC_ID);
+    private GenomePopulationPlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
+        this.lineageMetricId = settings.lineageMetricId;
+        this.mutationSummaryMetricId = settings.mutationSummaryMetricId;
     }
 
     @Override

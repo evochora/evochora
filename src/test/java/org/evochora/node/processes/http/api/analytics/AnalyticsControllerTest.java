@@ -154,15 +154,14 @@ class AnalyticsControllerTest {
     }
 
     @Test
-    void theManifestCarriesWhereEachCardStandsFromThePluginList() throws Exception {
+    void theManifestCarriesWhereEachCardStandsFromTheConfiguredPlugins() throws Exception {
         store.describeTable(RUN, POP, List.of(card("age_distribution", "pop"), card("population", "pop")));
 
-        // The plugin list names population first and gives the age distribution a row of its own
+        // The plugin names the card population first
         Config settings = ConfigFactory.parseString("""
-            plugins = [
-              { class-name = "P", metric-id = "pop", settings { }
-                card { group = "Population", full-width = false, cards = ["population", "age_distribution"] } }
-            ]
+            plugins.pop { class-name = "P", settings { }
+              card { full-width = false, cards = ["population", "age_distribution"] } }
+            pages.population { title = "Population", cards = [pop] }
             """);
         JavalinTest.test(app(settings), (server, client) -> {
             JsonArray metrics = JsonParser.parseString(client.get("/api/manifest?runId=" + RUN).body().string())
@@ -306,11 +305,17 @@ class AnalyticsControllerTest {
     void aFaultOfTheSettingsNamesTheSetting() {
         assertRejected("", "setting 'analytics-manifest-cache-ttl-seconds' is missing");
         assertRejected("analyticsManifestCacheTtlSeconds = 30", "unknown setting 'analyticsManifestCacheTtlSeconds'. "
-            + "Known settings: analytics-manifest-cache-ttl-seconds, plugins");
-        assertRejected("analytics-manifest-cache-ttl-seconds = 30, plugins = births",
-            "setting 'plugins' must be a list of blocks, but was \"births\"");
-        assertRejected("analytics-manifest-cache-ttl-seconds = 30, plugins = [births]",
-            "setting 'plugins' must be a list of blocks, but was a list with \"births\"");
+            + "Known settings: analytics-manifest-cache-ttl-seconds, page-order, pages, plugins");
+        String ttl = "analytics-manifest-cache-ttl-seconds = 30, ";
+        assertRejected(ttl + "pages {}, page-order = []", "setting 'plugins' is missing");
+        assertRejected(ttl + "plugins {}, page-order = []", "setting 'pages' is missing");
+        assertRejected(ttl + "plugins {}, pages {}", "setting 'page-order' is missing");
+        assertRejected(ttl + "pages {}, page-order = [], plugins = births",
+            "setting 'plugins' must be a block, but was \"births\"");
+        assertRejected(ttl + "pages {}, page-order = [], plugins = [births]",
+            "setting 'plugins' must be a block, but was a list");
+        assertRejected(ttl + "plugins {}, page-order = [births], pages.population { title = P, cards = [] }",
+            "setting 'page-order' names 'births', which has no entry under pages. Entries: population");
     }
 
     private void assertRejected(String settings, String message) {
@@ -323,11 +328,15 @@ class AnalyticsControllerTest {
         return dir.resolve("analytics-tmp");
     }
 
-    /** The controller over the store; settings that name no manifest cache lifetime get one. */
+    /**
+     * The controller over the store; settings that name no manifest cache lifetime, no plugins, no pages
+     * or no order of the pages get a lifetime, no plugin, no page and an empty order.
+     */
     private Javalin app(Config settings) {
         ControllerDependencies dependencies = new ControllerDependencies(Map.of(IAnalyticsDataReader.class, store));
         AnalyticsController controller = new AnalyticsController(dependencies,
-            settings.withFallback(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl-seconds", 30))));
+            settings.withFallback(ConfigFactory.parseString(
+                "analytics-manifest-cache-ttl-seconds = 30, plugins {}, pages {}, page-order = []")));
         return JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
     }
 

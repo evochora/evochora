@@ -9,9 +9,6 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.util.InvalidConfigurationException;
-
-import com.typesafe.config.Config;
 
 /**
  * Interface for Analytics Plugins.
@@ -20,7 +17,14 @@ import com.typesafe.config.Config;
  * which decides how they are kept. This separation keeps plugins simple
  * and focuses them on domain logic.
  * <p>
- * <strong>Minimal Plugin Implementation:</strong>
+ * <strong>Construction:</strong> {@link AnalyticsPluginDefinition} builds a plugin through its public
+ * constructor {@code (String metricId, Config settings)}, with the name of the plugin's entry in the
+ * block of analytics plugins and the entry's block {@code settings}. The constructor reads the settings
+ * through {@link org.evochora.util.ConfigReader}, which reports a setting that is missing, unknown or
+ * out of its range.
+ * <p>
+ * <strong>Minimal Plugin Implementation:</strong> The constructor is shown at
+ * {@link AbstractAnalyticsPlugin}.
  * <pre>{@code
  * public class MyMetricsPlugin extends AbstractAnalyticsPlugin {
  *     @Override
@@ -45,24 +49,6 @@ import com.typesafe.config.Config;
  */
 public interface IAnalyticsPlugin extends IMemoryEstimatable {
     
-    /**
-     * Configures the plugin from its entry in the plugin list.
-     * <p>
-     * The metric id stands at the entry, because the HTTP server needs it as well; the block
-     * {@code settings} holds what the plugin reads. Settings read by
-     * {@link AbstractAnalyticsPlugin}:
-     * <ul>
-     *   <li>{@code analysis-interval} - the plugin analyzes one recorded tick in this many; required
-     *       unless the plugin fixes it</li>
-     *   <li>{@code max-data-points} - an upper bound of the points a card draws; optional</li>
-     * </ul>
-     *
-     * @param metricId the {@code metric-id} of the plugin's entry, unique in the plugin list
-     * @param settings the block {@code settings} of the plugin's entry
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of range
-     */
-    void configure(String metricId, Config settings);
-
     /**
      * Initialize plugin for a specific run.
      * <p>

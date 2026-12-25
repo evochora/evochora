@@ -22,7 +22,7 @@ public class ManifestEntry {
 
     /**
      * The id of the table this card draws: the table of the plugin that writes the card, under
-     * the plugin's {@code metric-id}. Every card names it; several cards of one plugin, such as a
+     * the plugin's metric id. Every card names it; several cards of one plugin, such as a
      * diversity chart and a population chart of the genome plugin, name the same table.
      */
     public String tableId;
@@ -31,8 +31,8 @@ public class ManifestEntry {
     public String name;
 
     /**
-     * Group of the analyzer page the card stands on, or {@code null} for the group of cards that
-     * name none. Where a card stands is a property of the view, not of the run: the node fills
+     * Title of the analyzer page the card stands on, or {@code null} for a card that stands on none
+     * of the configured pages. Where a card stands is a property of the view, not of the run: the node fills
      * this field, {@link #fullWidth} and {@link #order} from its own configuration when it serves
      * the manifest, and the indexer never writes them.
      */

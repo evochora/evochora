@@ -13,6 +13,10 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+
+import com.typesafe.config.Config;
 
 /**
  * Tracks the age distribution of the population using percentiles.
@@ -24,6 +28,35 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  * for smooth visualization regardless of total tick count.
  */
 public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of an {@link AgeDistributionPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     private static final TableSchema SCHEMA = TableSchema.builder(
             "How old the living organisms are, as percentiles of their age. One row per recorded "
@@ -37,6 +70,21 @@ public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
         .column("p90", ColumnType.INTEGER, "Age of the living organisms at the 90th percentile, in ticks.")
         .column("p100", ColumnType.INTEGER, "Age of the oldest living organism, in ticks.")
         .build();
+
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     */
+    public AgeDistributionPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private AgeDistributionPlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
+    }
 
     @Override
     public TableSchema getSchema() {

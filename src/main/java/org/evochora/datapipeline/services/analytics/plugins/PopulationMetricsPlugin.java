@@ -16,6 +16,8 @@ import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
 
@@ -50,6 +52,35 @@ import com.typesafe.config.Config;
  * Both are normalized to 0-100% so they are directly comparable on the same Y-axis.
  */
 public class PopulationMetricsPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of a {@link PopulationMetricsPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     /** The percentiles reported for energy and for entropy, in column order. */
     private static final int[] PERCENTILES = { 10, 25, 50, 75, 90 };
@@ -104,6 +135,21 @@ public class PopulationMetricsPlugin extends AbstractAnalyticsPlugin {
 
     /** Maximum entropy per organism, used for percentage normalization. */
     private int maxEntropy;
+
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     */
+    public PopulationMetricsPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private PopulationMetricsPlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
+    }
 
     @Override
     public void initialize(IAnalyticsContext context) {

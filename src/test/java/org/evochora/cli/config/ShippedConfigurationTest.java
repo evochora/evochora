@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.evochora.datapipeline.api.analytics.AnalyticsPluginEntry;
+import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
 
 import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
@@ -19,6 +19,7 @@ import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.evochora.runtime.worldgen.GeneInsertionPlugin;
 import org.evochora.runtime.worldgen.GeneSubstitutionPlugin;
+import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -198,15 +199,17 @@ class ShippedConfigurationTest {
     }
 
     /**
-     * The shipped plugin list reads as the analytics indexer and the HTTP server read it: every
-     * entry has the keys it requires and no other, and no metric id stands twice.
+     * The shipped analytics plugins read as the analytics indexer and the HTTP server read them: every
+     * entry has the settings it requires and no other, and every plugin can be built from its entry.
      */
     @Test
-    void theShippedAnalyticsPluginListReadsAsTheIndexerAndTheHttpServerReadIt() {
-        List<AnalyticsPluginEntry> entries = AnalyticsPluginEntry.readAll(
-                shippedConfig().getConfigList("shared.analytics.plugins"));
+    void theShippedAnalyticsPluginsReadAsTheIndexerAndTheHttpServerReadThemAndCanBeBuilt() {
+        Map<String, AnalyticsPluginDefinition.Settings> plugins = AnalyticsPluginDefinition.Settings.readAll(
+                ConfigReader.ofEntryWithoutKeyCheck(shippedConfig().getConfig("shared.analytics")), "plugins");
 
-        assertThat(entries).isNotEmpty();
+        assertThat(plugins).isNotEmpty();
+        plugins.forEach((name, settings) ->
+                assertThat(new AnalyticsPluginDefinition(name, settings).build().getMetricId()).isEqualTo(name));
     }
 
     /**

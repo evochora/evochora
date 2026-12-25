@@ -33,9 +33,8 @@ class GenomeDiversityPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new GenomeDiversityPlugin();
         Config config = ConfigFactory.parseString("analysis-interval = 1");
-        plugin.configure("genome", config);
+        plugin = new GenomeDiversityPlugin("genome", config);
         plugin.initialize(runRecordingEvery(100));
     }
 
@@ -248,8 +247,7 @@ class GenomeDiversityPluginTest {
         }
         TickData tick = createTickWithGenomes(1000L, carriers.toArray(new Long[0]));
 
-        GenomeDiversityPlugin fresh = new GenomeDiversityPlugin();
-        fresh.configure("genome", com.typesafe.config.ConfigFactory.parseString("analysis-interval = 1"));
+        GenomeDiversityPlugin fresh = new GenomeDiversityPlugin("genome", com.typesafe.config.ConfigFactory.parseString("analysis-interval = 1"));
         fresh.initialize(runRecordingEvery(100));
         Object untouched = fresh.extractRows(tick).get(0)[1];
 
@@ -259,8 +257,7 @@ class GenomeDiversityPluginTest {
         for (int i = 0; i < many.length; i++) {
             many[i] = 1_000_003L * (i + 1);
         }
-        GenomeDiversityPlugin used = new GenomeDiversityPlugin();
-        used.configure("genome", com.typesafe.config.ConfigFactory.parseString("analysis-interval = 1"));
+        GenomeDiversityPlugin used = new GenomeDiversityPlugin("genome", com.typesafe.config.ConfigFactory.parseString("analysis-interval = 1"));
         used.initialize(runRecordingEvery(100));
         used.extractRows(createTickWithGenomes(900L, many));
         Object afterMany = used.extractRows(tick).get(0)[1];

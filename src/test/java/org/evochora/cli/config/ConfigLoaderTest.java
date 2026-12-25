@@ -151,8 +151,7 @@ class ConfigLoaderTest {
 
         // Downstream: the analytics plugins pick up the analysis interval through shared.analytics
         assertEquals(profileAnalysisInterval, config.getInt("shared.analytics.analysis-interval"));
-        assertEquals(profileAnalysisInterval, config.getConfigList("shared.analytics.plugins").get(0)
-                .getInt("settings.analysis-interval"));
+        assertEquals(profileAnalysisInterval, config.getInt("shared.analytics.plugins.population.settings.analysis-interval"));
     }
 
     @Test

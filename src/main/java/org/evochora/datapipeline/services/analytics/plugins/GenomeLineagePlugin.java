@@ -14,6 +14,10 @@ import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+
+import com.typesafe.config.Config;
 
 /**
  * Records which genome descends from which, so that the lineage of a run can be reconstructed
@@ -42,14 +46,38 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
  * <p>
  * <strong>A list of events, every recorded tick.</strong> Both follow from the same thing: a
  * lineage is a structure, not a quantity. Leaving rows out does not coarsen it, it removes edges
- * and turns descendants into roots. The table is therefore read with all its rows, and its
- * analysis interval is not configurable; the plugin sets it.
+ * and turns descendants into roots. The table is therefore read with all its rows, and the plugin
+ * reads every recorded tick and has no setting {@code analysis-interval}.
  * <p>
  * Organisms without genome molecules are not genomes and get no row. They can still be a parent:
  * their children are written with a parent genome of 0, which the reconstruction has to treat as a
  * root rather than as a founder.
  */
 public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of a {@link GenomeLineagePlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is of the wrong type; the message names
+         *                                       the setting
+         */
+        Settings(ConfigReader reader) {
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     private static final TableSchema SCHEMA = TableSchema.builder(
             "Which genome arose from which. One row per recorded tick, genome and parent genome, "
@@ -73,11 +101,19 @@ public class GenomeLineagePlugin extends AbstractAnalyticsPlugin {
     /** Reused across ticks; holds the earliest birth per edge seen in the current recording. */
     private final Map<Edge, Long> edgesInTick = new LinkedHashMap<>();
 
-    @Override
-    protected Fixed fixedAnalysisInterval() {
-        return new Fixed(1, "it reports the organisms born since the previous recording, so a "
-            + "skipped recording drops a whole birth window and the genomes born in it are missing "
-            + "from the tree rather than late");
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is unknown or of the wrong type
+     */
+    public GenomeLineagePlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private GenomeLineagePlugin(String metricId, Settings settings) {
+        super(metricId, EVERY_RECORDED_TICK, settings.base);
     }
 
     @Override

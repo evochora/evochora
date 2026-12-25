@@ -30,8 +30,7 @@ class EnvironmentCompositionPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new EnvironmentCompositionPlugin();
-        plugin.configure("env", ConfigFactory.parseString("analysis-interval = 1"));
+        plugin = new EnvironmentCompositionPlugin("env", ConfigFactory.parseString("analysis-interval = 1"));
         plugin.initialize(null);
     }
 

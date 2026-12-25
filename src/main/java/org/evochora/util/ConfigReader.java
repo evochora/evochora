@@ -97,7 +97,7 @@ public final class ConfigReader {
      * only the keys the part or block knows.
      *
      * @param name the name of the part or block the settings belong to, as the messages name it, for
-     *             example {@code metric 'births'}; must not be null
+     *             example {@code environment strategy}; must not be null
      * @param config the configuration the settings are read from; must not be null
      * @param knownKeys the keys the block may hold directly; must not be null
      * @return the reader
@@ -127,7 +127,7 @@ public final class ConfigReader {
      * reject unknown keys yet: the block may hold keys nothing reads.
      *
      * @param name the name of the part or block the settings belong to, as the messages name it, for
-     *             example {@code metric 'births'}; must not be null
+     *             example {@code environment strategy}; must not be null
      * @param config the configuration the settings are read from; must not be null
      * @return the reader
      */
@@ -322,6 +322,36 @@ public final class ConfigReader {
     }
 
     /**
+     * Reads a required list that puts the entries of a block of named entries into an order, such as the
+     * order in which a help lists the commands. The list names entries in their order; the entries it does
+     * not name follow the named ones in the alphabetical order of their names.
+     *
+     * @param key the key of the list
+     * @param entriesKey the key of the block of entries, as the message for an unknown name gives it
+     * @param entries the names of the entries of that block
+     * @return the name of every entry once, in the order the list gives; unmodifiable
+     * @throws InvalidConfigurationException if the list is missing or of another type, or names an entry
+     *                                       that is not there or one twice; the message names the setting
+     *                                       and, for an entry that is not there, the entries
+     */
+    public List<String> requiredEntryOrder(String key, String entriesKey, Set<String> entries) {
+        SortedSet<String> unnamed = new TreeSet<>(entries);
+        List<String> order = new ArrayList<>();
+        for (String name : requiredStringList(key)) {
+            if (!entries.contains(name)) {
+                throw invalid(key, "names '" + name + "', which has no entry under " + pathOf(entriesKey) + ". Entries: "
+                    + String.join(", ", new TreeSet<>(entries)));
+            }
+            if (!unnamed.remove(name)) {
+                throw invalid(key, "names '" + name + "' twice");
+            }
+            order.add(name);
+        }
+        order.addAll(unnamed);
+        return List.copyOf(order);
+    }
+
+    /**
      * Reads a required list of ints. An empty list is a value like any other.
      *
      * @param key the key of the setting
@@ -407,31 +437,6 @@ public final class ConfigReader {
      */
     public Optional<Config> optionalFreeBlock(String key) {
         return config.hasPath(key) ? Optional.of(freeBlock(key)) : Optional.empty();
-    }
-
-    /**
-     * Returns the blocks of an optional list as they stand, for a list whose absence has a meaning of
-     * its own. Like {@link #freeBlock(String)}, the reader does not look into the blocks: their keys are
-     * not checked here, and what they hold is read by whoever receives them.
-     *
-     * @param key the key of the list
-     * @return the blocks in the order of the list, which may be none, or an empty value if the list is
-     *         missing
-     * @throws InvalidConfigurationException if the value under the key is no list, or an element of it is
-     *                                       no block; the message names the setting
-     */
-    public Optional<List<Config>> optionalFreeBlockList(String key) {
-        if (!config.hasPath(key)) {
-            return Optional.empty();
-        }
-        List<Config> blocks = new ArrayList<>();
-        for (ConfigValue element : required(key, "a list of blocks", config::getList)) {
-            if (!(element instanceof ConfigObject block)) {
-                throw invalid(key, "must be a list of blocks, but was a list with " + shown(element));
-            }
-            blocks.add(block.toConfig());
-        }
-        return Optional.of(blocks);
     }
 
     /**

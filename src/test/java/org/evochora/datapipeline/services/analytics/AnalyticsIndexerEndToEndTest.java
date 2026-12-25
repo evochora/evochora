@@ -83,9 +83,8 @@ class AnalyticsIndexerEndToEndTest {
     private static final long FLUSH_TIMEOUT_MS = 100;
 
     private static final String POPULATION_PLUGIN = """
-        {
+        population {
             class-name = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
-            metric-id = "population"
             settings { analysis-interval = 1 }
         }""";
 
@@ -218,9 +217,8 @@ class AnalyticsIndexerEndToEndTest {
         String runId = newRun(STEP);
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
         String wrong = """
-            {
+            wrong {
                 class-name = "org.evochora.datapipeline.services.analytics.WrongTickTestPlugin"
-                metric-id = "wrong"
                 settings { analysis-interval = 1, step = %d }
             }""".formatted(STEP);
         AnalyticsIndexer<?> indexer = start(runId, 1, POPULATION_PLUGIN + "," + wrong, store.getWrappedResource(binding()));
@@ -363,9 +361,8 @@ class AnalyticsIndexerEndToEndTest {
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 5, 10, 1,
                 new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
         String genomes = """
-            {
+            population {
                 class-name = "org.evochora.datapipeline.services.analytics.plugins.GenomePopulationPlugin"
-                metric-id = "population"
                 settings {
                     analysis-interval = 1
                     lineage-metric-id = "genome_lineage"
@@ -384,9 +381,8 @@ class AnalyticsIndexerEndToEndTest {
     @Test
     void theRowsOfEventsHeldUntilACommitCountOnePopulationForEveryGenerationTheCommitCovers() {
         String births = """
-            {
+            births {
                 class-name = "org.evochora.datapipeline.services.analytics.plugins.BirthsPlugin"
-                metric-id = "births"
                 settings { }
             }""";
         AnalyticsIndexer<?> oneChunk = indexer(newRunId(), 1, births, store);
@@ -425,18 +421,16 @@ class AnalyticsIndexerEndToEndTest {
 
     private static String counted(String settings) {
         return """
-            {
+            counted {
                 class-name = "org.evochora.datapipeline.services.analytics.SummedCountsTestPlugin"
-                metric-id = "counted"
                 settings { analysis-interval = 1, %s }
             }""".formatted(settings);
     }
 
     private static String population(int analysisInterval) {
         return """
-            {
+            population {
                 class-name = "org.evochora.datapipeline.services.analytics.plugins.PopulationMetricsPlugin"
-                metric-id = "population"
                 settings { analysis-interval = %d }
             }""".formatted(analysisInterval);
     }
@@ -551,7 +545,7 @@ class AnalyticsIndexerEndToEndTest {
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
-            plugins = [ %s ]
+            plugins { %s }
             """.formatted(runId, insertBatchSize, flushTimeoutMs, plugins));
         String name = "indexer-" + UUID.randomUUID();
         IResource metadata = testDatabase.getWrappedResource(

@@ -15,6 +15,10 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.isa.Instruction.InstructionInfo;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+
+import com.typesafe.config.Config;
 
 /**
  * Counts failed instructions by instruction and by the reason the runtime gave.
@@ -31,6 +35,35 @@ import org.evochora.runtime.isa.Instruction.InstructionInfo;
  * the instruction usage chart reads it as a companion.
  */
 public class InstructionFailuresPlugin extends AbstractAnalyticsPlugin {
+
+    /**
+     * The settings of an {@link InstructionFailuresPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
 
     private static final TableSchema SCHEMA = TableSchema.builder(
             "Failed instructions by instruction and reason. One row per recorded tick, instruction "
@@ -59,6 +92,21 @@ public class InstructionFailuresPlugin extends AbstractAnalyticsPlugin {
 
     /** Reused across ticks; holds the failures of the current recording in first-seen order. */
     private final Map<Failure, Integer> failuresInTick = new LinkedHashMap<>();
+
+    /**
+     * Creates the plugin.
+     *
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range
+     */
+    public InstructionFailuresPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private InstructionFailuresPlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
+    }
 
     @Override
     public TableSchema getSchema() {

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.evochora.datapipeline.api.analytics.AnalyticsPluginEntry;
+import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.TableDescription;
@@ -84,6 +84,39 @@ import com.typesafe.config.Config;
  */
 public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements IMemoryEstimatable {
 
+    /**
+     * The settings of an {@link AnalyticsIndexer}, read from its {@code settings} block. Every setting is
+     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractBatchIndexer.Settings.KEYS);
+        private static final String PLUGINS = KEYS.add("plugins");
+
+        /** The definitions of the plugins the indexer runs, in the alphabetical order of their names; may be empty. */
+        final List<AnalyticsPluginDefinition> plugins;
+
+        /** The settings every batch indexer has. */
+        final AbstractBatchIndexer.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, or an entry of {@code plugins} lacks a setting
+         *                                       or holds an unknown one or one of the wrong type; the
+         *                                       message names the setting, or the plugin and the setting
+         */
+        Settings(ConfigReader reader) {
+            plugins = AnalyticsPluginDefinition.Settings.readAll(reader, PLUGINS).entrySet().stream()
+                .map(entry -> new AnalyticsPluginDefinition(entry.getKey(), entry.getValue())).toList();
+            base = new AbstractBatchIndexer.Settings(reader);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(AnalyticsIndexer.class);
 
     /** Bytes of a held row's object array beside its values: header and one reference per column. */
@@ -96,7 +129,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     private static final long TEXT_VALUE_BYTES = 8 + 56;
 
     private final IAnalyticsDataWriter analyticsOutput;
-    private final List<IAnalyticsPlugin> plugins = new ArrayList<>();
+    private final List<IAnalyticsPlugin> plugins;
 
     /** The tables of the run, one per plugin; built by {@link #prepareTables}. */
     private List<PluginTable> tables = List.of();
@@ -127,47 +160,22 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * Creates a new AnalyticsIndexer.
      *
      * @param name Service name
-     * @param settings Configuration settings
+     * @param settings The settings of the indexer, as {@link Settings} reads them
      * @param resources Resource map (must contain "analytics-output", an {@link IAnalyticsDataWriter})
-     * @throws InvalidConfigurationException if a setting every batch indexer has is missing or out of
-     *                                       its range, or if an entry of {@code plugins} lacks a key it requires,
-     *                                       holds one it does not know or repeats the metric id of an
-     *                                       earlier entry, as {@link AnalyticsPluginEntry#readAll}
-     *                                       reads the list
-     * @throws RuntimeException if a plugin cannot be built or refuses its settings
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range, or a
+     *                                       plugin cannot be built from its entry; the message names the
+     *                                       setting, or the plugin and the setting
+     * @throws RuntimeException if a plugin fails to be built for another cause, as
+     *                          {@link AnalyticsPluginDefinition#build()} says
      */
     public AnalyticsIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, new AbstractBatchIndexer.Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
-        this.analyticsOutput = getRequiredResource("analytics-output", IAnalyticsDataWriter.class);
-        loadPlugins(settings);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
     }
 
-    private void loadPlugins(Config settings) {
-        if (!settings.hasPath("plugins")) {
-            log.warn("No plugins configured for AnalyticsIndexer '{}'", serviceName);
-            return;
-        }
-
-        for (AnalyticsPluginEntry entry : AnalyticsPluginEntry.readAll(settings.getConfigList("plugins"))) {
-            String className = entry.className().name();
-            try {
-                IAnalyticsPlugin plugin = entry.className().load(IAnalyticsPlugin.class).getDeclaredConstructor().newInstance();
-                plugin.configure(entry.metricId(), entry.settings());
-
-                // Validate schema is defined
-                TableSchema schema = plugin.getSchema();
-                if (schema == null) {
-                    throw new IllegalArgumentException("Plugin " + className + " returned null schema");
-                }
-
-                plugins.add(plugin);
-                log.debug("Loaded analytics plugin: {} (metric-id={}, columns={})",
-                    className, plugin.getMetricId(), schema.getColumnCount());
-
-            } catch (Exception e) {
-                throw new RuntimeException("Failed to load plugin: " + className, e);
-            }
-        }
+    private AnalyticsIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
+        super(name, settings.base, resources);
+        this.analyticsOutput = getRequiredResource("analytics-output", IAnalyticsDataWriter.class);
+        this.plugins = settings.plugins.stream().map(AnalyticsPluginDefinition::build).toList();
     }
 
     @Override

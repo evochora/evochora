@@ -19,6 +19,7 @@ import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
+import org.evochora.datapipeline.services.analytics.plugins.BirthsPlugin;
 import org.evochora.datapipeline.services.indexers.AnalyticsIndexer;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
@@ -554,7 +555,7 @@ public class ServiceManagerTest {
             + IService.class.getName(), thrown.getMessage());
     }
 
-    /** An analytics plugin without the constructor the indexer calls. */
+    /** An analytics plugin without the constructor a plugin is built through. */
     public abstract static class PluginWithoutConstructor implements IAnalyticsPlugin {
         /**
          * Creates the plugin.
@@ -577,18 +578,18 @@ public class ServiceManagerTest {
         }
     }
 
-    /** Starts an analytics indexer whose one plugin is of the given class. */
-    private static void startIndexerWithPlugin(String pluginClass) {
+    /** Starts an analytics indexer whose one plugin is of the given class and has the given settings. */
+    private static void startIndexerWithPlugin(String pluginClass, String pluginSettings) {
         Config config = ConfigFactory.parseString("""
             services.first {
               class-name = "org.evochora.datapipeline.ServiceManagerTest$AnalyticsIndexerOnMocks"
               settings {
                 insert-batch-size = 1, flush-timeout-ms = 1000, metadata-poll-interval-ms = 1, metadata-max-poll-duration-ms = 1000
                 max-retries = 3, poll-interval-ms = 1000, max-poll-duration-ms = 300000, shutdown-timeout = 5
-                plugins = [{ class-name = "%s", metric-id = m, settings {} }]
+                plugins.m { class-name = "%s", settings { %s } }
               }
             }
-            """.formatted(pluginClass)).withFallback(recordingConfig());
+            """.formatted(pluginClass, pluginSettings)).withFallback(recordingConfig());
         ServiceManager sm = new ServiceManager(config);
         try {
             sm.startService("first");
@@ -599,15 +600,22 @@ public class ServiceManagerTest {
 
     @Test
     @ExpectLog(level = LogLevel.ERROR,
-        messagePattern = "Service 'first': analytics plugin 0: setting 'class-name' names 'org.example.Missing', which is not found")
+        messagePattern = "Service 'first': analytics plugin 'm': setting 'class-name' names 'org.example.Missing', which is not found")
     void aPluginWhoseClassIsNotFoundIsReportedInOneLineThatNamesTheServiceAndThePlugin() {
-        startIndexerWithPlugin("org.example.Missing");
+        startIndexerWithPlugin("org.example.Missing", "");
+    }
+
+    @Test
+    @ExpectLog(level = LogLevel.ERROR,
+        messagePattern = "Service 'first': analytics plugin 'm': unknown setting 'analysis-interval'\\. Known settings: max-data-points")
+    void aFaultInTheSettingsOfAPluginIsReportedInOneLineThatNamesTheServiceAndThePlugin() {
+        startIndexerWithPlugin(BirthsPlugin.class.getName(), "analysis-interval = 1");
     }
 
     @Test
     void aPluginWithoutTheConstructorIsAnUnknownCause() {
         ServiceStartException thrown = assertThrows(ServiceStartException.class,
-            () -> startIndexerWithPlugin(PluginWithoutConstructor.class.getName()));
+            () -> startIndexerWithPlugin(PluginWithoutConstructor.class.getName(), ""));
 
         assertInstanceOf(NoSuchMethodException.class, CauseChain.root(thrown));
     }

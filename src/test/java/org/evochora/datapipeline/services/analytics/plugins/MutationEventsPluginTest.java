@@ -44,8 +44,7 @@ class MutationEventsPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new MutationEventsPlugin();
-        plugin.configure("mutation_events", ConfigFactory.empty());
+        plugin = new MutationEventsPlugin("mutation_events", ConfigFactory.empty());
         plugin.initialize(context(true));
     }
 
@@ -176,8 +175,7 @@ class MutationEventsPluginTest {
 
     @Test
     void aWorldThatDoesNotWrapReportsThePlainDifference() {
-        plugin = new MutationEventsPlugin();
-        plugin.configure("mutation_events", ConfigFactory.empty());
+        plugin = new MutationEventsPlugin("mutation_events", ConfigFactory.empty());
         plugin.initialize(context(false));
 
         TickData tick = TickData.newBuilder()
@@ -267,11 +265,11 @@ class MutationEventsPluginTest {
     void samplingIntervalCannotBeConfigured() {
         // The value follows from what the metric is, so a configuration file stating it would be
         // a second place to hold it - and the place that wins when the two disagree
-        assertThatThrownBy(() -> new MutationEventsPlugin().configure("m", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new MutationEventsPlugin("m", ConfigFactory.parseMap(
                 Map.of("analysis-interval", 10))))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageContaining("analysis-interval")
-            .hasMessageContaining("loses them for good");
+            .hasMessageStartingWith("unknown setting 'analysis-interval'")
+            .hasMessageEndingWith("Known settings: max-data-points");
     }
 
     @Test

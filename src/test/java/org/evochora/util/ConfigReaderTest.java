@@ -3,8 +3,10 @@ package org.evochora.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
@@ -430,19 +432,38 @@ class ConfigReaderTest {
     }
 
     @Test
-    void anOptionalListOfBlocksIsReturnedAsItStandsWhenPresentAndEmptyWhenMissing() {
-        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Entry", ConfigFactory.parseString(
-            "blocks = [{ size = 1 }, { size = 2, other = x }], none = [], mixed = [{ size = 1 }, 7], number = 3, unset = null"));
+    void anOrderOfEntriesNamesSomeAndTheOthersFollowInAlphabeticalOrder() {
+        ConfigReader orders = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("some = [d, b], none = [], all = [a, d, c, b]"));
+        // An order of its own, which the result must not take over
+        Set<String> entries = new LinkedHashSet<>(List.of("c", "d", "b", "a"));
 
-        assertThat(lists.optionalFreeBlockList("blocks")).hasValueSatisfying(blocks ->
-            assertThat(blocks).extracting(block -> block.getInt("size")).containsExactly(1, 2));
-        assertThat(lists.optionalFreeBlockList("none")).hasValue(List.of());
-        assertThat(lists.optionalFreeBlockList("absent")).isEmpty();
-        assertThat(lists.optionalFreeBlockList("unset")).isEmpty();
-        assertFault(() -> lists.optionalFreeBlockList("mixed"),
-            "Entry: setting 'mixed' must be a list of blocks, but was a list with 7");
-        assertFault(() -> lists.optionalFreeBlockList("number"),
-            "Entry: setting 'number' must be a list of blocks, but was 3");
+        assertThat(orders.requiredEntryOrder("some", "commands", entries)).containsExactly("d", "b", "a", "c");
+        assertThat(orders.requiredEntryOrder("none", "commands", entries)).containsExactly("a", "b", "c", "d");
+        assertThat(orders.requiredEntryOrder("all", "commands", entries)).containsExactly("a", "d", "c", "b");
+    }
+
+    @Test
+    void anOrderOfEntriesThatNamesNoEntryOrOneTwiceIsAFault() {
+        ConfigReader orders = ConfigReader.namedWithoutKeyCheck("Entry", ConfigFactory.parseString(
+            "unknown = [a, x], twice = [b, a, b], text = a"));
+        Set<String> entries = new LinkedHashSet<>(List.of("b", "a"));
+
+        assertFault(() -> orders.requiredEntryOrder("unknown", "commands", entries),
+            "Entry: setting 'unknown' names 'x', which has no entry under commands. Entries: a, b");
+        assertFault(() -> orders.requiredEntryOrder("twice", "commands", entries), "Entry: setting 'twice' names 'b' twice");
+        assertFault(() -> orders.requiredEntryOrder("absent", "commands", entries), "Entry: setting 'absent' is missing");
+        assertFault(() -> orders.requiredEntryOrder("text", "commands", entries),
+            "Entry: setting 'text' must be a list of strings, but was \"a\"");
+    }
+
+    @Test
+    void anOrderInANestedBlockNamesTheBlockOfItsEntriesByItsFullPath() {
+        ConfigReader.Keys keys = new ConfigReader.Keys();
+        String order = keys.add("order");
+        ConfigReader nested = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("help.order = [x]")).block("help", keys);
+
+        assertFault(() -> nested.requiredEntryOrder(order, "commands", Set.of("a")),
+            "setting 'help.order' names 'x', which has no entry under help.commands. Entries: a");
     }
 
     @Test

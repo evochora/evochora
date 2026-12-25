@@ -58,9 +58,8 @@ class PopulationMetricsPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new PopulationMetricsPlugin();
         Config config = ConfigFactory.parseString("analysis-interval = 1");
-        plugin.configure("population", config);
+        plugin = new PopulationMetricsPlugin("population", config);
         plugin.initialize(createTestContext());
     }
 
@@ -289,11 +288,10 @@ class PopulationMetricsPluginTest {
 
     @Test
     void testConfigure_ReadsSamplingInterval() {
-        PopulationMetricsPlugin pluginWithSampling = new PopulationMetricsPlugin();
         Config config = ConfigFactory.parseMap(Map.of(
             "analysis-interval", 10
         ));
-        pluginWithSampling.configure("pop", config);
+        PopulationMetricsPlugin pluginWithSampling = new PopulationMetricsPlugin("pop", config);
 
         assertThat(pluginWithSampling.getAnalysisInterval()).isEqualTo(10);
     }
@@ -302,9 +300,9 @@ class PopulationMetricsPluginTest {
     void testConfigure_DefaultSamplingInterval() {
         // There is no interval in the code to fall back on: without the setting the plugin is
         // refused
-        assertThatThrownBy(() -> new PopulationMetricsPlugin().configure("pop", ConfigFactory.empty()))
+        assertThatThrownBy(() -> new PopulationMetricsPlugin("pop", ConfigFactory.empty()))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("metric 'pop': setting 'analysis-interval' is missing");
+            .hasMessage("setting 'analysis-interval' is missing");
     }
 
     /** Asserts the five energy percentile columns against the raw energies they are taken from. */

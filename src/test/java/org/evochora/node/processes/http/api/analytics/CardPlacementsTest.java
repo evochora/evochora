@@ -1,14 +1,11 @@
 package org.evochora.node.processes.http.api.analytics;
 
-import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
-import com.typesafe.config.ConfigRenderOptions;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,21 +14,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Where a card stands comes from the node's plugin list, not from the run: the group and the
- * width of the block {@code card} of the plugin's entry, and the order of the list. The block is
- * read strictly.
+ * Where a card stands comes from the configuration of the node, not from the run: the page and the
+ * place on it from the pages, which name plugins, and the width from the block {@code card} of the
+ * plugin's entry. The plugins, the pages and the order of the pages are read strictly.
  */
 @Tag("unit")
 class CardPlacementsTest {
 
-    private static final Config PLUGINS = ConfigFactory.parseString("""
-        plugins = [
-          { class-name = "A", metric-id = "vital_stats", settings { }, card { group = "Population", full-width = false } },
-          { class-name = "B", metric-id = "genome", settings { }, card { group = "Evolution", full-width = true } },
-          { class-name = "C", metric-id = "population", settings { }, card { group = "Population", full-width = false } },
-          { class-name = "D", metric-id = "genome_lineage", settings { } }
-        ]
-        """);
+    private static final String PLUGINS = """
+        plugins {
+          genome { class-name = "B", settings { }, card { full-width = true } }
+          genome_lineage { class-name = "D", settings { } }
+          population { class-name = "C", settings { }, card { full-width = false } }
+          vital_stats { class-name = "A", settings { }, card { full-width = false } }
+        }
+        """;
+
+    /** The pages of the plugins with a card, which name the plugins otherwise ordered than the alphabet. */
+    private static final String PAGES = """
+        pages {
+          evolution { title = "Evolution", cards = [genome] }
+          population { title = "Population", cards = [vital_stats, population] }
+        }
+        """;
 
     private static ManifestEntry entry(String id, String tableId) {
         ManifestEntry entry = new ManifestEntry();
@@ -40,22 +45,38 @@ class CardPlacementsTest {
         return entry;
     }
 
+    /** The placements of the four plugins on their two pages, which the order puts otherwise than the alphabet. */
     private static CardPlacements placements() {
-        return new CardPlacements(PLUGINS.getConfigList("plugins"));
+        return placements(PLUGINS + PAGES + "page-order = [population, evolution]");
+    }
+
+    private static CardPlacements placements(String settings) {
+        return CardPlacements.read(ConfigReader.ofEntry(ConfigFactory.parseString(settings), CardPlacements.Settings.KEYS));
+    }
+
+    /** One card for each of the four plugins, in the order the storage lists them. */
+    private static List<ManifestEntry> fourCards() {
+        return List.of(entry("genome", "genome"), entry("genome_lineage", "genome_lineage"),
+            entry("population", "population"), entry("vital_stats", "vital_stats"));
+    }
+
+    private static void assertRejected(String settings, String message) {
+        assertThatThrownBy(() -> placements(settings))
+            .isExactlyInstanceOf(InvalidConfigurationException.class).hasMessage(message);
     }
 
     @Test
-    void cardsStandInTheOrderOfThePluginList() {
+    void cardsStandInTheOrderOfThePagesAndOfThePluginsOnThem() {
         List<ManifestEntry> placed = placements().apply(new ArrayList<>(List.of(
             entry("population", "population"), entry("genome_clades", "genome"), entry("vital_stats", "vital_stats"))));
 
         assertThat(placed).extracting(entry -> entry.id)
-            .containsExactly("vital_stats", "genome_clades", "population");
+            .containsExactly("vital_stats", "population", "genome_clades");
         assertThat(placed).extracting(entry -> entry.order).containsExactly(0, 1, 2);
     }
 
     @Test
-    void aCardTakesGroupAndWidthFromItsPlugin() {
+    void aCardTakesTheTitleOfItsPageAndTheWidthOfItsPlugin() {
         ManifestEntry placed = placements().apply(List.of(entry("genome_clades", "genome"))).get(0);
 
         assertThat(placed.group).isEqualTo("Evolution");
@@ -75,12 +96,14 @@ class CardPlacementsTest {
 
     @Test
     void theCardsOfOnePluginStandInTheOrderItsSettingNamesThem() {
-        CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
-            plugins = [
-              { class-name = "V", metric-id = "variation_sources", settings { }
-                card { group = "Evolution", full-width = false, cards = ["variation_sources", "mutation_success"] } }
-            ]
-            """).getConfigList("plugins"));
+        CardPlacements placements = placements("""
+            plugins {
+              variation_sources { class-name = "V", settings { }
+                card { full-width = false, cards = ["variation_sources", "mutation_success"] } }
+            }
+            pages.evolution { title = "Evolution", cards = [variation_sources] }
+            page-order = []
+            """);
 
         // The order a sorted storage listing hands the entries over in
         List<ManifestEntry> placed = placements.apply(List.of(
@@ -93,12 +116,14 @@ class CardPlacementsTest {
 
     @Test
     void aCardTheSettingDoesNotNameFollowsTheNamedOnesAndANamedOneTheRunLacksIsPassedOver() {
-        CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
-            plugins = [
-              { class-name = "G", metric-id = "genome", settings { }
-                card { group = "Evolution", full-width = false, cards = ["genome_absent", "genome_clades"] } }
-            ]
-            """).getConfigList("plugins"));
+        CardPlacements placements = placements("""
+            plugins {
+              genome { class-name = "G", settings { }
+                card { full-width = false, cards = ["genome_absent", "genome_clades"] } }
+            }
+            pages.evolution { title = "Evolution", cards = [genome] }
+            page-order = []
+            """);
 
         List<ManifestEntry> placed = placements.apply(List.of(
             entry("genome_b", "genome"), entry("genome_a", "genome"), entry("genome_clades", "genome")));
@@ -119,7 +144,7 @@ class CardPlacementsTest {
     }
 
     @Test
-    void aPluginWithoutAGroupPlacesItsCardInNoGroupButInItsOrder() {
+    void theCardOfAPluginWithoutABlockCardStandsOnNoPageBeforeThoseOfNoPlugin() {
         List<ManifestEntry> placed = placements().apply(new ArrayList<>(List.of(
             entry("stranger", "stranger"), entry("genome_lineage", "genome_lineage"))));
 
@@ -129,27 +154,116 @@ class CardPlacementsTest {
     }
 
     @Test
-    void twoPluginsSharingAMetricIdAreRefused() {
-        Config twice = ConfigFactory.parseString("""
-            plugins = [
-              { class-name = "A", metric-id = "vital_stats", settings { }, card { group = "Population", full-width = false } },
-              { class-name = "B", metric-id = "vital_stats", settings { }, card { group = "Ecology", full-width = false } }
-            ]
-            """);
+    void theCardOfAPluginWithoutABlockCardFollowsTheCardsOnThePages() {
+        List<ManifestEntry> placed = placements().apply(fourCards());
 
-        assertThatThrownBy(() -> new CardPlacements(twice.getConfigList("plugins")))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("analytics plugin 1: setting 'metric-id' is 'vital_stats', which analytics plugin 0 (A) has "
-                + "as well; every metric id is unique in the list");
+        assertThat(placed).extracting(entry -> entry.id)
+            .containsExactly("vital_stats", "population", "genome", "genome_lineage");
+        assertThat(placed).extracting(entry -> entry.group)
+            .containsExactly("Population", "Population", "Evolution", null);
+    }
+
+    @Test
+    void thePagesTheOrderDoesNotNameFollowTheNamedOnesInAlphabeticalOrder() {
+        String pages = """
+            pages {
+              c { title = "C", cards = [population] }
+              b { title = "B", cards = [genome] }
+              a { title = "A", cards = [vital_stats] }
+            }
+            """;
+
+        assertThat(placements(PLUGINS + pages + "page-order = [c]").apply(fourCards())).extracting(entry -> entry.group)
+            .containsExactly("C", "A", "B", null);
+        assertThat(placements(PLUGINS + pages + "page-order = []").apply(fourCards())).extracting(entry -> entry.group)
+            .containsExactly("A", "B", "C", null);
+    }
+
+    @Test
+    void aPageMayShowNoCard() {
+        assertThat(placements(PLUGINS + PAGES + "pages.empty { title = E, cards = [] }, page-order = [empty]").apply(fourCards()))
+            .extracting(entry -> entry.group).containsExactly("Evolution", "Population", "Population", null);
+    }
+
+    @Test
+    void anOrderThatNamesAPageWithoutAnEntryIsRefused() {
+        assertRejected(PLUGINS + PAGES + "page-order = [population, ecology]",
+            "setting 'page-order' names 'ecology', which has no entry under pages. Entries: evolution, population");
+    }
+
+    @Test
+    void anOrderThatNamesAPageTwiceIsRefused() {
+        assertRejected(PLUGINS + PAGES + "page-order = [population, evolution, population]",
+            "setting 'page-order' names 'population' twice");
+    }
+
+    @Test
+    void aPageThatNamesAPluginWithoutAnEntryIsRefused() {
+        assertRejected(PLUGINS + PAGES + "pages.population.cards = [vital_stats, population, births], page-order = []",
+            "page 'population': setting 'cards' names 'births', which has no entry under plugins. "
+                + "Entries: genome, genome_lineage, population, vital_stats");
+    }
+
+    @Test
+    void aPluginSetToNullIsNotThereAndCannotStandOnAPage() {
+        assertRejected(PLUGINS + PAGES + "plugins.genome = null, page-order = []",
+            "page 'evolution': setting 'cards' names 'genome', which has no entry under plugins. "
+                + "Entries: genome_lineage, population, vital_stats");
+    }
+
+    @Test
+    void aPageThatNamesAPluginWithoutABlockCardIsRefused() {
+        assertRejected(PLUGINS + PAGES + "pages.evolution.cards = [genome, genome_lineage], page-order = []",
+            "page 'evolution': setting 'cards' names 'genome_lineage', whose entry under plugins has no block 'card'");
+    }
+
+    @Test
+    void aPageThatNamesAPluginTwiceIsRefused() {
+        assertRejected(PLUGINS + PAGES + "pages.population.cards = [population, vital_stats, population], page-order = []",
+            "page 'population': setting 'cards' names 'population' twice");
+    }
+
+    @Test
+    void aPluginOnTwoPagesIsRefused() {
+        assertRejected(PLUGINS + PAGES + "pages.population.cards = [vital_stats, genome, population], page-order = []",
+            "page 'population': setting 'cards' names 'genome', which page 'evolution' names as well");
+    }
+
+    @Test
+    void aPluginWithABlockCardOnNoPageIsRefused() {
+        assertRejected(PLUGINS + PAGES + "pages.population.cards = [population], page-order = []",
+            "setting 'pages' has no page that names 'vital_stats' under cards, but its entry under plugins has a block 'card'");
+    }
+
+    @Test
+    void aPageThatCannotBeReadIsNamedWithTheSetting() {
+        assertRejected(PLUGINS + "pages.x { cards = [] }, page-order = []", "page 'x': setting 'title' is missing");
+        assertRejected(PLUGINS + "pages.x { title = X }, page-order = []", "page 'x': setting 'cards' is missing");
+        assertRejected(PLUGINS + "pages.x { title = \" \", cards = [] }, page-order = []",
+            "page 'x': setting 'title' must not be empty");
+        assertRejected(PLUGINS + "pages.x { title = X, cards = genome }, page-order = []",
+            "page 'x': setting 'cards' must be a list of strings, but was \"genome\"");
+        assertRejected(PLUGINS + "pages.x { title = X, cards = [], order = 1 }, page-order = []",
+            "page 'x': unknown setting 'order'. Known settings: cards, title");
+        assertRejected(PLUGINS + "pages.x = 5, page-order = []", "page 'x': the entry must be a block, but was 5");
+    }
+
+    @Test
+    void missingPluginsPagesOrOrderAreNamed() {
+        assertRejected(PAGES + "page-order = []", "setting 'plugins' is missing");
+        assertRejected(PLUGINS + "page-order = []", "setting 'pages' is missing");
+        assertRejected(PLUGINS + PAGES, "setting 'page-order' is missing");
     }
 
     @Test
     void withoutANamedOrderTheCardsOfAPluginKeepTheOrderTheyArrivedIn() {
-        CardPlacements placements = new CardPlacements(ConfigFactory.parseString("""
-            plugins = [
-              { class-name = "G", metric-id = "genome", settings { }, card { group = "Evolution", full-width = true } }
-            ]
-            """).getConfigList("plugins"));
+        CardPlacements placements = placements("""
+            plugins {
+              genome { class-name = "G", settings { }, card { full-width = true } }
+            }
+            pages.evolution { title = "Evolution", cards = [genome] }
+            page-order = []
+            """);
 
         List<ManifestEntry> placed = placements.apply(List.of(
             entry("genome_b", "genome"), entry("genome_a", "genome")));
@@ -161,36 +275,29 @@ class CardPlacementsTest {
         });
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"group", "full-width"})
-    void aCardWithoutARequiredSettingIsRefused(String setting) {
-        Config card = ConfigFactory.parseString("group = \"Population\", full-width = false").withoutPath(setting);
-        Config plugins = ConfigFactory.parseString("""
-            plugins = [{ class-name = "A", metric-id = "vital_stats", settings { }, card = %s }]
-            """.formatted(card.root().render(ConfigRenderOptions.concise())));
-
-        assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("card of metric 'vital_stats': setting '" + setting + "' is missing");
+    @Test
+    void aCardWithoutItsWidthIsRefused() {
+        assertCardRejected("cards = [vital_stats]", "setting 'full-width' is missing");
     }
 
     @Test
-    void aCardWithASettingItDoesNotKnowIsRefused() {
-        Config plugins = ConfigFactory.parseString("""
-            plugins = [
-              { class-name = "A", metric-id = "vital_stats", settings { }
-                card { group = "Population", full-width = false, fullWidth = true } }
-            ]
-            """);
+    void aCardWithASettingItDoesNotKnowOrOneOfTheWrongTypeIsRefused() {
+        assertCardRejected("full-width = false, fullWidth = true", "unknown setting 'fullWidth'. Known settings: cards, full-width");
+        assertCardRejected("full-width = false, group = Population", "unknown setting 'group'. Known settings: cards, full-width");
+        assertCardRejected("full-width = false, cards = first", "setting 'cards' must be a list of strings, but was \"first\"");
+    }
 
-        assertThatThrownBy(() -> new CardPlacements(plugins.getConfigList("plugins")))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageStartingWith("card of metric 'vital_stats': unknown setting 'fullWidth'");
+    private static void assertCardRejected(String card, String fault) {
+        assertRejected("""
+            plugins.vital_stats { class-name = "A", settings { }, card { %s } }
+            pages.population { title = "Population", cards = [vital_stats] }
+            page-order = []
+            """.formatted(card), "analytics plugin 'vital_stats': card: " + fault);
     }
 
     @Test
-    void withoutAPluginListEveryCardKeepsTheOrderItArrivedIn() {
-        List<ManifestEntry> placed = CardPlacements.none().apply(new ArrayList<>(List.of(
+    void withoutAPluginEveryCardKeepsTheOrderItArrivedIn() {
+        List<ManifestEntry> placed = placements("plugins { }, pages { }, page-order = []").apply(new ArrayList<>(List.of(
             entry("b", "b"), entry("a", "a"))));
 
         assertThat(placed).extracting(entry -> entry.id).containsExactly("b", "a");

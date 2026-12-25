@@ -65,8 +65,7 @@ class VariationSourcesPluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new VariationSourcesPlugin();
-        plugin.configure("variation_sources", ConfigFactory.parseString("births-metric-id = births"));
+        plugin = new VariationSourcesPlugin("variation_sources", ConfigFactory.parseString("births-metric-id = births"));
         plugin.initialize(context());
     }
 
@@ -263,8 +262,7 @@ class VariationSourcesPluginTest {
 
     @Test
     void withoutAContextTheWindowOfARecordingIsUnknown() {
-        VariationSourcesPlugin uninitialized = new VariationSourcesPlugin();
-        uninitialized.configure("variation_sources", ConfigFactory.parseString("births-metric-id = births"));
+        VariationSourcesPlugin uninitialized = new VariationSourcesPlugin("variation_sources", ConfigFactory.parseString("births-metric-id = births"));
         uninitialized.initialize(null);
 
         assertThatThrownBy(() -> uninitialized.extractRows(TickData.newBuilder().build()))
@@ -294,11 +292,11 @@ class VariationSourcesPluginTest {
     void samplingIntervalCannotBeConfigured() {
         // The value follows from what the metric is, so a configuration file stating it would be
         // a second place to hold it - and the place that wins when the two disagree
-        assertThatThrownBy(() -> new VariationSourcesPlugin().configure("m", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new VariationSourcesPlugin("m", ConfigFactory.parseMap(
                 Map.of("births-metric-id", "births", "analysis-interval", 10))))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageContaining("analysis-interval")
-            .hasMessageContaining("loses its births for good");
+            .hasMessageStartingWith("unknown setting 'analysis-interval'")
+            .hasMessageEndingWith("Known settings: births-metric-id, max-data-points");
     }
 
     @Test
@@ -439,8 +437,7 @@ class VariationSourcesPluginTest {
 
     @Test
     void theBirthsTableCanBeConfiguredUnderAnotherName() {
-        VariationSourcesPlugin renamed = new VariationSourcesPlugin();
-        renamed.configure("variation_sources", ConfigFactory.parseMap(Map.of(
+        VariationSourcesPlugin renamed = new VariationSourcesPlugin("variation_sources", ConfigFactory.parseMap(Map.of(
             "births-metric-id", "life_table")));
         renamed.initialize(context());
 
@@ -451,7 +448,7 @@ class VariationSourcesPluginTest {
     @Test
     void aBirthsTableWithoutANameIsRefused() {
         // The card would look for a table under no name and show nothing
-        assertThatThrownBy(() -> new VariationSourcesPlugin().configure("variation_sources", ConfigFactory.parseMap(
+        assertThatThrownBy(() -> new VariationSourcesPlugin("variation_sources", ConfigFactory.parseMap(
                 Map.of("births-metric-id", "  "))))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageContaining("births-metric-id");

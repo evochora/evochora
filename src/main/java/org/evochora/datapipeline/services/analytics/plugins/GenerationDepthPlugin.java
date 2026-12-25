@@ -10,6 +10,7 @@ import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.analytics.VisualizationHint;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
@@ -34,6 +35,48 @@ import com.typesafe.config.Config;
  */
 public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
 
+    /**
+     * The settings of a {@link GenerationDepthPlugin}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+        private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+        private static final String POPULATION_METRIC_ID = KEYS.add("population-metric-id");
+        private static final String LINEAGE_METRIC_ID = KEYS.add("lineage-metric-id");
+
+        /** The plugin analyzes one recorded tick in this many; at least 1. */
+        final int analysisInterval;
+
+        /** The metric holding the living genomes and their carriers per recording. */
+        final String populationMetricId;
+
+        /** The metric holding the edges from each genome to the genome of its parent. */
+        final String lineageMetricId;
+
+        /** The settings every analytics plugin has. */
+        final AbstractAnalyticsPlugin.Settings base;
+
+        /**
+         * Reads the settings from the block of the plugin.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, or the name of another metric is empty; the
+         *                                       message names the setting
+         */
+        Settings(ConfigReader reader) {
+            analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+            populationMetricId = otherMetricId(reader, POPULATION_METRIC_ID,
+                "the living genomes the genome depth is averaged over");
+            lineageMetricId = otherMetricId(reader, LINEAGE_METRIC_ID,
+                "the genome lineage the genome depth is counted in");
+            base = new AbstractAnalyticsPlugin.Settings(reader);
+        }
+    }
+
     private static final TableSchema SCHEMA = TableSchema.builder(
             "How many replications separate the living organisms from the ancestors, the organisms "
             + "a run starts with. One row per recorded tick. Both values are 0 when no organism is "
@@ -45,36 +88,28 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
             "The mean number of replications behind the living organisms.")
         .build();
 
-    /** The setting naming the metric that holds the living genomes. */
-    private static final String POPULATION_METRIC_ID = "population-metric-id";
-
-    /** The setting naming the metric that holds the genome lineage. */
-    private static final String LINEAGE_METRIC_ID = "lineage-metric-id";
-
     /** Metric holding the living genomes and their carriers per recording. */
-    private String populationMetricId;
+    private final String populationMetricId;
 
     /** Metric holding the edges from each genome to the genome of its parent. */
-    private String lineageMetricId;
+    private final String lineageMetricId;
 
     /**
-     * {@inheritDoc}
+     * Creates the plugin.
      *
-     * @throws InvalidConfigurationException if {@code population-metric-id} or {@code
-     *                                       lineage-metric-id} is missing or empty
+     * @param metricId the metric id of the plugin
+     * @param settings the settings of the plugin, as {@link Settings} reads them
+     * @throws InvalidConfigurationException if a setting is missing, unknown or out of its range, or the
+     *                                       name of another metric is empty
      */
-    @Override
-    public void configure(String metricId, Config settings) {
-        super.configure(metricId, settings);
-        this.populationMetricId = otherMetricId(POPULATION_METRIC_ID,
-            "the living genomes the genome depth is averaged over");
-        this.lineageMetricId = otherMetricId(LINEAGE_METRIC_ID,
-            "the genome lineage the genome depth is counted in");
+    public GenerationDepthPlugin(String metricId, Config settings) {
+        this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
-    @Override
-    protected List<String> additionalSettings() {
-        return List.of(POPULATION_METRIC_ID, LINEAGE_METRIC_ID);
+    private GenerationDepthPlugin(String metricId, Settings settings) {
+        super(metricId, settings.analysisInterval, settings.base);
+        this.populationMetricId = settings.populationMetricId;
+        this.lineageMetricId = settings.lineageMetricId;
     }
 
     @Override

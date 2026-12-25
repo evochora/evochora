@@ -35,8 +35,7 @@ class GenomeLineagePluginTest {
 
     @BeforeEach
     void setUp() {
-        plugin = new GenomeLineagePlugin();
-        plugin.configure("genome_lineage", ConfigFactory.empty());
+        plugin = new GenomeLineagePlugin("genome_lineage", ConfigFactory.empty());
         plugin.initialize(context());
     }
 

@@ -1,18 +1,15 @@
 package org.evochora.datapipeline.api.analytics;
 
-import java.util.List;
 import java.util.OptionalInt;
 
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
-import com.typesafe.config.Config;
-
 /**
  * Abstract base class for Analytics Plugins.
  * <p>
- * Handles common configuration and provides default implementations.
+ * Holds what every plugin has in common and provides default implementations.
  * Subclasses only need to implement:
  * <ul>
  *   <li>{@link #getSchema()} - Define the schema of the table</li>
@@ -22,16 +19,38 @@ import com.typesafe.config.Config;
  * <p>
  * The indexer handles all I/O: it hands the rows to the analytics store.
  * <p>
- * <strong>Settings:</strong> {@link #configure(String, Config)} reads the block {@code settings} of
- * the plugin's entry strictly: it holds {@code analysis-interval} (required, unless the plugin fixes
- * the analysis interval through {@link #fixedAnalysisInterval()}), {@code max-data-points}
- * (optional) and the additional settings the plugin names in {@link #additionalSettings()}, and no
- * other key. A plugin reads the values of its additional settings through {@link #settings()}, and
- * the name of another metric it builds on through {@link #otherMetricId(String, String)}.
+ * <strong>Settings:</strong> A plugin reads the block {@code settings} of its entry through a type
+ * {@code Settings} of its own, whose keys begin with those of {@link Settings}, and hands the
+ * {@link Settings} every plugin has to the constructor of this class, together with its analysis
+ * interval. A plugin whose analysis interval is configured has the setting {@code analysis-interval},
+ * which is required and at least 1. A plugin for which only every recorded tick is right hands over
+ * {@link #EVERY_RECORDED_TICK} and has no such setting. The name of another metric a plugin builds on
+ * is read through {@link #otherMetricId(ConfigReader, String, String)}.
  * <p>
  * <strong>Example:</strong>
  * <pre>{@code
  * public class MyMetricsPlugin extends AbstractAnalyticsPlugin {
+ *     static final class Settings {
+ *         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
+ *         private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
+ *
+ *         final int analysisInterval;
+ *         final AbstractAnalyticsPlugin.Settings base;
+ *
+ *         Settings(ConfigReader reader) {
+ *             analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
+ *             base = new AbstractAnalyticsPlugin.Settings(reader);
+ *         }
+ *     }
+ *
+ *     public MyMetricsPlugin(String metricId, Config settings) {
+ *         this(metricId, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+ *     }
+ *
+ *     private MyMetricsPlugin(String metricId, Settings settings) {
+ *         super(metricId, settings.analysisInterval, settings.base);
+ *     }
+ *
  *     @Override
  *     public TableSchema getSchema() {
  *         return TableSchema.builder()
@@ -59,26 +78,56 @@ import com.typesafe.config.Config;
  */
 public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
 
+    /**
+     * The settings every analytics plugin has.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    protected static final class Settings {
+
+        /** The keys of these settings, with which the keys of an implementation begin. */
+        public static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String MAX_DATA_POINTS = KEYS.add("max-data-points");
+
+        /**
+         * The upper bound of the points a card of the plugin draws; without one the cards have no upper
+         * bound.
+         */
+        final OptionalInt maxDataPoints;
+
+        /**
+         * Reads these settings from the block of an implementation.
+         *
+         * @param reader the reader of the block
+         * @throws InvalidConfigurationException if a setting is of the wrong type; the message names the
+         *                                       setting
+         */
+        public Settings(ConfigReader reader) {
+            maxDataPoints = reader.optionalInt(MAX_DATA_POINTS);
+        }
+    }
+
+    /**
+     * The analysis interval of a plugin that analyzes every recorded tick, for one that would lose
+     * data with any other: a metric reporting what happened since the previous recorded tick cannot
+     * skip one, since what fell into the gap is not reported late, it is not reported at all.
+     */
+    protected static final int EVERY_RECORDED_TICK = 1;
+
     /** Context providing access to metadata and run information. */
     protected IAnalyticsContext context;
 
-    /** Unique metric identifier, the {@code metric-id} of the plugin's entry. */
-    protected String metricId;
+    /** Unique metric identifier, the name of the plugin's entry. */
+    protected final String metricId;
+
+    /** The analysis interval: the plugin analyzes one recorded tick in this many. */
+    protected final int analysisInterval;
 
     /**
-     * The analysis interval: the plugin analyzes one recorded tick in this many. The configured
-     * {@code analysis-interval}, or the value the plugin fixes.
+     * The upper bound of the points a card of this plugin draws; empty where the cards have no upper
+     * bound.
      */
-    protected int analysisInterval;
-
-    /**
-     * The upper bound of the points a card of this plugin draws, from {@code max-data-points}; empty
-     * where the setting is absent, and the cards have no upper bound.
-     */
-    protected OptionalInt maxDataPoints;
-
-    /** The reader of the plugin's settings, for its additional settings; set by {@link #configure}. */
-    private ConfigReader settings;
+    protected final OptionalInt maxDataPoints;
 
     /**
      * The ticks between two rows of the table, computed in {@link #initialize(IAnalyticsContext)}
@@ -88,102 +137,36 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     private int tickInterval;
 
     /**
-     * {@inheritDoc}
-     * <p>
-     * Reads the settings through {@link AnalyticsPluginSettings}: {@code analysis-interval},
-     * {@code max-data-points} and the keys {@link #additionalSettings()} names, and rejects any other
-     * key. A plugin for which only one analysis interval is right states it through
-     * {@link #fixedAnalysisInterval()}; configuring the setting is then refused rather than obeyed
-     * or ignored.
-     * <p>
-     * Subclasses that read additional settings override this method, call
-     * {@code super.configure(metricId, settings)} first and then read them through
-     * {@link #settings()} or {@link #otherMetricId(String, String)}.
+     * Creates the plugin.
      *
-     * @throws InvalidConfigurationException if a setting is missing, unknown or out of range; the
-     *                                       message names the metric and the setting
-     * @throws IllegalStateException if {@link #additionalSettings()} names a key twice or a common
-     *                               setting
+     * @param metricId the metric id of the plugin
+     * @param analysisInterval the plugin analyzes one recorded tick in this many; at least 1, and
+     *                         {@link #EVERY_RECORDED_TICK} for a plugin that must not skip one
+     * @param settings the settings every plugin has
      */
-    @Override
-    public void configure(String metricId, Config settings) {
+    protected AbstractAnalyticsPlugin(String metricId, int analysisInterval, Settings settings) {
         this.metricId = metricId;
-        AnalyticsPluginSettings read = AnalyticsPluginSettings.fromConfig(
-            metricId, settings, fixedAnalysisInterval(), additionalSettings());
-        this.analysisInterval = read.analysisInterval();
-        this.maxDataPoints = read.maxDataPoints();
-        this.settings = read.reader();
+        this.analysisInterval = analysisInterval;
+        this.maxDataPoints = settings.maxDataPoints;
     }
 
     /**
-     * The keys of the settings this plugin reads besides {@code analysis-interval} and
-     * {@code max-data-points}. The base class accepts them in the block {@code settings} and
-     * rejects every other key; the plugin reads their values through {@link #settings()} or
-     * {@link #otherMetricId(String, String)}.
-     * <p>
-     * Called by {@link #configure(String, Config)}, never from a constructor. A plugin defines each
-     * key once as a constant and returns those constants here.
+     * Reads a setting that names another metric a plugin builds on, such as the table a chart is read
+     * next to. Such a setting is required and must not be empty.
      *
-     * @return the keys of the plugin's additional settings; empty by default
-     */
-    protected List<String> additionalSettings() {
-        return List.of();
-    }
-
-    /**
-     * The reader of this plugin's settings, for the plugin's additional settings. Its messages name
-     * the metric.
-     *
-     * @return the reader of the block {@code settings}
-     * @throws IllegalStateException if the plugin has not been configured
-     */
-    protected final ConfigReader settings() {
-        if (settings == null) {
-            throw new IllegalStateException("The analytics plugin " + getClass().getName()
-                + " has not been configured, so it has no settings to read");
-        }
-        return settings;
-    }
-
-    /**
-     * Reads a setting that names another metric this plugin builds on, such as the table a chart
-     * is read next to. Such a setting is required and must not be empty.
-     *
-     * @param setting the key of the setting, one of {@link #additionalSettings()}
+     * @param reader the reader of the plugin's settings
+     * @param setting the key of the setting
      * @param holds what the named metric holds, for the message
      * @return the metric id the setting names
      * @throws InvalidConfigurationException if the setting is missing, of the wrong type or empty; the
-     *                                       message names the metric and the setting
-     * @throws IllegalStateException if the plugin has not been configured
+     *                                       message names the setting
      */
-    protected final String otherMetricId(String setting, String holds) {
-        String configured = settings().requiredString(setting).trim();
+    protected static String otherMetricId(ConfigReader reader, String setting, String holds) {
+        String configured = reader.requiredString(setting).trim();
         if (configured.isEmpty()) {
-            throw settings().invalid(setting, "names the metric holding " + holds + " and cannot be empty");
+            throw reader.invalid(setting, "names the metric holding " + holds + " and cannot be empty");
         }
         return configured;
-    }
-
-    /**
-     * A value a plugin sets itself, with the reason it cannot be configured.
-     *
-     * @param value  the value that holds for this metric
-     * @param reason what about the metric makes any other value wrong, phrased to follow
-     *               "cannot be configured, because ..."
-     */
-    public record Fixed(int value, String reason) { }
-
-    /**
-     * The analysis interval this metric requires, or {@code null} if it is configured.
-     * <p>
-     * A metric reporting what happened since the previous recording cannot skip one: what fell
-     * into the gap is not reported late, it is not reported at all. Such a metric states its
-     * interval here instead of trusting a configuration file to carry it.
-     *
-     * @return the interval this metric requires, or {@code null}
-     */
-    protected Fixed fixedAnalysisInterval() {
-        return null;
     }
 
     /**
