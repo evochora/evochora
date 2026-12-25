@@ -42,9 +42,9 @@ import io.javalin.util.JavalinException;
  * <p>The controllers get what they work with as {@link ControllerDependencies}, which this process
  * builds before the first of them: the service manager, the resources its {@code resource-bindings}
  * name, and the {@link ControllerRoutes}, which say what hangs under which path. The controllers are
- * built and register their routes in the alphabetical order of their names. The order has an effect
- * beyond that: a handler for a type of exception holds for every route of the server, and of several
- * for one type the one registered last.</p>
+ * built and register their routes in the alphabetical order of their names. A controller answers its
+ * failures in its own routes and registers no handler for an exception with the server, where it would
+ * hold for the routes of every controller.</p>
  *
  * <p>A binding that cannot be made ends the start of the node, and so do static files whose
  * directory is not found and a controller that cannot be built.</p>
@@ -400,9 +400,8 @@ public class HttpServerProcess extends AbstractProcess {
                 }
             });
 
-            // The net for an exception no controller has a handler for: its cause is unknown, so
-            // it is logged with its stack trace. A controller that registers a handler of its own
-            // for Exception takes its place.
+            // The net for an exception no controller answers: its cause is unknown, so it is
+            // logged with its stack trace.
             config.routes.exception(Exception.class, (e, ctx) -> {
                 RequestFailure.log(LOGGER, "Unhandled exception", ctx.path(), null, e);
                 ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).result("An internal server error occurred");

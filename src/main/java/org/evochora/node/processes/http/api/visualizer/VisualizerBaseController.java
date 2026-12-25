@@ -16,8 +16,9 @@ import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
+import io.javalin.http.Handler;
+import io.javalin.http.HttpResponseException;
 import io.javalin.http.HttpStatus;
 
 /**
@@ -58,9 +59,7 @@ public abstract class VisualizerBaseController extends AbstractController {
     }
 
     /**
-     * Sets up common exception handlers for visualizer endpoints.
-     * <p>
-     * Registers handlers for:
+     * Answers a request, and answers its failure with the status that says what went wrong:
      * <ul>
      *   <li>IllegalArgumentException → 400 Bad Request</li>
      *   <li>NoRunIdException → 404 Not Found</li>
@@ -69,38 +68,42 @@ public abstract class VisualizerBaseController extends AbstractController {
      *   <li>PoolExhaustionException → 429 Too Many Requests</li>
      *   <li>SQLException → 404 Not Found if the code says the run is not there,
      *       500 Internal Server Error otherwise</li>
-     *   <li>Exception → 500 Internal Server Error</li>
+     *   <li>any other exception → 500 Internal Server Error</li>
      * </ul>
+     * An {@link HttpResponseException} carries its own answer and is left to Javalin.
+     * <p>
+     * A subclass registers each of its routes with this method around the endpoint:
+     * {@code routes.get(path, ctx -> answer(ctx, this::endpoint))}.
      *
-     * @param routes The routes of the Javalin application being configured
+     * @param ctx The request
+     * @param endpoint What answers it
      */
-    protected void setupExceptionHandlers(final RoutesConfig routes) {
-        routes.exception(IllegalArgumentException.class, (e, ctx) -> {
+    protected void answer(final Context ctx, final Handler endpoint) {
+        try {
+            endpoint.handle(ctx);
+        } catch (final HttpResponseException e) {
+            throw e;
+        } catch (final IllegalArgumentException e) {
             LOGGER.warn("Invalid request parameters for {}: {}", ctx.path(), e.getMessage());
             ctx.status(HttpStatus.BAD_REQUEST).json(createErrorBody(HttpStatus.BAD_REQUEST, e.getMessage()));
-        });
-        routes.exception(NoRunIdException.class, (e, ctx) -> {
+        } catch (final NoRunIdException e) {
             LOGGER.debug("No run ID available for request {}: {}", ctx.path(), e.getMessage());
             ctx.status(HttpStatus.NOT_FOUND).json(createErrorBody(HttpStatus.NOT_FOUND, e.getMessage()));
-        });
-        routes.exception(TickNotFoundException.class, (e, ctx) -> {
+        } catch (final TickNotFoundException e) {
             LOGGER.debug("Client requested a tick that was not found for {}: {}", ctx.path(), e.getMessage());
             ctx.status(HttpStatus.NOT_FOUND).json(createErrorBody(HttpStatus.NOT_FOUND, e.getMessage()));
-        });
-        routes.exception(OrganismNotFoundException.class, (e, ctx) -> {
+        } catch (final OrganismNotFoundException e) {
             LOGGER.debug("Client requested an organism that was not found for {}: {}", ctx.path(), e.getMessage());
             ctx.status(HttpStatus.NOT_FOUND).json(createErrorBody(HttpStatus.NOT_FOUND, e.getMessage()));
-        });
-        routes.exception(PoolExhaustionException.class, (e, ctx) -> {
+        } catch (final PoolExhaustionException e) {
             LOGGER.warn("Connection pool exhausted for request {}: {}", ctx.path(), e.getMessage());
             ctx.status(HttpStatus.TOO_MANY_REQUESTS).json(createErrorBody(HttpStatus.TOO_MANY_REQUESTS, "Server is under heavy load, please try again later"));
-        });
-        routes.exception(SQLException.class, (e, ctx) -> {
+        } catch (final SQLException e) {
             // Which codes mean "the requested run is not there" is decided in one place, so that
-            // this net answers the same way as the endpoints that catch the exception themselves.
+            // the answer is the same as from the endpoints that catch the exception themselves.
             if (isSchemaNotFound(e)) {
                 LOGGER.debug("Table/schema not found for request {}: {}", ctx.path(), e.getMessage());
-                ctx.status(HttpStatus.NOT_FOUND).json(createErrorBody(HttpStatus.NOT_FOUND, 
+                ctx.status(HttpStatus.NOT_FOUND).json(createErrorBody(HttpStatus.NOT_FOUND,
                     "Requested data not available. The simulation may have been created with a different schema version."));
             } else {
                 final String reference = newErrorReference();
@@ -108,13 +111,12 @@ public abstract class VisualizerBaseController extends AbstractController {
                 ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).json(createErrorBody(
                     HttpStatus.INTERNAL_SERVER_ERROR, "Database error occurred", reference));
             }
-        });
-        routes.exception(Exception.class, (e, ctx) -> {
+        } catch (final Exception e) {
             final String reference = newErrorReference();
             RequestFailure.log(LOGGER, "Unhandled exception", ctx.path(), reference, e);
             ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).json(createErrorBody(
                 HttpStatus.INTERNAL_SERVER_ERROR, "An internal server error occurred", reference));
-        });
+        }
     }
 
     /**
@@ -160,7 +162,7 @@ public abstract class VisualizerBaseController extends AbstractController {
             }
             return latestRunId;
         } catch (java.sql.SQLException e) {
-            // Wrap SQLException in RuntimeException - will be caught by exception handler
+            // Wrap SQLException in RuntimeException - answer() turns it into the answer
             throw new RuntimeException("Failed to find latest run ID", e);
         }
     }

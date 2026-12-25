@@ -163,13 +163,10 @@ public class OrganismController extends VisualizerBaseController {
 
         // IMPORTANT: Register /ticks BEFORE /{tick} to avoid path parameter conflict
         // Javalin matches routes in registration order, so /ticks must come first
-        routes.get(ticksPath, this::getTicks);
-        routes.get(listPath, this::getOrganismsAtTick);
-        routes.get(detailPath, this::getOrganismDetails);
-        routes.get(mutationsPath, this::getOrganismMutations);
-
-        // Setup common exception handlers from base class
-        setupExceptionHandlers(routes);
+        routes.get(ticksPath, ctx -> answer(ctx, this::getTicks));
+        routes.get(listPath, ctx -> answer(ctx, this::getOrganismsAtTick));
+        routes.get(detailPath, ctx -> answer(ctx, this::getOrganismDetails));
+        routes.get(mutationsPath, ctx -> answer(ctx, this::getOrganismMutations));
     }
 
     /**

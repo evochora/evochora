@@ -236,12 +236,9 @@ public class EnvironmentController extends VisualizerBaseController {
 
         // IMPORTANT: Register /ticks BEFORE /{tick} to avoid path parameter conflict
         // Javalin matches routes in registration order, so /ticks must come first
-        routes.get(ticksPath, this::getTicks);
-        routes.get(tickPath, this::getEnvironment);
-        routes.get(bodyPath, this::getOrganismBody);
-        
-        // Setup common exception handlers from base class
-        setupExceptionHandlers(routes);
+        routes.get(ticksPath, ctx -> answer(ctx, this::getTicks));
+        routes.get(tickPath, ctx -> answer(ctx, this::getEnvironment));
+        routes.get(bodyPath, ctx -> answer(ctx, this::getOrganismBody));
     }
 
     /**

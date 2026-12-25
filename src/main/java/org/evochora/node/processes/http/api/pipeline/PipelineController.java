@@ -3,6 +3,8 @@ package org.evochora.node.processes.http.api.pipeline;
 import com.typesafe.config.Config;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
+import io.javalin.http.Handler;
+import io.javalin.http.HttpResponseException;
 import io.javalin.http.HttpStatus;
 import io.javalin.openapi.HttpMethod;
 import io.javalin.openapi.OpenApi;
@@ -79,48 +81,55 @@ public class PipelineController extends AbstractController {
         final String fullPath = (basePath + "/").replaceAll("//", "/");
 
         // Global control
-        routes.get(fullPath + "status", this::getPipelineStatus);
-        routes.post(fullPath + "start", this::handleStart);
-        routes.post(fullPath + "stop", this::handleStop);
-        routes.post(fullPath + "restart", this::handleRestart);
-        routes.post(fullPath + "pause", this::handlePause);
-        routes.post(fullPath + "resume", this::handleResume);
+        routes.get(fullPath + "status", ctx -> answer(ctx, this::getPipelineStatus));
+        routes.post(fullPath + "start", ctx -> answer(ctx, this::handleStart));
+        routes.post(fullPath + "stop", ctx -> answer(ctx, this::handleStop));
+        routes.post(fullPath + "restart", ctx -> answer(ctx, this::handleRestart));
+        routes.post(fullPath + "pause", ctx -> answer(ctx, this::handlePause));
+        routes.post(fullPath + "resume", ctx -> answer(ctx, this::handleResume));
 
         // Individual service control
         final String servicePath = fullPath + "service/{serviceName}";
-        routes.get(servicePath + "/status", this::getServiceStatus);
-        routes.post(servicePath + "/start", this::handleServiceStart);
-        routes.post(servicePath + "/stop", this::handleServiceStop);
-        routes.post(servicePath + "/restart", this::handleServiceRestart);
-        routes.post(servicePath + "/pause", this::handleServicePause);
-        routes.post(servicePath + "/resume", this::handleServiceResume);
+        routes.get(servicePath + "/status", ctx -> answer(ctx, this::getServiceStatus));
+        routes.post(servicePath + "/start", ctx -> answer(ctx, this::handleServiceStart));
+        routes.post(servicePath + "/stop", ctx -> answer(ctx, this::handleServiceStop));
+        routes.post(servicePath + "/restart", ctx -> answer(ctx, this::handleServiceRestart));
+        routes.post(servicePath + "/pause", ctx -> answer(ctx, this::handleServicePause));
+        routes.post(servicePath + "/resume", ctx -> answer(ctx, this::handleServiceResume));
+    }
 
-        // Exception handling
-        routes.exception(IllegalArgumentException.class, (e, ctx) -> {
-            // This is typically thrown by ServiceManager when a service is not found.
+    /**
+     * Answers a request, and answers its failure with the status that says what went wrong:
+     * <ul>
+     *   <li>IllegalArgumentException → 404 Not Found: the {@link ServiceManager} knows no service of
+     *       that name</li>
+     *   <li>IllegalStateException → 409 Conflict</li>
+     *   <li>any other exception → 500 Internal Server Error</li>
+     * </ul>
+     * An {@link HttpResponseException} carries its own answer and is left to Javalin.
+     *
+     * @param ctx The request.
+     * @param endpoint What answers it.
+     */
+    private static void answer(final Context ctx, final Handler endpoint) {
+        try {
+            endpoint.handle(ctx);
+        } catch (final HttpResponseException e) {
+            throw e;
+        } catch (final IllegalArgumentException e) {
             LOGGER.warn("Not found handler triggered for request {}: {}", ctx.path(), e.getMessage());
-            ctx.status(HttpStatus.NOT_FOUND).json(ErrorResponseDto.of(
-                HttpStatus.NOT_FOUND.getCode(),
-                HttpStatus.NOT_FOUND.getMessage(),
-                e.getMessage()
-            ));
-        });
-        routes.exception(IllegalStateException.class, (e, ctx) -> {
+            answerError(ctx, HttpStatus.NOT_FOUND, e.getMessage());
+        } catch (final IllegalStateException e) {
             LOGGER.warn("Invalid state transition for request {}: {}", ctx.path(), e.getMessage());
-            ctx.status(HttpStatus.CONFLICT).json(ErrorResponseDto.of(
-                HttpStatus.CONFLICT.getCode(),
-                HttpStatus.CONFLICT.getMessage(),
-                e.getMessage()
-            ));
-        });
-        routes.exception(Exception.class, (e, ctx) -> {
+            answerError(ctx, HttpStatus.CONFLICT, e.getMessage());
+        } catch (final Exception e) {
             RequestFailure.log(LOGGER, "Unhandled exception", ctx.path(), null, e);
-            ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).json(ErrorResponseDto.of(
-                HttpStatus.INTERNAL_SERVER_ERROR.getCode(),
-                HttpStatus.INTERNAL_SERVER_ERROR.getMessage(),
-                "An internal server error occurred."
-            ));
-        });
+            answerError(ctx, HttpStatus.INTERNAL_SERVER_ERROR, "An internal server error occurred.");
+        }
+    }
+
+    private static void answerError(final Context ctx, final HttpStatus status, final String message) {
+        ctx.status(status).json(ErrorResponseDto.of(status.getCode(), status.getMessage(), message));
     }
 
     @OpenApi(

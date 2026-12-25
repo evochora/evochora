@@ -100,10 +100,7 @@ public class SimulationController extends VisualizerBaseController {
         
         LOGGER.debug("Registering simulation endpoint: metadata={}", metadataPath);
         
-        routes.get(metadataPath, this::getMetadata);
-        
-        // Setup common exception handlers from base class
-        setupExceptionHandlers(routes);
+        routes.get(metadataPath, ctx -> answer(ctx, this::getMetadata));
     }
 
     /**

@@ -50,9 +50,8 @@ import io.javalin.openapi.OpenApiResponse;
  * <strong>Errors.</strong> A request the store refuses as malformed, an
  * {@link IllegalArgumentException}, is answered with 400 and the message of the exception; a run or
  * table the store does not hold, and a request without a row, with 404; any other failure of the
- * store with 500. The answers are plain text. They are mapped in this controller and not through
- * the exception handlers of the Javalin application, which other controllers register and which
- * apply to every route of the server alike.
+ * store with 500. The answers are plain text. They are mapped in this controller: an exception
+ * handler registered at the Javalin application would apply to every route of the server alike.
  * <p>
  * <strong>Thread Safety:</strong> This controller is thread-safe and can handle concurrent requests.
  */

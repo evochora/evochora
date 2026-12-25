@@ -14,6 +14,9 @@ import io.javalin.config.RoutesConfig;
  * it, and the start of the node ends. An {@link org.evochora.util.InvalidConfigurationException} of the
  * constructor, with which {@link org.evochora.util.ConfigReader} reports a fault of the settings, is a
  * known cause as well.
+ * <p>
+ * A controller answers the failures of its requests itself, in its own routes, and registers no handler
+ * for an exception with the server, where it would hold for the routes of every controller.
  */
 public interface IController {
 
