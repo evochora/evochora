@@ -130,6 +130,7 @@ before it works there.
 - `.claude/rules/runtime.md` – the runtime under `org.evochora.runtime`
 - `.claude/rules/datapipeline.md` – services, resources, error handling and metrics under `org.evochora.datapipeline`
 - `.claude/rules/node-cli.md` – processes, the HTTP API and the commands under `org.evochora.node` and `org.evochora.cli`
+- `.claude/rules/configuration.md` – how a class reads its configuration: settings classes and definitions
 - `.claude/rules/testing.md` – tests, log assertions, coverage and benchmarks
 - `.claude/rules/logging.md` – log levels, format and stack traces
 - `.claude/rules/javadoc.md` – JavaDoc of classes and methods
