@@ -9,6 +9,7 @@ import org.evochora.runtime.isa.IEnvironmentModifyingInstruction;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.label.LabelRewrite;
 import org.evochora.runtime.model.Environment;
+import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.OrganismRandom;
 import org.evochora.runtime.model.SplitMix64;
@@ -23,6 +24,7 @@ import org.evochora.runtime.spi.InterceptionContext;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ITickPlugin;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -42,9 +44,70 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
  * The number of threads used for a tick changes only its speed, never its result.
  */
 public class Simulation {
+
+    /** What the messages call the block the settings are read from. */
+    private static final String OWNER = "organism";
+
+    /**
+     * The settings of the simulation, read from the block {@code organism}: the limits and costs of every
+     * organism, and what counts as its genome. Every setting is required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String MAX_ENERGY = KEYS.add("max-energy");
+        private static final String MAX_ENTROPY = KEYS.add("max-entropy");
+        private static final String MAX_SKIPS = KEYS.add("max-skips");
+        private static final String ERROR_PENALTY = KEYS.add("error-penalty");
+        private static final String GENOME_EXCLUDE = KEYS.add("genome-exclude");
+
+        /** The most energy an organism holds, 1 to the largest value a molecule holds. */
+        final int maxEnergy;
+
+        /** The most entropy an organism holds and still lives, 0 to the largest value a molecule holds. */
+        final int maxEntropy;
+
+        /** The most cells an organism skips on its way to the next instruction, at least 0. */
+        final int maxSkips;
+
+        /** The energy a failed instruction costs, within the range of a molecule's value; negative for a gain. */
+        final int errorPenalty;
+
+        /** Which of an organism's molecules the genome hash leaves out. */
+        final GenomeRule genomeRule;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, of the wrong type or out of its range, or if an entry of
+         *         {@code genome-exclude} names neither a molecule type nor a molecule; the message names the
+         *         setting
+         */
+        Settings(ConfigReader reader) {
+            maxEnergy = reader.requiredInt(MAX_ENERGY, 1, ValueBounds.MAX_VALUE);
+            maxEntropy = reader.requiredInt(MAX_ENTROPY, 0, ValueBounds.MAX_VALUE);
+            maxSkips = reader.requiredInt(MAX_SKIPS, 0);
+            errorPenalty = reader.requiredInt(ERROR_PENALTY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            List<String> excluded = reader.requiredStringList(GENOME_EXCLUDE);
+            try {
+                genomeRule = new GenomeRule(excluded);
+            } catch (Molecule.ParseException e) {
+                throw reader.invalid(GENOME_EXCLUDE, "names '" + e.text() + "', " + e.reason());
+            }
+        }
+    }
+
     private final Environment environment;
     private final ThermodynamicPolicyManager policyManager;
-    private final Config organismConfig;
+    private final int maxEnergy;
+    private final int maxEntropy;
+    private final int maxSkips;
+    /** The energy a failed instruction costs; the virtual machine takes it from here when it is built. */
+    final int errorPenalty;
     private final GenomeRule genomeRule;
     private final VirtualMachine vm;
     private final List<Organism> organisms;
@@ -120,30 +183,29 @@ public class Simulation {
      *
      * @param environment The simulation environment.
      * @param policyManager The manager for thermodynamic policies.
-     * @param organismConfig Configuration for organisms (energy limits, etc.).
+     * @param organismConfig The block {@code organism}, with the limits and costs of every organism.
      * @param parallelism Thread parallelism for the Plan and Execute phases.
      *                    0 = auto ({@code max(1, availableProcessors - 2)}),
      *                    1 = single-threaded (sequential code path, useful for debugging),
      *                    N &gt; 1 = exactly N threads via {@link TickWorkerPool}.
      *                    Determinism is guaranteed in every mode.
-     * @throws IllegalArgumentException if {@code parallelism} is negative, if the
-     *                                  {@code genome-exclude} list of the organism configuration
-     *                                  carries an entry that names no molecule type or no readable
-     *                                  value, or if {@code max-energy} or {@code max-entropy} lies
-     *                                  outside the range of a molecule's value
-     *                                  ({@link ValueBounds}), where an organism's energy and entropy
-     *                                  registers could not hold it. All are resolved while the
-     *                                  simulation is built, so a rejected value fails here and not at
-     *                                  the first tick.
+     * @throws IllegalArgumentException if {@code parallelism} is negative
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting of the organisms is missing, unknown or refused as {@link Settings}
+     *         describes; the message names the setting
      */
     public Simulation(Environment environment, ThermodynamicPolicyManager policyManager, Config organismConfig, int parallelism) {
+        this(environment, policyManager, new Settings(ConfigReader.named(OWNER, organismConfig, Settings.KEYS)), parallelism);
+    }
+
+    private Simulation(Environment environment, ThermodynamicPolicyManager policyManager, Settings settings, int parallelism) {
         this.environment = environment;
         this.policyManager = policyManager;
-        this.organismConfig = organismConfig;
-        requireLimitWithinValueRange(organismConfig, "max-energy");
-        requireLimitWithinValueRange(organismConfig, "max-entropy");
-        this.genomeRule = new GenomeRule(organismConfig.hasPath(GenomeRule.CONFIG_KEY)
-                ? organismConfig.getStringList(GenomeRule.CONFIG_KEY) : GenomeRule.DEFAULT_ENTRIES);
+        this.maxEnergy = settings.maxEnergy;
+        this.maxEntropy = settings.maxEntropy;
+        this.maxSkips = settings.maxSkips;
+        this.errorPenalty = settings.errorPenalty;
+        this.genomeRule = settings.genomeRule;
         this.organisms = new ArrayList<>();
         this.vm = new VirtualMachine(this);
         this.effectiveParallelism = resolveParallelism(parallelism);
@@ -159,32 +221,6 @@ public class Simulation {
             }
         } else {
             this.parallelInterceptContexts = null;
-        }
-    }
-
-    /**
-     * Rejects an organism limit that a molecule's value cannot hold.
-     * <p>
-     * An organism reads its energy and entropy as values, so a limit beyond the range of a value
-     * could never be read as it stands. A limit the configuration does not carry is left to the
-     * point where it is first read.
-     *
-     * @param organismConfig The organism configuration.
-     * @param key The key of the limit.
-     * @throws IllegalArgumentException if the limit lies outside the value range
-     */
-    private static void requireLimitWithinValueRange(Config organismConfig, String key) {
-        if (!organismConfig.hasPath(key)) {
-            return;
-        }
-        long limit = organismConfig.getLong(key);
-        if (limit > ValueBounds.MAX_VALUE) {
-            throw new IllegalArgumentException("Organism configuration '" + key + "' is " + limit
-                    + ", above the largest value a molecule holds, " + ValueBounds.MAX_VALUE + ".");
-        }
-        if (limit < ValueBounds.MIN_VALUE) {
-            throw new IllegalArgumentException("Organism configuration '" + key + "' is " + limit
-                    + ", below the smallest value a molecule holds, " + ValueBounds.MIN_VALUE + ".");
         }
     }
 
@@ -205,9 +241,10 @@ public class Simulation {
      *                                observed (for cumulative tracking). May be {@code null} or empty
      *                                for new simulations.
      * @param policyManager Thermodynamic policy manager (from Metadata config)
-     * @param organismConfig Organism configuration (from Metadata config)
+     * @param organismConfig The block {@code organism} (from Metadata config)
      * @param parallelism Thread parallelism for the Plan phase (see constructor for semantics)
      * @return Simulation ready for organism addition and resumption
+     * @throws org.evochora.util.InvalidConfigurationException if the constructor refuses the block {@code organism}
      */
     public static Simulation forResume(
             Environment environment,
@@ -239,16 +276,30 @@ public class Simulation {
     }
 
     /**
-     * Returns the organism section of the runtime configuration, from which organisms and the
-     * virtual machine take their limits and costs, among them {@code max-energy},
-     * {@code max-entropy} and {@code error-penalty-cost}. Values are read on demand, so a
-     * configuration lacking a required key fails at the moment that key is first needed rather
-     * than when the simulation is built.
+     * Returns the most energy an organism of this simulation holds.
      *
-     * @return the organism configuration handed to the constructor
+     * @return the setting {@code max-energy}
      */
-    public Config getOrganismConfig() {
-        return organismConfig;
+    public int getMaxEnergy() {
+        return maxEnergy;
+    }
+
+    /**
+     * Returns the entropy an organism of this simulation may reach but not pass.
+     *
+     * @return the setting {@code max-entropy}
+     */
+    public int getMaxEntropy() {
+        return maxEntropy;
+    }
+
+    /**
+     * Returns the most cells an organism of this simulation skips on its way to the next instruction.
+     *
+     * @return the setting {@code max-skips}
+     */
+    public int getMaxSkips() {
+        return maxSkips;
     }
 
     /**
@@ -706,8 +757,7 @@ public class Simulation {
         // Apply error penalty for post-execution failures (e.g., max-skip)
         // not already penalized inside vm.execute()
         if (!failedInExecution && organism.isInstructionFailed()) {
-            int penalty = organismConfig.getInt("error-penalty-cost");
-            organism.takeEr(penalty);
+            organism.takeEr(errorPenalty);
             if (organism.getEr() <= 0) {
                 organism.kill("Ran out of energy");
             }

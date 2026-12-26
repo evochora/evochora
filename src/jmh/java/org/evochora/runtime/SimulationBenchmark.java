@@ -17,6 +17,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.runtime.spi.ILabelMatchingStrategy;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -437,20 +438,23 @@ public class SimulationBenchmark {
     public void setupSimulation() {
         // No organism is born during a measurement, so the namespace flip rate is irrelevant; 0
         // states that and keeps the root provider untouched
-        HammingLabelMatchingStrategy labelMatchingStrategy = new HammingLabelMatchingStrategy(
-                HammingLabelMatchingStrategy.DEFAULT_TOLERANCE,
-                selectionSpread,
-                HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH,
-                HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT,
-                0.0,
-                HammingLabelMatchingStrategy.DEFAULT_NAMESPACE_BITS);
+        ILabelMatchingStrategy labelMatchingStrategy = new HammingLabelMatchingStrategy(ConfigFactory.parseString("""
+                tolerance = 2
+                selection-spread = %d
+                foreign-reach = 250
+                foreign-reach-deduction-per-bit = 50
+                namespace-flip-rate = 0
+                namespace-bits = 8
+                """.formatted(selectionSpread)));
         Environment env = new Environment(envProps, labelMatchingStrategy);
 
-        Config organismConfig = ConfigFactory.parseMap(Map.of(
-                "max-energy", MAX_ENERGY,
-                "max-entropy", 8191,
-                "error-penalty-cost", 10
-        ));
+        Config organismConfig = ConfigFactory.parseString("""
+                max-energy = %d
+                max-entropy = 8191
+                max-skips = 100
+                error-penalty = 10
+                genome-exclude = ["STATE", "STRUCTURE:10"]
+                """.formatted(MAX_ENERGY));
         ThermodynamicPolicyManager policyManager =
                 new ThermodynamicPolicyManager(ConfigFactory.parseString(THERMODYNAMIC_CONFIG));
 

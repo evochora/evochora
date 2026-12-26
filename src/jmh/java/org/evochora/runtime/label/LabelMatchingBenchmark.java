@@ -20,6 +20,8 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 
+import com.typesafe.config.ConfigFactory;
+
 /**
  * JMH benchmark for one label lookup of {@link HammingLabelMatchingStrategy}.
  * <p>
@@ -41,6 +43,7 @@ import org.openjdk.jmh.annotations.Warmup;
 @Measurement(iterations = 5, time = 3)
 public class LabelMatchingBenchmark {
 
+    private static final int TOLERANCE = 2;
     private static final int WORLD_WIDTH = 2048;
     private static final int WORLD_HEIGHT = 1152;
 
@@ -108,7 +111,14 @@ public class LabelMatchingBenchmark {
     @Setup(Level.Trial)
     public void fillIndex() {
         EnvironmentProperties props = new EnvironmentProperties(new int[]{WORLD_WIDTH, WORLD_HEIGHT}, true);
-        strategy = new HammingLabelMatchingStrategy();
+        strategy = new HammingLabelMatchingStrategy(ConfigFactory.parseString("""
+                tolerance = %d
+                selection-spread = 0
+                foreign-reach = 250
+                foreign-reach-deduction-per-bit = 50
+                namespace-flip-rate = 0.05
+                namespace-bits = 8
+                """.formatted(TOLERANCE)));
         strategy.initialize(props);
         random = new OrganismRandom(1);
         random.beginTick(42L);
@@ -213,7 +223,7 @@ public class LabelMatchingBenchmark {
             int candidate = setupRandom.nextInt(Config.VALUE_MASK + 1);
             boolean apart = true;
             for (int i = 0; i < count && apart; i++) {
-                apart = Integer.bitCount(values[i] ^ candidate) > 2 * HammingLabelMatchingStrategy.DEFAULT_TOLERANCE;
+                apart = Integer.bitCount(values[i] ^ candidate) > 2 * TOLERANCE;
             }
             if (apart) {
                 values[count++] = candidate;

@@ -235,7 +235,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                     organism {
                       max-energy = 32767
                       max-entropy = 8191
-                      error-penalty-cost = 500
+                      error-penalty = 500
                     }
                     thermodynamics {
                       default: {

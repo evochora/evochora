@@ -35,7 +35,7 @@ public final class ProcedureCallHandler {
         // touched.
         int[] codeIp = organism.getNextInstructionPosition(targetIp, organism.getDv(), environment);
         if (!environment.exists(codeIp)) {
-            organism.instructionFailed("CALL: Code cell beyond the edge of the world");
+            organism.instructionFailed("CALL: Code cell beyond the edge of the environment");
             return;
         }
 
@@ -139,7 +139,7 @@ public final class ProcedureCallHandler {
         int[] returnIp = returnFrame.absoluteReturnIp();
         Environment environment = context.getWorld();
         if (!environment.exists(returnIp)) {
-            organism.failAndRecover("RET: Return address beyond the edge of the world");
+            organism.failAndRecover("RET: Return address beyond the edge of the environment");
         } else {
             organism.setIp(returnIp);
         }

@@ -12,6 +12,7 @@ import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.SplitMix64;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -54,7 +55,7 @@ class ConflictLossSemanticsTest {
     @Test
     void loser_failsWithReasonCostAndHeldInstructionPointer() {
         Contest contest = new Contest(1, false);
-        int penalty = contest.sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
 
         contest.sim.tick();
 
@@ -73,7 +74,7 @@ class ConflictLossSemanticsTest {
     @Test
     void loser_retriesAndSucceedsOnceContentionIsGone() {
         Contest contest = new Contest(1, false);
-        int penalty = contest.sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
 
         contest.sim.tick();
         Organism winner = contest.winner();
@@ -136,7 +137,7 @@ class ConflictLossSemanticsTest {
     void repeatedLosses_cannotBeSurvivedForFree() {
         int energy = 40;
         Contest contest = new Contest(1, false, energy);
-        int penalty = contest.sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
         // Every tick one contender loses and pays at least the penalty; the other may pay nothing
         // (its write is free in the fixture), so the two together need at most 2 * ceil(E/penalty)
         // losing ticks before both are dead.
@@ -157,7 +158,7 @@ class ConflictLossSemanticsTest {
 
     @Test
     void nonModifyingInstructions_neverLoseConflicts() {
-        Environment env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+        Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
         Simulation sim = SimulationTestUtils.createSimulation(env, 1);
         simulations.add(sim);
         sim.setRandomProvider(new SeededRandomProvider(SEED));
@@ -194,7 +195,7 @@ class ConflictLossSemanticsTest {
         }
 
         Contest(int parallelism, boolean reverseRegistration, int energy) {
-            env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+            env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
             sim = SimulationTestUtils.createSimulation(env, parallelism);
             simulations.add(sim);
             sim.setRandomProvider(new SeededRandomProvider(SEED));

@@ -8,6 +8,7 @@ import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -59,7 +60,7 @@ public class InstructionArgumentSlotTest {
     void vectorArgumentsDoNotDisplaceTheOperandsThatFollowThem(int dimensions) {
         int[] shape = new int[dimensions];
         Arrays.fill(shape, 32);
-        Environment environment = new Environment(shape, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(shape, true);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
 
         int[] start = new int[dimensions];
@@ -109,7 +110,7 @@ public class InstructionArgumentSlotTest {
     @Test
     @Tag("unit")
     void stackWithoutAValueLeavesTheOperandMissingAtItsPlace() {
-        Environment environment = new Environment(new int[]{32, 32}, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
         Organism organism = Organism.create(simulation, new int[]{4, 4}, 5000);
         simulation.addOrganism(organism);
@@ -139,7 +140,7 @@ public class InstructionArgumentSlotTest {
     @Test
     @Tag("unit")
     void argumentCellsBeyondTheEdgeLeaveTheOperandMissingAtItsPlace() {
-        Environment environment = new Environment(new int[]{32, 32}, false);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
         // POKI takes a register and a vector: three cells behind the opcode. From x=29 the
         // register cell at x=30 and the first vector cell at x=31 exist, the second vector cell
@@ -172,7 +173,7 @@ public class InstructionArgumentSlotTest {
     @Test
     @Tag("unit")
     void everyArgumentCellBeyondTheEdgeLeavesEveryOperandMissing() {
-        Environment environment = new Environment(new int[]{32, 32}, false);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
         Organism organism = Organism.create(simulation, new int[]{31, 4}, 5000);
         organism.setDv(new int[]{1, 0});

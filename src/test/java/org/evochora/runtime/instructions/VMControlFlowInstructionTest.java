@@ -8,6 +8,7 @@ import org.evochora.runtime.isa.RegisterBank;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ public class VMControlFlowInstructionTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96}, true);
         sim = SimulationTestUtils.createSimulation(environment);
         org = Organism.create(sim, startPos, 1000);
         sim.addOrganism(org);
@@ -516,7 +517,7 @@ public class VMControlFlowInstructionTest {
     @Tag("unit")
     void testRecoverFromStallResetsPersistentContext() {
         // Use a non-toroidal environment so IP advance runs off the edge → stall
-        Environment nonToroidal = new Environment(new int[]{96}, false);
+        Environment nonToroidal = EnvironmentTestUtils.createEnvironment(new int[]{96}, false);
         Simulation stalSim = SimulationTestUtils.createSimulation(nonToroidal);
         Organism stalOrg = Organism.create(stalSim, new int[]{5}, 1000);
         stalSim.addOrganism(stalOrg);
@@ -590,7 +591,7 @@ public class VMControlFlowInstructionTest {
     @Test
     @Tag("unit")
     void testRecoverFromStallDoesNotLeakCalleeStackSavedRegisters() {
-        Environment nonToroidal = new Environment(new int[]{96}, false);
+        Environment nonToroidal = EnvironmentTestUtils.createEnvironment(new int[]{96}, false);
         Simulation stalSim = SimulationTestUtils.createSimulation(nonToroidal);
         Organism stalOrg = Organism.create(stalSim, new int[]{5}, 1000);
         stalSim.addOrganism(stalOrg);

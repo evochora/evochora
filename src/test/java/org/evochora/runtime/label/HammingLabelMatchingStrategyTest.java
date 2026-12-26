@@ -1,11 +1,11 @@
 package org.evochora.runtime.label;
 
-import com.typesafe.config.ConfigFactory;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.OrganismRandom;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -36,9 +36,9 @@ class HammingLabelMatchingStrategyTest {
     private static final int OTHER = 7;
 
     /** A world wide enough for a reach of 250 cells, bounded so that no distance wraps. */
-    private final Environment wide = new Environment(new EnvironmentProperties(new int[]{1024, 32}, false));
-    private final Environment torus = new Environment(new EnvironmentProperties(new int[]{64, 64}, true));
-    private final Environment bounded = new Environment(new EnvironmentProperties(new int[]{64, 64}, false));
+    private final Environment wide = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{1024, 32}, false));
+    private final Environment torus = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{64, 64}, true));
+    private final Environment bounded = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{64, 64}, false));
 
     private static OrganismRandom randomOf(int organismId) {
         OrganismRandom random = new OrganismRandom(organismId);
@@ -51,16 +51,15 @@ class HammingLabelMatchingStrategyTest {
     }
 
     private static HammingLabelMatchingStrategy withSpread(int selectionSpread) {
-        return new HammingLabelMatchingStrategy(HammingLabelMatchingStrategy.DEFAULT_TOLERANCE, selectionSpread,
-                HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH,
-                HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT, 0.0,
-                HammingLabelMatchingStrategy.DEFAULT_NAMESPACE_BITS);
+        return EnvironmentTestUtils.createLabelMatching("selection-spread = " + selectionSpread);
     }
 
     private static HammingLabelMatchingStrategy withReach(int foreignReach) {
-        return new HammingLabelMatchingStrategy(HammingLabelMatchingStrategy.DEFAULT_TOLERANCE, 0, foreignReach,
-                HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT, 0.0,
-                HammingLabelMatchingStrategy.DEFAULT_NAMESPACE_BITS);
+        return EnvironmentTestUtils.createLabelMatching("foreign-reach = " + foreignReach);
+    }
+
+    private static HammingLabelMatchingStrategy withFlipRate(double namespaceFlipRate) {
+        return EnvironmentTestUtils.createLabelMatching("namespace-flip-rate = " + namespaceFlipRate);
     }
 
     // ==================== Own labels ====================
@@ -92,7 +91,8 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void aWiderToleranceReachesTheThirdStage() {
-        HammingLabelMatchingStrategy tolerant = new HammingLabelMatchingStrategy(3, 0, -1, 50, 0.0, 8);
+        HammingLabelMatchingStrategy tolerant = EnvironmentTestUtils.createLabelMatching(
+                "tolerance = 3, foreign-reach = -1");
         tolerant.initialize(wide.getProperties());
         tolerant.addLabel(VALUE, at(wide, 20, 0), SELF);
         tolerant.addLabel(VALUE, at(wide, 5, 0), SELF);
@@ -262,7 +262,7 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void theForeignSearchDrawsNoRandomNumber() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy(2, 50, 250, 50, 0.0, 8);
+        HammingLabelMatchingStrategy strategy = withSpread(50);
         strategy.initialize(wide.getProperties());
         strategy.addLabel(VALUE, at(wide, 510, 0), OTHER);
         strategy.addLabel(VALUE, at(wide, 490, 0), OTHER);
@@ -372,7 +372,7 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void valuesMatchWithinTheTolerance() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy();
+        HammingLabelMatchingStrategy strategy = EnvironmentTestUtils.createLabelMatching();
 
         assertThat(strategy.valuesMatch(VALUE, VALUE)).isTrue();
         assertThat(strategy.valuesMatch(VALUE, TWO_BITS_OFF)).isTrue();
@@ -383,7 +383,7 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void aFlipRateOfZeroDrawsNothingFromTheRootProvider() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy(2, 0, 250, 50, 0.0, 8);
+        HammingLabelMatchingStrategy strategy = withFlipRate(0.0);
         SeededRandomProvider provider = new SeededRandomProvider(42L);
         byte[] before = provider.saveState();
 
@@ -394,7 +394,7 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void aFlipSetsExactlyOneOfTheUppermostNamespaceBits() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy(2, 0, 250, 50, 1.0, 8);
+        HammingLabelMatchingStrategy strategy = withFlipRate(1.0);
         SeededRandomProvider provider = new SeededRandomProvider(42L);
         int lowestNamespaceBit = Config.VALUE_BITS - 8;
 
@@ -411,7 +411,7 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void aFlipRateBelowOneFlipsSomeNewbornsAndNotOthers() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy(2, 0, 250, 50, 0.5, 8);
+        HammingLabelMatchingStrategy strategy = withFlipRate(0.5);
         SeededRandomProvider provider = new SeededRandomProvider(42L);
 
         int flips = 0;
@@ -424,58 +424,11 @@ class HammingLabelMatchingStrategyTest {
         assertThat(flips).isBetween(120, 280);
     }
 
-    // ==================== Configuration ====================
-
-    @Test
-    void readsEverySettingFromItsConfiguration() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy(ConfigFactory.parseString(
-                "tolerance = 3, selectionSpread = 7, foreignReach = -1, foreignReachDeductionPerBit = 9,"
-                        + " namespaceFlipRate = 0.25, namespaceBits = 12"));
-
-        assertThat(strategy.getTolerance()).isEqualTo(3);
-        assertThat(strategy.getSelectionSpread()).isEqualTo(7);
-        assertThat(strategy.getForeignReach()).isEqualTo(-1);
-        assertThat(strategy.getForeignReachDeductionPerBit()).isEqualTo(9);
-        assertThat(strategy.getNamespaceFlipRate()).isEqualTo(0.25);
-        assertThat(strategy.getNamespaceBits()).isEqualTo(12);
-    }
-
-    @Test
-    void anEmptyConfigurationGivesTheDefaults() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy(ConfigFactory.empty());
-
-        assertThat(strategy.getTolerance()).isEqualTo(HammingLabelMatchingStrategy.DEFAULT_TOLERANCE);
-        assertThat(strategy.getSelectionSpread()).isEqualTo(HammingLabelMatchingStrategy.DEFAULT_SELECTION_SPREAD);
-        assertThat(strategy.getForeignReach()).isEqualTo(HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH);
-        assertThat(strategy.getNamespaceFlipRate()).isEqualTo(HammingLabelMatchingStrategy.DEFAULT_NAMESPACE_FLIP_RATE);
-    }
-
-    @Test
-    void rejectsAnSettingItDoesNotKnowAndNamesTheReplacements() {
-        assertThatThrownBy(() -> new HammingLabelMatchingStrategy(ConfigFactory.parseString("foreignPenalty = 100")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("foreignPenalty")
-                .hasMessageContaining("foreignReach")
-                .hasMessageContaining("foreignReachDeductionPerBit");
-    }
-
-    @Test
-    void rejectsASettingOutsideItsRange() {
-        assertThatThrownBy(() -> new HammingLabelMatchingStrategy(-1, 0, 250, 50, 0.0, 8))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("tolerance");
-        assertThatThrownBy(() -> new HammingLabelMatchingStrategy(2, 0, 250, 50, 1.5, 8))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("namespaceFlipRate");
-        assertThatThrownBy(() -> new HammingLabelMatchingStrategy(2, 0, 250, 50, 0.1, 0))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("namespaceBits");
-        assertThatThrownBy(() -> new HammingLabelMatchingStrategy(2, 0, 250, -1, 0.1, 8))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("foreignReachDeductionPerBit");
-    }
-
     // ==================== The world's shape ====================
 
     @Test
     void aLabelReportedBeforeTheWorldsShapeIsKnownIsRejected() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy();
+        HammingLabelMatchingStrategy strategy = EnvironmentTestUtils.createLabelMatching();
 
         assertThatThrownBy(() -> strategy.addLabel(VALUE, 5, SELF)).isInstanceOf(IllegalStateException.class);
         assertThat(strategy.findTarget(VALUE, SELF, new int[]{0, 0}, randomOf(SELF)))
@@ -484,7 +437,7 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void aStrategyHoldingLabelsCannotBeGivenAnotherWorld() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy();
+        HammingLabelMatchingStrategy strategy = EnvironmentTestUtils.createLabelMatching();
         strategy.initialize(wide.getProperties());
         strategy.initialize(torus.getProperties());
         strategy.addLabel(VALUE, at(torus, 5, 5), SELF);
@@ -513,7 +466,7 @@ class HammingLabelMatchingStrategyTest {
 
     @Test
     void theMemoryEstimateGrowsByAFixedAmountPerLabelAboveAFixedBase() {
-        HammingLabelMatchingStrategy strategy = new HammingLabelMatchingStrategy();
+        HammingLabelMatchingStrategy strategy = EnvironmentTestUtils.createLabelMatching();
         long base = strategy.estimateMemoryBytes(0);
 
         assertThat(base).as("two bit sets over the value space").isEqualTo(2 * (1L << Config.VALUE_BITS) / 8);

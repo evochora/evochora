@@ -48,6 +48,10 @@ class UniversalThermodynamicPolicySettingsTest {
         return Stream.of(
             Arguments.of("base-entropy = 1", "setting 'base-energy' is missing"),
             Arguments.of("base-energy = 1", "setting 'base-entropy' is missing"),
+            Arguments.of("base-energy = -524289, base-entropy = 1",
+                "setting 'base-energy' must be at least -524288, but was -524289"),
+            Arguments.of("base-energy = 1, base-entropy = 524288",
+                "setting 'base-entropy' must be at most 524287, but was 524288"),
             Arguments.of(BASE + "base-enrtopy = 1", "unknown setting 'base-enrtopy'. "
                 + "Known settings: base-energy, base-entropy, read-rules, write-rules"),
             Arguments.of(BASE + "read-rules { mine {} }",

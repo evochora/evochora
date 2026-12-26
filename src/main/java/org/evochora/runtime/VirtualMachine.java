@@ -32,6 +32,7 @@ public class VirtualMachine {
 
     private final Environment environment;
     private final Simulation simulation; // Store simulation reference
+    private final int errorPenalty;
 
     /**
      * Creates a new VM bound to a specific environment.
@@ -41,6 +42,7 @@ public class VirtualMachine {
     public VirtualMachine(Simulation simulation) {
         this.environment = simulation.getEnvironment();
         this.simulation = simulation;
+        this.errorPenalty = simulation.errorPenalty;
     }
 
     /**
@@ -174,8 +176,7 @@ public class VirtualMachine {
         chargeEffects(policy, organism, context);
 
         if (organism.isInstructionFailed()) {
-            int penalty = this.simulation.getOrganismConfig().getInt("error-penalty-cost");
-            organism.takeEr(penalty);
+            organism.takeEr(this.errorPenalty);
         }
 
         // Calculate total energy cost and entropy delta

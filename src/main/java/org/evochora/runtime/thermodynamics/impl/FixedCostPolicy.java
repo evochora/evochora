@@ -1,5 +1,6 @@
 package org.evochora.runtime.thermodynamics.impl;
 
+import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
 import org.evochora.util.ConfigReader;
 
@@ -44,11 +45,12 @@ public class FixedCostPolicy implements IThermodynamicPolicy {
          *
          * @param reader the reader of the block
          * @throws org.evochora.util.InvalidConfigurationException
-         *         if a setting is missing or of the wrong type; the message names the setting
+         *         if a setting is missing, of the wrong type or outside the range of a molecule's value; the
+         *         message names the setting
          */
         Settings(ConfigReader reader) {
-            energy = reader.requiredInt(ENERGY);
-            entropy = reader.requiredInt(ENTROPY);
+            energy = reader.requiredInt(ENERGY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            entropy = reader.requiredInt(ENTROPY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
         }
     }
 
@@ -60,7 +62,8 @@ public class FixedCostPolicy implements IThermodynamicPolicy {
      *
      * @param settings the block {@code settings} of the policy's entry
      * @throws org.evochora.util.InvalidConfigurationException
-     *         if a setting is missing, unknown or of the wrong type; the message names the setting
+     *         if a setting is missing, unknown or refused as {@link Settings} describes; the message names
+     *         the setting
      */
     public FixedCostPolicy(Config settings) {
         this(new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));

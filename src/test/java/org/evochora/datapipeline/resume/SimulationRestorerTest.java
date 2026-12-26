@@ -1289,7 +1289,16 @@ class SimulationRestorerTest {
                 "organism": {
                   "max-energy": 32767,
                   "max-entropy": 8191,
-                  "error-penalty-cost": 10
+                  "max-skips": 100,
+                  "error-penalty": 10,
+                  "genome-exclude": ["STATE", "STRUCTURE:10"]
+                },
+                "label-matching": {
+                  "class-name": "org.evochora.runtime.label.HammingLabelMatchingStrategy",
+                  "settings": {
+                    "tolerance": 2, "selection-spread": 0, "foreign-reach": 250, "foreign-reach-deduction-per-bit": 50,
+                    "namespace-flip-rate": 0.05, "namespace-bits": 8
+                  }
                 },
                 "thermodynamics": {
                   "default": {

@@ -6,11 +6,11 @@ import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.isa.Instruction;
-import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.isa.RegisterBank;
 import org.evochora.runtime.model.LocationValue;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +37,7 @@ class OrganismStateSerializerTest {
 
     @BeforeEach
     void setUp() {
-        sim = SimulationTestUtils.createSimulation(new Environment(new int[]{96, 96}, true));
+        sim = SimulationTestUtils.createSimulation(EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true));
         serializer = new OrganismStateSerializer();
     }
 

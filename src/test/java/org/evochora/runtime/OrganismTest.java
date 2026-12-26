@@ -12,11 +12,16 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.typesafe.config.ConfigFactory;
 
 /**
  * Contains unit tests for the core logic of the {@link Organism} class.
@@ -36,7 +41,7 @@ public class OrganismTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         sim = SimulationTestUtils.createSimulation(environment);
     }
 
@@ -501,7 +506,7 @@ public class OrganismTest {
     }
 
     /**
-     * Verifies that the error-penalty-cost is applied when max-skip is exceeded.
+     * Verifies that the error penalty is applied when max-skip is exceeded.
      * Uses sim.tick() to exercise the full execution path through Simulation.java
      * where the post-skip penalty check lives.
      */
@@ -516,11 +521,49 @@ public class OrganismTest {
 
         sim.tick();
 
-        // Energy should decrease by: base-energy (1) + error-penalty-cost (10)
+        // Energy should decrease by: base-energy (1) + error penalty (10)
         assertThat(org.getEr()).isEqualTo(startEnergy - 1 - 10);
         // instructionFailed is still set from max-skip (cleared by resetTickState at next tick)
         assertThat(org.isInstructionFailed()).isTrue();
         assertThat(org.getFailureReason()).contains("Max skips exceeded");
+    }
+
+    /**
+     * An organism passes over as many cells without an instruction as {@code max-skips} says, and not one
+     * more; with 0 it passes over none and runs the instruction it stands on.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 3})
+    @Tag("unit")
+    void skipsAsManyCellsAsConfiguredAndNoMore(int maxSkips) {
+        Simulation limited = new Simulation(environment, sim.getPolicyManager(),
+                ConfigFactory.parseString("max-skips = " + maxSkips).withFallback(SimulationTestUtils.organismConfig()), 1);
+        Organism org = Organism.create(limited, new int[]{0, 0}, 100);
+        int[] instruction = {30, 50};
+        environment.setMolecule(new Molecule(Config.TYPE_CODE, Instruction.getInstructionIdByName("SETI")), instruction);
+
+        org.setIp(new int[]{30 - maxSkips, 50});
+        assertThat(org.skipNopCells(environment)).isTrue();
+        assertThat(org.getIp()).isEqualTo(instruction);
+
+        org.setIp(new int[]{30 - maxSkips - 1, 50});
+        assertThat(org.skipNopCells(environment)).isFalse();
+        assertThat(org.getIp()).isEqualTo(new int[]{0, 0});
+        assertThat(org.getFailureReason()).isEqualTo("Max skips exceeded (" + maxSkips + ")");
+    }
+
+    /** A negative amount is a gain and stops at the maximum; a positive one may take the energy below zero. */
+    @Test
+    @Tag("unit")
+    void takingEnergyNeverRaisesItAboveTheMaximum() {
+        Organism org = Organism.create(sim, new int[]{0, 0}, 100);
+
+        org.takeEr(-50);
+        assertThat(org.getEr()).isEqualTo(150);
+        org.takeEr(-org.getMaxEnergy());
+        assertThat(org.getEr()).isEqualTo(org.getMaxEnergy());
+        org.takeEr(org.getMaxEnergy() + 1);
+        assertThat(org.getEr()).isEqualTo(-1);
     }
 
     /**

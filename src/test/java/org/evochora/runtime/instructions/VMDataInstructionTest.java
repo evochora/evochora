@@ -8,6 +8,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ public class VMDataInstructionTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         sim = SimulationTestUtils.createSimulation(environment);
         org = Organism.create(sim, startPos, 1000);
         sim.addOrganism(org);
@@ -186,7 +187,7 @@ public class VMDataInstructionTest {
         org.evochora.compiler.api.ProgramArtifact artifact = compiler.compile(lines, "test.s", new EnvironmentProperties(new int[]{96, 96}, true));
         
         // Erstelle eine neue Simulation mit dem kompilierten Code
-        Environment testEnv = new Environment(new int[]{96, 96}, true);
+        Environment testEnv = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         Simulation testSim = SimulationTestUtils.createSimulation(testEnv);
         Organism testOrg = Organism.create(testSim, new int[]{0, 0}, 1000);
         testSim.addOrganism(testOrg);

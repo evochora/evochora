@@ -8,7 +8,6 @@ import java.util.List;
 
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.isa.Instruction;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
@@ -16,6 +15,7 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.InterceptionContext;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -202,7 +202,7 @@ class DeterministicExecutionTest {
      */
     private Simulation newSoftGateWorld(int tileSide) {
         Environment env = new Environment(new EnvironmentProperties(new int[]{64}, true),
-                new HammingLabelMatchingStrategy(), tileSide);
+                EnvironmentTestUtils.createLabelMatching(), tileSide);
         Simulation sim = SimulationTestUtils.createSimulation(env, 1);
         simulations.add(sim);
         sim.setRandomProvider(new SeededRandomProvider(SEED));
@@ -320,10 +320,7 @@ class DeterministicExecutionTest {
 
         JumperWorld(int organismCount, int parallelism, int tileSide) {
             env = new Environment(new EnvironmentProperties(new int[]{64, 64}, true),
-                    new HammingLabelMatchingStrategy(2, 50, HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH,
-                            HammingLabelMatchingStrategy.DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT,
-                            HammingLabelMatchingStrategy.DEFAULT_NAMESPACE_FLIP_RATE,
-                            HammingLabelMatchingStrategy.DEFAULT_NAMESPACE_BITS), tileSide);
+                    EnvironmentTestUtils.createLabelMatching("selection-spread = 50"), tileSide);
             sim = SimulationTestUtils.createSimulation(env, parallelism);
             simulations.add(sim);
             provider = new SeededRandomProvider(SEED);
@@ -382,7 +379,7 @@ class DeterministicExecutionTest {
 
         RandWorld(int tileSide) {
             env = new Environment(new EnvironmentProperties(new int[]{64}, true),
-                    new HammingLabelMatchingStrategy(), tileSide);
+                    EnvironmentTestUtils.createLabelMatching(), tileSide);
             sim = SimulationTestUtils.createSimulation(env, 1);
             simulations.add(sim);
             provider = new SeededRandomProvider(SEED);
@@ -433,7 +430,7 @@ class DeterministicExecutionTest {
      * of cell X in the same tick. Returns what organism 1 read.
      */
     private int readAfterSameTickWrite(int parallelism) {
-        Environment env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+        Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
         Simulation sim = SimulationTestUtils.createSimulation(env, parallelism);
         simulations.add(sim);
         sim.setRandomProvider(new SeededRandomProvider(SEED));
@@ -509,7 +506,7 @@ class DeterministicExecutionTest {
     }
 
     private List<int[][]> runPokers(int parallelism) {
-        Environment env = new Environment(new EnvironmentProperties(new int[]{64, 64}, true));
+        Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{64, 64}, true));
         Simulation sim = SimulationTestUtils.createSimulation(env, parallelism);
         simulations.add(sim);
         sim.setRandomProvider(new SeededRandomProvider(SEED));
@@ -604,7 +601,7 @@ class DeterministicExecutionTest {
                 source.getTotalOrganismsCreatedCount(),
                 source.getGenomesInDiscoveryOrder(),
                 source.getPolicyManager(),
-                source.getOrganismConfig(),
+                SimulationTestUtils.organismConfig(),
                 1);
         simulations.add(resumed);
         targetProvider.loadState(sourceProvider.saveState());

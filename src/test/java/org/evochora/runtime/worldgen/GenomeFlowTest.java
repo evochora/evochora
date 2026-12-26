@@ -6,8 +6,8 @@ import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.isa.Instruction;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import org.evochora.runtime.spi.ILabelMatchingStrategy;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -27,7 +27,7 @@ class GenomeFlowTest {
     private static final int[] FORWARD = new int[]{1, 0};
     private static final int[] BACKWARD = new int[]{-1, 0};
     /** A strategy that lets a reference address a label up to two bits away; it holds no labels here. */
-    private static final ILabelMatchingStrategy MATCHING = new HammingLabelMatchingStrategy(2, 0, -1, 50, 0.0, 8);
+    private static final ILabelMatchingStrategy MATCHING = EnvironmentTestUtils.createLabelMatching();
     private static final int LABEL_VALUE = 0b1010_1010_1010;
 
     private Environment env;
@@ -42,7 +42,7 @@ class GenomeFlowTest {
 
     @BeforeEach
     void setUp() {
-        env = new Environment(new int[]{64, 32}, false);
+        env = EnvironmentTestUtils.createEnvironment(new int[]{64, 32}, false);
         scanLines = new GenomeScanLines();
         frame = new GenomeFrame();
         flow = new GenomeFlow();

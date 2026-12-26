@@ -2,6 +2,7 @@ package org.evochora.runtime.model;
 
 import org.evochora.runtime.Config;
 import org.evochora.runtime.label.HammingLabelMatchingStrategy;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ class EnvironmentMarkedLabelTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new EnvironmentProperties(new int[]{64, 64}, true));
+        environment = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{64, 64}, true));
         labelCoord = new int[]{10, 10};
         labelFlatIndex = environment.getProperties().toFlatIndex(labelCoord);
         callerCoords = new int[]{8, 10};

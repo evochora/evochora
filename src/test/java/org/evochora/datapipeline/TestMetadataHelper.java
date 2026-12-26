@@ -50,7 +50,7 @@ public final class TestMetadataHelper {
                     "organism": {
                         "max-energy": 32767,
                         "max-entropy": 8191,
-                        "error-penalty-cost": 10
+                        "error-penalty": 10
                     },
                     "thermodynamics": {
                         "default": {
@@ -157,7 +157,7 @@ public final class TestMetadataHelper {
                         "organism": {
                             "max-energy": 32767,
                             "max-entropy": 8191,
-                            "error-penalty-cost": 10
+                            "error-penalty": 10
                         },
                         "thermodynamics": {
                             "default": {

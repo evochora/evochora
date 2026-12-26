@@ -41,6 +41,8 @@ class SimulationEngineSettingsTest {
         runtime {
           parallelism = 3
           parallelism-scaling = [{ organisms = 64, max-threads = 4 }, { organisms = 256, max-threads = 0 }]
+          organism { max-energy = 1000, a = 1 }
+          label-matching { b = 2 }
           thermodynamics { c = 3 }
         }
         sampling-interval = 2
@@ -81,6 +83,9 @@ class SimulationEngineSettingsTest {
         assertThat(settings.runtime.parallelism).isEqualTo(3);
         assertThat(settings.runtime.parallelismScaling).extracting(step -> step.organisms, step -> step.maxThreads)
             .containsExactly(tuple(64, 4), tuple(256, 0));
+        assertThat(settings.runtime.organism).isEqualTo(ConfigFactory.parseString("max-energy = 1000, a = 1"));
+        assertThat(settings.runtime.maxEnergy).isEqualTo(1000);
+        assertThat(settings.runtime.labelMatching).isEqualTo(ConfigFactory.parseString("b = 2"));
         assertThat(settings.runtime.thermodynamics).isEqualTo(ConfigFactory.parseString("c = 3"));
         assertThat(settings.recording.samplingInterval).isEqualTo(2);
         assertThat(settings.recording.accumulatedDeltaInterval).isEqualTo(3);
@@ -106,8 +111,6 @@ class SimulationEngineSettingsTest {
         assertThat(settings.seed).isEmpty();
         assertThat(settings.resume.runId).isEmpty();
         assertThat(settings.resume.fork).isEmpty();
-        assertThat(settings.runtime.organism).isEmpty();
-        assertThat(settings.runtime.labelMatching).isEmpty();
         assertThat(settings.instructionWeights).isEmpty();
         assertThat(settings.organisms.get(0).defines).isEmpty();
         assertThat(settings.organisms.get(0).values).isEmpty();
@@ -119,7 +122,6 @@ class SimulationEngineSettingsTest {
             pause-ticks = [30, 10]
             seed = 42
             resume { enabled = true, run-id = "a-run", fork { from-tick = 5, to-tick = 5 } }
-            runtime { organism { a = 1 }, label-matching { b = 2 } }
             instructionWeights { d = 4 }
             organisms = [{ program = "one.evo", initial-energy = 100, placement { positions = [1, 2] }
               defines { SET = true, OFF = false, NUMBER = 3, "dotted.name" = 4, UNSET = null }, values { STEPS = "DATA:20" } }]
@@ -132,8 +134,6 @@ class SimulationEngineSettingsTest {
             assertThat(fork.fromTick).isEqualTo(5);
             assertThat(fork.toTick).isEqualTo(5);
         });
-        assertThat(settings.runtime.organism).hasValue(ConfigFactory.parseString("a = 1"));
-        assertThat(settings.runtime.labelMatching).hasValue(ConfigFactory.parseString("b = 2"));
         assertThat(settings.instructionWeights).hasValue(ConfigFactory.parseString("d = 4"));
         assertThat(settings.organisms.get(0).defines).isEqualTo(Map.of("SET", FlagSetting.set(),
             "OFF", FlagSetting.off(), "NUMBER", FlagSetting.set(3), "dotted.name", FlagSetting.set(4)));
@@ -142,7 +142,8 @@ class SimulationEngineSettingsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"compiler", "compiler.base-directory", "compiler.source-roots", "resume", "resume.enabled",
-        "runtime", "runtime.parallelism", "runtime.parallelism-scaling", "runtime.thermodynamics", "sampling-interval",
+        "runtime", "runtime.parallelism", "runtime.parallelism-scaling", "runtime.organism", "runtime.organism.max-energy",
+        "runtime.label-matching", "runtime.thermodynamics", "sampling-interval",
         "accumulated-delta-interval", "snapshot-interval", "chunk-interval", "metrics-window-seconds", "environment",
         "environment.shape", "environment.topology", "memory-estimate", "memory-estimate.cell-occupancy", "plugins",
         "organisms", "metadata", "shutdown-timeout"})
@@ -239,13 +240,21 @@ class SimulationEngineSettingsTest {
                 + "least 2 uppercase characters ([A-Z][A-Z0-9_]+) to avoid collision with Windows drive letters."),
             Arguments.of("environment.topology = CUBE",
                 "setting 'environment.topology' must be \"TORUS\" or \"BOUND\", but was \"CUBE\""),
-            Arguments.of("environment.shape = [32, 40]", "setting 'environment.shape' is rejected: World dimension 1 is 40, "
+            Arguments.of("environment.shape = [32, 40]", "setting 'environment.shape' is rejected: Environment dimension 1 is 40, "
                 + "which is not a multiple of 32; the nearest valid sizes are 32 and 64"),
-            Arguments.of("environment.shape = [32, 0]", "setting 'environment.shape' is rejected: World dimension 1 is 0; "
+            Arguments.of("environment.shape = [32, 0]", "setting 'environment.shape' is rejected: Environment dimension 1 is 0; "
                 + "every dimension must be at least 32"),
-            Arguments.of("environment.shape = []", "setting 'environment.shape' is rejected: A world has at least one "
+            Arguments.of("environment.shape = []", "setting 'environment.shape' is rejected: An environment has at least one "
                 + "dimension, but the shape has none"),
             Arguments.of("organisms = []", "setting 'organisms' must hold at least one organism, but was []"),
+            Arguments.of(organisms("program = a, initial-energy = 1001, placement { positions = [1, 2] }"),
+                "organisms[2]: setting 'initial-energy' must be at most max-energy 1000, but was 1001"),
+            Arguments.of(organisms("program = a, initial-energy = 1, placement { positions = [1, 2, 3] }"),
+                "organisms[2]: setting 'placement.positions' must hold 2 coordinates, but was [1, 2, 3]"),
+            Arguments.of(organisms("program = a, initial-energy = 1, placement { positions = [64, 0] }"),
+                "organisms[2]: setting 'placement.positions' must lie within the environment [64, 32], but was [64, 0]"),
+            Arguments.of(organisms("program = a, initial-energy = 1, placement { positions = [0, -1] }"),
+                "organisms[2]: setting 'placement.positions' must lie within the environment [64, 32], but was [0, -1]"),
             Arguments.of("organisms = [5]", "organisms[0]: the element must be a block, but was 5"),
             Arguments.of(organisms(organism + ", defines { A = yes }"),
                 "organisms[2]: setting 'defines.A' must be true, false or an integer, but was \"yes\""),
@@ -255,6 +264,14 @@ class SimulationEngineSettingsTest {
                 + "Defines 'A' and 'a' are the same flag A; flag names are case-insensitive"),
             Arguments.of(organisms(organism + ", values { A = b, a = c }"), "organisms[2]: setting 'values' is rejected: "
                 + "Values 'A' and 'a' are the same value A; value names are case-insensitive"));
+    }
+
+    @Test
+    void aStartPositionBeyondTheEdgeOfAToroidalEnvironmentIsAccepted() {
+        SimulationEngine.Settings settings = read(with("environment.topology = TORUS\n"
+            + organisms("program = a, initial-energy = 1000, placement { positions = [64, -1] }")));
+
+        assertThat(settings.organisms.get(2).position).containsExactly(64, -1);
     }
 
     @ParameterizedTest

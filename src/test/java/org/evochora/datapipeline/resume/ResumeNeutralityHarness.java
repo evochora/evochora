@@ -28,6 +28,7 @@ import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ISimulationPlugin;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.evochora.runtime.worldgen.MutationTestWorld;
 
@@ -145,7 +146,10 @@ final class ResumeNeutralityHarness {
               "plugins": %s,
               "organisms": [],
               "runtime": {
-                "organism": { "max-energy": 32767, "max-entropy": 8191, "error-penalty-cost": 10 },
+                "organism": {
+                  "max-energy": 32767, "max-entropy": 8191, "max-skips": 100, "error-penalty": 10,
+                  "genome-exclude": ["STATE", "STRUCTURE:10"]
+                },
                 "thermodynamics": {
                   "default": {
                     "class-name": "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",
@@ -155,7 +159,10 @@ final class ResumeNeutralityHarness {
                 },
                 "label-matching": {
                   "class-name": "org.evochora.runtime.label.HammingLabelMatchingStrategy",
-                  "settings": { "tolerance": 2, "selectionSpread": 50 }
+                  "settings": {
+                    "tolerance": 2, "selection-spread": 50, "foreign-reach": 250, "foreign-reach-deduction-per-bit": 50,
+                    "namespace-flip-rate": 0.05, "namespace-bits": 8
+                  }
                 }
               }
             }
@@ -186,7 +193,7 @@ final class ResumeNeutralityHarness {
     static Fixture newFixture(String configJson, int size, int parallelism, int tileSide) {
         Config config = ConfigFactory.parseString(configJson);
         Environment env = new Environment(new EnvironmentProperties(new int[]{size, size}, true),
-                Environment.createLabelMatchingStrategy(config.getConfig("runtime.label-matching")), tileSide);
+                LabelMatchingStrategyDefinition.read(config.getConfig("runtime.label-matching")).build(), tileSide);
         Simulation sim = new Simulation(env,
                 new ThermodynamicPolicyManager(config.getConfig("runtime.thermodynamics")),
                 config.getConfig("runtime.organism"), parallelism);

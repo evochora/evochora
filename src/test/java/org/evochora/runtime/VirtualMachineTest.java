@@ -8,6 +8,7 @@ import org.evochora.runtime.isa.instructions.ConditionalSkipInstruction;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +33,7 @@ class VirtualMachineTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         sim = SimulationTestUtils.createSimulation(environment);
         vm = sim.getVirtualMachine();
     }
@@ -159,7 +160,7 @@ class VirtualMachineTest {
         environment.setMolecule(new Molecule(Config.TYPE_DATA, -1), argPos1);
         int[] argPos2 = org.getNextInstructionPosition(argPos1, org.getDv(), environment);
         environment.setMolecule(new Molecule(Config.TYPE_DATA, 42), argPos2);
-        int penalty = sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
 
         sim.tick();
 

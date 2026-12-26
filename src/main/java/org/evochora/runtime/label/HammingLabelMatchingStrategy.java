@@ -6,8 +6,7 @@ import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.OrganismRandom;
 import org.evochora.runtime.spi.ILabelMatchingStrategy;
 import org.evochora.runtime.spi.IRandomProvider;
-
-import java.util.Set;
+import org.evochora.util.ConfigReader;
 
 /**
  * Label addressing by Hamming distance: own labels first, foreign labels within a reach, label
@@ -25,29 +24,29 @@ import java.util.Set;
  *       <ul>
  *         <li>one label on that stage: it is the target. No distance is computed and no random
  *             number is drawn — this is the case of almost every jump;</li>
- *         <li>several labels on that stage (duplicates of a label): with {@code selectionSpread}
+ *         <li>several labels on that stage (duplicates of a label): with {@code selection-spread}
  *             greater than 0 one of them is drawn by lottery from the organism's random source,
- *             each weighted by {@code selectionSpread / (distance + selectionSpread)}, so that a
- *             label at a distance of {@code selectionSpread} cells has half the weight of one at
+ *             each weighted by {@code selection-spread / (distance + selection-spread)}, so that a
+ *             label at a distance of {@code selection-spread} cells has half the weight of one at
  *             distance 0; one random number is drawn per candidate, in the order of their flat
- *             indexes. With {@code selectionSpread} 0 the nearest is the target.</li>
+ *             indexes. With {@code selection-spread} 0 the nearest is the target.</li>
  *       </ul>
  *       Because the stage counts and not the exactness, a reference that mutates by one bit keeps
  *       the distribution among duplicates it had before: both duplicates move to stage 1 together.
  *       A label that mutates by one bit leaves the stage of its duplicate and is no target of the
  *       old references until one of them follows.</li>
  *   <li><b>Foreign labels.</b> Only if no own label lies within {@code tolerance}, and only if
- *       {@code foreignReach} is not negative, the labels in cells of other organisms and in unowned
+ *       {@code foreign-reach} is not negative, the labels in cells of other organisms and in unowned
  *       cells are examined. A foreign label is <em>reachable</em> when
- *       {@code foreignReachDeductionPerBit × hammingDistance + distance ≤ foreignReach}: every
+ *       {@code foreign-reach-deduction-per-bit × hammingDistance + distance ≤ foreign-reach}: every
  *       differing bit deducts from the reach. Among the reachable labels the best stage is taken,
  *       and on it the nearest label is the target — deterministically, without a lottery, so that a
  *       reference keeps resolving to the same nearby label. Stages are examined up to the smallest
- *       of {@code tolerance}, 3, and {@code foreignReach / foreignReachDeductionPerBit}.</li>
+ *       of {@code tolerance}, 3, and {@code foreign-reach / foreign-reach-deduction-per-bit}.</li>
  *   <li><b>No match.</b> The lookup returns -1 and the instruction fails.</li>
  * </ol>
  * <b>Distance</b> is the Manhattan distance from the calling position to the label. It wraps around
- * the world edge in a toroidal world and does not in a bounded one.
+ * the edge in a toroidal environment and does not in a bounded one.
  * <p>
  * <b>Ties.</b> Candidates at equal distance are told apart by position: an organism with an even ID
  * takes the one with the lowest flat index, an organism with an odd ID the one with the highest.
@@ -61,12 +60,12 @@ import java.util.Set;
  * share addresses, which is what lets a reference without an own match resolve to the homologous
  * label of a neighbour, and lets its children inherit that relation.
  * <p>
- * With probability {@code namespaceFlipRate} a newborn's labels and label references are all XORed
+ * With probability {@code namespace-flip-rate} a newborn's labels and label references are all XORed
  * with one mask that has exactly one bit set, drawn uniformly from the uppermost
- * {@code namespaceBits} bits of the value field ({@link #birthMask}). Inside the organism nothing
+ * {@code namespace-bits} bits of the value field ({@link #birthMask}). Inside the organism nothing
  * changes. Between lineages the difference performs a random walk over those bit positions: it grows
  * with genealogical distance and saturates at half of them on average, each differing bit costing a
- * foreign reference {@code foreignReachDeductionPerBit} cells of reach. The lower bits are never
+ * foreign reference {@code foreign-reach-deduction-per-bit} cells of reach. The lower bits are never
  * touched by a flip. With a rate of 0 no random number is drawn.
  *
  * <h2>Index</h2>
@@ -81,11 +80,11 @@ import java.util.Set;
  *       bits per entry; its cost grows with the number of labels the organism owns and does not
  *       depend on {@code tolerance}.</li>
  *   <li><b>Foreign labels:</b> {@link TiledLabelIndex} holds the labels per value — those of a
- *       value with few labels together, those of a value with many labels by tile of the world —
+ *       value with few labels together, those of a value with many labels by tile of the environment —
  *       and one bit per value in use. A stage probes the values at its Hamming distance —
  *       1, then every single-bit, double-bit and triple-bit neighbour — against the bit set, and
  *       searches the labels of every value in use outwards from the caller, within the radius the
- *       stage leaves, {@code foreignReach − foreignReachDeductionPerBit × stage}. Under stable
+ *       stage leaves, {@code foreign-reach − foreign-reach-deduction-per-bit × stage}. Under stable
  *       addresses one value is carried by every organism with that gene; the tiles keep the search
  *       to the labels nearby.</li>
  * </ul>
@@ -99,26 +98,62 @@ import java.util.Set;
  */
 public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
 
-    /** Default Hamming distance tolerance. */
-    public static final int DEFAULT_TOLERANCE = 2;
-
     /**
-     * Default selection spread of a strategy built without configuration: 0, so that such a
-     * strategy never draws a random number. The shipped configuration sets 50.
+     * The settings of the strategy, read from the block {@code settings} of its entry. Every setting is
+     * required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
      */
-    public static final int DEFAULT_SELECTION_SPREAD = 0;
+    static final class Settings {
 
-    /** Default reach of a reference without an own match. */
-    public static final int DEFAULT_FOREIGN_REACH = 250;
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String TOLERANCE = KEYS.add("tolerance");
+        private static final String SELECTION_SPREAD = KEYS.add("selection-spread");
+        private static final String FOREIGN_REACH = KEYS.add("foreign-reach");
+        private static final String FOREIGN_REACH_DEDUCTION_PER_BIT = KEYS.add("foreign-reach-deduction-per-bit");
+        private static final String NAMESPACE_FLIP_RATE = KEYS.add("namespace-flip-rate");
+        private static final String NAMESPACE_BITS = KEYS.add("namespace-bits");
 
-    /** Default deduction from the reach per differing bit. */
-    public static final int DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT = 50;
+        /** The largest Hamming distance at which a label matches, 0 to the width of the value field. */
+        final int tolerance;
 
-    /** Default probability per newborn of a namespace flip. */
-    public static final double DEFAULT_NAMESPACE_FLIP_RATE = 0.05;
+        /** The half-weight distance of the lottery among own labels on one stage, at least 0; 0 takes the nearest. */
+        final int selectionSpread;
 
-    /** Default number of uppermost value bits a namespace flip can hit. */
-    public static final int DEFAULT_NAMESPACE_BITS = 8;
+        /**
+         * The bound of {@code foreign-reach-deduction-per-bit × hammingDistance + distance} for a foreign
+         * label; negative for no foreign label ever.
+         */
+        final int foreignReach;
+
+        /** What each differing bit deducts from the reach, at least 0. */
+        final int foreignReachDeductionPerBit;
+
+        /** The probability per newborn of a namespace flip, 0 to 1. */
+        final double namespaceFlipRate;
+
+        /** The number of uppermost value bits a flip can hit, 1 to the width of the value field. */
+        final int namespaceBits;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, of the wrong type or out of its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            tolerance = reader.requiredInt(TOLERANCE, 0, VALUE_BITS);
+            selectionSpread = reader.requiredInt(SELECTION_SPREAD, 0);
+            foreignReach = reader.requiredInt(FOREIGN_REACH);
+            foreignReachDeductionPerBit = reader.requiredInt(FOREIGN_REACH_DEDUCTION_PER_BIT, 0);
+            namespaceFlipRate = reader.requiredDouble(NAMESPACE_FLIP_RATE);
+            if (!(namespaceFlipRate >= 0.0 && namespaceFlipRate <= 1.0)) {
+                throw reader.invalid(NAMESPACE_FLIP_RATE, "must lie between 0 and 1, but was " + namespaceFlipRate);
+            }
+            namespaceBits = reader.requiredInt(NAMESPACE_BITS, 1, VALUE_BITS);
+        }
+    }
 
     // Figures of the memory estimate
     /** Upper bound of the bytes one label costs: 80 as an own label, 96 in the index of all labels. */
@@ -128,9 +163,6 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
 
     /** The highest stage the foreign search examines: the neighbour masks reach this far. */
     private static final int MAX_FOREIGN_STAGE = 3;
-
-    private static final Set<String> SETTING_KEYS = Set.of("tolerance", "selectionSpread",
-            "foreignReach", "foreignReachDeductionPerBit", "namespaceFlipRate", "namespaceBits");
 
     private static final int VALUE_BITS = Config.VALUE_BITS;
 
@@ -156,64 +188,28 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
     /** Per owner other than 0 and label value: the owner's only label with it, or that there are several. */
     private final OwnLabelTable ownLabels = new OwnLabelTable();
 
-    /** All labels by value and place; created when the world's shape is known. */
+    /** All labels by value and place; created when the environment's shape is known. */
     private TiledLabelIndex labels;
 
     /**
-     * Creates a strategy with the default settings.
-     */
-    public HammingLabelMatchingStrategy() {
-        this(DEFAULT_TOLERANCE, DEFAULT_SELECTION_SPREAD, DEFAULT_FOREIGN_REACH,
-                DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT, DEFAULT_NAMESPACE_FLIP_RATE, DEFAULT_NAMESPACE_BITS);
-    }
-
-    /**
-     * Creates a strategy from its configuration block. Every setting is optional; a key the
-     * strategy does not know is rejected, so that a setting never goes unnoticed.
+     * Creates the strategy.
      *
-     * @param settings The {@code settings} of the {@code label-matching} block
-     * @throws IllegalArgumentException if a setting is unknown or outside its range
+     * @param settings the block {@code settings} of the strategy's entry
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown or refused as {@link Settings} describes; the message names
+     *         the setting
      */
     public HammingLabelMatchingStrategy(com.typesafe.config.Config settings) {
-        this(
-            intSetting(requireKnownKeys(settings), "tolerance", DEFAULT_TOLERANCE),
-            intSetting(settings, "selectionSpread", DEFAULT_SELECTION_SPREAD),
-            intSetting(settings, "foreignReach", DEFAULT_FOREIGN_REACH),
-            intSetting(settings, "foreignReachDeductionPerBit", DEFAULT_FOREIGN_REACH_DEDUCTION_PER_BIT),
-            settings.hasPath("namespaceFlipRate") ? settings.getDouble("namespaceFlipRate") : DEFAULT_NAMESPACE_FLIP_RATE,
-            intSetting(settings, "namespaceBits", DEFAULT_NAMESPACE_BITS)
-        );
+        this(new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
-    /**
-     * Creates a strategy with the given settings.
-     *
-     * @param tolerance Largest Hamming distance at which a label matches, 0 to the width of the
-     *                  value field
-     * @param selectionSpread Half-weight distance of the lottery among own labels on one stage;
-     *                        0 takes the nearest
-     * @param foreignReach Bound of {@code foreignReachDeductionPerBit × hammingDistance + distance}
-     *                     for a foreign label; negative for no foreign label ever
-     * @param foreignReachDeductionPerBit What each differing bit deducts from the reach; not negative
-     * @param namespaceFlipRate Probability per newborn of a namespace flip, 0 to 1
-     * @param namespaceBits Number of uppermost value bits a flip can hit, 1 to the width of the
-     *                      value field
-     * @throws IllegalArgumentException if a setting is outside its range
-     */
-    public HammingLabelMatchingStrategy(int tolerance, int selectionSpread, int foreignReach,
-                                        int foreignReachDeductionPerBit, double namespaceFlipRate,
-                                        int namespaceBits) {
-        require(tolerance >= 0 && tolerance <= VALUE_BITS, "tolerance", tolerance, "0 to " + VALUE_BITS);
-        require(selectionSpread >= 0, "selectionSpread", selectionSpread, "0 or more");
-        require(foreignReachDeductionPerBit >= 0, "foreignReachDeductionPerBit", foreignReachDeductionPerBit, "0 or more");
-        require(namespaceFlipRate >= 0.0 && namespaceFlipRate <= 1.0, "namespaceFlipRate", namespaceFlipRate, "0 to 1");
-        require(namespaceBits >= 1 && namespaceBits <= VALUE_BITS, "namespaceBits", namespaceBits, "1 to " + VALUE_BITS);
-        this.tolerance = tolerance;
-        this.selectionSpread = selectionSpread;
-        this.foreignReach = foreignReach;
-        this.foreignReachDeductionPerBit = foreignReachDeductionPerBit;
-        this.namespaceFlipRate = namespaceFlipRate;
-        this.namespaceBits = namespaceBits;
+    private HammingLabelMatchingStrategy(Settings settings) {
+        this.tolerance = settings.tolerance;
+        this.selectionSpread = settings.selectionSpread;
+        this.foreignReach = settings.foreignReach;
+        this.foreignReachDeductionPerBit = settings.foreignReachDeductionPerBit;
+        this.namespaceFlipRate = settings.namespaceFlipRate;
+        this.namespaceBits = settings.namespaceBits;
         this.lastForeignStage = lastForeignStage(tolerance, foreignReach, foreignReachDeductionPerBit);
     }
 
@@ -223,29 +219,6 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
         }
         int last = Math.min(tolerance, MAX_FOREIGN_STAGE);
         return deductionPerBit == 0 ? last : Math.min(last, foreignReach / deductionPerBit);
-    }
-
-    private static com.typesafe.config.Config requireKnownKeys(com.typesafe.config.Config settings) {
-        for (String key : settings.root().keySet()) {
-            if (!SETTING_KEYS.contains(key)) {
-                throw new IllegalArgumentException("Unknown label-matching setting '" + key + "'. Known settings: "
-                        + String.join(", ", SETTING_KEYS.stream().sorted().toList())
-                        + ". 'foreignPenalty' and 'hammingWeight' are replaced by 'foreignReach' and"
-                        + " 'foreignReachDeductionPerBit'.");
-            }
-        }
-        return settings;
-    }
-
-    private static int intSetting(com.typesafe.config.Config settings, String key, int defaultValue) {
-        return settings.hasPath(key) ? settings.getInt(key) : defaultValue;
-    }
-
-    private static void require(boolean holds, String setting, Object value, String range) {
-        if (!holds) {
-            throw new IllegalArgumentException("label-matching setting '" + setting + "' is " + value
-                    + " but must be " + range);
-        }
     }
 
     // ==================== Lookup ====================
@@ -354,23 +327,23 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
     /**
      * {@inheritDoc}
      * <p>
-     * Creates the index of all labels for the world's shape. A strategy that already holds labels
-     * belongs to a world and cannot be given another.
+     * Creates the index of all labels for the environment's shape. A strategy that already holds labels
+     * belongs to an environment and cannot be given another.
      *
      * @throws IllegalStateException if the strategy already holds labels
      */
     @Override
     public void initialize(EnvironmentProperties properties) {
         if (labels != null && !labels.isEmpty()) {
-            throw new IllegalStateException("The label index already holds labels of another world");
+            throw new IllegalStateException("The label index already holds labels of another environment");
         }
         labels = new TiledLabelIndex(properties);
     }
 
-    /** The index of all labels; it exists once the world's shape is known. */
+    /** The index of all labels; it exists once the environment's shape is known. */
     private TiledLabelIndex allLabels() {
         if (labels == null) {
-            throw new IllegalStateException("A label was reported before initialize() told the world's shape");
+            throw new IllegalStateException("A label was reported before initialize() told the environment's shape");
         }
         return labels;
     }
@@ -438,8 +411,8 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
     /**
      * {@inheritDoc}
      * <p>
-     * With probability {@code namespaceFlipRate} the mask has exactly one bit set, drawn uniformly
-     * from the uppermost {@code namespaceBits} bits of the value field; otherwise it is 0. A rate
+     * With probability {@code namespace-flip-rate} the mask has exactly one bit set, drawn uniformly
+     * from the uppermost {@code namespace-bits} bits of the value field; otherwise it is 0. A rate
      * of 0 draws no random number, so such a run consumes the root provider exactly as if the
      * strategy had no birth mask at all.
      */
@@ -456,62 +429,6 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
     @Override
     public long estimateMemoryBytes(long labels) {
         return Math.addExact(Math.multiplyExact(labels, BYTES_PER_LABEL), FIXED_BYTES);
-    }
-
-    // ==================== Settings ====================
-
-    /**
-     * Gets the tolerance.
-     *
-     * @return The largest Hamming distance at which a label matches
-     */
-    public int getTolerance() {
-        return tolerance;
-    }
-
-    /**
-     * Gets the selection spread.
-     *
-     * @return The half-weight distance of the lottery among own labels; 0 takes the nearest
-     */
-    public int getSelectionSpread() {
-        return selectionSpread;
-    }
-
-    /**
-     * Gets the foreign reach.
-     *
-     * @return The reach of a reference without an own match; negative for none
-     */
-    public int getForeignReach() {
-        return foreignReach;
-    }
-
-    /**
-     * Gets the deduction per differing bit.
-     *
-     * @return What each differing bit deducts from the reach
-     */
-    public int getForeignReachDeductionPerBit() {
-        return foreignReachDeductionPerBit;
-    }
-
-    /**
-     * Gets the namespace flip rate.
-     *
-     * @return The probability per newborn of a namespace flip
-     */
-    public double getNamespaceFlipRate() {
-        return namespaceFlipRate;
-    }
-
-    /**
-     * Gets the number of namespace bits.
-     *
-     * @return The number of uppermost value bits a namespace flip can hit
-     */
-    public int getNamespaceBits() {
-        return namespaceBits;
     }
 
     /**

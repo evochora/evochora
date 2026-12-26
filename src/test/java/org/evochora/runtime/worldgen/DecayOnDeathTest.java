@@ -4,6 +4,7 @@ import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.spi.DeathContext;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ class DecayOnDeathTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{32, 32}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         context = new DeathContext();
     }
 

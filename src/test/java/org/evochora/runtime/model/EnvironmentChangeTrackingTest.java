@@ -1,6 +1,6 @@
 package org.evochora.runtime.model;
 
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,7 @@ class EnvironmentChangeTrackingTest {
     @BeforeEach
     void setUp() {
         // 32x32 environment = 1024 cells
-        env = new Environment(new int[]{32, 32}, false);
+        env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
     }
     
     // ========================================================================
@@ -224,7 +224,7 @@ class EnvironmentChangeTrackingTest {
         assertEquals(1024, env.getTotalCells());  // 32x32
         
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env3d = new Environment(new EnvironmentProperties(new int[]{5, 6, 7}, false), new HammingLabelMatchingStrategy(), 1);
+        Environment env3d = new Environment(new EnvironmentProperties(new int[]{5, 6, 7}, false), EnvironmentTestUtils.createLabelMatching(), 1);
         assertEquals(210, env3d.getTotalCells());  // 5*6*7
     }
     

@@ -6,6 +6,7 @@ import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +49,7 @@ class BoundedWorldPointerTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{SIDE, SIDE}, false);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{SIDE, SIDE}, false);
         simulation = SimulationTestUtils.createSimulation(environment);
         // The first organism takes ID 0, which the environment reads as "no owner"
         Organism.create(simulation, new int[]{0, 0}, 1);
@@ -88,7 +89,7 @@ class BoundedWorldPointerTest {
 
         simulation.tick();
 
-        assertRecoveredToBirth("Instruction pointer left the world", 1);
+        assertRecoveredToBirth("Instruction pointer left the environment", 1);
     }
 
     @Test
@@ -100,7 +101,7 @@ class BoundedWorldPointerTest {
 
         simulation.tick();
 
-        assertRecoveredToBirth("Instruction pointer left the world", 1);
+        assertRecoveredToBirth("Instruction pointer left the environment", 1);
     }
 
     @Test
@@ -112,7 +113,7 @@ class BoundedWorldPointerTest {
         simulation.tick();
 
         assertThat(organism.isInstructionFailed()).isTrue();
-        assertThat(organism.getFailureReason()).isEqualTo("JMPI: Code cell beyond the edge of the world");
+        assertThat(organism.getFailureReason()).isEqualTo("JMPI: Code cell beyond the edge of the environment");
         assertThat(organism.getIp()).as("past the jump, like after a jump without a label")
                 .containsExactly(BIRTH[0] + 2, ROW);
     }
@@ -132,7 +133,7 @@ class BoundedWorldPointerTest {
         assertThat(organism.getCallStack().peek().absoluteReturnIp()).containsExactly(SIDE, ROW);
 
         simulation.tick();
-        assertRecoveredToBirth("RET: Return address beyond the edge of the world", 2);
+        assertRecoveredToBirth("RET: Return address beyond the edge of the environment", 2);
         assertThat(organism.getCallStack()).isEmpty();
     }
 
@@ -152,7 +153,7 @@ class BoundedWorldPointerTest {
 
         simulation.tick();
 
-        assertThat(organism.getFailureReason()).isEqualTo("RET: Return address beyond the edge of the world");
+        assertThat(organism.getFailureReason()).isEqualTo("RET: Return address beyond the edge of the environment");
         assertThat(organism.getIp()).as("the outer call's return address").containsExactly(BIRTH[0] + 2, ROW);
         assertThat(organism.getCallStack()).isEmpty();
     }
@@ -166,7 +167,7 @@ class BoundedWorldPointerTest {
         simulation.tick();
 
         assertThat(organism.isInstructionFailed()).isTrue();
-        assertThat(organism.getFailureReason()).isEqualTo("CALL: Code cell beyond the edge of the world");
+        assertThat(organism.getFailureReason()).isEqualTo("CALL: Code cell beyond the edge of the environment");
         assertThat(organism.getCallStack()).as("no frame was pushed").isEmpty();
         assertThat(organism.getIp()).as("past the call").containsExactly(BIRTH[0] + 2, ROW);
     }
@@ -179,7 +180,7 @@ class BoundedWorldPointerTest {
 
         simulation.tick();
 
-        assertThat(organism.getFailureReason()).isEqualTo("FRKI: Child position beyond the edge of the world");
+        assertThat(organism.getFailureReason()).isEqualTo("FRKI: Child position beyond the edge of the environment");
         assertThat(simulation.getOrganisms()).containsExactly(organism);
         assertThat(organism.getEr()).isEqualTo(ENERGY - BASE_COST - PENALTY);
     }
@@ -196,7 +197,7 @@ class BoundedWorldPointerTest {
 
         simulation.tick();
 
-        assertThat(organism.getFailureReason()).isEqualTo("FRKS: Child position beyond the edge of the world");
+        assertThat(organism.getFailureReason()).isEqualTo("FRKS: Child position beyond the edge of the environment");
         assertThat(simulation.getOrganisms()).containsExactly(organism);
         assertThat(organism.getEr()).isEqualTo(ENERGY - BASE_COST - PENALTY);
     }
@@ -212,7 +213,7 @@ class BoundedWorldPointerTest {
 
         simulation.tick();
 
-        assertThat(organism.getFailureReason()).isEqualTo("FORK: Child position beyond the edge of the world");
+        assertThat(organism.getFailureReason()).isEqualTo("FORK: Child position beyond the edge of the environment");
         assertThat(simulation.getOrganisms()).as("no child").containsExactly(organism);
         assertThat(organism.getEr()).as("nothing was handed to a child").isEqualTo(ENERGY - BASE_COST - PENALTY);
     }
@@ -228,6 +229,6 @@ class BoundedWorldPointerTest {
         simulation.tick();
 
         assertThat(organism.readOperand(DR0)).as("the register is untouched").isEqualTo(data(5).toInt());
-        assertRecoveredToBirth("Argument cell lies beyond the edge of the world", 1);
+        assertRecoveredToBirth("Argument cell lies beyond the edge of the environment", 1);
     }
 }

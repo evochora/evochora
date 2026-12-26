@@ -11,6 +11,7 @@ import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.isa.RegisterBank;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,7 +46,7 @@ class StatefulProgramTest {
 
     @Test
     void programTouchesEveryOrganismStructure_withoutFailing() {
-        Environment environment = new Environment(new int[]{SIZE, SIZE}, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{SIZE, SIZE}, true);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
         simulations.add(simulation);
         simulation.setRandomProvider(new SeededRandomProvider(42L));
@@ -76,7 +77,7 @@ class StatefulProgramTest {
      */
     @Test
     void programFillsEveryStructureAcrossTwoPasses() {
-        Environment environment = new Environment(new int[]{SIZE, SIZE}, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{SIZE, SIZE}, true);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
         simulations.add(simulation);
         simulation.setRandomProvider(new SeededRandomProvider(42L));

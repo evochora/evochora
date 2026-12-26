@@ -1,7 +1,6 @@
 package org.evochora.runtime.worldgen;
 
 import org.evochora.runtime.model.EnvironmentProperties;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -15,6 +14,7 @@ import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -49,7 +49,7 @@ public class SeedEnergyCreatorTest {
     @Test
     @Tag("unit")
     void seedsTheConfiguredPercentageOfTheEnvironment() {
-        Environment env = new Environment(new int[]{32, 32}, false); // 1024 cells
+        Environment env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false); // 1024 cells
         Map<String, Object> configMap = new HashMap<>();
         configMap.put("fraction", 0.5); // 50%
         configMap.put("energy-amount", 100);
@@ -71,7 +71,7 @@ public class SeedEnergyCreatorTest {
     @Test
     @Tag("unit")
     void runsOnlyAtTickZero() {
-        Environment env = new Environment(new int[]{32, 32}, false);
+        Environment env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
         Map<String, Object> configMap = new HashMap<>();
         configMap.put("fraction", 0.5);
         configMap.put("energy-amount", 100);
@@ -99,7 +99,7 @@ public class SeedEnergyCreatorTest {
     @Tag("unit")
     void appliesAmountVarianceCorrectly() {
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{1, 1}, false), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{1, 1}, false), EnvironmentTestUtils.createLabelMatching(), 1);
         Map<String, Object> configMap = new HashMap<>();
         configMap.put("fraction", 1.0); // 100%
         configMap.put("energy-amount", 100);
@@ -128,7 +128,7 @@ public class SeedEnergyCreatorTest {
     @Tag("unit")
     void doesNotOverwriteExistingMolecules() {
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{2, 1}, false), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{2, 1}, false), EnvironmentTestUtils.createLabelMatching(), 1);
         env.setMolecule(new Molecule(org.evochora.runtime.Config.TYPE_CODE, 123), new int[]{0, 0});
 
         Map<String, Object> configMap = new HashMap<>();
@@ -157,7 +157,7 @@ public class SeedEnergyCreatorTest {
         // Every cell is taken, so no draw can ever succeed and the requested amount is
         // unreachable. The search has to end in a statement about that, not in a hanging loop.
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{4, 1}, false), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{4, 1}, false), EnvironmentTestUtils.createLabelMatching(), 1);
         for (int x = 0; x < 4; x++) {
             env.setMolecule(new Molecule(org.evochora.runtime.Config.TYPE_CODE, 123), new int[]{x, 0});
         }

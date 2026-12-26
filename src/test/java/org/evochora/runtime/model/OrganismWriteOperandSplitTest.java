@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.isa.RegisterBank;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +24,7 @@ class OrganismWriteOperandSplitTest {
 
     @BeforeEach
     void setUp() {
-        Environment environment = new Environment(new int[]{96, 96}, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         Simulation sim = SimulationTestUtils.createSimulation(environment);
         org = Organism.create(sim, new int[]{0, 0}, 100);
         sim.addOrganism(org);

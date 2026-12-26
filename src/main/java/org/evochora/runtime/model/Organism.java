@@ -130,7 +130,7 @@ public class Organism {
     private final int maxEnergy;
     private final int maxEntropy;
     private final int nopOpcodeId;
-    private final int maxSkipsPerTick;
+    private final int maxSkips;
 
     /**
      * Constructs a new Organism. This constructor should only be called via the static factory {@link #create}.
@@ -150,16 +150,10 @@ public class Organism {
             this.dps.add(Arrays.copyOf(startIp, startIp.length));
         }
         
-        // Load limits and constants from simulation config. max-energy and max-entropy are
-        // required and fail without a value. max-skips-per-tick is the one exception: it
-        // defaults, so that a test can build an organism configuration without it. Every
-        // deployment gets the value from reference.conf, so the default never applies in a run.
-        com.typesafe.config.Config orgConfig = simulation.getOrganismConfig();
-        this.maxEnergy = orgConfig.getInt("max-energy");
-        this.maxEntropy = orgConfig.getInt("max-entropy");
+        this.maxEnergy = simulation.getMaxEnergy();
+        this.maxEntropy = simulation.getMaxEntropy();
         this.nopOpcodeId = Instruction.getInstructionIdByName("NOP");
-        this.maxSkipsPerTick = orgConfig.hasPath("max-skips-per-tick")
-                ? orgConfig.getInt("max-skips-per-tick") : 100;
+        this.maxSkips = simulation.getMaxSkips();
 
         this.er = Math.min(initialEnergy, this.maxEnergy);
         this.sr = 0;
@@ -277,16 +271,10 @@ public class Organism {
 
         // Derived fields from simulation
         this.simulation = simulation;
-        // Load limits and constants from simulation config. max-energy and max-entropy are
-        // required and fail without a value. max-skips-per-tick is the one exception: it
-        // defaults, so that a test can build an organism configuration without it. Every
-        // deployment gets the value from reference.conf, so the default never applies in a run.
-        com.typesafe.config.Config orgConfig = simulation.getOrganismConfig();
-        this.maxEnergy = orgConfig.getInt("max-energy");
-        this.maxEntropy = orgConfig.getInt("max-entropy");
+        this.maxEnergy = simulation.getMaxEnergy();
+        this.maxEntropy = simulation.getMaxEntropy();
         this.nopOpcodeId = Instruction.getInstructionIdByName("NOP");
-        this.maxSkipsPerTick = orgConfig.hasPath("max-skips-per-tick")
-                ? orgConfig.getInt("max-skips-per-tick") : 100;
+        this.maxSkips = simulation.getMaxSkips();
 
         // Preserve original birth position from checkpoint data
         this.initialPosition = Arrays.copyOf(b.initialPosition, b.initialPosition.length);
@@ -763,16 +751,16 @@ public class Organism {
          */
         private void validatePositionsInsideWorld(Environment environment) {
             if (!environment.exists(ip)) {
-                throw new InvalidRestoreState("IP " + Arrays.toString(ip) + " lies outside the world");
+                throw new InvalidRestoreState("IP " + Arrays.toString(ip) + " lies outside the environment");
             }
             if (!environment.exists(initialPosition)) {
                 throw new InvalidRestoreState("Initial position " + Arrays.toString(initialPosition)
-                        + " lies outside the world");
+                        + " lies outside the environment");
             }
             for (int[] dp : dps) {
                 if (!environment.exists(dp)) {
                     throw new InvalidRestoreState("Data pointer " + Arrays.toString(dp)
-                            + " lies outside the world");
+                            + " lies outside the environment");
                 }
             }
         }
@@ -1132,6 +1120,7 @@ public class Organism {
      * LABEL, empty cells, and NOP are all skipped over.
      * This is used both after instruction execution (instant-skip) and by conditional
      * instructions to find the next real instruction to skip.
+     * It skips at most {@code max-skips} cells; with 0 it only checks the cell the pointer stands on.
      * <p>
      * The walk steps from cell to cell through the environment. In a bounded world a step across
      * the edge reaches no cell: the instruction fails and the pointer is recovered at once, as it
@@ -1164,9 +1153,9 @@ public class Organism {
         // -1, and the walk ends before it reads anything.
         int index = (dimPos >= 0 && dimPos < dimSize) ? environment.getIndexFromCoordinate(ip) : -1;
 
-        for (int skips = 0; skips < maxSkipsPerTick && !isDead; skips++) {
+        for (int skipsLeft = maxSkips; skipsLeft >= 0 && !isDead; skipsLeft--) {
             if (index < 0) {
-                failAndRecover("Instruction pointer left the world");
+                failAndRecover("Instruction pointer left the environment");
                 return false;
             }
             int mol = environment.getMoleculeInt(index);
@@ -1186,7 +1175,7 @@ public class Organism {
             index = environment.stepIndex(index, dim, sign > 0);
         }
         ip[dim] = dimPos;
-        failAndRecover("Max skips exceeded (" + maxSkipsPerTick + ")");
+        failAndRecover("Max skips exceeded (" + maxSkips + ")");
         return false;
     }
 
@@ -1409,7 +1398,7 @@ public class Organism {
      */
     private void rejectWorldDimensions(int[] vector) {
         int dimensions = this.ip.length;
-        LOG.error("Organism {} holds a vector of {} components in a world of {}",
+        LOG.error("Organism {} holds a vector of {} components in an environment of {}",
                 id, vector.length, dimensions,
                 new IllegalStateException("Vector component count invariant violated"));
         this.instructionFailed("Vector has incorrect dimensions: expected " + dimensions
@@ -1559,11 +1548,12 @@ public class Organism {
 
     /**
      * Subtracts energy from the organism's Energy Register (ER).
+     * The value is clamped to the maximum energy, as {@link #addEr(int)} clamps it, and may become negative.
      *
-     * @param amount The amount of energy to subtract.
+     * @param amount The amount of energy to subtract (can be negative for a gain).
      */
     public void takeEr(int amount) { 
-        this.er -= amount; 
+        this.er = Math.min(this.er - amount, this.maxEnergy);
     }
 
     /**
@@ -1720,8 +1710,9 @@ public class Organism {
     /**
      * The energy the organism has left. Executing instructions costs energy and interacting with
      * the environment gains it; an organism whose energy has fallen to zero or below at the end of
-     * a tick is killed. {@link #addEr(int)} clamps against {@link #getMaxEnergy()}, while
-     * {@link #takeEr(int)} does not clamp, so the value can be seen negative within a tick.
+     * a tick is killed. {@link #addEr(int)} and {@link #takeEr(int)} clamp against
+     * {@link #getMaxEnergy()}, so the value never exceeds it. Nothing clamps it from below, so it can
+     * be seen negative within a tick.
      *
      * @return The current energy level (ER).
      */

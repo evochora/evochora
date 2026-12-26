@@ -102,7 +102,7 @@ class SimulationEngineBirthMutationsTest {
                         "settings", Map.of())),
                 "seed", 12345L,
                 "runtime", Map.of(
-                        "organism", Map.of("max-energy", 32767, "max-entropy", 8191, "error-penalty-cost", 500),
+                        "organism", Map.of("max-energy", 32767, "max-entropy", 8191, "error-penalty", 500),
                         "thermodynamics", Map.of(
                                 "default", Map.of(
                                         "class-name", "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy",

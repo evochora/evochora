@@ -45,7 +45,7 @@ class ResumeForkNeutralityTest {
      * the newborn's mask from the root random provider, after the mutation operators have drawn.
      */
     private static final String MUTATING_AND_FLIPPING = MUTATING.replace(
-            "\"selectionSpread\": 50", "\"selectionSpread\": 50, \"namespaceFlipRate\": 1.0");
+            "\"namespace-flip-rate\": 0.05", "\"namespace-flip-rate\": 1.0");
 
     /** Mutations never apply — the reference for showing that the plugins actually change something. */
     private static final String QUIET = ResumeNeutralityHarness.configJson(SIZE, 0.0);

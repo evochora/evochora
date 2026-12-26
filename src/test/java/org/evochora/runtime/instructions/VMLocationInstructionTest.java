@@ -12,6 +12,7 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,7 +37,7 @@ public class VMLocationInstructionTest {
     void setUp() {
         // A minimal environment is needed for organism creation
         Instruction.init();
-        Environment environment = new Environment(new int[]{32, 32}, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         sim = SimulationTestUtils.createSimulation(environment);
         org = Organism.create(sim, new int[]{0, 0}, 1000);
         sim.addOrganism(org);

@@ -162,10 +162,10 @@ class GridLayoutTest {
     void rejectsAWorldDimensionThatIsNotAMultipleOfTheTileSide() {
         assertThatThrownBy(() -> layout(new int[]{7680, 3000}, true, 32))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("World dimension 1 is 3000, which is not a multiple of 32; the nearest valid sizes are 2976 and 3008");
+                .hasMessage("Environment dimension 1 is 3000, which is not a multiple of 32; the nearest valid sizes are 2976 and 3008");
         assertThatThrownBy(() -> layout(new int[]{20, 64}, true, 32))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("World dimension 0 is 20, which is not a multiple of 32; the nearest valid sizes are 32");
+                .hasMessage("Environment dimension 0 is 20, which is not a multiple of 32; the nearest valid sizes are 32");
     }
 
     @Test
@@ -185,17 +185,17 @@ class GridLayoutTest {
     void rejectsAWorldWithoutDimensions() {
         assertThatThrownBy(() -> layout(new int[]{}, true, 32))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("A world has at least one dimension, but the shape has none");
+                .hasMessage("An environment has at least one dimension, but the shape has none");
     }
 
     @Test
     void rejectsAWorldDimensionSmallerThanOneCell() {
         assertThatThrownBy(() -> layout(new int[]{64, 0}, true, 32))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("World dimension 1 is 0; every dimension must be at least 32");
+                .hasMessage("Environment dimension 1 is 0; every dimension must be at least 32");
         assertThatThrownBy(() -> layout(new int[]{-32, 64}, true, 32))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("World dimension 0 is -32; every dimension must be at least 32");
+                .hasMessage("Environment dimension 0 is -32; every dimension must be at least 32");
     }
 
     @Test

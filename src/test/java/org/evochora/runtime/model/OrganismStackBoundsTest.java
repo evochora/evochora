@@ -3,6 +3,7 @@ package org.evochora.runtime.model;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.isa.Instruction;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +28,7 @@ public class OrganismStackBoundsTest {
 
     @BeforeEach
     void setUp() {
-        Environment environment = new Environment(new int[]{32, 32}, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         Simulation sim = SimulationTestUtils.createSimulation(environment);
         org = Organism.create(sim, new int[]{0, 0}, 1000);
         sim.addOrganism(org);

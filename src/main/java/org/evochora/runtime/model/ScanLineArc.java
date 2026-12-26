@@ -166,7 +166,7 @@ public final class ScanLineArc {
     public static boolean isWithinArc(Environment environment, int[] position, int axis, int ownerId) {
         int dimensions = environment.dimensions();
         if (position.length != dimensions) {
-            throw new IllegalArgumentException("Coordinate dimensions do not match world dimensions.");
+            throw new IllegalArgumentException("Coordinate dimensions do not match environment dimensions.");
         }
         for (int i = 0; i < dimensions; i++) {
             if (position[i] < 0 || position[i] >= environment.axisSize(i)) {

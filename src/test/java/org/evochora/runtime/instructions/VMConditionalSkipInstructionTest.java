@@ -13,6 +13,7 @@ import org.evochora.runtime.model.LocationValue;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.ValueBounds;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +45,7 @@ public class VMConditionalSkipInstructionTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         sim = SimulationTestUtils.createSimulation(environment);
         // Create a dummy organism to ensure the main test organism does not have ID 0
         Organism.create(sim, new int[]{-1, -1}, 1);
@@ -2050,7 +2051,7 @@ public class VMConditionalSkipInstructionTest {
      * @return how often the condition held
      */
     private int countHits(String opName, Map<Integer, Object> registers, int secondArgument, int samples) {
-        Environment loopWorld = new Environment(new int[]{LOOP_WORLD_SIDE, LOOP_WORLD_SIDE}, true);
+        Environment loopWorld = EnvironmentTestUtils.createEnvironment(new int[]{LOOP_WORLD_SIDE, LOOP_WORLD_SIDE}, true);
         Simulation loopSim = SimulationTestUtils.createSimulation(loopWorld, ValueBounds.MAX_VALUE, ValueBounds.MAX_VALUE, 10);
         Organism runner = Organism.create(loopSim, new int[]{0, 0}, ValueBounds.MAX_VALUE);
         loopSim.addOrganism(runner);
@@ -2350,7 +2351,7 @@ public class VMConditionalSkipInstructionTest {
         int length = Instruction.getInstructionLengthById(Instruction.getInstructionIdByName("IFI"), environment);
         placeFollowingAddi(length);
         int[] waitBehindAddi = waitBehindAddi(length);
-        int penalty = sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
 
         sim.tick();
 
@@ -2487,14 +2488,14 @@ public class VMConditionalSkipInstructionTest {
     }
 
     private void assertRecoveredAtTheEdge(String name) {
-        environment = new Environment(new int[]{96, 96}, false);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, false);
         sim = SimulationTestUtils.createSimulation(environment);
         Organism.create(sim, new int[]{-1, -1}, 1);
         int[] lastCell = new int[]{95, 5};
         org = Organism.create(sim, lastCell.clone(), 1000);
         sim.addOrganism(org);
         environment.setMolecule(new Molecule(Config.TYPE_CODE, Instruction.getInstructionIdByName(name)), lastCell);
-        int penalty = sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
 
         sim.tick();
 

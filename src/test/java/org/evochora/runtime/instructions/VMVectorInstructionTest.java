@@ -8,6 +8,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.ValueBounds;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ public class VMVectorInstructionTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         sim = SimulationTestUtils.createSimulation(environment);
         org = Organism.create(sim, startPos, 2000);
         sim.addOrganism(org);
@@ -264,7 +265,7 @@ public class VMVectorInstructionTest {
     @Test
     @Tag("unit")
     void testRtri3dOtherAxesUnaffected() {
-        Environment env3d = new Environment(new int[]{64, 64, 64}, true);
+        Environment env3d = EnvironmentTestUtils.createEnvironment(new int[]{64, 64, 64}, true);
         Simulation sim3d = SimulationTestUtils.createSimulation(env3d);
         Organism org3d = Organism.create(sim3d, new int[]{5, 5, 5}, 2000);
         sim3d.addOrganism(org3d);

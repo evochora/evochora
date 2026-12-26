@@ -12,6 +12,7 @@ import org.evochora.runtime.isa.instructions.ConditionalSkipInstruction;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +57,7 @@ class VMConditionalJumpInstructionTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         sim = SimulationTestUtils.createSimulation(environment);
         // A dummy organism first, so that the organism under test does not have ID 0
         Organism.create(sim, new int[]{-1, -1}, 1);
@@ -305,7 +306,7 @@ class VMConditionalJumpInstructionTest {
     void aTestThatCannotBeEvaluatedDoesNotHold() {
         placeLabel();
         int[] behindJump = placeJump("JFI", -1, 5);
-        int penalty = sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
 
         sim.tick();
 
@@ -415,7 +416,7 @@ class VMConditionalJumpInstructionTest {
     }
 
     private void assertRecoveredAtTheEdge(String name) {
-        environment = new Environment(new int[]{96, 96}, false);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, false);
         sim = SimulationTestUtils.createSimulation(environment);
         Organism.create(sim, new int[]{-1, -1}, 1);
         int[] lastCell = new int[]{95, 5};
@@ -423,7 +424,7 @@ class VMConditionalJumpInstructionTest {
         sim.addOrganism(org);
         placeLabel();
         environment.setMolecule(new Molecule(Config.TYPE_CODE, Instruction.getInstructionIdByName(name)), lastCell);
-        int penalty = sim.getOrganismConfig().getInt("error-penalty-cost");
+        int penalty = SimulationTestUtils.organismConfig().getInt("error-penalty");
 
         sim.tick();
 
@@ -439,7 +440,7 @@ class VMConditionalJumpInstructionTest {
      */
     @Test
     void aCellBeyondTheEdgeDoesNotExist() {
-        environment = new Environment(new int[]{96, 96}, false);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, false);
         sim = SimulationTestUtils.createSimulation(environment);
         Organism.create(sim, new int[]{-1, -1}, 1);
         org = Organism.create(sim, new int[]{5, 0}, 1000);

@@ -4,6 +4,7 @@ import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.OrganismRandom;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -29,9 +30,9 @@ class LabelIndexTest {
 
     @BeforeEach
     void setUp() {
-        strategy = new HammingLabelMatchingStrategy();
+        strategy = EnvironmentTestUtils.createLabelMatching();
         labelIndex = new LabelIndex(strategy);
-        environment = new Environment(new EnvironmentProperties(new int[]{64, 64}, true));
+        environment = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{64, 64}, true));
         strategy.initialize(environment.getProperties());
         callerCoords = new int[]{0, 0};
         // The random source of the organism performing the lookups, positioned at a fixed tick

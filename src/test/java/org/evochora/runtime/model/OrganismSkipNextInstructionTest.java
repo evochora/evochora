@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.isa.Instruction;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -38,7 +39,7 @@ class OrganismSkipNextInstructionTest {
      * @param direction the direction of travel
      */
     private void organismAt(boolean toroidal, int[] start, int[] direction) {
-        environment = new Environment(new int[]{WORLD_SIDE, WORLD_SIDE}, toroidal);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{WORLD_SIDE, WORLD_SIDE}, toroidal);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
         // The first organism takes ID 0, which the environment reads as "no owner"
         Organism.create(simulation, new int[]{-1, -1}, 1);
@@ -146,7 +147,7 @@ class OrganismSkipNextInstructionTest {
         assertThat(organism.isInstructionFailed()).isTrue();
         // The step beyond the edge fails at once, without spending the skip budget on cells that
         // do not exist
-        assertThat(organism.getFailureReason()).isEqualTo("Instruction pointer left the world");
+        assertThat(organism.getFailureReason()).isEqualTo("Instruction pointer left the environment");
         assertThat(organism.shouldSkipIpAdvance()).isTrue();
         // Without a call frame to return to, the stall sends the organism back to where it was born
         assertThat(organism.getIp()).containsExactly(93, 5);

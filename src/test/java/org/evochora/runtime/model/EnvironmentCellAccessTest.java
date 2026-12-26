@@ -2,6 +2,7 @@ package org.evochora.runtime.model;
 
 import org.evochora.runtime.Config;
 import org.evochora.runtime.label.HammingLabelMatchingStrategy;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class EnvironmentCellAccessTest {
 
     private static Environment tiled() {
-        return new Environment(new EnvironmentProperties(new int[]{64, 64}, true), new HammingLabelMatchingStrategy(), 32);
+        return new Environment(new EnvironmentProperties(new int[]{64, 64}, true), EnvironmentTestUtils.createLabelMatching(), 32);
     }
 
     private static Molecule data(int value) {
@@ -59,7 +60,7 @@ class EnvironmentCellAccessTest {
         Environment env = tiled();
         int[][] outside = {{64, 0}, {0, 64}, {-1, 5}, {5, -1}, {96, 3}};
         for (int[] coord : outside) {
-            String expected = "Coordinate " + java.util.Arrays.toString(coord) + " lies outside the world of shape [64, 64]";
+            String expected = "Coordinate " + java.util.Arrays.toString(coord) + " lies outside the environment of shape [64, 64]";
             assertThatThrownBy(() -> env.getMoleculeIntAt(coord)).isInstanceOf(IllegalArgumentException.class).hasMessage(expected);
             assertThatThrownBy(() -> env.getOwnerIdAt(coord)).isInstanceOf(IllegalArgumentException.class).hasMessage(expected);
             assertThatThrownBy(() -> env.setMoleculeAt(coord, data(1))).isInstanceOf(IllegalArgumentException.class).hasMessage(expected);
@@ -67,7 +68,7 @@ class EnvironmentCellAccessTest {
             assertThatThrownBy(() -> env.getIndexFromCoordinate(coord)).isInstanceOf(IllegalArgumentException.class).hasMessage(expected);
         }
         for (int[] coord : new int[][]{{1}, {1, 2, 3}}) {
-            String expected = "Coordinate " + java.util.Arrays.toString(coord) + " lies outside the world of shape [64, 64]";
+            String expected = "Coordinate " + java.util.Arrays.toString(coord) + " lies outside the environment of shape [64, 64]";
             assertThatThrownBy(() -> env.getMoleculeIntAt(coord)).as("wrong dimension count")
                     .isInstanceOf(IllegalArgumentException.class).hasMessage(expected);
             assertThatThrownBy(() -> env.setMoleculeAt(coord, data(1))).as("wrong dimension count")
@@ -219,7 +220,7 @@ class EnvironmentCellAccessTest {
     void aDisplacedReadAgreesWithTheNormalizingAccessorsEverywhereInATorus() {
         for (int tileSide : new int[]{1, 32}) {
             Environment env = new Environment(new EnvironmentProperties(new int[]{64, 32}, true),
-                    new HammingLabelMatchingStrategy(), tileSide);
+                    EnvironmentTestUtils.createLabelMatching(), tileSide);
             for (int x = 0; x < 64; x++) {
                 for (int y = 0; y < 32; y++) {
                     env.setMoleculeAt(new int[]{x, y}, data(1 + x * 32 + y), 1 + (x + y) % 5);
@@ -248,7 +249,7 @@ class EnvironmentCellAccessTest {
     @Test
     void aStepAcrossTheEdgeOfABoundedWorldReachesNoCell() {
         Environment env = new Environment(new EnvironmentProperties(new int[]{64, 32}, false),
-                new HammingLabelMatchingStrategy(), 32);
+                EnvironmentTestUtils.createLabelMatching(), 32);
         env.setMoleculeAt(new int[]{0, 0}, data(1), 3);
         env.setMoleculeAt(new int[]{63, 31}, data(2), 4);
         env.setMoleculeAt(new int[]{62, 31}, data(5), 6);
@@ -269,10 +270,10 @@ class EnvironmentCellAccessTest {
     @Test
     void aDisplacedReadRejectsAPositionOutsideTheWorldAndWhatIsNoStep() {
         Environment env = new Environment(new EnvironmentProperties(new int[]{64, 64}, false),
-                new HammingLabelMatchingStrategy(), 32);
+                EnvironmentTestUtils.createLabelMatching(), 32);
         int[] towardsTheWorld = {-1, 0};
         for (int[] outside : new int[][]{{64, 0}, {0, -1}, {1}, {1, 2, 3}}) {
-            String expected = "Coordinate " + java.util.Arrays.toString(outside) + " lies outside the world of shape [64, 64]";
+            String expected = "Coordinate " + java.util.Arrays.toString(outside) + " lies outside the environment of shape [64, 64]";
             assertThatThrownBy(() -> env.getMoleculeIntAt(outside, towardsTheWorld))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage(expected);
             assertThatThrownBy(() -> env.getOwnerIdAt(outside, towardsTheWorld))
@@ -290,16 +291,16 @@ class EnvironmentCellAccessTest {
 
     @Test
     void aWorldNoEnvironmentCanHoldIsRejectedWithoutBuildingOne() {
-        Environment.requireValidWorld(new EnvironmentProperties(new int[]{64, 96}, false));
+        Environment.requireValidShape(new EnvironmentProperties(new int[]{64, 96}, false));
 
         EnvironmentProperties invalid = new EnvironmentProperties(new int[]{64, 40}, true);
-        assertThatThrownBy(() -> Environment.requireValidWorld(invalid))
+        assertThatThrownBy(() -> Environment.requireValidShape(invalid))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("World dimension 1 is 40, which is not a multiple of 32; the nearest valid sizes are 32 and 64");
-        assertThatThrownBy(() -> new Environment(invalid))
+                .hasMessage("Environment dimension 1 is 40, which is not a multiple of 32; the nearest valid sizes are 32 and 64");
+        assertThatThrownBy(() -> EnvironmentTestUtils.createEnvironment(invalid))
                 .as("the constructor rejects the same world with the same words")
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("World dimension 1 is 40, which is not a multiple of 32; the nearest valid sizes are 32 and 64");
+                .hasMessage("Environment dimension 1 is 40, which is not a multiple of 32; the nearest valid sizes are 32 and 64");
     }
 
     private static List<Integer> flatIndices(java.util.function.Consumer<FlatIndexCellVisitor> visit) {

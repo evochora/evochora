@@ -25,14 +25,6 @@ public class LabelIndex {
     private final ILabelMatchingStrategy strategy;
 
     /**
-     * Creates a new LabelIndex with the default strategy, {@link HammingLabelMatchingStrategy}
-     * with its default settings.
-     */
-    public LabelIndex() {
-        this(new HammingLabelMatchingStrategy());
-    }
-
-    /**
      * Creates a new LabelIndex with the specified matching strategy.
      *
      * @param strategy The matching strategy to use

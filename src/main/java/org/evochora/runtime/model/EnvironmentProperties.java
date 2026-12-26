@@ -162,7 +162,7 @@ public class EnvironmentProperties {
     public int[] getRelativeVector(int[] from, int[] to) {
         if (from.length != worldShape.length || to.length != worldShape.length) {
             throw new IllegalArgumentException("A position in a " + worldShape.length
-                + "-dimensional world has " + worldShape.length + " coordinates, but got "
+                + "-dimensional environment has " + worldShape.length + " coordinates, but got "
                 + from.length + " and " + to.length);
         }
 
@@ -289,7 +289,7 @@ public class EnvironmentProperties {
         if (outCoord.length != worldShape.length) {
             throw new IllegalArgumentException(
                 "Output coordinate array length (" + outCoord.length + 
-                ") must match worldShape dimensions (" + worldShape.length + ")");
+                ") must match the dimensions of the shape (" + worldShape.length + ")");
         }
         
         int remaining = flatIndex;

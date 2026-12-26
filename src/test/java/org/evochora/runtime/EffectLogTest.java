@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.isa.Instruction;
@@ -14,6 +13,8 @@ import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.test.utils.EnvironmentTestUtils;
+import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,11 +91,8 @@ class EffectLogTest {
     @BeforeEach
     void setUp() {
         RecordingPolicy.RECORDED.clear();
-        env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
-        com.typesafe.config.Config organismConfig = ConfigFactory.parseMap(Map.of(
-                "max-energy", 32767,
-                "max-entropy", 8191,
-                "error-penalty-cost", 10));
+        env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
+        com.typesafe.config.Config organismConfig = SimulationTestUtils.organismConfig();
         com.typesafe.config.Config thermoConfig = ConfigFactory.parseString("""
                 default {
                   class-name = "org.evochora.runtime.EffectLogTest$RecordingPolicy"

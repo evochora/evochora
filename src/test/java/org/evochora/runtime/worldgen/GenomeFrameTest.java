@@ -7,6 +7,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.worldgen.GenomeFrame.Slot;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -38,7 +39,7 @@ class GenomeFrameTest {
 
     @BeforeEach
     void setUp() {
-        env = new Environment(new int[]{32, 32}, false);
+        env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
         scanLines = new GenomeScanLines();
         frame = new GenomeFrame();
     }
@@ -268,7 +269,7 @@ class GenomeFrameTest {
      */
     @Test
     void walkFollowsTheArcAcrossTheWorldEdge() {
-        env = new Environment(new int[]{32, 32}, true);
+        env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         placeBodyAcrossTheEdge();
 
         build(30, FORWARD);

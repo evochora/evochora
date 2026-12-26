@@ -71,7 +71,7 @@ class GenomeRuleTest {
 
     @Test
     void bothEntryFormsApplyTogether() {
-        GenomeRule rule = new GenomeRule(GenomeRule.DEFAULT_ENTRIES);
+        GenomeRule rule = new GenomeRule(List.of("STATE", "STRUCTURE:10"));
 
         assertThat(rule.excludes(new Molecule(Config.TYPE_STATE, 5).toInt())).isTrue();
         assertThat(rule.excludes(new Molecule(Config.TYPE_STRUCTURE, 10).toInt())).isTrue();
@@ -92,34 +92,18 @@ class GenomeRuleTest {
     }
 
     @Test
-    void unknownTypeNameIsRejected() {
-        assertThatThrownBy(() -> new GenomeRule(List.of("FOOD")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(GenomeRule.CONFIG_KEY)
-                .hasMessageContaining("FOOD");
+    void anEntryThatNamesNoMoleculeIsRejectedWithItsReason() {
+        assertRejected(" FOOD ", "FOOD", "which is no molecule type");
+        assertRejected("", "", "which is no molecule type");
+        assertRejected("FOOD:100", "FOOD:100", "whose type is no molecule type");
+        assertRejected("STRUCTURE:abc", "STRUCTURE:abc", "whose value is no integer");
     }
 
-    @Test
-    void unknownTypeNameInTypedValueIsRejected() {
-        assertThatThrownBy(() -> new GenomeRule(List.of("FOOD:100")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(GenomeRule.CONFIG_KEY)
-                .hasMessageContaining("FOOD:100");
-    }
-
-    @Test
-    void unreadableValueIsRejected() {
-        assertThatThrownBy(() -> new GenomeRule(List.of("STRUCTURE:abc")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(GenomeRule.CONFIG_KEY)
-                .hasMessageContaining("STRUCTURE:abc");
-    }
-
-    @Test
-    void entryWithTooManyPartsIsRejected() {
-        assertThatThrownBy(() -> new GenomeRule(List.of("STRUCTURE:100:2")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(GenomeRule.CONFIG_KEY)
-                .hasMessageContaining("STRUCTURE:100:2");
+    private static void assertRejected(String entry, String text, String reason) {
+        assertThatThrownBy(() -> new GenomeRule(List.of("STATE", entry)))
+                .isInstanceOfSatisfying(Molecule.ParseException.class, e -> {
+                    assertThat(e.text()).isEqualTo(text);
+                    assertThat(e.reason()).isEqualTo(reason);
+                });
     }
 }

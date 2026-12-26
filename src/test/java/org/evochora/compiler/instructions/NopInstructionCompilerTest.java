@@ -9,6 +9,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.isa.Instruction;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +40,7 @@ class NopInstructionCompilerTest extends CompilerTestBase {
             ProgramArtifact artifact = compiler.compile(lines, "nop_auto.s", testEnvProps);
             assertThat(artifact).isNotNull();
 
-            Environment env = new Environment(testEnvProps);
+            Environment env = EnvironmentTestUtils.createEnvironment(testEnvProps);
             for (Map.Entry<int[], Integer> entry : artifact.machineCodeLayout().entrySet()) {
                 env.setMolecule(Molecule.fromInt(entry.getValue()), entry.getKey());
             }

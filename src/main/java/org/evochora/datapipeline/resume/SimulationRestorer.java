@@ -49,6 +49,7 @@ import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.spi.IDeathHandler;
 import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
 import org.evochora.runtime.spi.ISimulationPlugin;
 import org.evochora.runtime.spi.ITickPlugin;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
@@ -222,8 +223,8 @@ public class SimulationRestorer {
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(thermoConfig);
 
         // 3. Create label matching strategy from config
-        ILabelMatchingStrategy labelMatchingStrategy = Environment.createLabelMatchingStrategy(
-            runtimeConfig.hasPath("label-matching") ? runtimeConfig.getConfig("label-matching") : null);
+        ILabelMatchingStrategy labelMatchingStrategy =
+            LabelMatchingStrategyDefinition.read(runtimeConfig.getConfig("label-matching")).build();
 
         // 4. Create Environment from config
         int[] shape = resolvedConfig.getIntList("environment.shape").stream().mapToInt(i -> i).toArray();

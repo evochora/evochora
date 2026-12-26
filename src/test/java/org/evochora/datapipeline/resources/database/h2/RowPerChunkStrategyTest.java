@@ -45,6 +45,7 @@ import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -815,7 +816,7 @@ class RowPerChunkStrategyTest {
     }
 
     private TickDataChunk buildChunkWithOrganisms() {
-        Environment env = new Environment(new int[]{32, 32}, false);
+        Environment env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
         DeltaCodec.Encoder encoder = new DeltaCodec.Encoder("test-run", 1, 2, 2, 1);
 
         env.setMolecule(Molecule.fromInt(100), new int[]{0, 0});

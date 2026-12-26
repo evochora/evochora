@@ -2,7 +2,6 @@ package org.evochora.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Map;
 
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.isa.Instruction;
@@ -10,6 +9,8 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.test.utils.EnvironmentTestUtils;
+import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +41,7 @@ class LocationRegisterPlanValidationTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{32, 32}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(
             ConfigFactory.parseString("""
                 default {
@@ -49,11 +50,7 @@ class LocationRegisterPlanValidationTest {
                 }
                 overrides { instructions {}, families {} }
                 """));
-        com.typesafe.config.Config organismConfig = ConfigFactory.parseMap(Map.of(
-            "max-energy", 32767,
-            "max-entropy", 8191,
-            "error-penalty-cost", 10
-        ));
+        com.typesafe.config.Config organismConfig = SimulationTestUtils.organismConfig();
 
         simulation = new Simulation(environment, policyManager, organismConfig, 1);
         simulation.setRandomProvider(new SeededRandomProvider(42L));

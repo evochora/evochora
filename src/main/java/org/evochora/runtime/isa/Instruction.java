@@ -73,7 +73,7 @@ public abstract class Instruction {
      * world. Its record holds the argument cells as every record does, one per slot; the slots
      * beyond the edge read as empty, and this reason says why the instruction did not run.
      */
-    public static final String ARGUMENT_CELL_BEYOND_THE_EDGE = "Argument cell lies beyond the edge of the world";
+    public static final String ARGUMENT_CELL_BEYOND_THE_EDGE = "Argument cell lies beyond the edge of the environment";
 
     /**
      * Defines the possible sources for an instruction's operands.
@@ -606,7 +606,7 @@ public abstract class Instruction {
     protected void jumpTo(String opName, int[] labelIp, Organism organism, Environment environment) {
         int[] codeIp = organism.getNextInstructionPosition(labelIp, organism.getDv(), environment);
         if (!environment.exists(codeIp)) {
-            organism.instructionFailed(opName + ": Code cell beyond the edge of the world");
+            organism.instructionFailed(opName + ": Code cell beyond the edge of the environment");
             return;
         }
         organism.setIp(codeIp);
@@ -631,7 +631,7 @@ public abstract class Instruction {
         int[] dp = organism.getActiveDp();
         if (dp != null && !environment.exists(dp)) {
             organism.instructionFailed(getName() + ": Data pointer " + java.util.Arrays.toString(dp)
-                    + " lies outside the world.");
+                    + " lies outside the environment.");
             return null;
         }
         return dp;

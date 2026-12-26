@@ -69,7 +69,7 @@ final class GridLayout {
         }
         this.shape = properties.getWorldShape();
         if (shape.length < 1) {
-            throw new IllegalArgumentException("A world has at least one dimension, but the shape has none");
+            throw new IllegalArgumentException("An environment has at least one dimension, but the shape has none");
         }
         this.flatStrides = new int[shape.length];
         for (int i = 0; i < shape.length; i++) {
@@ -89,11 +89,11 @@ final class GridLayout {
         for (int i = 0; i < dimensions; i++) {
             int size = shape[i];
             if (size < 1) {
-                throw new IllegalArgumentException("World dimension " + i + " is " + size
+                throw new IllegalArgumentException("Environment dimension " + i + " is " + size
                         + "; every dimension must be at least " + tileSide);
             }
             if (size > ValueBounds.MAX_VALUE) {
-                throw new IllegalArgumentException("World dimension " + i + " is " + size
+                throw new IllegalArgumentException("Environment dimension " + i + " is " + size
                         + ", longer than the largest value a molecule holds, " + ValueBounds.MAX_VALUE
                         + "; an organism measures a distance along an axis as a value, so no axis may be longer");
             }
@@ -101,7 +101,7 @@ final class GridLayout {
                 int below = size - size % tileSide;
                 int above = below + tileSide;
                 String nearest = below > 0 ? below + " and " + above : String.valueOf(above);
-                throw new IllegalArgumentException("World dimension " + i + " is " + size
+                throw new IllegalArgumentException("Environment dimension " + i + " is " + size
                         + ", which is not a multiple of " + tileSide + "; the nearest valid sizes are " + nearest);
             }
             tileCounts[i] = size / tileSide;

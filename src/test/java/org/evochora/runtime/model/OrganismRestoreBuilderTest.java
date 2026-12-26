@@ -18,6 +18,7 @@ import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.isa.Instruction;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +45,7 @@ class OrganismRestoreBuilderTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
         simulation = SimulationTestUtils.createSimulation(environment);
     }
 
@@ -372,7 +373,7 @@ class OrganismRestoreBuilderTest {
     @Test
     @Tag("unit")
     void testRestoreBuilder_PointerOutsideABoundedWorld_IsRejected() {
-        Environment bounded = new Environment(new int[]{96, 96}, false);
+        Environment bounded = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, false);
         Simulation boundedSimulation = SimulationTestUtils.createSimulation(bounded);
 
         assertThatThrownBy(() ->
@@ -383,7 +384,7 @@ class OrganismRestoreBuilderTest {
                 .build(boundedSimulation)
         )
             .isInstanceOf(Organism.InvalidRestoreState.class)
-            .hasMessageContaining("IP [96, 0] lies outside the world");
+            .hasMessageContaining("IP [96, 0] lies outside the environment");
 
         assertThatThrownBy(() ->
             Organism.restore(1, 0L)
@@ -393,7 +394,7 @@ class OrganismRestoreBuilderTest {
                 .build(boundedSimulation)
         )
             .isInstanceOf(Organism.InvalidRestoreState.class)
-            .hasMessageContaining("Initial position [0, -1] lies outside the world");
+            .hasMessageContaining("Initial position [0, -1] lies outside the environment");
 
         assertThatThrownBy(() ->
             Organism.restore(1, 0L)
@@ -404,7 +405,7 @@ class OrganismRestoreBuilderTest {
                 .build(boundedSimulation)
         )
             .isInstanceOf(Organism.InvalidRestoreState.class)
-            .hasMessageContaining("Data pointer [-1, 5] lies outside the world");
+            .hasMessageContaining("Data pointer [-1, 5] lies outside the environment");
 
         // The same coordinates are legitimate in a toroidal world, which has no outside.
         Organism restored = Organism.restore(1, 0L)

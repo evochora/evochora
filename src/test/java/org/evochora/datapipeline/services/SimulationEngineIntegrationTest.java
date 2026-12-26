@@ -89,7 +89,7 @@ class SimulationEngineIntegrationTest {
                 "organism", Map.of(
                         "max-energy", 32767,
                         "max-entropy", 8191,
-                        "error-penalty-cost", 500
+                        "error-penalty", 500
                 ),
                 "thermodynamics", Map.of(
                         "default", Map.of(

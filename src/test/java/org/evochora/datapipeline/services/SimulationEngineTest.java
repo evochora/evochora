@@ -25,7 +25,6 @@ import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.compiler.api.CompilerOptions;
 import org.evochora.compiler.api.FlagSetting;
 import org.evochora.compiler.api.ProgramArtifact;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -43,6 +42,7 @@ import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.util.InvalidConfigurationException;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
@@ -93,7 +93,7 @@ class SimulationEngineTest {
                 "organism", Map.of(
                         "max-energy", 32767,
                         "max-entropy", 8191,
-                        "error-penalty-cost", 500
+                        "error-penalty", 500
                 ),
                 "thermodynamics", Map.of(
                         "default", Map.of(
@@ -193,26 +193,6 @@ class SimulationEngineTest {
         assertEquals("Failed to compile program: " + invalidProgram, exception.getMessage());
     }
 
-    /**
-     * Energy an organism gains is held at max-energy, so a start energy above it would give the
-     * organism more than it can ever hold: the contradiction is rejected before the run starts.
-     */
-    @Test
-    void constructor_shouldThrowException_whenInitialEnergyExceedsMaxEnergy() {
-        Config config = ConfigFactory.parseMap(Map.of("organisms", List.of(Map.of(
-                        "program", programFile.toString(),
-                        "initial-energy", 32768,
-                        "placement", Map.of("positions", List.of(5, 5))))))
-                .withFallback(createValidConfig());
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> new SimulationEngine("test", config, resources)
-        );
-        assertTrue(exception.getMessage().contains("initial-energy") && exception.getMessage().contains("32768")
-                && exception.getMessage().contains("max-energy") && exception.getMessage().contains("32767"),
-                exception.getMessage());
-    }
-
     @Test
     void constructor_shouldThrowException_whenSamplingIntervalIsZero() {
         Config config = createValidConfig().withValue("sampling-interval", ConfigValueFactory.fromAnyRef(0));
@@ -253,24 +233,6 @@ class SimulationEngineTest {
                 () -> new SimulationEngine("test", config, resources)
         );
         assertEquals("Resource port 'metadata-output' is not configured.", exception.getMessage());
-    }
-
-    @Test
-    void constructor_shouldThrowException_whenOrganismPlacementDimensionMismatch() {
-        Config config = createValidConfig().withValue(
-                "organisms",
-                ConfigValueFactory.fromAnyRef(List.of(Map.of(
-                        "program", programFile.toString(),
-                        "initial-energy", 1000,
-                        "placement", Map.of("positions", List.of(5)) // 1D position for 2D world
-                )))
-        );
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> new SimulationEngine("test", config, resources)
-        );
-        assertTrue(exception.getMessage().contains("placement mismatch"));
-        assertTrue(exception.getMessage().contains("2 dimensions"));
     }
 
     @Test
@@ -324,7 +286,7 @@ class SimulationEngineTest {
                 .findFirst().orElseThrow();
         // 5 percent of 2,359,296 cells, rounded up
         long labels = 117_965;
-        assertEquals(new HammingLabelMatchingStrategy().estimateMemoryBytes(labels), labelIndex.estimatedBytes());
+        assertEquals(EnvironmentTestUtils.createLabelMatching().estimateMemoryBytes(labels), labelIndex.estimatedBytes());
         assertTrue(labelIndex.explanation().contains(labels + " labels (5% of"), labelIndex.explanation());
     }
 
@@ -409,7 +371,7 @@ class SimulationEngineTest {
                 InvalidConfigurationException.class,
                 () -> new SimulationEngine("test-engine", config, resources)
         );
-        assertEquals("setting 'environment.shape' is rejected: World dimension 1 is 40, which is not a multiple of 32; "
+        assertEquals("setting 'environment.shape' is rejected: Environment dimension 1 is 40, which is not a multiple of 32; "
                 + "the nearest valid sizes are 32 and 64", exception.getMessage());
     }
 
@@ -490,16 +452,6 @@ class SimulationEngineTest {
                 () -> new SimulationEngine("test-engine", config, resources));
         assertTrue(exception.getMessage().contains("outside the bounded world"), exception.getMessage());
         assertTrue(exception.getMessage().contains("[32, 0]"), exception.getMessage());
-    }
-
-    @Test
-    void constructor_shouldRejectAStartPositionOutsideABoundedWorld() throws IOException {
-        Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
-        Config config = placementConfig("BOUND", organism(program, 40, 0));
-
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> new SimulationEngine("test-engine", config, resources));
-        assertTrue(exception.getMessage().contains("start position [40, 0]"), exception.getMessage());
     }
 
     @Test

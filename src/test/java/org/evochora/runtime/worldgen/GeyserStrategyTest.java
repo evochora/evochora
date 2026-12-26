@@ -1,11 +1,11 @@
 package org.evochora.runtime.worldgen;
 
 import org.evochora.runtime.model.EnvironmentProperties;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +32,7 @@ public class GeyserStrategyTest {
     void initializesGeysersAndPlacesEnergyOnAxisAdjacentCells_inND() {
         // 3D world 3x3x3 to allow neighbors around random geyser locations
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{3, 3, 3}, true), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{3, 3, 3}, true), EnvironmentTestUtils.createLabelMatching(), 1);
         // fraction yields 1 geyser for 27 cells, interval=1 to trigger on tick 1, amount=77
         GeyserCreator strat = new GeyserCreator(
                 new org.evochora.runtime.internal.services.SeededRandomProvider(0L),

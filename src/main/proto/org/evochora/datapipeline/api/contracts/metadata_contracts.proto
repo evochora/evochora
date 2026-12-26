@@ -39,7 +39,7 @@ message SimulationMetadata {
   //   - environment.shape, environment.topology
   //   - organisms[] (initial placements)
   //   - plugins[] (plugin classes and settings)
-  //   - runtime.organism (max-energy, max-entropy, error-penalty-cost)
+  //   - runtime.organism (max-energy, max-entropy, max-skips, error-penalty, genome-exclude)
   //   - runtime.thermodynamics (energy/entropy policies)
   //   - runtime.label-matching (fuzzy jump strategy)
   //   - sampling-interval, accumulated-delta-interval, snapshot-interval, chunk-interval
@@ -77,22 +77,6 @@ message ForkOrigin {
   // Last tick the window records: the last sample before the parent's chunk boundary at or
   // beyond the requested last tick
   int64 last_tick = 3;
-}
-
-// Configuration for organism runtime behavior.
-// Maps to runtime.organism configuration from evochora.conf
-message OrganismConfig {
-  // Maximum energy an organism can accumulate (ER register)
-  // Source: runtime.organism.max-energy
-  int32 max_energy = 1;
-
-  // Maximum entropy an organism can accumulate before death (SR register)
-  // Source: runtime.organism.max-entropy
-  int32 max_entropy = 2;
-
-  // Energy penalty applied when an instruction fails
-  // Source: runtime.organism.error-penalty-cost
-  int32 error_penalty_cost = 3;
 }
 
 // Configuration for the simulation environment (world grid).

@@ -3,7 +3,6 @@ package org.evochora.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Map;
 
 import org.evochora.runtime.internal.services.ExecutionContext;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
@@ -21,6 +20,8 @@ import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ITickPlugin;
 import org.evochora.runtime.spi.InterceptionContext;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.test.utils.EnvironmentTestUtils;
+import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -54,7 +55,7 @@ class SimulationFaultTest {
     }
 
     private void createSimulation(boolean toroidal, int parallelism, int[] organismPosition) {
-        Environment environment = new Environment(new int[]{32, 32}, toroidal);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, toroidal);
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(
             ConfigFactory.parseString("""
                 default {
@@ -63,11 +64,7 @@ class SimulationFaultTest {
                 }
                 overrides { instructions {}, families {} }
                 """));
-        com.typesafe.config.Config organismConfig = ConfigFactory.parseMap(Map.of(
-            "max-energy", 32767,
-            "max-entropy", 8191,
-            "error-penalty-cost", 10
-        ));
+        com.typesafe.config.Config organismConfig = SimulationTestUtils.organismConfig();
         simulation = new Simulation(environment, policyManager, organismConfig, parallelism);
         simulation.setRandomProvider(new SeededRandomProvider(42L));
 

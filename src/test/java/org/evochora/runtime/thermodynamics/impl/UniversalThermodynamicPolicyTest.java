@@ -127,6 +127,21 @@ class UniversalThermodynamicPolicyTest {
         assertThat(policy.priceEffect(WRITE, code, 0, ACTOR)).isEqualTo(new Thermodynamics(11, -11));
     }
 
+    @Test
+    void aPriceBeyondTheRangeOfAMoleculesValueIsHeldAtItsEnd() {
+        var policy = policyWithRules("""
+            write-rules: {
+              DATA: { energy = 2147483647, energy-permille = 2147483647, entropy = -2147483648, entropy-permille = -2147483648 }
+              CODE: { energy = -2000000, energy-permille = 1000, entropy = 524000, entropy-permille = 1000 }
+            }
+            """);
+
+        assertThat(policy.priceEffect(WRITE, packed(Config.TYPE_DATA, 524287), 0, ACTOR))
+            .isEqualTo(new Thermodynamics(524287, -524288));
+        assertThat(policy.priceEffect(WRITE, packed(Config.TYPE_CODE, 287), 0, ACTOR))
+            .isEqualTo(new Thermodynamics(-524288, 524287));
+    }
+
     /**
      * A molecule's value is stored in two's complement across the value bits, so a negative one
      * reads as a large positive number unless it is sign-extended. Permille rules multiply by that

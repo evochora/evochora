@@ -11,7 +11,6 @@ import org.evochora.runtime.isa.IEnvironmentReader;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import org.evochora.runtime.label.LabelIndex;
 import org.evochora.runtime.spi.ILabelMatchingStrategy;
 
@@ -98,74 +97,22 @@ public class Environment implements IEnvironmentReader {
      */
     public final EnvironmentProperties properties;
 
-    // ==================== Static Factory Methods ====================
-
     /**
-     * Creates a label matching strategy from configuration.
-     * <p>
-     * If config is null or has no class-name, returns the default {@link HammingLabelMatchingStrategy}.
-     * Otherwise instantiates the configured strategy class via reflection, passing the settings
-     * sub-config to the strategy's constructor.
-     *
-     * @param config The label-matching configuration block (may be null)
-     * @return The configured label matching strategy
-     * @throws IllegalArgumentException if the configured class cannot be instantiated
-     */
-    public static ILabelMatchingStrategy createLabelMatchingStrategy(com.typesafe.config.Config config) {
-        if (config == null || !config.hasPath("class-name")) {
-            return new HammingLabelMatchingStrategy();
-        }
-        String className = config.getString("class-name");
-        com.typesafe.config.Config settings = config.hasPath("settings")
-            ? config.getConfig("settings")
-            : com.typesafe.config.ConfigFactory.empty();
-        try {
-            return (ILabelMatchingStrategy) Class.forName(className)
-                .getConstructor(com.typesafe.config.Config.class)
-                .newInstance(settings);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalArgumentException(
-                "Failed to instantiate label matching strategy: " + className, e);
-        }
-    }
-
-    /**
-     * Rejects a world no environment can be created for, without creating one.
+     * Rejects a shape no environment can have, without creating an environment.
      * <p>
      * A caller that has further work to do before it creates the environment - compiling the
-     * programs that are laid out for this world, say - asks here first and fails on the world
-     * itself. The rule is the one the constructors apply, and only this class knows it.
+     * programs that are laid out for it, say - asks here first and fails on the shape itself. The
+     * rule is the one the constructors apply, and only this class knows it.
      *
-     * @param properties The shape and topology of the world.
-     * @throws IllegalArgumentException if the constructors would reject the world; the message names
+     * @param properties The shape and topology of the environment.
+     * @throws IllegalArgumentException if the constructors would reject the shape; the message names
      *                                  the dimension at fault and the nearest sizes that are valid
      */
-    public static void requireValidWorld(EnvironmentProperties properties) {
+    public static void requireValidShape(EnvironmentProperties properties) {
         new GridLayout(properties, TILE_SIDE);
     }
 
     // ==================== Constructors ====================
-
-    /**
-     * Creates a new environment with the specified shape and toroidal setting.
-     * Uses default label matching strategy.
-     *
-     * @param shape The dimensions of the world.
-     * @param toroidal Whether the world wraps around at edges.
-     */
-    public Environment(int[] shape, boolean toroidal) {
-        this(new EnvironmentProperties(shape, toroidal));
-    }
-
-    /**
-     * Creates a new environment with the specified properties.
-     * Uses default label matching strategy.
-     *
-     * @param properties The environment properties.
-     */
-    public Environment(EnvironmentProperties properties) {
-        this(properties, new HammingLabelMatchingStrategy());
-    }
 
     /**
      * Creates a new environment with the specified properties and label matching strategy.
@@ -226,7 +173,7 @@ public class Environment implements IEnvironmentReader {
      */
     public int[] getNormalizedCoordinate(int... coord) {
         if (coord.length != this.shape.length) {
-            throw new IllegalArgumentException("Coordinate dimensions do not match world dimensions.");
+            throw new IllegalArgumentException("Coordinate dimensions do not match environment dimensions.");
         }
         int[] normalized = new int[coord.length];
         for (int i = 0; i < coord.length; i++) {
@@ -663,7 +610,7 @@ public class Environment implements IEnvironmentReader {
      */
     public boolean isAreaUnowned(int[] centerCoord, int radius) {
         if (centerCoord.length != this.shape.length) {
-            throw new IllegalArgumentException("Coordinate dimensions do not match world dimensions.");
+            throw new IllegalArgumentException("Coordinate dimensions do not match environment dimensions.");
         }
         
         // Optimized implementation: reuse arrays and direct array access
@@ -807,7 +754,7 @@ public class Environment implements IEnvironmentReader {
     private int indexOfInRange(int[] coord) {
         if (!layout.contains(coord)) {
             throw new IllegalArgumentException("Coordinate " + Arrays.toString(coord)
-                    + " lies outside the world of shape " + Arrays.toString(properties.getWorldShape()));
+                    + " lies outside the environment of shape " + Arrays.toString(properties.getWorldShape()));
         }
         return layout.layoutIndex(coord);
     }

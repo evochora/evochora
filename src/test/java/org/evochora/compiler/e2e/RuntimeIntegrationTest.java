@@ -11,6 +11,7 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.isa.RegisterBank;
 import org.evochora.runtime.model.EnvironmentProperties;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -62,7 +63,7 @@ public class RuntimeIntegrationTest {
 		assertThat(artifact).isNotNull();
 
 		// Create a small environment and simulation
-		Environment env = new Environment(envProps);
+		Environment env = EnvironmentTestUtils.createEnvironment(envProps);
 		Simulation sim = SimulationTestUtils.createSimulation(env);
 
 		// Place program at origin (0,0)
@@ -118,7 +119,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(sourceCode.split("\\r?\\n")), "main.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -177,7 +178,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "plr_save_restore.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -243,7 +244,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "sdr_persistent.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -300,7 +301,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "lref_test.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -356,7 +357,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "mixed_params.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -415,7 +416,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "lval_label_test.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -465,7 +466,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "lval_missing_label_test.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -517,7 +518,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "psli_test.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {
@@ -559,7 +560,7 @@ public class RuntimeIntegrationTest {
         ProgramArtifact artifact = compiler.compile(Arrays.asList(source.split("\\r?\\n")), "lrli_test.s", envProps);
         assertThat(artifact).isNotNull();
 
-        Environment env = new Environment(envProps);
+        Environment env = EnvironmentTestUtils.createEnvironment(envProps);
         Simulation sim = SimulationTestUtils.createSimulation(env);
 
         for (Map.Entry<int[], Integer> e : artifact.machineCodeLayout().entrySet()) {

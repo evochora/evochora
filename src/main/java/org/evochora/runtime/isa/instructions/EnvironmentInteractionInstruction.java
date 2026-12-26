@@ -74,7 +74,7 @@ public class EnvironmentInteractionInstruction extends Instruction implements IE
         } else if ("PPKR".equals(opName) || "PPKI".equals(opName) || "PPKS".equals(opName)) {
             handlePeekPoke(context);
         } else {
-            organism.instructionFailed("Unknown world interaction instruction: " + opName);
+            organism.instructionFailed("Unknown environment interaction instruction: " + opName);
         }
     }
 
@@ -100,7 +100,7 @@ public class EnvironmentInteractionInstruction extends Instruction implements IE
 
         if (getConflictStatus() == ConflictResolutionStatus.WON_EXECUTION || getConflictStatus() == ConflictResolutionStatus.NOT_APPLICABLE) {
             if (valueToWrite instanceof int[]) {
-                organism.instructionFailed("POKE: Cannot write vectors to the world.");
+                organism.instructionFailed("POKE: Cannot write vectors to the environment.");
                 return;
             }
             Molecule toWrite = Molecule.fromInt(Molecule.storedFormOfWrite((Integer) valueToWrite, organism.getMr()));
@@ -222,7 +222,7 @@ public class EnvironmentInteractionInstruction extends Instruction implements IE
 
             // Now handle the POKE part
             if (valueToWrite instanceof int[]) {
-                organism.instructionFailed("PPK: Cannot write vectors to the world.");
+                organism.instructionFailed("PPK: Cannot write vectors to the environment.");
                 return;
             }
             Molecule toWrite = Molecule.fromInt(Molecule.storedFormOfWrite((Integer) valueToWrite, organism.getMr()));
@@ -280,7 +280,7 @@ public class EnvironmentInteractionInstruction extends Instruction implements IE
         int[] target = organism.getTargetCoordinate(dp, displacement, environment);
         if (!environment.exists(target)) {
             organism.instructionFailed(getName() + ": Target cell " + Arrays.toString(target)
-                    + " lies outside the world.");
+                    + " lies outside the environment.");
             return null;
         }
         this.targetCoordinate = target;

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Random;
 
 import org.evochora.runtime.Config;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -70,7 +71,7 @@ class EnvironmentIndexConsistencyTest {
 
     @Test
     void clearOwnershipFor_dropsEmptiedCellsFromTheOccupiedSet() {
-        Environment env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+        Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
         env.setMolecule(new Molecule(Config.TYPE_CODE, 0), 5, new int[]{1, 1}); // empty but owned
         env.setMolecule(new Molecule(Config.TYPE_DATA, 3), 5, new int[]{2, 1}); // content and owned
         assertThat(occupied(env)).isEqualTo(2);
@@ -83,7 +84,7 @@ class EnvironmentIndexConsistencyTest {
 
     @Test
     void transferOwnership_keepsTheOccupiedSetConsistent() {
-        Environment env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+        Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
         env.setMolecule(new Molecule(Config.TYPE_CODE, 0), 5, new int[]{1, 1}); // empty but owned
 
         env.transferOwnership(5, 0, 0); // hand the cell to "nobody"; an empty cell carries no marker
@@ -98,7 +99,7 @@ class EnvironmentIndexConsistencyTest {
 
     @Test
     void clearMarkersFor_keepsTheOccupiedSetConsistent() {
-        Environment env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+        Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
         env.setMolecule(new Molecule(Config.TYPE_DATA, 9, 1), 5, new int[]{1, 1});
 
         env.clearMarkersFor(5, 1);
@@ -109,7 +110,7 @@ class EnvironmentIndexConsistencyTest {
     }
 
     private static Environment fill(List<int[]> positions) {
-        Environment env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+        Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
         for (int[] p : positions) {
             env.setMolecule(new Molecule(Config.TYPE_DATA, p[0] + p[1]), 1, p);
         }

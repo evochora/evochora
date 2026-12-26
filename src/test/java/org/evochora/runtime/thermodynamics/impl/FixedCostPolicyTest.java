@@ -30,10 +30,12 @@ class FixedCostPolicyTest {
     }
 
     @Test
-    void aSettingThatIsMissingUnknownOrOfTheWrongTypeIsRejected() {
+    void aSettingThatCannotBeUsedIsRejected() {
         assertRejected("entropy = 1", "setting 'energy' is missing");
         assertRejected("energy = 1", "setting 'entropy' is missing");
         assertRejected("energy = much, entropy = 1", "setting 'energy' must be an integer, but was \"much\"");
+        assertRejected("energy = 524288, entropy = 1", "setting 'energy' must be at most 524287, but was 524288");
+        assertRejected("energy = 1, entropy = -524289", "setting 'entropy' must be at least -524288, but was -524289");
         assertRejected("energy = 1, entropy = 1, energy-cost = 2",
             "unknown setting 'energy-cost'. Known settings: energy, entropy");
     }

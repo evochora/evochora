@@ -5,6 +5,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +36,7 @@ class FuzzyJumpIntegrationTest {
     @BeforeEach
     void setUp() {
         EnvironmentProperties props = new EnvironmentProperties(new int[]{96}, true);
-        environment = new Environment(props);
+        environment = EnvironmentTestUtils.createEnvironment(props);
         sim = SimulationTestUtils.createSimulation(environment);
         org = Organism.create(sim, new int[]{0}, 1000);
         sim.addOrganism(org);
@@ -207,7 +208,7 @@ class FuzzyJumpIntegrationTest {
     void conditionalSkipsJmpiCorrectly() {
         // Create a 3D environment to expose the bug
         EnvironmentProperties props3D = new EnvironmentProperties(new int[]{32, 32, 32}, true);
-        Environment env3D = new Environment(props3D);
+        Environment env3D = EnvironmentTestUtils.createEnvironment(props3D);
         Simulation sim3D = SimulationTestUtils.createSimulation(env3D);
         Organism org3D = Organism.create(sim3D, new int[]{0, 0, 0}, 1000);
         sim3D.addOrganism(org3D);

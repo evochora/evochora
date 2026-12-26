@@ -9,6 +9,7 @@ import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.delta.ChunkCorruptedException;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class DeltaCodecRoundTripTest {
     
     @BeforeEach
     void setUp() {
-        env = new Environment(new int[]{32, 32}, false);
+        env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
         decoder = new DeltaCodec.Decoder(TOTAL_CELLS);
     }
     

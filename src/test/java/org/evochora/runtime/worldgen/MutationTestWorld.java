@@ -3,7 +3,6 @@ package org.evochora.runtime.worldgen;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 
 import org.evochora.runtime.Config;
@@ -15,6 +14,8 @@ import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.test.utils.EnvironmentTestUtils;
+import org.evochora.test.utils.SimulationTestUtils;
 
 import com.typesafe.config.ConfigFactory;
 
@@ -56,12 +57,12 @@ public final class MutationTestWorld {
      * @param permutationSeed 0 writes the genome in ascending index order, any other value in a seeded random order
      */
     public MutationTestWorld(int rows, int side, long permutationSeed) {
-        env = new Environment(new EnvironmentProperties(new int[]{side, side}, true));
+        env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{side, side}, true));
         Simulation sim = new Simulation(env, new ThermodynamicPolicyManager(ConfigFactory.parseString("""
                 default { class-name = "org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy"
                           settings { base-energy = 1, base-entropy = 1 } }
                 overrides { instructions {}, families {} }
-                """)), ConfigFactory.parseMap(Map.of("max-energy", 32767, "max-entropy", 8191, "error-penalty-cost", 10)), 1);
+                """)), SimulationTestUtils.organismConfig(), 1);
         sim.setRandomProvider(new SeededRandomProvider(0L));
         Organism parent = Organism.create(sim, new int[]{0, 0}, 10_000);
         sim.addOrganism(parent);

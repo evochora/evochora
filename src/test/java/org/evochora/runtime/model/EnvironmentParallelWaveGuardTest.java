@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.runtime.Config;
 import org.evochora.runtime.TickWorkerPool;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class EnvironmentParallelWaveGuardTest {
 
-    private final Environment env = new Environment(new EnvironmentProperties(new int[]{32, 32}, true));
+    private final Environment env = EnvironmentTestUtils.createEnvironment(new EnvironmentProperties(new int[]{32, 32}, true));
     private TickWorkerPool pool;
 
     @AfterEach

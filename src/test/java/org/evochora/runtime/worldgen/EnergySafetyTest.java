@@ -3,12 +3,12 @@ package org.evochora.runtime.worldgen;
 import java.util.Map;
 import com.typesafe.config.ConfigFactory;
 import org.evochora.runtime.model.EnvironmentProperties;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +38,7 @@ public class EnergySafetyTest {
     @Tag("unit")
     void solar_does_not_place_within_safety_radius_of_owned_cells() {
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{5, 5}, true), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{5, 5}, true), EnvironmentTestUtils.createLabelMatching(), 1);
         // Mark center owned
         env.setOwnerId(99, 2, 2);
 
@@ -76,7 +76,7 @@ public class EnergySafetyTest {
     @Tag("unit")
     void geyser_sources_and_eruptions_respect_safety_radius() {
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{7, 7}, true), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{7, 7}, true), EnvironmentTestUtils.createLabelMatching(), 1);
         // Create an owned block in the middle (3x3) to create a forbidden zone with radius 1-2
         for (int x = 2; x <= 4; x++) {
             for (int y = 2; y <= 4; y++) {

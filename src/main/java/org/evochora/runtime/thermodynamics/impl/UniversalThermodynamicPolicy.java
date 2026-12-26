@@ -7,11 +7,14 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.evochora.runtime.model.Molecule;
+import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.thermodynamics.IThermodynamicPolicy;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigUtil;
+
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 
 /**
  * A universal thermodynamic policy that supports base values, read rules, and write rules.
@@ -95,13 +98,14 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
          *
          * @param reader the reader of the block
          * @throws org.evochora.util.InvalidConfigurationException
-         *         if a setting is missing or of the wrong type, if a nested block holds a setting it does not
-         *         know, if a rule states no entropy, or if a key that has to name a molecule type or a molecule
-         *         value names none or means the same as another key of its block; the message names the setting
+         *         if a setting is missing or of the wrong type, if a base value lies outside the range of a
+         *         molecule's value, if a nested block holds a setting it does not know, if a rule states no
+         *         entropy, or if a key that has to name a molecule type or a molecule value names none or means
+         *         the same as another key of its block; the message names the setting
          */
         Settings(ConfigReader reader) {
-            baseEnergy = reader.requiredInt(BASE_ENERGY);
-            baseEntropy = reader.requiredInt(BASE_ENTROPY);
+            baseEnergy = reader.requiredInt(BASE_ENERGY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            baseEntropy = reader.requiredInt(BASE_ENTROPY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
             readRules = reader.optional(READ_RULES, key -> new ReadRules(reader.block(key, ReadRules.KEYS)));
             writeRules = reader.optional(WRITE_RULES, key -> TypeRule.readAll(reader, key, key));
         }
@@ -140,10 +144,6 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(Rule.KEYS);
             private static final String VALUES = KEYS.add("values");
 
-            /** The smallest and the greatest value a molecule holds in its bits, in two's complement. */
-            private static final int MIN_VALUE = -(1 << (org.evochora.runtime.Config.VALUE_BITS - 1));
-            private static final int MAX_VALUE = (1 << (org.evochora.runtime.Config.VALUE_BITS - 1)) - 1;
-
             /** The rule for every value that {@link #values} does not hold. */
             final Rule rule;
 
@@ -165,7 +165,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
                         value -> owner + "." + ConfigUtil.joinPath(key, value), Rule.KEYS)) {
                     int value = moleculeValue(entry.name()).orElseThrow(() ->
                         reader.invalid(ConfigUtil.joinPath(key, entry.name()),
-                            "names no molecule value between " + MIN_VALUE + " and " + MAX_VALUE));
+                            "names no molecule value between " + ValueBounds.MIN_VALUE + " and " + ValueBounds.MAX_VALUE));
                     String earlier = names.putIfAbsent(value, entry.name());
                     if (earlier != null) {
                         throw reader.invalid(ConfigUtil.joinPath(key, entry.name()), "means the same as '" + earlier + "'");
@@ -178,7 +178,8 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
             /** The molecule value a name states as a decimal integer, or nothing if no molecule can hold it. */
             private static Optional<Integer> moleculeValue(String name) {
                 try {
-                    return Optional.of(Integer.parseInt(name)).filter(value -> value >= MIN_VALUE && value <= MAX_VALUE);
+                    return Optional.of(Integer.parseInt(name))
+                        .filter(value -> value >= ValueBounds.MIN_VALUE && value <= ValueBounds.MAX_VALUE);
                 } catch (NumberFormatException e) {
                     return Optional.empty();
                 }
@@ -262,35 +263,28 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
     private static class Rule {
         final int energyFixed;
         final int energyPerMille;
-        final Integer entropyFixed;  // null if not configured
-        final Integer entropyPerMille;  // null if not configured
+        final int entropyFixed;
+        final int entropyPerMille;
 
         Rule(Settings.Rule settings) {
             // Both fixed and permille can be specified simultaneously - they will be added
             this.energyFixed = settings.energy.orElse(0);
             this.energyPerMille = settings.energyPerMille.orElse(0);
-            this.entropyFixed = settings.entropy.orElse(null);
-            this.entropyPerMille = settings.entropyPerMille.orElse(null);
+            this.entropyFixed = settings.entropy.orElse(0);
+            this.entropyPerMille = settings.entropyPerMille.orElse(0);
         }
 
         int calculateEnergy(int value) {
-            int fixed = energyFixed;
-            int permille = 0;
-            if (energyPerMille != 0) {
-                // Use long arithmetic to prevent overflow before division
-                permille = (int) (((long) Math.abs(value) * energyPerMille) / 1000L);
-            }
-            return fixed + permille; // Add both if both are configured
+            return amount(energyFixed, energyPerMille, value);
         }
 
         int calculateEntropy(int value) {
-            int fixed = (entropyFixed != null) ? entropyFixed : 0;
-            int permille = 0;
-            if (entropyPerMille != null) {
-                // entropyPerMille can be negative (dissipation) or positive (generation)
-                permille = (int) (((long) Math.abs(value) * entropyPerMille) / 1000L);
-            }
-            return fixed + permille; // Add both if both are configured
+            return amount(entropyFixed, entropyPerMille, value);
+        }
+
+        /** The fixed amount plus the thousandths of the value's magnitude, held within the range of a molecule's value. */
+        private static int amount(int fixed, int perMille, int value) {
+            return ValueBounds.bound(fixed + (long) Math.abs(value) * perMille / 1000L);
         }
     }
 
@@ -300,9 +294,9 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
      */
     private static class TypeRule {
         final Rule defaultRule;
-        final Map<Integer, Rule> valueOverrides;
+        final Int2ObjectOpenHashMap<Rule> valueOverrides;  // null if not configured
 
-        TypeRule(Rule defaultRule, Map<Integer, Rule> valueOverrides) {
+        TypeRule(Rule defaultRule, Int2ObjectOpenHashMap<Rule> valueOverrides) {
             this.defaultRule = defaultRule;
             this.valueOverrides = valueOverrides;
         }
@@ -388,9 +382,9 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
         return rules;
     }
 
-    private static Map<Integer, Rule> valueOverrides(Map<Integer, Settings.Rule> values) {
-        Map<Integer, Rule> overrides = new HashMap<>();
-        values.forEach((value, settings) -> overrides.put(value, new Rule(settings)));
+    private static Int2ObjectOpenHashMap<Rule> valueOverrides(Map<Integer, Settings.Rule> values) {
+        Int2ObjectOpenHashMap<Rule> overrides = new Int2ObjectOpenHashMap<>();
+        values.forEach((value, settings) -> overrides.put(value.intValue(), new Rule(settings)));
         return overrides;
     }
 

@@ -17,6 +17,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.LocationValue;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
@@ -120,7 +121,7 @@ class OrganismFailureChannelTest {
 
     private void runEveryCase(InstructionInfo info) {
         List<OperandSource> sources = Instruction.OPERAND_SOURCES.getOrDefault(info.opcodeId(), List.of());
-        Environment environment = new Environment(new int[]{32, 32}, true);
+        Environment environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         Simulation simulation = SimulationTestUtils.createSimulation(environment);
         int cases = 0;
         try {

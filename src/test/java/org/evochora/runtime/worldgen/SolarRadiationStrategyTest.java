@@ -5,11 +5,11 @@ import java.util.Map;
 import java.util.Random;
 import com.typesafe.config.ConfigFactory;
 import org.evochora.runtime.model.EnvironmentProperties;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +41,7 @@ public class SolarRadiationStrategyTest {
     void placesEnergyInNDEnvironment_whenAreaIsUnowned() {
         // 3D world with a single cell ensures deterministic coordinate selection
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{1, 1, 1}, true), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{1, 1, 1}, true), EnvironmentTestUtils.createLabelMatching(), 1);
         SolarRadiationCreator strat = solar(1.0, 42, 0);
 
         // Create mock Simulation
@@ -66,7 +66,7 @@ public class SolarRadiationStrategyTest {
     void respectsSafetyRadius_andDoesNotPlaceEnergyNearOwnedCells() {
         // 3D world with single cell; mark it as owned to violate safety radius
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{1, 1, 1}, true), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{1, 1, 1}, true), EnvironmentTestUtils.createLabelMatching(), 1);
         env.setOwnerId(7, 0, 0, 0);
         SolarRadiationCreator strat = solar(1.0, 99, 1);
 
@@ -120,7 +120,7 @@ public class SolarRadiationStrategyTest {
     @Tag("unit")
     void theFractionIsTakenOfAllCells() {
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
-        Environment env = new Environment(new EnvironmentProperties(new int[]{10, 10}, true), new HammingLabelMatchingStrategy(), 1);
+        Environment env = new Environment(new EnvironmentProperties(new int[]{10, 10}, true), EnvironmentTestUtils.createLabelMatching(), 1);
         SolarRadiationCreator strat = solar(0.01, 5, 0);
         Simulation sim = mock(Simulation.class);
         when(sim.getEnvironment()).thenReturn(env);

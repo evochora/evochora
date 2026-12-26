@@ -232,7 +232,7 @@ public class EnergyVaultCreator implements ITickPlugin {
         for (int d = 0; d < dimensions; d++) {
             if (shape[d] < 2 * outerRadius + 1) {
                 throw new IllegalStateException(
-                        "A vault of radius " + outerRadius + " does not fit into a world of "
+                        "A vault of radius " + outerRadius + " does not fit into an environment of "
                         + Arrays.toString(shape) + ": axis " + d + " holds " + shape[d]
                         + " cells, " + (2 * outerRadius + 1) + " are needed");
             }

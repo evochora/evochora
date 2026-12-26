@@ -17,7 +17,7 @@ import java.util.List;
  * wall it builds, not code it inherits.
  * <p>
  * Which molecules are left out is a parameter of the run, configured under the key
- * {@value #CONFIG_KEY} in the {@code organism} block of the runtime configuration and recorded with
+ * {@code genome-exclude} in the {@code organism} block of the runtime configuration and recorded with
  * the run's resolved configuration. An entry is either a bare type name, which excludes every
  * molecule of that type, or a molecule specification {@code TYPE:VALUE} as
  * {@link Molecule#parse(String)} reads it, which excludes only molecules of that type carrying
@@ -27,17 +27,6 @@ import java.util.List;
  * from any number of threads.
  */
 public final class GenomeRule {
-
-    /**
-     * The configuration key under which the excluded molecules are listed.
-     */
-    public static final String CONFIG_KEY = "genome-exclude";
-
-    /**
-     * The entries applied when the configuration does not carry {@link #CONFIG_KEY}: an organism's
-     * own working memory and the structural shell the ancestor builds around itself.
-     */
-    public static final List<String> DEFAULT_ENTRIES = List.of("STATE", "STRUCTURE:10");
 
     /**
      * The number of distinct raw type indices a packed molecule can carry.
@@ -72,9 +61,8 @@ public final class GenomeRule {
      *                name, which excludes every molecule of that type, or a {@code TYPE:VALUE}
      *                specification, which excludes molecules of that type with that value. An empty
      *                list excludes nothing.
-     * @throws IllegalArgumentException if an entry names no registered molecule type or carries a
-     *                                  value that cannot be read; the message names the
-     *                                  configuration key and the offending entry.
+     * @throws Molecule.ParseException if an entry names no registered molecule type or carries a
+     *                                 value that cannot be read; it holds the offending entry.
      * @throws NullPointerException if {@code entries} or one of its elements is null.
      */
     public GenomeRule(List<String> entries) {
@@ -85,12 +73,14 @@ public final class GenomeRule {
         for (String rawEntry : entries) {
             String entry = rawEntry.trim();
             if (entry.indexOf(':') >= 0) {
-                Molecule molecule = parseTypedValue(entry);
+                Molecule molecule = Molecule.parse(entry);
                 int rawType = rawTypeIndex(molecule.type());
                 hasExcludedValues[rawType] = true;
                 typedValues.add(molecule.toInt() & TYPE_AND_VALUE_MASK);
             } else {
-                excludedTypes[rawTypeIndex(parseType(entry))] = true;
+                int type = Molecule.getTypeConstantByName(entry)
+                    .orElseThrow(() -> new Molecule.ParseException(entry, "which is no molecule type"));
+                excludedTypes[rawTypeIndex(type)] = true;
             }
         }
 
@@ -121,46 +111,6 @@ public final class GenomeRule {
             }
         }
         return false;
-    }
-
-    /**
-     * Resolves a bare type name to its type constant.
-     *
-     * @param entry The entry as configured.
-     * @return The molecule type constant.
-     * @throws IllegalArgumentException if the name is not a registered molecule type.
-     */
-    private static int parseType(String entry) {
-        try {
-            return MoleculeTypeRegistry.nameToType(entry);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(invalidEntry(entry) + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Resolves a {@code TYPE:VALUE} entry to the molecule it denotes.
-     *
-     * @param entry The entry as configured.
-     * @return The molecule whose type and value are excluded.
-     * @throws IllegalArgumentException if the type name is unknown or the value cannot be read.
-     */
-    private static Molecule parseTypedValue(String entry) {
-        try {
-            return Molecule.parse(entry);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(invalidEntry(entry) + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Builds the prefix of a rejection message, naming the configuration key and the entry.
-     *
-     * @param entry The entry that could not be read.
-     * @return The message prefix, ending in a separator before the cause.
-     */
-    private static String invalidEntry(String entry) {
-        return "Invalid " + CONFIG_KEY + " entry '" + entry + "': ";
     }
 
     /**

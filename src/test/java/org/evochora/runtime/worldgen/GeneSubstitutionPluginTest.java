@@ -13,6 +13,8 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.test.utils.EnvironmentTestUtils;
+import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -96,7 +98,7 @@ class GeneSubstitutionPluginTest {
      * @param toroidal whether the world wraps around at its edges
      */
     private void setUpWith(int[] dv, int[] initialPosition, boolean toroidal) {
-        environment = new Environment(new int[]{32, 32}, toroidal);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, toroidal);
 
         String thermoConfigStr = """
             default {
@@ -114,11 +116,7 @@ class GeneSubstitutionPluginTest {
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(
                 ConfigFactory.parseString(thermoConfigStr));
 
-        com.typesafe.config.Config organismConfig = ConfigFactory.parseMap(Map.of(
-                "max-energy", 32767,
-                "max-entropy", 8191,
-                "error-penalty-cost", 10
-        ));
+        com.typesafe.config.Config organismConfig = SimulationTestUtils.organismConfig();
 
         Simulation simulation = new Simulation(environment, policyManager, organismConfig, 1);
 

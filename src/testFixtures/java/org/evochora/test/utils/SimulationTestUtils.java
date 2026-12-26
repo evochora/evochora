@@ -1,7 +1,5 @@
 package org.evochora.test.utils;
 
-import java.util.Map;
-
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.model.Environment;
@@ -9,6 +7,7 @@ import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigValueFactory;
 
 /**
  * Test utilities for creating Simulation instances with standard test configuration.
@@ -24,14 +23,14 @@ import com.typesafe.config.ConfigFactory;
  */
 public class SimulationTestUtils {
 
-    /** Default maximum energy for test organisms. */
-    private static final int DEFAULT_MAX_ENERGY = 32767;
-
-    /** Default maximum entropy for test organisms. */
-    private static final int DEFAULT_MAX_ENTROPY = 8191;
-
-    /** Default energy penalty for instruction failures. */
-    private static final int DEFAULT_ERROR_PENALTY_COST = 10;
+    /** The complete block {@code organism} for test organisms. */
+    private static final Config ORGANISM_CONFIG = ConfigFactory.parseString("""
+            max-energy = 32767
+            max-entropy = 8191
+            max-skips = 100
+            error-penalty = 10
+            genome-exclude = ["STATE", "STRUCTURE:10"]
+            """);
 
     /**
      * Seed of the random provider installed on every test simulation. Tests that depend on a
@@ -101,13 +100,22 @@ public class SimulationTestUtils {
     }
 
     /**
+     * Returns the complete block {@code organism} the simulations created here are built from, for a test
+     * that builds its simulation itself or compares with one of the values. A test that needs another value
+     * puts it above this block.
+     *
+     * @return The block, with every setting a simulation requires.
+     */
+    public static Config organismConfig() {
+        return ORGANISM_CONFIG;
+    }
+
+    /**
      * Creates a Simulation with standard test configuration.
      * <p>
      * Uses default values:
      * <ul>
-     *   <li>max-energy: 32767</li>
-     *   <li>max-entropy: 8191</li>
-     *   <li>error-penalty-cost: 10</li>
+     *   <li>The limits and costs of the organisms: {@link #organismConfig()}</li>
      *   <li>Default policy: UniversalThermodynamicPolicy with base-energy=1, base-entropy=1</li>
      * </ul>
      *
@@ -115,7 +123,7 @@ public class SimulationTestUtils {
      * @return A Simulation instance configured for testing.
      */
     public static Simulation createSimulation(Environment environment) {
-        return createSimulation(environment, DEFAULT_MAX_ENERGY, DEFAULT_MAX_ENTROPY, DEFAULT_ERROR_PENALTY_COST);
+        return createSimulation(environment, 1);
     }
 
     /**
@@ -126,11 +134,11 @@ public class SimulationTestUtils {
      * @param environment The environment for the simulation.
      * @param maxEnergy Maximum energy for organisms.
      * @param maxEntropy Maximum entropy for organisms.
-     * @param errorPenaltyCost Energy penalty for instruction failures.
+     * @param errorPenalty Energy penalty for instruction failures.
      * @return A Simulation instance configured for testing.
      */
-    public static Simulation createSimulation(Environment environment, int maxEnergy, int maxEntropy, int errorPenaltyCost) {
-        return createSimulation(environment, maxEnergy, maxEntropy, errorPenaltyCost, 1);
+    public static Simulation createSimulation(Environment environment, int maxEnergy, int maxEntropy, int errorPenalty) {
+        return createSimulation(environment, maxEnergy, maxEntropy, errorPenalty, 1);
     }
 
     /**
@@ -146,7 +154,7 @@ public class SimulationTestUtils {
      * @return A Simulation instance configured for testing.
      */
     public static Simulation createSimulation(Environment environment, int parallelism) {
-        return createSimulation(environment, DEFAULT_MAX_ENERGY, DEFAULT_MAX_ENTROPY, DEFAULT_ERROR_PENALTY_COST, parallelism);
+        return createSimulation(environment, ORGANISM_CONFIG, parallelism);
     }
 
     /**
@@ -155,19 +163,20 @@ public class SimulationTestUtils {
      * @param environment The environment for the simulation.
      * @param maxEnergy Maximum energy for organisms.
      * @param maxEntropy Maximum entropy for organisms.
-     * @param errorPenaltyCost Energy penalty for instruction failures.
+     * @param errorPenalty Energy penalty for instruction failures.
      * @param parallelism Number of threads executing the parallel wave, the calling thread included
      *                    (1 = the calling thread alone).
      * @return A Simulation instance configured for testing.
      */
     public static Simulation createSimulation(Environment environment, int maxEnergy, int maxEntropy,
-                                              int errorPenaltyCost, int parallelism) {
-        Config organismConfig = ConfigFactory.parseMap(Map.of(
-            "max-energy", maxEnergy,
-            "max-entropy", maxEntropy,
-            "error-penalty-cost", errorPenaltyCost
-        ));
+                                              int errorPenalty, int parallelism) {
+        return createSimulation(environment, ORGANISM_CONFIG
+            .withValue("max-energy", ConfigValueFactory.fromAnyRef(maxEnergy))
+            .withValue("max-entropy", ConfigValueFactory.fromAnyRef(maxEntropy))
+            .withValue("error-penalty", ConfigValueFactory.fromAnyRef(errorPenalty)), parallelism);
+    }
 
+    private static Simulation createSimulation(Environment environment, Config organismConfig, int parallelism) {
         Config thermoConfig = ConfigFactory.parseString(THERMODYNAMIC_CONFIG);
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(thermoConfig);
 

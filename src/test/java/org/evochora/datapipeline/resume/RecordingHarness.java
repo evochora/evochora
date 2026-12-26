@@ -168,7 +168,7 @@ final class RecordingHarness {
                 organism {
                     max-energy = 32767
                     max-entropy = 8191
-                    error-penalty-cost = 10
+                    error-penalty = 10
                 }
                 thermodynamics {
                     default {
@@ -179,7 +179,7 @@ final class RecordingHarness {
                 }
                 label-matching {
                     class-name = "org.evochora.runtime.label.HammingLabelMatchingStrategy"
-                    settings { tolerance = 2, selectionSpread = 50 }
+                    settings { tolerance = 2, selection-spread = 50 }
                 }
             }
             """.formatted(

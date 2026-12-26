@@ -10,8 +10,12 @@ import org.evochora.runtime.model.OrganismRandom;
  * The two belong together. Whether a reference may resolve into another organism's code depends on
  * which label values organisms share, and that is decided by what happens to them at birth. A
  * strategy therefore answers both questions, and both are configured in one block: the runtime
- * configuration names the implementing class under {@code label-matching.class-name} and hands its
- * {@code settings} to a constructor taking a {@code com.typesafe.config.Config}.
+ * configuration names the implementing class under {@code label-matching.class-name}, and
+ * {@link LabelMatchingStrategyDefinition} builds it.
+ * <p>
+ * An implementation has a public constructor {@code (com.typesafe.config.Config)}, which takes the
+ * {@code settings} of the block and rejects them with an
+ * {@link org.evochora.util.InvalidConfigurationException}.
  * <p>
  * A strategy sees only labels that are jump targets. A label written with a non-zero marker belongs
  * to a body that is still under construction; the label index keeps it out and reports it through
@@ -25,11 +29,11 @@ import org.evochora.runtime.model.OrganismRandom;
 public interface ILabelMatchingStrategy {
 
     /**
-     * Tells the strategy the shape and topology of the world its labels lie in. The environment
+     * Tells the strategy the shape and topology of the environment its labels lie in. The environment
      * calls this once, before it reports the first label, so that a strategy can order its labels
      * by where they are. A strategy that does not need the shape ignores the call.
      *
-     * @param properties The properties of the world
+     * @param properties The properties of the environment
      */
     default void initialize(EnvironmentProperties properties) {
         // nothing to prepare
@@ -37,7 +41,7 @@ public interface ILabelMatchingStrategy {
 
     /**
      * Estimates the memory the strategy needs to hold a number of labels, as an upper bound: the
-     * run's memory estimate assumes how many labels a world can hold and asks the strategy what
+     * run's memory estimate assumes how many labels an environment can hold and asks the strategy what
      * that costs. The answer depends on how the strategy keeps its labels and on nothing else.
      *
      * @param labels The number of labels to hold
@@ -51,7 +55,7 @@ public interface ILabelMatchingStrategy {
      * The result must depend only on the labels present, never on the order in which they were
      * added: an index rebuilt from a snapshot adds the same labels in a different order and must
      * resolve every lookup identically. It must not depend on the grid's memory layout either;
-     * positions are compared by flat index. The world's shape and topology are what
+     * positions are compared by flat index. The environment's shape and topology are what
      * {@link #initialize} told.
      *
      * @param searchValue The label value the reference carries, within the value field

@@ -23,6 +23,7 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -41,7 +42,7 @@ class EstimateAssumptionCheckTest {
 
     private static final String LINE = "Memory estimate too low: {} is {}, the run reached {} at tick {}";
 
-    private final Environment environment = new Environment(new int[] {32, 32}, false);
+    private final Environment environment = EnvironmentTestUtils.createEnvironment(new int[] {32, 32}, false);
     private final DeltaCodec.Encoder encoder = new DeltaCodec.Encoder("run", 1, 2, 2, 1);
     private final Logger log = mock(Logger.class);
 

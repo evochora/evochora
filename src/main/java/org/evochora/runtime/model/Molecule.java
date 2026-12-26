@@ -1,7 +1,7 @@
 // src/main/java/org/evochora/world/Molecule.java
 package org.evochora.runtime.model;
 
-import java.util.Locale;
+import java.math.BigInteger;
 import org.evochora.runtime.Config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -304,46 +304,83 @@ public record Molecule(int type, int value, int marker) {
      * <p>
      * This is the syntax in which configuration names a concrete molecule, for example
      * {@code "ENERGY:100"} or {@code "CODE:0"}. The type name is case-insensitive and must be one
-     * of the names registered in {@link MoleculeTypeRegistry}; the value is a decimal integer and
-     * may be negative. The resulting molecule carries marker 0.
+     * of the names registered in {@link MoleculeTypeRegistry}; the value is a decimal integer between
+     * {@link ValueBounds#MIN_VALUE} and {@link ValueBounds#MAX_VALUE}. The resulting molecule carries
+     * marker 0.
      *
      * @param spec The molecule specification, e.g. {@code "ENERGY:100"}.
      * @return The molecule the specification denotes.
-     * @throws IllegalArgumentException if the specification is not of the form {@code TYPE:VALUE},
-     *                                  if the value is not an integer, or if the type name is not
-     *                                  registered.
+     * @throws ParseException if the specification is not of the form {@code TYPE:VALUE}, if the value is
+     *                        no integer or outside the range of a molecule's value, or if the type name
+     *                        is not registered.
      */
     public static Molecule parse(String spec) {
-        String[] parts = spec.split(":");
+        String[] parts = spec.split(":", -1);
         if (parts.length != 2) {
-            throw new IllegalArgumentException(
-                "Invalid molecule format: '" + spec + "'. Expected 'TYPE:VALUE' (e.g., 'ENERGY:100')");
+            throw new ParseException(spec, "which is not of the form TYPE:VALUE");
         }
+        int type = getTypeConstantByName(parts[0].trim())
+            .orElseThrow(() -> new ParseException(spec, "whose type is no molecule type"));
 
-        String typeStr = parts[0].toUpperCase(Locale.ROOT).trim();
-        int value;
+        BigInteger value;
         try {
-            value = Integer.parseInt(parts[1].trim());
+            value = new BigInteger(parts[1].trim());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(
-                "Invalid value in molecule spec: '" + spec + "'. Value must be an integer.");
+            throw new ParseException(spec, "whose value is no integer");
         }
-
-        int type = getTypeConstantByName(typeStr).orElseThrow(() -> new IllegalArgumentException(
-            "Unknown molecule type: '" + typeStr + "'. Valid types: " + registeredTypeNames()));
-
-        return new Molecule(type, value);
+        if (value.compareTo(BigInteger.valueOf(ValueBounds.MIN_VALUE)) < 0
+                || value.compareTo(BigInteger.valueOf(ValueBounds.MAX_VALUE)) > 0) {
+            throw new ParseException(spec, "whose value is not between " + ValueBounds.MIN_VALUE + " and "
+                + ValueBounds.MAX_VALUE);
+        }
+        return new Molecule(type, value.intValue());
     }
 
     /**
-     * Lists the names of all registered molecule types, in registration order.
-     *
-     * @return A comma-separated list of the type names accepted in a molecule specification.
+     * Thrown when a text does not name a molecule, or a molecule type where one is asked for.
+     * <p>
+     * Kept apart from the plain {@link IllegalArgumentException} a wrong call raises, so that a caller that
+     * takes the text from a configuration can report it as a fault of that text.
      */
-    private static String registeredTypeNames() {
-        return MoleculeTypeRegistry.orderedTypes().stream()
-            .map(MoleculeTypeRegistry::typeToName)
-            .collect(java.util.stream.Collectors.joining(", "));
+    public static class ParseException extends IllegalArgumentException {
+
+        private static final long serialVersionUID = 1L;
+
+        /** The text that could not be read. */
+        private final String text;
+
+        /** What is wrong with the text, as a relative clause. */
+        private final String reason;
+
+        /**
+         * Creates the exception for one text.
+         *
+         * @param text   the text that could not be read
+         * @param reason what is wrong with it, as a relative clause, such as {@code whose value is no integer}
+         */
+        ParseException(String text, String reason) {
+            super("Invalid molecule '" + text + "', " + reason);
+            this.text = text;
+            this.reason = reason;
+        }
+
+        /**
+         * Returns the text that could not be read.
+         *
+         * @return the text as it was given
+         */
+        public String text() {
+            return text;
+        }
+
+        /**
+         * Returns what is wrong with the text.
+         *
+         * @return a relative clause that follows the text, such as {@code whose value is no integer}
+         */
+        public String reason() {
+            return reason;
+        }
     }
 
     @Override

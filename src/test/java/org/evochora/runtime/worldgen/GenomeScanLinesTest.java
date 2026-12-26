@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class GenomeScanLinesTest {
 
     @BeforeEach
     void setUp() {
-        env = new Environment(new int[]{32, 32}, false);
+        env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
         scanLines = new GenomeScanLines();
     }
 
@@ -83,7 +84,7 @@ class GenomeScanLinesTest {
     /** A scan line across the world edge of a toroidal world is one arc, counted across the edge. */
     @Test
     void theExtentOfALineAcrossTheWorldEdgeIsCountedAcrossIt() {
-        env = new Environment(new int[]{32, 32}, true);
+        env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
         data(30, ROW);
         data(31, ROW);
         data(0, ROW);

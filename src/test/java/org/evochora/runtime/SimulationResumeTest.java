@@ -2,7 +2,6 @@ package org.evochora.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Map;
 import java.util.SplittableRandom;
 
 import org.evochora.runtime.isa.Instruction;
@@ -12,6 +11,8 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.test.utils.EnvironmentTestUtils;
+import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -37,7 +38,7 @@ class SimulationResumeTest {
 
     @BeforeEach
     void setUp() {
-        environment = new Environment(new int[]{96, 96}, true);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{96, 96}, true);
 
         // Minimal thermodynamic config for testing
         String thermoConfigStr = """
@@ -55,11 +56,7 @@ class SimulationResumeTest {
             """;
         policyManager = new ThermodynamicPolicyManager(ConfigFactory.parseString(thermoConfigStr));
 
-        organismConfig = ConfigFactory.parseMap(Map.of(
-            "max-energy", 32767,
-            "max-entropy", 8191,
-            "error-penalty-cost", 10
-        ));
+        organismConfig = SimulationTestUtils.organismConfig();
     }
 
     // ==================== Basic Factory Method Tests ====================
@@ -147,7 +144,9 @@ class SimulationResumeTest {
             1
         );
 
-        assertThat(sim.getOrganismConfig()).isSameAs(organismConfig);
+        assertThat(sim.getMaxEnergy()).isEqualTo(organismConfig.getInt("max-energy"));
+        assertThat(sim.getMaxEntropy()).isEqualTo(organismConfig.getInt("max-entropy"));
+        assertThat(sim.getMaxSkips()).isEqualTo(organismConfig.getInt("max-skips"));
     }
 
     @Test

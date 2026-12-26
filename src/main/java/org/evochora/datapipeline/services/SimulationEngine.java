@@ -64,6 +64,7 @@ import org.evochora.runtime.spi.IDeathHandler;
 import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.ISimulationPlugin;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.GenomeHasher;
@@ -133,7 +134,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * <p>
      * What the runtime reads, the blocks {@code organism}, {@code label-matching} and {@code
      * thermodynamics} of {@code runtime} and the list {@code plugins}, is held unread and handed on;
-     * the runtime decides what it requires there.
+     * the runtime decides what it requires there. Of them the engine reads {@code max-energy} of {@code
+     * organism} alone, against which it checks the energy the organisms start with.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -206,8 +208,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of its
          *                                       range; if a nested block or an element of a list holds a
          *                                       setting it does not know; if no organism is configured, no
-         *                                       environment can have the shape, or a part refuses its settings as
-         *                                       its description says; the message names the setting and,
+         *                                       environment can have the shape, an organism starts outside
+         *                                       it or with more energy than one can hold, or a part
+         *                                       refuses its settings as its description says; the message names the setting and,
          *                                       for an element of a list, its place
          */
         Settings(ConfigReader reader) {
@@ -222,7 +225,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             environment = new Environment(reader.block(ENVIRONMENT, Environment.KEYS));
             instructionWeights = reader.optional(INSTRUCTION_WEIGHTS, reader::freeBlock);
             plugins = reader.freeBlocks(PLUGINS);
-            organisms = reader.elements(ORGANISMS, Organism.KEYS).stream().map(Organism::new).toList();
+            organisms = reader.elements(ORGANISMS, Organism.KEYS).stream()
+                .map(organism -> new Organism(organism, environment.properties, runtime.maxEnergy)).toList();
             if (organisms.isEmpty()) {
                 throw reader.invalid(ORGANISMS, "must hold at least one organism, but was []");
             }
@@ -325,17 +329,22 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             private static final String LABEL_MATCHING = KEYS.add("label-matching");
             private static final String THERMODYNAMICS = KEYS.add("thermodynamics");
 
+            private static final String ORGANISM_MAX_ENERGY = ORGANISM + ".max-energy";
+
             /** The threads that execute a tick, at least 0; 0 takes them from the processors of the machine. */
             final int parallelism;
 
             /** How many threads a tick uses at most from which number of organisms on; unmodifiable. */
             final List<ParallelismScaling> parallelismScaling;
 
-            /** The limits of an organism, unread. */
-            final Optional<Config> organism;
+            /** The limits and costs of an organism, unread. */
+            final Config organism;
 
-            /** The strategy a jump finds its label by, unread; without it the environment has its own. */
-            final Optional<Config> labelMatching;
+            /** The most energy an organism holds, which {@link #organism} holds as well. */
+            final int maxEnergy;
+
+            /** The strategy a jump finds its label by, unread. */
+            final Config labelMatching;
 
             /** The policies of the energy and the entropy, unread. */
             final Config thermodynamics;
@@ -344,8 +353,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 parallelism = reader.requiredInt(PARALLELISM, 0);
                 parallelismScaling = reader.elements(PARALLELISM_SCALING, ParallelismScaling.KEYS).stream()
                     .map(ParallelismScaling::new).toList();
-                organism = reader.optional(ORGANISM, reader::freeBlock);
-                labelMatching = reader.optional(LABEL_MATCHING, reader::freeBlock);
+                organism = reader.freeBlock(ORGANISM);
+                maxEnergy = reader.requiredInt(ORGANISM_MAX_ENERGY);
+                labelMatching = reader.freeBlock(LABEL_MATCHING);
                 thermodynamics = reader.freeBlock(THERMODYNAMICS);
             }
         }
@@ -448,7 +458,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
                 int[] shape = reader.requiredIntList(SHAPE).stream().mapToInt(Integer::intValue).toArray();
                 properties = new EnvironmentProperties(shape, topology.isToroidal());
                 try {
-                    org.evochora.runtime.model.Environment.requireValidWorld(properties);
+                    org.evochora.runtime.model.Environment.requireValidShape(properties);
                 } catch (IllegalArgumentException e) {
                     throw reader.invalid(SHAPE, "is rejected: " + e.getMessage());
                 }
@@ -484,18 +494,37 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
              */
             final Map<String, String> values;
 
-            /** The energy the organism starts with. */
+            /** The energy the organism starts with, at most the most an organism holds. */
             final int initialEnergy;
 
-            /** The coordinates the organism starts at, one for each dimension of the environment; unmodifiable. */
+            /**
+             * The coordinates the organism starts at, one for each dimension of the environment, and within a
+             * bounded one; unmodifiable.
+             */
             final List<Integer> position;
 
-            private Organism(ConfigReader reader) {
+            private Organism(ConfigReader reader, EnvironmentProperties environment, int maxEnergy) {
                 program = reader.requiredString(PROGRAM);
                 defines = readDefines(reader);
                 values = readValues(reader);
                 initialEnergy = reader.requiredInt(INITIAL_ENERGY);
-                position = reader.block(PLACEMENT, PLACEMENT_KEYS).requiredIntList(POSITIONS);
+                if (initialEnergy > maxEnergy) {
+                    throw reader.invalid(INITIAL_ENERGY, "must be at most max-energy " + maxEnergy + ", but was " + initialEnergy);
+                }
+                position = readPosition(reader.block(PLACEMENT, PLACEMENT_KEYS), environment);
+            }
+
+            private static List<Integer> readPosition(ConfigReader reader, EnvironmentProperties environment) {
+                List<Integer> position = reader.requiredIntList(POSITIONS);
+                int[] shape = environment.getWorldShape();
+                if (position.size() != shape.length) {
+                    throw reader.invalid(POSITIONS, "must hold " + shape.length + " coordinates, but was " + position);
+                }
+                if (!environment.isToroidal() && !insideShape(position.stream().mapToInt(i -> i).toArray(), shape)) {
+                    throw reader.invalid(POSITIONS, "must lie within the environment " + Arrays.toString(shape)
+                        + ", but was " + position);
+                }
+                return position;
             }
 
             private static Map<String, FlagSetting> readDefines(ConfigReader reader) {
@@ -681,11 +710,10 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or refused as {@link
      *                                       Settings} describes; the message names the setting
      * @throws IllegalArgumentException if the settings do not fit the programs, the environment or the run
-     *                                  they are for: a placement whose coordinate count does not match
-     *                                  the environment or that lies outside a bounded one, an initial energy
-     *                                  above the most an organism can hold, a program that cannot be
-     *                                  read or compiled, chunks of a fork that do not divide those of
-     *                                  its parent, or a checkpoint that cannot be loaded.
+     *                                  they are for: a program that cannot be read or compiled or whose
+     *                                  cells lie outside a bounded environment or on occupied ones,
+     *                                  chunks of a fork that do not divide those of its parent, or a
+     *                                  checkpoint that cannot be loaded.
      */
     public SimulationEngine(String name, Config settings, Map<String, List<IResource>> resources) {
         this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), settings, resources);
@@ -1062,13 +1090,11 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         initializePlugins(settings.plugins, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList);
 
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(settings.runtime.thermodynamics);
-        Config organismConfig = settings.runtime.organism.orElseGet(com.typesafe.config.ConfigFactory::empty);
-
         org.evochora.runtime.spi.ILabelMatchingStrategy labelMatchingStrategy =
-            Environment.createLabelMatchingStrategy(settings.runtime.labelMatching.orElse(null));
+            LabelMatchingStrategyDefinition.read(settings.runtime.labelMatching).build();
 
         Environment environment = new Environment(envProps, labelMatchingStrategy);
-        Simulation simulation = new Simulation(environment, policyManager, organismConfig, settings.runtime.parallelism);
+        Simulation simulation = new Simulation(environment, policyManager, settings.runtime.organism, settings.runtime.parallelism);
 
         applyParallelismScaling(simulation, settings.runtime.parallelismScaling);
         simulation.setRandomProvider(randomProvider);
@@ -1094,34 +1120,11 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         // Create and place organisms
-        int worldDimensions = envProps.getWorldShape().length;
         for (int index = 0; index < settings.organisms.size(); index++) {
             Settings.Organism configured = settings.organisms.get(index);
-            List<Integer> positions = configured.position;
-            if (positions.size() != worldDimensions) {
-                throw new IllegalArgumentException(
-                    "Organism placement mismatch: World has " + worldDimensions +
-                    " dimensions but placement has " + positions.size() + " coordinates");
-            }
-
-            String programPath = configured.program;
             ProgramArtifact artifact = organismArtifacts.get(index);
-            int[] startPosition = positions.stream().mapToInt(i -> i).toArray();
-            if (!envProps.isToroidal() && !insideWorld(startPosition, envProps.getWorldShape())) {
-                throw new IllegalArgumentException(
-                    "Organism placement outside the world: start position " + Arrays.toString(startPosition)
-                    + " of program " + programPath + " lies outside the bounded world of shape "
-                    + Arrays.toString(envProps.getWorldShape()));
-            }
-
-            int initialEnergy = configured.initialEnergy;
-            int maxEnergy = simulation.getOrganismConfig().getInt("max-energy");
-            if (initialEnergy > maxEnergy) {
-                throw new IllegalArgumentException(
-                    "Organism initial-energy of program " + programPath + " is " + initialEnergy
-                    + ", above max-energy " + maxEnergy + ", which is the most an organism can hold");
-            }
-            Organism organism = Organism.create(simulation, startPosition, initialEnergy);
+            int[] startPosition = configured.position.stream().mapToInt(i -> i).toArray();
+            Organism organism = Organism.create(simulation, startPosition, configured.initialEnergy);
             organism.setProgramId(artifact.programId());
             simulation.addOrganism(organism);
             placeOrganismCodeAndObjects(simulation, organism, artifact, startPosition);
@@ -1732,7 +1735,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         EnvironmentProperties props = environment.getProperties();
-        if (!props.isToroidal() && !insideWorld(absolutePos, props.getWorldShape())) {
+        if (!props.isToroidal() && !insideShape(absolutePos, props.getWorldShape())) {
             throw new IllegalArgumentException(String.format(
                 "Organism placement outside the world: organism %d at %s places a cell at %s, outside the bounded world of shape %s",
                 organism.getId(), Arrays.toString(startPosition), Arrays.toString(absolutePos),
@@ -1753,7 +1756,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         environment.setMolecule(molecule, ownerId, absolutePos);
     }
 
-    private static boolean insideWorld(int[] coord, int[] shape) {
+    private static boolean insideShape(int[] coord, int[] shape) {
         for (int i = 0; i < coord.length; i++) {
             if (coord[i] < 0 || coord[i] >= shape[i]) {
                 return false;

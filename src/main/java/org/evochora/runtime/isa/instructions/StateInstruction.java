@@ -298,7 +298,7 @@ public class StateInstruction extends Instruction {
         if (energy > 0 && organism.getEr() >= energy) {
             int[] childIp = organism.getTargetCoordinate(organism.getActiveDp(), delta, simulation.getEnvironment());
             if (!simulation.getEnvironment().exists(childIp)) {
-                organism.instructionFailed("FORK: Child position beyond the edge of the world");
+                organism.instructionFailed("FORK: Child position beyond the edge of the environment");
                 return;
             }
             organism.takeEr(energy); // Deduct the energy given to the child
@@ -464,7 +464,7 @@ public class StateInstruction extends Instruction {
         // Checked before passability, which would be false for the same reason: the cell beyond
         // the edge of a bounded world does not exist, and the reason says so.
         if (!environment.exists(dp, vector)) {
-            organism.instructionFailed(getName() + ": Target cell beyond the edge of the world");
+            organism.instructionFailed(getName() + ": Target cell beyond the edge of the environment");
             return;
         }
         if (isPassable(environment, dp, vector)) {
@@ -502,7 +502,7 @@ public class StateInstruction extends Instruction {
             if (energy > 0 && organism.getEr() >= energy) {
                 int[] childIp = organism.getTargetCoordinate(organism.getActiveDp(), delta, environment);
                 if (!environment.exists(childIp)) {
-                    organism.instructionFailed("FRKI: Child position beyond the edge of the world");
+                    organism.instructionFailed("FRKI: Child position beyond the edge of the environment");
                     return;
                 }
                 organism.takeEr(energy); // Deduct the energy given to the child
@@ -539,7 +539,7 @@ public class StateInstruction extends Instruction {
             if (energy > 0 && organism.getEr() >= energy) {
                 int[] childIp = organism.getTargetCoordinate(organism.getActiveDp(), displacement, environment);
                 if (!environment.exists(childIp)) {
-                    organism.instructionFailed("FRKS: Child position beyond the edge of the world");
+                    organism.instructionFailed("FRKS: Child position beyond the edge of the environment");
                     return;
                 }
                 organism.takeEr(energy); // Deduct the energy given to the child

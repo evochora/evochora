@@ -12,7 +12,9 @@ import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.ILabelMatchingStrategy;
+import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -20,7 +22,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,8 +46,7 @@ class LabelRewriteTest {
 
     /** Builds a world whose label matching strategy is the one the configuration block names. */
     private void worldWith(String labelMatchingBlock) {
-        ILabelMatchingStrategy strategy = Environment.createLabelMatchingStrategy(
-                labelMatchingBlock == null ? null : ConfigFactory.parseString(labelMatchingBlock));
+        ILabelMatchingStrategy strategy = LabelMatchingStrategyDefinition.read(ConfigFactory.parseString(labelMatchingBlock)).build();
         environment = new Environment(new EnvironmentProperties(new int[]{32, 32}, true), strategy);
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(ConfigFactory.parseString("""
             default {
@@ -55,8 +55,7 @@ class LabelRewriteTest {
             }
             overrides { instructions {}, families {} }
             """));
-        simulation = new Simulation(environment, policyManager, ConfigFactory.parseMap(Map.of(
-                "max-energy", 32767, "max-entropy", 8191, "error-penalty-cost", 10)), 1);
+        simulation = new Simulation(environment, policyManager, SimulationTestUtils.organismConfig(), 1);
         Organism parent = Organism.create(simulation, new int[]{0, 0}, 10000);
         simulation.addOrganism(parent);
         child = Organism.restore(2, 9)
@@ -201,7 +200,8 @@ class LabelRewriteTest {
     @Test
     void aNewbornWithoutCellsDoesNotCostTheStrategyARandomNumber() {
         worldWith("class-name = \"" + HammingLabelMatchingStrategy.class.getName()
-                + "\", settings { namespaceFlipRate = 1.0 }");
+                + "\", settings { tolerance = 2, selection-spread = 0, foreign-reach = 250,"
+                + " foreign-reach-deduction-per-bit = 50, namespace-flip-rate = 1.0, namespace-bits = 8 }");
         SeededRandomProvider provider = new SeededRandomProvider(42L);
         byte[] before = provider.saveState();
 
@@ -218,12 +218,5 @@ class LabelRewriteTest {
         assertThatThrownBy(() -> new LabelRewrite().apply(child, environment, new SeededRandomProvider(42L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(ExactLabelMatchingStrategy.class.getName());
-    }
-
-    @Test
-    void withoutAConfigurationTheDefaultStrategyIsUsed() {
-        worldWith(null);
-
-        assertThat(environment.getLabelIndex().getStrategy()).isInstanceOf(HammingLabelMatchingStrategy.class);
     }
 }

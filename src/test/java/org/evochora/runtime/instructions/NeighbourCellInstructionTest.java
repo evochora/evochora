@@ -8,6 +8,7 @@ import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
+import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.test.utils.SimulationTestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -55,7 +56,7 @@ class NeighbourCellInstructionTest {
      * @param toroidal whether the world wraps around at its edges
      */
     private void world(boolean toroidal) {
-        environment = new Environment(new int[]{SIDE, SIDE}, toroidal);
+        environment = EnvironmentTestUtils.createEnvironment(new int[]{SIDE, SIDE}, toroidal);
         simulation = SimulationTestUtils.createSimulation(environment);
         // The first organism takes ID 0, which the environment reads as "no owner"
         Organism.create(simulation, new int[]{-1, -1}, 1);
@@ -142,7 +143,7 @@ class NeighbourCellInstructionTest {
 
     private void assertFailedForLeavingTheWorld(String name) {
         assertThat(organism.isInstructionFailed()).as(name + " fails").isTrue();
-        assertThat(organism.getFailureReason()).as("the reason " + name + " gives").contains("outside the world");
+        assertThat(organism.getFailureReason()).as("the reason " + name + " gives").contains("outside the environment");
     }
 
     // ==================== Toroidal world ====================
@@ -370,7 +371,7 @@ class NeighbourCellInstructionTest {
         simulation.tick();
 
         assertThat(organism.isInstructionFailed()).isTrue();
-        assertThat(organism.getFailureReason()).isEqualTo("SEKI: Target cell beyond the edge of the world");
+        assertThat(organism.getFailureReason()).isEqualTo("SEKI: Target cell beyond the edge of the environment");
         assertThat(organism.getActiveDp()).as("the pointer stays").containsExactly(CORNER);
     }
 
