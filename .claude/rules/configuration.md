@@ -14,6 +14,7 @@ described here and is the authority for it; this file says which form belongs wh
 
 - **A Block Has One Owner**: every block of the configuration belongs to exactly one class, and only that class reads it. A class reads its block once, when it is built, through a settings class; afterwards it works with the values and never with a `Config`
 - **A Foreign Block Is Handed On**: a block that lies inside a class's block and belongs to someone else is held unread, as a `Config` taken with `ConfigReader.freeBlock`, and handed to its owner. The settings of an entry are the standard case: whoever reads the entry holds its `settings` block unread, and the class that is built from the entry reads it
+- **A Block Inside the Block of Another Class**: where a class works with a helper that has a block of its own inside the class's block, the settings class of the enclosing block takes the reader of that block with `ConfigReader.block` and builds the helper's `Settings` with it; the helper is given its finished `Settings`. The reader then names a setting by its whole path, `setting 'network.enabled'`, and a message never carries more than the names of the objects around it. `ThermodynamicPolicyManager` builds the `Settings` of a `ThermodynamicPolicyDefinition` this way
 - **A Class Without a Block Reads Nothing**: a helper that works for another class and has no block of its own takes values as parameters. It gets a settings class only when a block is its own
 
 ## Which form of settings class
