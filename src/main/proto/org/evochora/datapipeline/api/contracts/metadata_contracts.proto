@@ -79,59 +79,6 @@ message ForkOrigin {
   int64 last_tick = 3;
 }
 
-// Configuration for the simulation environment (world grid).
-// Maps to org.evochora.runtime.model.EnvironmentProperties class.
-message EnvironmentConfig {
-  // Number of spatial dimensions (e.g., 2 for 2D, 3 for 3D)
-  // Source: EnvironmentProperties.getDimensions()
-  int32 dimensions = 1;
-
-  // Size of the environment in each dimension
-  // Source: EnvironmentProperties.getShape()
-  // Example: [100, 100] for a 100×100 2D grid
-  repeated int32 shape = 2;
-
-  // Whether each dimension wraps around (true) or has boundaries (false)
-  // Source: EnvironmentProperties.getToroidal()
-  // Same length as shape array
-  repeated bool toroidal = 3;
-}
-
-// Configuration for a tick plugin.
-// Describes which plugin is used and its parameters.
-message TickPluginConfig {
-  // Fully qualified class name of the plugin implementation
-  // Source: ITickPlugin.getClass().getName()
-  // Example: "org.evochora.runtime.worldgen.GeyserCreator"
-  string plugin_class = 1;
-
-  // Plugin-specific configuration as JSON
-  // Source: Plugin's configuration object serialized to JSON
-  // Example: {"geyserCount": 5, "energyPerTick": 10}
-  string config_json = 2;
-}
-
-// Describes an organism to create at simulation initialization.
-message InitialOrganismSetup {
-  // Unique ID to assign to this organism
-  // Source: evochora.conf "simulation.initialOrganisms[N].id"
-  int32 organism_id = 1;
-
-  // ID of the program this organism should execute
-  // Source: evochora.conf "simulation.initialOrganisms[N].programId"
-  // Must match a ProgramArtifact.program_id in the programs list
-  string program_id = 2;
-
-  // Initial position in the environment
-  // Source: evochora.conf "simulation.initialOrganisms[N].position"
-  Vector position = 3;
-
-  // Starting energy level
-  // Source: evochora.conf "simulation.initialOrganisms[N].energy"
-  // Must be ≤ org.evochora.runtime.Config.MAX_ORGANISM_ENERGY (32767)
-  int32 initial_energy = 4;
-}
-
 // ============================================================================
 // Program Artifact
 // ============================================================================
@@ -142,7 +89,7 @@ message InitialOrganismSetup {
 message ProgramArtifact {
   // Unique identifier for this program
   // Source: ProgramArtifact.programId()
-  // Used to reference this program in InitialOrganismSetup and OrganismState
+  // Used to reference this program in OrganismState
   string program_id = 1;
 
   // Source code, one entry per inclusion of a file: the main file, a module placement, a text inclusion
