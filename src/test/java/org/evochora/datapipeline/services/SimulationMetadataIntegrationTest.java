@@ -354,8 +354,8 @@ class SimulationMetadataIntegrationTest {
                     shape = [96, 96]
                     topology = "TORUS"
                   }
-                  plugins = [
-                    {
+                  plugins {
+                    geyser {
                       class-name = "org.evochora.runtime.worldgen.GeyserCreator"
                       settings {
                         fraction = 0.0002
@@ -364,7 +364,8 @@ class SimulationMetadataIntegrationTest {
                         safety-radius = 2
                       }
                     }
-                  ]
+                  }
+                  plugin-order = [geyser]
                   organisms = [
                     {
                       program = "%s"

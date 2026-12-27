@@ -121,7 +121,7 @@ class SimulationEngineIntegrationTest {
                         "initial-energy", 10000, // Higher energy to avoid early death
                         "placement", Map.of("positions", List.of(5, 5))
                 )),
-                "plugins", Collections.emptyList(),
+                "plugins", Collections.emptyMap(),
                 "seed", 12345L,
                 "runtime", runtimeConfig
         )).withFallback(ConfigFactory.parseString("""
@@ -708,8 +708,8 @@ class SimulationEngineIntegrationTest {
     void engine_shouldRunWithSolarRadiationStrategy() throws InterruptedException {
         Config strategyConfig = baseConfig.withValue(
                 "plugins",
-                ConfigValueFactory.fromAnyRef(List.of(
-                        Map.of(
+                ConfigValueFactory.fromAnyRef(Map.of(
+                        "solar", Map.of(
                                 "class-name", "org.evochora.runtime.worldgen.SolarRadiationCreator",
                                 "settings", Map.of(
                                         "fraction", 5e-5,
@@ -718,7 +718,8 @@ class SimulationEngineIntegrationTest {
                                 )
                         )
                 ))
-        ).withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
+        ).withValue("plugin-order", ConfigValueFactory.fromAnyRef(List.of("solar")))
+        .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
 
@@ -753,8 +754,8 @@ class SimulationEngineIntegrationTest {
     void engine_shouldRunWithGeyserStrategy() throws InterruptedException {
         Config strategyConfig = baseConfig.withValue(
                 "plugins",
-                ConfigValueFactory.fromAnyRef(List.of(
-                        Map.of(
+                ConfigValueFactory.fromAnyRef(Map.of(
+                        "geyser", Map.of(
                                 "class-name", "org.evochora.runtime.worldgen.GeyserCreator",
                                 "settings", Map.of(
                                         "fraction", 0.03,
@@ -764,7 +765,8 @@ class SimulationEngineIntegrationTest {
                                 )
                         )
                 ))
-        ).withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
+        ).withValue("plugin-order", ConfigValueFactory.fromAnyRef(List.of("geyser")))
+        .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
 
@@ -801,8 +803,8 @@ class SimulationEngineIntegrationTest {
     void engine_shouldRunWithMultipleTickPlugins() throws InterruptedException {
         Config strategyConfig = baseConfig.withValue(
                 "plugins",
-                ConfigValueFactory.fromAnyRef(List.of(
-                        Map.of(
+                ConfigValueFactory.fromAnyRef(Map.of(
+                        "solar", Map.of(
                                 "class-name", "org.evochora.runtime.worldgen.SolarRadiationCreator",
                                 "settings", Map.of(
                                         "fraction", 2.5e-5,
@@ -810,7 +812,7 @@ class SimulationEngineIntegrationTest {
                                         "safety-radius", 2
                                 )
                         ),
-                        Map.of(
+                        "geyser", Map.of(
                                 "class-name", "org.evochora.runtime.worldgen.GeyserCreator",
                                 "settings", Map.of(
                                         "fraction", 0.02,
@@ -820,7 +822,8 @@ class SimulationEngineIntegrationTest {
                                 )
                         )
                 ))
-        ).withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(25L)));
+        ).withValue("plugin-order", ConfigValueFactory.fromAnyRef(List.of("solar", "geyser")))
+        .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(25L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
 

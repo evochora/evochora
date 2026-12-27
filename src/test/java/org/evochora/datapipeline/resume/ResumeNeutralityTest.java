@@ -12,7 +12,6 @@ import org.evochora.runtime.isa.RegisterBank;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
-import org.evochora.runtime.spi.ISimulationPlugin;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -118,18 +117,16 @@ class ResumeNeutralityTest {
      * builds the resumed simulation.
      */
     private final class World {
-        final Environment env;
-        final Simulation sim;
-        final IRandomProvider provider;
-        final List<ISimulationPlugin> plugins;
+        private final Environment env;
+        private final Simulation sim;
+        private final IRandomProvider provider;
 
-        World(int parallelism) {
+        private World(int parallelism) {
             ResumeNeutralityHarness.Fixture fixture =
                     ResumeNeutralityHarness.newFixture(CONFIG_JSON, SIZE, parallelism);
             env = fixture.env();
             sim = fixture.sim();
             provider = fixture.provider();
-            plugins = fixture.plugins();
             simulations.add(sim);
 
             for (int row = 0; row < JUMPERS; row++) {
@@ -187,26 +184,23 @@ class ResumeNeutralityTest {
         int secondPause = 19;
 
         World reference = new World(parallelismBefore);
-        List<List<String>> expected = ResumeNeutralityHarness.tick(reference.sim, reference.plugins, totalTicks, false);
+        List<List<String>> expected = ResumeNeutralityHarness.tick(reference.sim, totalTicks, false);
 
         World interrupted = new World(parallelismBefore);
-        List<List<String>> actual = new ArrayList<>(ResumeNeutralityHarness.tick(interrupted.sim, interrupted.plugins, firstPause, false));
+        List<List<String>> actual = new ArrayList<>(ResumeNeutralityHarness.tick(interrupted.sim, firstPause, false));
         SimulationRestorer.RestoredState onceResumed = restore(interrupted, parallelismAfter);
         simulations.add(onceResumed.simulation());
-        actual.addAll(ResumeNeutralityHarness.tick(onceResumed.simulation(),
-                ResumeNeutralityHarness.uniquePlugins(onceResumed), secondPause - firstPause, false));
+        actual.addAll(ResumeNeutralityHarness.tick(onceResumed.simulation(), secondPause - firstPause, false));
         SimulationRestorer.RestoredState twiceResumed = ResumeNeutralityHarness.restore(
-                onceResumed.simulation(), onceResumed.randomProvider(),
-                ResumeNeutralityHarness.uniquePlugins(onceResumed), CONFIG_JSON, parallelismAfter);
+                onceResumed.simulation(), onceResumed.randomProvider(), CONFIG_JSON, parallelismAfter);
         simulations.add(twiceResumed.simulation());
-        actual.addAll(ResumeNeutralityHarness.tick(twiceResumed.simulation(),
-                ResumeNeutralityHarness.uniquePlugins(twiceResumed), totalTicks - secondPause, false));
+        actual.addAll(ResumeNeutralityHarness.tick(twiceResumed.simulation(), totalTicks - secondPause, false));
 
         ResumeNeutralityHarness.assertSameTrajectory(expected, actual, "parallelism %d -> %d".formatted(parallelismBefore, parallelismAfter));
     }
 
     private SimulationRestorer.RestoredState restore(World world, int parallelism) {
         return ResumeNeutralityHarness.restore(
-                world.sim, world.provider, world.plugins, CONFIG_JSON, parallelism);
+                world.sim, world.provider, CONFIG_JSON, parallelism);
     }
 }

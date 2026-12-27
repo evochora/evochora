@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
@@ -24,7 +26,7 @@ import com.typesafe.config.ConfigFactory;
  * Unit tests for the {@link SeedEnergyCreator}.
  * Verifies that energy is seeded correctly at tick 0 and respects existing molecules.
  */
-public class SeedEnergyCreatorTest {
+class SeedEnergyCreatorTest {
 
     private IRandomProvider createDeterministicRandomProvider(long seed) {
         return new IRandomProvider() {
@@ -75,6 +77,7 @@ public class SeedEnergyCreatorTest {
         Map<String, Object> configMap = new HashMap<>();
         configMap.put("fraction", 0.5);
         configMap.put("energy-amount", 100);
+        configMap.put("energy-amount-variance", 0.0);
 
         SeedEnergyCreator creator = new SeedEnergyCreator(createDeterministicRandomProvider(42L), ConfigFactory.parseMap(configMap));
 
@@ -124,6 +127,26 @@ public class SeedEnergyCreatorTest {
         assertThat(molecule.toScalarValue()).isEqualTo(82);
     }
 
+    /** A cell receives its molecule whatever amount comes out for it: 0 and a negative one as well. */
+    @Test
+    @Tag("unit")
+    void placesAnAmountOfZeroAndANegativeOne() {
+        for (int amount : new int[]{0, -7}) {
+            Environment env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, false);
+            SeedEnergyCreator creator = new SeedEnergyCreator(createDeterministicRandomProvider(42L), ConfigFactory.parseMap(
+                    Map.of("fraction", 0.5, "energy-amount", amount, "energy-amount-variance", 0.0)));
+            Simulation sim = mock(Simulation.class);
+            when(sim.getEnvironment()).thenReturn(env);
+
+            creator.execute(sim);
+
+            List<Integer> placed = new ArrayList<>();
+            env.forEachOccupiedCellInFlatIndexOrder((flatIndex, molecule, owner) -> placed.add(molecule));
+            assertThat(placed).hasSize(env.getTotalCells() / 2)
+                    .containsOnly(new Molecule(org.evochora.runtime.Config.TYPE_ENERGY, amount).toInt());
+        }
+    }
+
     @Test
     @Tag("unit")
     void doesNotOverwriteExistingMolecules() {
@@ -136,6 +159,7 @@ public class SeedEnergyCreatorTest {
         // it has to land.
         configMap.put("fraction", 0.5);
         configMap.put("energy-amount", 100);
+        configMap.put("energy-amount-variance", 0.0);
 
         SeedEnergyCreator creator = new SeedEnergyCreator(createDeterministicRandomProvider(42L), ConfigFactory.parseMap(configMap));
 
@@ -165,6 +189,7 @@ public class SeedEnergyCreatorTest {
         Map<String, Object> configMap = new HashMap<>();
         configMap.put("fraction", 0.5);
         configMap.put("energy-amount", 100);
+        configMap.put("energy-amount-variance", 0.0);
 
         SeedEnergyCreator creator = new SeedEnergyCreator(
                 createDeterministicRandomProvider(42L), ConfigFactory.parseMap(configMap));
@@ -202,19 +227,5 @@ public class SeedEnergyCreatorTest {
             coord[dim] = i;
             iterateCoordinates(shape, coord, dim + 1, action);
         }
-    }
-
-    /**
-     * A key the plugin does not know is rejected, so that a renamed optional key such as the
-     * variance fails at start instead of being ignored.
-     */
-    @Test
-    @Tag("unit")
-    void anUnknownKeyIsRejected() {
-        assertThatThrownBy(() -> new SeedEnergyCreator(new org.evochora.runtime.internal.services.SeededRandomProvider(0L),
-                ConfigFactory.parseMap(Map.of("fraction", 0.5, "energy-amount", 100, "amountVariance", 0.2))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("amountVariance")
-                .hasMessageContaining("energy-amount-variance");
     }
 }

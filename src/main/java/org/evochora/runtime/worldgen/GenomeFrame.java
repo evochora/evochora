@@ -104,7 +104,7 @@ final class GenomeFrame {
     /**
      * The role one cell carries in the reading frame.
      */
-    public enum Slot {
+    enum Slot {
         /** The opcode cell of a registered instruction. */
         INSTRUCTION,
         /** A cell in an immediate operand slot, which holds a literal molecule. */
@@ -163,7 +163,7 @@ final class GenomeFrame {
     /**
      * Creates an empty frame, which answers {@link Slot#NONE} for every cell until it is built.
      */
-    public GenomeFrame() {
+    GenomeFrame() {
         roles.defaultReturnValue(UNASSIGNED);
     }
 
@@ -179,7 +179,7 @@ final class GenomeFrame {
      * @param scanLines The organism's scan lines, built for the grid as it stands; kept by the
      *              frame until its next build and not to be rebuilt before the frame is done with.
      */
-    public void build(Environment env, GenomeScanLines scanLines) {
+    void build(Environment env, GenomeScanLines scanLines) {
         roles.clear();
         this.scanLines = scanLines;
         initialFlatIndex = -1;
@@ -207,7 +207,7 @@ final class GenomeFrame {
      *
      * @return The scan lines, or {@code null} if the frame was never built.
      */
-    public GenomeScanLines scanLines() {
+    GenomeScanLines scanLines() {
         return scanLines;
     }
 
@@ -219,7 +219,7 @@ final class GenomeFrame {
      * @return The cell's role; {@link Slot#NONE} for a cell no walk reached, which includes every
      *         cell outside the organism's body.
      */
-    public Slot slot(int flatIndex) {
+    Slot slot(int flatIndex) {
         int role = roles.get(flatIndex);
         return role == UNASSIGNED ? Slot.NONE : SLOTS[role & SLOT_MASK];
     }
@@ -232,7 +232,7 @@ final class GenomeFrame {
      * @return The component index, from zero to one less than the number of world dimensions, for
      *         a cell whose role is {@link Slot#VECTOR}; {@code -1} for every other cell.
      */
-    public int componentIndex(int flatIndex) {
+    int componentIndex(int flatIndex) {
         int role = roles.get(flatIndex);
         if (role == UNASSIGNED || SLOTS[role & SLOT_MASK] != Slot.VECTOR) {
             return -1;
@@ -249,7 +249,7 @@ final class GenomeFrame {
      * @return {@code true} if the frame was built with this cell as the initial position; never
      *         for a frame that was left empty.
      */
-    public boolean isInitialPosition(int flatIndex) {
+    boolean isInitialPosition(int flatIndex) {
         return initialFlatIndex >= 0 && flatIndex == initialFlatIndex;
     }
 

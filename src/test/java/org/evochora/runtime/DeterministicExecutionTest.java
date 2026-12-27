@@ -278,7 +278,7 @@ class DeterministicExecutionTest {
      */
     private void tickWithRootDrawingInterceptor(int parallelism) {
         JumperWorld world = newJumperWorld(JUMPERS, parallelism);
-        world.sim.addInstructionInterceptor(new IInstructionInterceptor() {
+        world.sim.addPlugin("drawing", new IInstructionInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 world.provider.nextInt(10);
@@ -310,15 +310,15 @@ class DeterministicExecutionTest {
      * receives.
      */
     private final class JumperWorld {
-        final Environment env;
-        final Simulation sim;
-        final IRandomProvider provider;
+        private final Environment env;
+        private final Simulation sim;
+        private final IRandomProvider provider;
 
-        JumperWorld(int organismCount, int parallelism) {
+        private JumperWorld(int organismCount, int parallelism) {
             this(organismCount, parallelism, Environment.TILE_SIDE);
         }
 
-        JumperWorld(int organismCount, int parallelism, int tileSide) {
+        private JumperWorld(int organismCount, int parallelism, int tileSide) {
             env = new Environment(new EnvironmentProperties(new int[]{64, 64}, true),
                     EnvironmentTestUtils.createLabelMatching("selection-spread = 50"), tileSide);
             sim = SimulationTestUtils.createSimulation(env, parallelism);
@@ -369,15 +369,15 @@ class DeterministicExecutionTest {
      * {@code DR0} holds a fresh random value in {@code [0, 1000)}.
      */
     private final class RandWorld {
-        final Environment env;
-        final Simulation sim;
-        final IRandomProvider provider;
+        private final Environment env;
+        private final Simulation sim;
+        private final IRandomProvider provider;
 
-        RandWorld() {
+        private RandWorld() {
             this(Environment.TILE_SIDE);
         }
 
-        RandWorld(int tileSide) {
+        private RandWorld(int tileSide) {
             env = new Environment(new EnvironmentProperties(new int[]{64}, true),
                     EnvironmentTestUtils.createLabelMatching(), tileSide);
             sim = SimulationTestUtils.createSimulation(env, 1);
@@ -397,7 +397,7 @@ class DeterministicExecutionTest {
             }
         }
 
-        Organism organism() {
+        private Organism organism() {
             return sim.getOrganisms().get(0);
         }
     }

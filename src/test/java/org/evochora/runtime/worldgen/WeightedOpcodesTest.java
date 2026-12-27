@@ -1,0 +1,217 @@
+package org.evochora.runtime.worldgen;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.typesafe.config.ConfigFactory;
+import org.evochora.runtime.isa.Instruction;
+import org.evochora.runtime.isa.instructions.ConditionalJumpInstruction;
+import org.evochora.runtime.isa.instructions.ConditionalSkipInstruction;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import java.util.Random;
+
+/**
+ * Pins how the block {@code instruction-weights} weights the opcodes a mutation draws, and which
+ * blocks it rejects.
+ */
+@Tag("unit")
+class WeightedOpcodesTest {
+
+    private static final String DATA = "org.evochora.runtime.isa.instructions.DataInstruction";
+    private static final String SKIP = "org.evochora.runtime.isa.instructions.ConditionalSkipInstruction";
+
+    @BeforeAll
+    static void init() {
+        Instruction.init();
+    }
+
+    private static WeightedOpcodes.Settings weights(String block) {
+        return new WeightedOpcodes.Settings(ConfigReader.ofEntry(ConfigFactory.parseString(block), WeightedOpcodes.Settings.KEYS));
+    }
+
+    private static double weightOf(WeightedOpcodes.Settings weights, String name) {
+        return weights.weightOf(Instruction.getInstructionIdByName(name));
+    }
+
+    /**
+     * A family's weight times an opcode's weight; a family not listed weighs the top-level default
+     * and each of its opcodes one; a listed family's opcodes not named weigh its default.
+     */
+    @Test
+    void anOpcodeWeighsItsFamilyTimesItself() {
+        WeightedOpcodes.Settings weights = weights("""
+                default = 1
+                families {
+                  "%s" { weight = 0.5, default = 1, opcodes { PGTI = 2 } }
+                }
+                """.formatted(SKIP));
+
+        assertThat(weightOf(weights, "ADDR")).as("a family not listed").isEqualTo(1.0);
+        assertThat(weightOf(weights, "IFI")).as("an opcode not named").isEqualTo(0.5);
+        assertThat(weightOf(weights, "PGTI")).as("a named opcode").isEqualTo(1.0);
+    }
+
+    /**
+     * A blacklist leaves out what it names; everything else, a family added later included, is
+     * drawn.
+     */
+    @Test
+    void aBlacklistLeavesOutWhatItNames() {
+        WeightedOpcodes.Settings weights = weights("""
+                default = 1
+                families { "%s" { weight = 0, default = 1 } }
+                """.formatted(SKIP));
+
+        for (Instruction.InstructionInfo info : Instruction.getInstructionSetInfo()) {
+            assertThat(weights.weightOf(info.opcodeId()))
+                    .as(info.name())
+                    .isEqualTo(info.family() == ConditionalSkipInstruction.class ? 0.0 : 1.0);
+        }
+    }
+
+    /**
+     * A whitelist draws only what it names and stays closed: an opcode of a listed family that is
+     * not named, and every family not listed, weigh zero.
+     */
+    @Test
+    void aWhitelistDrawsOnlyWhatItNames() {
+        WeightedOpcodes.Settings weights = weights("""
+                default = 0
+                families { "%s" { weight = 1, default = 0, opcodes { SETI = 1 } } }
+                """.formatted(DATA));
+
+        for (Instruction.InstructionInfo info : Instruction.getInstructionSetInfo()) {
+            assertThat(weights.weightOf(info.opcodeId()))
+                    .as(info.name())
+                    .isEqualTo("SETI".equals(info.name()) ? 1.0 : 0.0);
+        }
+    }
+
+    /**
+     * A family of weight zero takes its named opcodes along without complaint: the opcode weights
+     * stay in the configuration for when the family is switched on again.
+     */
+    @Test
+    void aFamilyOfWeightZeroSilencesItsNamedOpcodes() {
+        WeightedOpcodes.Settings weights = weights("""
+                default = 1
+                families { "%s" { weight = 0, default = 1, opcodes { PGTI = 2 } } }
+                """.formatted(SKIP));
+
+        assertThat(weightOf(weights, "PGTI")).isEqualTo(0.0);
+    }
+
+    /**
+     * A draw takes opcodes in proportion to their weights and never one of weight zero.
+     */
+    @Test
+    void aDrawFollowsTheWeights() {
+        int ifi = Instruction.getInstructionIdByName("IFI");
+        int ini = Instruction.getInstructionIdByName("INI");
+        int jfi = Instruction.getInstructionIdByName("JFI");
+        WeightedOpcodes.Settings weights = weights("""
+                default = 0
+                families {
+                  "%s" { weight = 1, default = 0, opcodes { IFI = 3, INI = 1 } }
+                }
+                """.formatted(SKIP));
+        WeightedOpcodes drawable = new WeightedOpcodes(weights, new int[]{ifi, ini, jfi});
+
+        assertThat(drawable.size()).as("JFI weighs zero").isEqualTo(2);
+        Random random = new Random(7);
+        int ifiDraws = 0;
+        int draws = 40_000;
+        for (int i = 0; i < draws; i++) {
+            int opcode = drawable.opcodeAt(drawable.drawIndex(random));
+            assertThat(opcode).isNotEqualTo(jfi);
+            if (opcode == ifi) {
+                ifiDraws++;
+            }
+        }
+        assertThat(ifiDraws / (double) draws).isCloseTo(0.75, org.assertj.core.data.Offset.offset(0.01));
+    }
+
+    /** The name of an opcode is read without regard to its case. */
+    @Test
+    void anOpcodeMayBeNamedInLowerCase() {
+        assertThat(weightOf(weights("default = 1, families { \"" + SKIP + "\" { weight = 1, default = 1, opcodes { pgti = 2 } } }"),
+                "PGTI")).isEqualTo(2.0);
+    }
+
+    @Test
+    void ofRegisteredTakesTheAcceptedOpcodesInAscendingOrder() {
+        int ifi = Instruction.getInstructionIdByName("IFI");
+        int ini = Instruction.getInstructionIdByName("INI");
+
+        WeightedOpcodes opcodes = WeightedOpcodes.ofRegistered(weights("default = 1, families {}"), id -> id == ifi || id == ini);
+
+        assertThat(opcodes.size()).isEqualTo(2);
+        assertThat(opcodes.opcodeAt(0)).isEqualTo(Math.min(ifi, ini));
+        assertThat(opcodes.opcodeAt(1)).isEqualTo(Math.max(ifi, ini));
+    }
+
+    @Test
+    void aMissingSettingIsNamed() {
+        assertRejected("families {}", "setting 'default' is missing");
+        assertRejected("default = 1", "setting 'families' is missing");
+        assertRejected(family("weight = 1"), "setting " + FAMILY + ".default' is missing");
+        assertRejected(family("default = 1"), "setting " + FAMILY + ".weight' is missing");
+    }
+
+    @Test
+    void anUnknownSettingIsRejected() {
+        assertRejected("default = 1, families {}, defualt = 0",
+                "unknown setting 'defualt'. Known settings: default, families");
+        assertRejected(family("weight = 1, default = 1, opcode { IFI = 1 }"),
+                "unknown setting " + FAMILY + ".opcode'. Known settings: default, opcodes, weight");
+    }
+
+    @Test
+    void aFamilyThatRegistersNoInstructionIsRejected() {
+        assertRejected("default = 1, families { ConditionalSkipInstruction { weight = 1, default = 1 } }",
+                "setting 'families.ConditionalSkipInstruction' names no class that registers instructions");
+    }
+
+    @Test
+    void anOpcodeThatIsNoneOfTheFamilyIsRejected() {
+        assertRejected(family("weight = 1, default = 1, opcodes { IFQ = 1 }"),
+                "setting " + FAMILY + ".opcodes.IFQ' names no instruction");
+        assertRejected(family("weight = 1, default = 1, opcodes { JFI = 1 }"),
+                "setting " + FAMILY + ".opcodes.JFI' names an instruction of the family " + ConditionalJumpInstruction.class.getName());
+    }
+
+    @Test
+    void anOpcodeNamedTwiceInDifferentCaseIsRejected() {
+        assertRejected(family("weight = 1, default = 1, opcodes { IFI = 1, ifi = 2 }"),
+                "setting " + FAMILY + ".opcodes' names 'IFI' twice");
+    }
+
+    @Test
+    void aWeightBelowZeroOrNotFiniteIsRejected() {
+        assertRejected("default = -1, families {}", "setting 'default' must be at least 0, but was -1.0");
+        assertRejected("default = NaN, families {}", "setting 'default' must be a finite number, but was NaN");
+        assertRejected(family("weight = -1, default = 1"), "setting " + FAMILY + ".weight' must be at least 0, but was -1.0");
+        assertRejected(family("weight = 1, default = -1"), "setting " + FAMILY + ".default' must be at least 0, but was -1.0");
+        assertRejected(family("weight = 1, default = 1, opcodes { IFI = -2 }"),
+                "setting " + FAMILY + ".opcodes.IFI' must be at least 0, but was -2.0");
+    }
+
+    /** The beginning of the path of a setting of {@link #family}, as a message quotes it. */
+    private static final String FAMILY = "'families.\"" + SKIP + "\"";
+
+    /** A block with one family that holds the given settings. */
+    private static String family(String settings) {
+        return "default = 1, families { \"" + SKIP + "\" { " + settings + " } }";
+    }
+
+    private static void assertRejected(String block, String message) {
+        assertThatThrownBy(() -> weights(block))
+                .isExactlyInstanceOf(InvalidConfigurationException.class)
+                .hasMessage(message);
+    }
+}

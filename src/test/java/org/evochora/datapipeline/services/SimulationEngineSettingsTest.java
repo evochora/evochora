@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import org.evochora.compiler.api.FlagSetting;
 import org.evochora.compiler.api.SourceRoot;
 import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.runtime.spi.SimulationPluginDefinition;
 import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
@@ -62,7 +63,13 @@ class SimulationEngineSettingsTest {
           generation-ticks = 10000
           max-cells-per-organism = 20000
         }
-        plugins = [{ class-name = "a.Plugin", anything = 1 }]
+        x-weights { d = 4 }
+        plugins {
+          first { class-name = "a.Plugin", settings { e = 5 } }
+          idle { class-name = "a.Plugin", settings {} }
+          second { class-name = "a.Plugin", settings {} }
+        }
+        plugin-order = [second, first]
         organisms = [
           { program = "one.evo", initial-energy = 100, placement { positions = [1, 2] } }
           { program = "two.evo", initial-energy = 200, placement { positions = [3, 4] } }
@@ -96,7 +103,7 @@ class SimulationEngineSettingsTest {
         assertThat(settings.metricsWindowSeconds).isEqualTo(6);
         assertThat(settings.environment.properties.getWorldShape()).containsExactly(64, 32);
         assertThat(settings.environment.properties.isToroidal()).isFalse();
-        assertThat(settings.plugins).containsExactlyElementsOf(COMPLETE.getConfigList("plugins"));
+        assertThat(settings.plugins).extracting(SimulationPluginDefinition::name).containsExactly("second", "first");
         assertThat(settings.metadata).isEqualTo(COMPLETE.getConfig("metadata"));
         assertThat(settings.organisms).extracting(organism -> organism.program).containsExactly("one.evo", "two.evo");
         assertThat(settings.organisms.get(1).initialEnergy).isEqualTo(200);
@@ -111,7 +118,6 @@ class SimulationEngineSettingsTest {
         assertThat(settings.seed).isEmpty();
         assertThat(settings.resume.runId).isEmpty();
         assertThat(settings.resume.fork).isEmpty();
-        assertThat(settings.instructionWeights).isEmpty();
         assertThat(settings.organisms.get(0).defines).isEmpty();
         assertThat(settings.organisms.get(0).values).isEmpty();
     }
@@ -122,7 +128,7 @@ class SimulationEngineSettingsTest {
             pause-ticks = [30, 10]
             seed = 42
             resume { enabled = true, run-id = "a-run", fork { from-tick = 5, to-tick = 5 } }
-            instructionWeights { d = 4 }
+            plugin-order = []
             organisms = [{ program = "one.evo", initial-energy = 100, placement { positions = [1, 2] }
               defines { SET = true, OFF = false, NUMBER = 3, "dotted.name" = 4, UNSET = null }, values { STEPS = "DATA:20" } }]
             """));
@@ -134,7 +140,7 @@ class SimulationEngineSettingsTest {
             assertThat(fork.fromTick).isEqualTo(5);
             assertThat(fork.toTick).isEqualTo(5);
         });
-        assertThat(settings.instructionWeights).hasValue(ConfigFactory.parseString("d = 4"));
+        assertThat(settings.plugins).isEmpty();
         assertThat(settings.organisms.get(0).defines).isEqualTo(Map.of("SET", FlagSetting.set(),
             "OFF", FlagSetting.off(), "NUMBER", FlagSetting.set(3), "dotted.name", FlagSetting.set(4)));
         assertThat(settings.organisms.get(0).values).isEqualTo(Map.of("STEPS", "DATA:20"));
@@ -145,7 +151,7 @@ class SimulationEngineSettingsTest {
         "runtime", "runtime.parallelism", "runtime.parallelism-scaling", "runtime.organism", "runtime.organism.max-energy",
         "runtime.label-matching", "runtime.thermodynamics", "sampling-interval",
         "accumulated-delta-interval", "snapshot-interval", "chunk-interval", "metrics-window-seconds", "environment",
-        "environment.shape", "environment.topology", "memory-estimate", "memory-estimate.cell-occupancy", "plugins",
+        "environment.shape", "environment.topology", "memory-estimate", "memory-estimate.cell-occupancy", "plugins", "plugin-order",
         "organisms", "metadata", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new SimulationEngine("test", COMPLETE.withoutPath(setting), Map.of()))
@@ -154,7 +160,7 @@ class SimulationEngineSettingsTest {
     }
 
     /** Each case lacks one setting of an element of a list, or of a block that may be missing. */
-    static Stream<Arguments> elementsThatLackASetting() {
+    private static Stream<Arguments> elementsThatLackASetting() {
         return Stream.of(
             Arguments.of("compiler.source-roots = [{ path = a }, { prefix = LIB }]",
                 "compiler.source-roots[1]: setting 'path' is missing"),
@@ -182,11 +188,11 @@ class SimulationEngineSettingsTest {
     }
 
     /** Each case holds an unknown setting in another block the engine reads itself. */
-    static Stream<Arguments> unknownSettings() {
+    private static Stream<Arguments> unknownSettings() {
         return Stream.of(
             Arguments.of("samplingInterval = 1", "unknown setting 'samplingInterval'. Known settings: "
-                + "accumulated-delta-interval, chunk-interval, compiler, environment, instructionWeights, memory-estimate, "
-                + "metadata, metrics-window-seconds, organisms, pause-ticks, plugins, resume, runtime, sampling-interval, "
+                + "accumulated-delta-interval, chunk-interval, compiler, environment, memory-estimate, "
+                + "metadata, metrics-window-seconds, organisms, pause-ticks, plugin-order, plugins, resume, runtime, sampling-interval, "
                 + "seed, shutdown-timeout, snapshot-interval"),
             Arguments.of("compiler.unknown = 1",
                 "unknown setting 'compiler.unknown'. Known settings: base-directory, source-roots"),
@@ -199,6 +205,12 @@ class SimulationEngineSettingsTest {
                 + "label-matching, organism, parallelism, parallelism-scaling, thermodynamics"),
             Arguments.of("runtime.parallelism-scaling = [{ organisms = 1, max-threads = 1, unknown = 1 }]",
                 "runtime.parallelism-scaling[0]: unknown setting 'unknown'. Known settings: max-threads, organisms"),
+            Arguments.of("plugins.idle.unknown = 1",
+                "plugin 'idle': unknown setting 'unknown'. Known settings: class-name, settings"),
+            Arguments.of("instructionWeights {}", "unknown setting 'instructionWeights'. Known settings: "
+                + "accumulated-delta-interval, chunk-interval, compiler, environment, memory-estimate, "
+                + "metadata, metrics-window-seconds, organisms, pause-ticks, plugin-order, plugins, resume, runtime, "
+                + "sampling-interval, seed, shutdown-timeout, snapshot-interval"),
             Arguments.of("environment.unknown = 1",
                 "unknown setting 'environment.unknown'. Known settings: shape, topology"),
             Arguments.of(organisms("program = a, initialEnergy = 1"), "organisms[2]: unknown setting 'initialEnergy'. "
@@ -214,7 +226,7 @@ class SimulationEngineSettingsTest {
     }
 
     /** Each case breaks one rule of a value. */
-    static Stream<Arguments> brokenRules() {
+    private static Stream<Arguments> brokenRules() {
         String organism = "program = a, initial-energy = 1, placement { positions = [1, 2] }";
         return Stream.of(
             Arguments.of("sampling-interval = 0", "setting 'sampling-interval' must be at least 1, but was 0"),
@@ -246,6 +258,11 @@ class SimulationEngineSettingsTest {
                 + "every dimension must be at least 32"),
             Arguments.of("environment.shape = []", "setting 'environment.shape' is rejected: An environment has at least one "
                 + "dimension, but the shape has none"),
+            Arguments.of("plugin-order = [first, third]",
+                "setting 'plugin-order' names 'third', which has no entry under plugins. Entries: first, idle, second"),
+            Arguments.of("plugin-order = [first, first]", "setting 'plugin-order' names 'first' twice"),
+            Arguments.of("plugins = [{ class-name = a.Plugin, settings {} }]",
+                "setting 'plugins' must be a block, but was a list"),
             Arguments.of("organisms = []", "setting 'organisms' must hold at least one organism, but was []"),
             Arguments.of(organisms("program = a, initial-energy = 1001, placement { positions = [1, 2] }"),
                 "organisms[2]: setting 'initial-energy' must be at most max-energy 1000, but was 1001"),

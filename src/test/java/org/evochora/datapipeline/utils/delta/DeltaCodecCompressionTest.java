@@ -54,7 +54,7 @@ class DeltaCodecCompressionTest {
         CellDataColumns cells = createCells(new int[]{0}, new int[]{10});
         ByteString rngState = ByteString.copyFromUtf8("rng-state-data");
         List<PluginState> plugins = List.of(
-                PluginState.newBuilder().setPluginClass("org.evochora.runtime.worldgen.SolarRadiationCreator").build()
+                PluginState.newBuilder().setName("solar-energy").build()
         );
 
         TickDelta delta = DeltaCodec.createDelta(
@@ -66,7 +66,7 @@ class DeltaCodecCompressionTest {
         assertEquals(DeltaType.ACCUMULATED, delta.getDeltaType());
         assertEquals(rngState, delta.getRngState());
         assertEquals(1, delta.getPluginStatesCount());
-        assertEquals("org.evochora.runtime.worldgen.SolarRadiationCreator", delta.getPluginStates(0).getPluginClass());
+        assertEquals("solar-energy", delta.getPluginStates(0).getName());
     }
     
     @Test

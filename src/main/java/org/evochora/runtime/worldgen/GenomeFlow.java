@@ -25,8 +25,8 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
  * The frame knows what every cell is; it does not know control flow. An operator that writes code
  * into a genome needs three answers the frame alone cannot give:
  * <ul>
- *   <li><b>whether execution runs into a stretch of empty cells on its own</b>
- *       ({@link #reachedByFallThrough}) — code written there that leaves through a jump takes every
+ *   <li><b>whether execution runs into an empty stretch on its own</b>
+ *       ({@link #reachedByFallThrough}, {@link #entersEmptyStretch}) — code written there that leaves through a jump takes every
  *       passage through those cells with it, whatever the code is;</li>
  *   <li><b>whether a label is a jump target and nothing else</b> ({@link #collectReferences},
  *       {@link #isJumpTarget}) — a label a location instruction addresses names a place for the
@@ -49,13 +49,16 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
  * <strong>What it cannot see.</strong> A jump whose target is computed at run time carries no label
  * reference in the genome, so {@link #isJumpTarget} does not know of it.
  * <p>
- * <strong>Allocation.</strong> The reference lists and the coordinate buffer survive a call and are
+ * <strong>Allocation.</strong> The reference lists and the coordinate buffers survive a call and are
  * reused by the next; {@link #collectReferences} allocates the visitor it hands to the environment.
  * <p>
  * <strong>Thread safety.</strong> Not thread-safe: an instance holds the buffers of the call that is
  * running, so every user keeps its own.
  */
 final class GenomeFlow {
+
+    /** The unconditional jump to a label value that a mutation puts at the end of the code it writes. */
+    private static final String JUMP_INSTRUCTION = "JMPI";
 
     /** The values of the label references {@link #collectReferences} found. */
     private final IntArrayList referenceValues = new IntArrayList();
@@ -65,6 +68,24 @@ final class GenomeFlow {
 
     /** Coordinates of the cell a walk is looking at. */
     private int[] coord;
+
+    /** Coordinates of the cell of an empty stretch that is being asked about. */
+    private int[] stretchCell;
+
+    /**
+     * Returns the opcode of the jump a mutation puts at the end of the code it writes.
+     *
+     * @return The opcode ID of {@value #JUMP_INSTRUCTION}.
+     * @throws IllegalStateException if the instruction set does not carry that instruction, which
+     *                               means the registry was not initialized.
+     */
+    static int jumpOpcodeId() {
+        Integer id = Instruction.getInstructionIdByName(JUMP_INSTRUCTION);
+        if (id == null) {
+            throw new IllegalStateException("The instruction set carries no " + JUMP_INSTRUCTION);
+        }
+        return id;
+    }
 
     /**
      * Tells whether execution that runs on from one instruction to the next reaches a cell.
@@ -93,7 +114,7 @@ final class GenomeFlow {
      * @param cell The coordinates of a cell within the organism's extent; not modified.
      * @return {@code true} if execution can run into the cell without a jump to it.
      */
-    public boolean reachedByFallThrough(Environment env, GenomeFrame frame, int[] cell) {
+    boolean reachedByFallThrough(Environment env, GenomeFrame frame, int[] cell) {
         EnvironmentProperties props = env.getProperties();
         GenomeScanLines scanLines = frame.scanLines();
         int dvDim = scanLines.dvDim();
@@ -145,6 +166,39 @@ final class GenomeFlow {
     }
 
     /**
+     * Tells whether execution enters an empty stretch without a jump into it: the organism starts
+     * in it, or execution runs on into it.
+     * <p>
+     * The stretch is asked about at the cell execution would enter it by; the empty cells of the stretch
+     * itself change nothing about the answer.
+     *
+     * @param env The environment holding the cells.
+     * @param frame The reading frame of the organism, built for the grid as it stands.
+     * @param line The number of the scan line the stretch lies on.
+     * @param stretchStart The stretch's first coordinate, in the direction of rising coordinates.
+     * @param stretchLength The number of cells of the stretch, at least one.
+     * @return {@code true} if execution enters the stretch on its own.
+     */
+    boolean entersEmptyStretch(Environment env, GenomeFrame frame, int line, int stretchStart, int stretchLength) {
+        EnvironmentProperties props = env.getProperties();
+        GenomeScanLines scanLines = frame.scanLines();
+        int dvDim = scanLines.dvDim();
+        int axisSize = scanLines.axisSize();
+        if (stretchCell == null || stretchCell.length != props.getDimensions()) {
+            stretchCell = new int[props.getDimensions()];
+        }
+        props.flatIndexToCoordinates(scanLines.sampleFlatIndex(line), stretchCell);
+        for (int i = 0; i < stretchLength; i++) {
+            stretchCell[dvDim] = (stretchStart + i) % axisSize;
+            if (frame.isInitialPosition(props.toFlatIndex(stretchCell))) {
+                return true;
+            }
+        }
+        stretchCell[dvDim] = scanLines.step() > 0 ? stretchStart : (stretchStart + stretchLength - 1) % axisSize;
+        return reachedByFallThrough(env, frame, stretchCell);
+    }
+
+    /**
      * Reads every label reference the organism owns and notes whether it is the operand of an
      * instruction whose label is a jump target. Replaces what a previous call collected.
      * <p>
@@ -153,7 +207,7 @@ final class GenomeFlow {
      * @param env The environment holding the cells.
      * @param frame The reading frame of the organism, built for the grid as it stands.
      */
-    public void collectReferences(Environment env, GenomeFrame frame) {
+    void collectReferences(Environment env, GenomeFrame frame) {
         referenceValues.clear();
         referenceIsControlFlow.clear();
         EnvironmentProperties props = env.getProperties();
@@ -183,7 +237,7 @@ final class GenomeFlow {
      * @param matching The run's label matching strategy.
      * @return {@code true} if the label is a jump target and nothing else.
      */
-    public boolean isJumpTarget(int labelValue, ILabelMatchingStrategy matching) {
+    boolean isJumpTarget(int labelValue, ILabelMatchingStrategy matching) {
         boolean addressed = false;
         for (int i = 0; i < referenceValues.size(); i++) {
             if (!matching.valuesMatch(referenceValues.getInt(i), labelValue)) {
@@ -209,7 +263,7 @@ final class GenomeFlow {
      * @return {@code true} if every collected reference that addresses {@code newValue} also
      *         addresses {@code oldValue}.
      */
-    public boolean drawsNoForeignReference(int newValue, int oldValue, ILabelMatchingStrategy matching) {
+    boolean drawsNoForeignReference(int newValue, int oldValue, ILabelMatchingStrategy matching) {
         for (int i = 0; i < referenceValues.size(); i++) {
             int reference = referenceValues.getInt(i);
             if (matching.valuesMatch(reference, newValue) && !matching.valuesMatch(reference, oldValue)) {
@@ -235,7 +289,7 @@ final class GenomeFlow {
      * @param length The number of cells of the stretch along the direction vector.
      * @return {@code true} if execution can run past the last cell of the stretch.
      */
-    public boolean endsOpen(Environment env, GenomeFrame frame, int[] firstCell, int length) {
+    boolean endsOpen(Environment env, GenomeFrame frame, int[] firstCell, int length) {
         EnvironmentProperties props = env.getProperties();
         GenomeScanLines scanLines = frame.scanLines();
         int dvDim = scanLines.dvDim();

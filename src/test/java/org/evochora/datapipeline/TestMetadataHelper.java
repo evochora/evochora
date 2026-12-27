@@ -44,7 +44,8 @@ public final class TestMetadataHelper {
                 "accumulated-delta-interval": 100,
                 "snapshot-interval": 10,
                 "chunk-interval": 1,
-                "plugins": [],
+                "plugins": {},
+                "plugin-order": [],
                 "organisms": [],
                 "runtime": {
                     "organism": {
@@ -85,8 +86,11 @@ public final class TestMetadataHelper {
         private int accumulatedDeltaInterval = 100;
         private int snapshotInterval = 10;
         private int chunkInterval = 1;
-        private String pluginsJson = "[]";
-        private String organismsJson = "[]";
+        private String pluginsJson = "{}";
+        private String pluginOrderJson = "[]";
+
+        private Builder() {
+        }
 
         public Builder width(int width) {
             this.width = width;
@@ -129,13 +133,9 @@ public final class TestMetadataHelper {
             return this;
         }
 
-        public Builder pluginsJson(String json) {
-            this.pluginsJson = json;
-            return this;
-        }
-
-        public Builder organismsJson(String json) {
-            this.organismsJson = json;
+        public Builder pluginsJson(String entriesJson, String orderJson) {
+            this.pluginsJson = entriesJson;
+            this.pluginOrderJson = orderJson;
             return this;
         }
 
@@ -152,7 +152,8 @@ public final class TestMetadataHelper {
                     "snapshot-interval": %d,
                     "chunk-interval": %d,
                     "plugins": %s,
-                    "organisms": %s,
+                    "plugin-order": %s,
+                    "organisms": [],
                     "runtime": {
                         "organism": {
                             "max-energy": 32767,
@@ -175,7 +176,7 @@ public final class TestMetadataHelper {
                     }
                 }
                 """, width, height, topology, samplingInterval, accumulatedDeltaInterval,
-                snapshotInterval, chunkInterval, pluginsJson, organismsJson);
+                snapshotInterval, chunkInterval, pluginsJson, pluginOrderJson);
         }
     }
 }

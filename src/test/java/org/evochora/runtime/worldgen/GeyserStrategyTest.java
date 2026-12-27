@@ -3,14 +3,16 @@ package org.evochora.runtime.worldgen;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
+import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.test.utils.EnvironmentTestUtils;
+import com.typesafe.config.ConfigFactory;
+import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,7 +21,12 @@ import static org.mockito.Mockito.when;
  * These tests verify the logic of geyser placement and energy eruption.
  * They operate on an in-memory environment and do not require external resources.
  */
-public class GeyserStrategyTest {
+class GeyserStrategyTest {
+
+    private static GeyserCreator geyser(double fraction, int interval, int amount, int safetyRadius) {
+        return new GeyserCreator(new SeededRandomProvider(0L), ConfigFactory.parseMap(Map.of(
+                "fraction", fraction, "interval", interval, "energy-amount", amount, "safety-radius", safetyRadius)));
+    }
 
     /**
      * Verifies that the GeyserCreator correctly initializes a geyser source and subsequently
@@ -34,9 +41,7 @@ public class GeyserStrategyTest {
         // A world this small cannot be tiled; the row-major layout (tile side 1) keeps the test's cell count.
         Environment env = new Environment(new EnvironmentProperties(new int[]{3, 3, 3}, true), EnvironmentTestUtils.createLabelMatching(), 1);
         // fraction yields 1 geyser for 27 cells, interval=1 to trigger on tick 1, amount=77
-        GeyserCreator strat = new GeyserCreator(
-                new org.evochora.runtime.internal.services.SeededRandomProvider(0L),
-                0.04, 1, 77, 2);
+        GeyserCreator strat = geyser(0.04, 1, 77, 2);
 
         // Create mock Simulation
         Simulation sim = mock(Simulation.class);
@@ -66,18 +71,18 @@ public class GeyserStrategyTest {
         assertThat(found).isTrue();
     }
 
-    /**
-     * A key the plugin does not know is rejected, so that a renamed or misspelled key fails at
-     * start instead of being ignored.
-     */
+    /** A fraction that gives no source, 0 included, still places one. */
     @Test
     @Tag("unit")
-    void anUnknownKeyIsRejected() {
-        assertThatThrownBy(() -> new GeyserCreator(new org.evochora.runtime.internal.services.SeededRandomProvider(0L),
-                com.typesafe.config.ConfigFactory.parseMap(java.util.Map.of(
-                        "percentage", 0.04, "interval", 1, "energy-amount", 77, "safety-radius", 0))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("percentage")
-                .hasMessageContaining("fraction");
+    void placesAtLeastOneSource() {
+        Environment env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
+        Simulation sim = mock(Simulation.class);
+        when(sim.getEnvironment()).thenReturn(env);
+
+        geyser(0.0, 1, 77, 0).execute(sim);
+
+        int[] sources = {0};
+        env.forEachOccupiedCellInFlatIndexOrder((flatIndex, molecule, owner) -> sources[0]++);
+        assertThat(sources[0]).isEqualTo(1);
     }
 }

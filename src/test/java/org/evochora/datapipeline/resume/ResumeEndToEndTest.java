@@ -306,7 +306,8 @@ class ResumeEndToEndTest {
                 initial-energy = 10000
                 placement { positions = [10, 10] }
             }]
-            plugins = []
+            plugins {}
+            plugin-order = []
             runtime {
                 organism {
                     max-energy = 32767
@@ -408,7 +409,7 @@ class ResumeEndToEndTest {
             return elements.size();
         }
 
-        public List<T> getCaptured() {
+        private List<T> getCaptured() {
             synchronized (captured) {
                 return new ArrayList<>(captured);
             }

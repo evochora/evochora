@@ -97,7 +97,7 @@ class SimulationEngineBirthMutationsTest {
                         "program", program.toString(),
                         "initial-energy", 10000,
                         "placement", Map.of("positions", List.of(5, 5)))),
-                "plugins", List.of(Map.of(
+                "plugins", Map.of("recording", Map.of(
                         "class-name", RecordingBirthHandlerTestPlugin.class.getName(),
                         "settings", Map.of())),
                 "seed", 12345L,
@@ -109,6 +109,7 @@ class SimulationEngineBirthMutationsTest {
                                         "settings", Map.of("base-energy", 1, "base-entropy", 1)),
                                 "overrides", Map.of("instructions", Map.of(), "families", Map.of())))
         )).withFallback(ConfigFactory.parseString("""
+                plugin-order = [recording]
                 shutdown-timeout = 5
                 memory-estimate {
                     organism-density-factor = 0.0001

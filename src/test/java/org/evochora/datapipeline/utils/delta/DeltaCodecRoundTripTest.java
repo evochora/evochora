@@ -300,7 +300,7 @@ class DeltaCodecRoundTripTest {
                 0L,
                 new LongOpenHashSet(),
                 ByteString.copyFromUtf8("rng-" + tick),
-                List.of(PluginState.newBuilder().setPluginClass("TestPlugin").build())
+                List.of(PluginState.newBuilder().setName("test-plugin").build())
         );
         // Note: captureTick resets change tracking internally
         return result;

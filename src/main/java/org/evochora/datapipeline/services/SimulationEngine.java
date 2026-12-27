@@ -7,12 +7,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
@@ -59,12 +57,8 @@ import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
-import org.evochora.runtime.spi.IBirthHandler;
-import org.evochora.runtime.spi.IDeathHandler;
-import org.evochora.runtime.spi.IInstructionInterceptor;
-import org.evochora.runtime.spi.ISimulationPlugin;
-import org.evochora.runtime.spi.ITickPlugin;
 import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
+import org.evochora.runtime.spi.SimulationPluginDefinition;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.GenomeHasher;
@@ -133,8 +127,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * its field says what its absence means; the shipped values stand in {@code reference.conf}.
      * <p>
      * What the runtime reads, the blocks {@code organism}, {@code label-matching} and {@code
-     * thermodynamics} of {@code runtime} and the list {@code plugins}, is held unread and handed on;
-     * the runtime decides what it requires there. Of them the engine reads {@code max-energy} of {@code
+     * thermodynamics} of {@code runtime} and the {@code settings} of each plugin, is held unread and
+     * handed on; the runtime decides what it requires there. Of them the engine reads {@code max-energy} of {@code
      * organism} alone, against which it checks the energy the organisms start with.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
@@ -154,8 +148,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         private static final String SEED = KEYS.add("seed");
         private static final String ENVIRONMENT = KEYS.add("environment");
         private static final String MEMORY_ESTIMATE = KEYS.add(EstimateAssumptions.BLOCK);
-        private static final String INSTRUCTION_WEIGHTS = KEYS.add("instructionWeights");
         private static final String PLUGINS = KEYS.add("plugins");
+        private static final String PLUGIN_ORDER = KEYS.add("plugin-order");
         private static final String ORGANISMS = KEYS.add("organisms");
         private static final String METADATA = KEYS.add("metadata");
 
@@ -184,13 +178,10 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         final Environment environment;
 
         /**
-         * The weights of the opcodes the mutation plugins draw, unread. The entries of the plugins refer
-         * to this block; without it none can.
+         * The plugins a new run is built with: those {@code plugin-order} names, in its order;
+         * unmodifiable. An entry of {@code plugins} the order does not name is read and not built.
          */
-        final Optional<Config> instructionWeights;
-
-        /** The entries of the plugins, unread, in their order; unmodifiable. */
-        final List<Config> plugins;
+        final List<SimulationPluginDefinition> plugins;
 
         /** The organisms a new run starts with, at least one, in their order; unmodifiable. */
         final List<Organism> organisms;
@@ -207,7 +198,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
          * @param reader the reader of the block
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of its
          *                                       range; if a nested block or an element of a list holds a
-         *                                       setting it does not know; if no organism is configured, no
+         *                                       setting it does not know; if {@code plugin-order} names
+         *                                       a plugin that has no entry or one twice; if no organism is configured, no
          *                                       environment can have the shape, an organism starts outside
          *                                       it or with more energy than one can hold, or a part
          *                                       refuses its settings as its description says; the message names the setting and,
@@ -223,8 +215,10 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             pauseTicks = reader.optional(PAUSE_TICKS, reader::requiredLongList).map(List::copyOf).orElse(List.of());
             seed = reader.optional(SEED, reader::requiredLong);
             environment = new Environment(reader.block(ENVIRONMENT, Environment.KEYS));
-            instructionWeights = reader.optional(INSTRUCTION_WEIGHTS, reader::freeBlock);
-            plugins = reader.freeBlocks(PLUGINS);
+            Map<String, SimulationPluginDefinition.Settings> pluginEntries =
+                SimulationPluginDefinition.Settings.readAll(reader, PLUGINS);
+            plugins = reader.requiredEntrySelection(PLUGIN_ORDER, PLUGINS, pluginEntries.keySet()).stream()
+                .map(name -> new SimulationPluginDefinition(name, pluginEntries.get(name))).toList();
             organisms = reader.elements(ORGANISMS, Organism.KEYS).stream()
                 .map(organism -> new Organism(organism, environment.properties, runtime.maxEnergy)).toList();
             if (organisms.isEmpty()) {
@@ -600,10 +594,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     private final DeltaCodec.Encoder chunkEncoder;
     private final Simulation simulation;
     private final IRandomProvider randomProvider;
-    private final List<PluginWithConfig> tickPlugins;
-    private final List<InterceptorWithConfig> instructionInterceptors;
-    private final List<DeathHandlerWithConfig> deathHandlers;
-    private final List<BirthHandlerWithConfig> birthHandlers;
     private final long seed;
     private final long startTimeMs;
     private final Mode mode;
@@ -627,11 +617,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
     // Compiled artifacts of this run, keyed by program ID, for metadata building and memory estimation
     private final Map<String, ProgramArtifact> programArtifactsById = new HashMap<>();
-
-    private record PluginWithConfig(ITickPlugin plugin, Config config) {}
-    private record InterceptorWithConfig(IInstructionInterceptor interceptor, Config config) {}
-    private record DeathHandlerWithConfig(IDeathHandler handler, Config config) {}
-    private record BirthHandlerWithConfig(IBirthHandler handler, Config config) {}
 
     /** How the run the engine drives came to be. */
     private enum Mode {
@@ -667,10 +652,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     private record InitializedState(
         Simulation simulation,
         IRandomProvider randomProvider,
-        List<PluginWithConfig> tickPlugins,
-        List<InterceptorWithConfig> instructionInterceptors,
-        List<DeathHandlerWithConfig> deathHandlers,
-        List<BirthHandlerWithConfig> birthHandlers,
         Map<String, ProgramArtifact> programArtifacts,
         String runId,
         long seed,
@@ -760,10 +741,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         // Apply initialized state
         this.simulation = state.simulation();
         this.randomProvider = state.randomProvider();
-        this.tickPlugins = state.tickPlugins();
-        this.instructionInterceptors = state.instructionInterceptors();
-        this.deathHandlers = state.deathHandlers();
-        this.birthHandlers = state.birthHandlers();
         this.runId = state.runId();
         this.seed = state.seed();
         this.startTimeMs = state.startTimeMs();
@@ -871,23 +848,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             IRandomProvider randomProvider = new SeededRandomProvider(seed);
             SimulationRestorer.RestoredState restored = SimulationRestorer.restore(checkpoint, randomProvider, parallelism);
 
-            // Convert to internal format (SimulationRestorer already separates by type)
-            List<PluginWithConfig> plugins = restored.tickPlugins().stream()
-                .map(p -> new PluginWithConfig(p.plugin(), p.config()))
-                .toList();
-
-            List<InterceptorWithConfig> interceptors = restored.instructionInterceptors().stream()
-                .map(i -> new InterceptorWithConfig(i.interceptor(), i.config()))
-                .toList();
-
-            List<DeathHandlerWithConfig> deathHandlersList = restored.deathHandlers().stream()
-                .map(d -> new DeathHandlerWithConfig(d.handler(), d.config()))
-                .toList();
-
-            List<BirthHandlerWithConfig> birthHandlersList = restored.birthHandlers().stream()
-                .map(b -> new BirthHandlerWithConfig(b.handler(), b.config()))
-                .toList();
-
             log.debug("Restored {} organisms from checkpoint", restored.simulation().getOrganisms().size());
 
             applyParallelismScaling(restored.simulation(), settings.runtime.parallelismScaling);
@@ -909,10 +869,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             return new InitializedState(
                 restored.simulation(),
                 randomProvider,
-                plugins,
-                interceptors,
-                deathHandlersList,
-                birthHandlersList,
                 restored.programArtifacts(),
                 runId,
                 seed,
@@ -1082,12 +1038,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         // Create runtime components
         IRandomProvider randomProvider = new SeededRandomProvider(seed);
 
-        // Initialize all plugins with automatic type detection
-        List<PluginWithConfig> tickPluginsList = new ArrayList<>();
-        List<InterceptorWithConfig> interceptorsList = new ArrayList<>();
-        List<DeathHandlerWithConfig> deathHandlersList = new ArrayList<>();
-        List<BirthHandlerWithConfig> birthHandlersList = new ArrayList<>();
-        initializePlugins(settings.plugins, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList);
+        List<Simulation.NamedPlugin> plugins = settings.plugins.stream()
+            .map(definition -> new Simulation.NamedPlugin(definition.name(), definition.build(randomProvider))).toList();
 
         ThermodynamicPolicyManager policyManager = new ThermodynamicPolicyManager(settings.runtime.thermodynamics);
         org.evochora.runtime.spi.ILabelMatchingStrategy labelMatchingStrategy =
@@ -1099,25 +1051,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         applyParallelismScaling(simulation, settings.runtime.parallelismScaling);
         simulation.setRandomProvider(randomProvider);
 
-        // Register tick plugins with simulation
-        for (PluginWithConfig pwc : tickPluginsList) {
-            simulation.addTickPlugin(pwc.plugin());
-        }
-
-        // Register instruction interceptors with simulation
-        for (InterceptorWithConfig iwc : interceptorsList) {
-            simulation.addInstructionInterceptor(iwc.interceptor());
-        }
-
-        // Register death handlers with simulation
-        for (DeathHandlerWithConfig dhc : deathHandlersList) {
-            simulation.addDeathHandler(dhc.handler());
-        }
-
-        // Register birth handlers with simulation
-        for (BirthHandlerWithConfig bhc : birthHandlersList) {
-            simulation.addBirthHandler(bhc.handler());
-        }
+        plugins.forEach(plugin -> simulation.addPlugin(plugin.name(), plugin.plugin()));
 
         // Create and place organisms
         for (int index = 0; index < settings.organisms.size(); index++) {
@@ -1141,7 +1075,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         return new InitializedState(
-            simulation, randomProvider, tickPluginsList, interceptorsList, deathHandlersList, birthHandlersList, compiledPrograms, RunIds.create(), seed, startTimeMs, -1,
+            simulation, randomProvider, compiledPrograms, RunIds.create(), seed, startTimeMs, -1,
             recording.samplingInterval,
             recording.accumulatedDeltaInterval,
             recording.snapshotInterval,
@@ -1158,8 +1092,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         EnvironmentProperties envProps = simulation.getEnvironment().getProperties();
         String worldDims = String.join("x", Arrays.stream(envProps.getWorldShape()).mapToObj(String::valueOf).toArray(String[]::new));
         String topology = Topology.of(envProps.isToroidal()).name();
-        String pluginNames = tickPlugins.stream()
-                .map(p -> p.plugin().getClass().getSimpleName())
+        String pluginNames = simulation.getPlugins().stream()
+                .map(Simulation.NamedPlugin::name)
                 .collect(java.util.stream.Collectors.joining(", "));
 
         int ticksPerChunk = chunkEncoder.getSamplesPerChunk();
@@ -1176,8 +1110,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             log.info("Simulation started: run={}, environment=[{}, {}], seed={}, sampling={}",
                     runId, worldDims, topology, seed, samplingInterval);
         }
-        log.debug("Simulation configuration: organisms={}, tickPlugins={} ({}), ticksPerChunk={}, parallelism={}",
-                simulation.getOrganisms().size(), tickPlugins.size(), pluginNames, ticksPerChunk, parallelismStr);
+        log.debug("Simulation configuration: organisms={}, plugins={} ({}), ticksPerChunk={}, parallelism={}",
+                simulation.getOrganisms().size(), simulation.getPlugins().size(), pluginNames, ticksPerChunk, parallelismStr);
     }
 
     @Override
@@ -1367,66 +1301,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     }
 
     /**
-     * Initializes plugins from configuration with automatic type detection.
-     * <p>
-     * Each plugin is instantiated and then classified based on which interfaces it implements:
-     * <ul>
-     *   <li>ITickPlugin - added to tickPlugins list, executed each tick for environment manipulation</li>
-     *   <li>IInstructionInterceptor - added to interceptors list, intercepts planned instructions</li>
-     * </ul>
-     * A plugin can implement multiple interfaces and will be registered in all applicable lists.
-     *
-     * @param configs the plugin configurations from "plugins" config key
-     * @param random the random provider for deterministic plugin behavior
-     * @param tickPlugins output list for ITickPlugin instances
-     * @param interceptors output list for IInstructionInterceptor instances
-     * @param deathHandlers output list for IDeathHandler instances
-     * @param birthHandlers output list for IBirthHandler instances
-     */
-    private void initializePlugins(
-            List<? extends Config> configs,
-            IRandomProvider random,
-            List<PluginWithConfig> tickPlugins,
-            List<InterceptorWithConfig> interceptors,
-            List<DeathHandlerWithConfig> deathHandlers,
-            List<BirthHandlerWithConfig> birthHandlers) {
-
-        for (Config config : configs) {
-            try {
-                String className = config.getString("class-name");
-                Config pluginSettings = config.getConfig("settings");
-
-                Object plugin = Class.forName(className)
-                        .getConstructor(IRandomProvider.class, com.typesafe.config.Config.class)
-                        .newInstance(random, pluginSettings);
-
-                // A plugin can implement multiple interfaces
-                if (plugin instanceof ITickPlugin tickPlugin) {
-                    tickPlugins.add(new PluginWithConfig(tickPlugin, pluginSettings));
-                }
-                if (plugin instanceof IInstructionInterceptor interceptor) {
-                    interceptors.add(new InterceptorWithConfig(interceptor, pluginSettings));
-                }
-                if (plugin instanceof IDeathHandler deathHandler) {
-                    deathHandlers.add(new DeathHandlerWithConfig(deathHandler, pluginSettings));
-                }
-                if (plugin instanceof IBirthHandler birthHandler) {
-                    birthHandlers.add(new BirthHandlerWithConfig(birthHandler, pluginSettings));
-                }
-
-                // Warn if plugin implements no known interface
-                if (!(plugin instanceof ITickPlugin) && !(plugin instanceof IInstructionInterceptor)
-                        && !(plugin instanceof IDeathHandler) && !(plugin instanceof IBirthHandler)) {
-                    log.warn("Plugin {} does not implement ITickPlugin, IInstructionInterceptor, IDeathHandler, or IBirthHandler", className);
-                }
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalArgumentException(
-                    "Failed to instantiate plugin: " + config.getString("class-name"), e);
-            }
-        }
-    }
-
-    /**
      * Builds the metadata message for a new simulation.
      * <p>
      * Only stores data that cannot be derived from config:
@@ -1473,41 +1347,17 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     }
     
     /**
-     * Extracts plugin states for all plugins (tick plugins, interceptors, death handlers, and birth handlers).
-     * Used by DeltaCodec.Encoder for delta compression.
-     * <p>
-     * Each plugin instance is serialized exactly once, even if it implements
-     * multiple plugin interfaces.
+     * Extracts the state of every plugin of the simulation, under its name and in the order the
+     * simulation holds the plugins. Used by DeltaCodec.Encoder for delta compression.
      */
     private List<PluginState> extractPluginStates() {
-        // Collect unique plugin instances (a plugin may be in multiple lists if it implements multiple
-        // interfaces) in a stable order rather than one that varies between JVM runs. The order is by
-        // interface group first — tick plugins, then interceptors, death handlers, birth handlers — and
-        // by configuration order within each group. It is therefore not the configuration order itself,
-        // and readers must match states by plugin class, not by position.
-        Set<ISimulationPlugin> uniquePlugins = new LinkedHashSet<>();
-        for (PluginWithConfig p : tickPlugins) {
-            uniquePlugins.add(p.plugin());
-        }
-        for (InterceptorWithConfig i : instructionInterceptors) {
-            uniquePlugins.add(i.interceptor());
-        }
-        for (DeathHandlerWithConfig d : deathHandlers) {
-            uniquePlugins.add(d.handler());
-        }
-        for (BirthHandlerWithConfig b : birthHandlers) {
-            uniquePlugins.add(b.handler());
-        }
-
-        // Serialize each unique plugin exactly once
         List<PluginState> states = new ArrayList<>();
-        for (ISimulationPlugin plugin : uniquePlugins) {
+        for (Simulation.NamedPlugin plugin : simulation.getPlugins()) {
             states.add(PluginState.newBuilder()
-                    .setPluginClass(plugin.getClass().getName())
-                    .setStateBlob(ByteString.copyFrom(plugin.saveState()))
+                    .setName(plugin.name())
+                    .setStateBlob(ByteString.copyFrom(plugin.plugin().saveState()))
                     .build());
         }
-
         return states;
     }
 
@@ -1737,7 +1587,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         EnvironmentProperties props = environment.getProperties();
         if (!props.isToroidal() && !insideShape(absolutePos, props.getWorldShape())) {
             throw new IllegalArgumentException(String.format(
-                "Organism placement outside the world: organism %d at %s places a cell at %s, outside the bounded world of shape %s",
+                "Organism placement outside the environment: organism %d at %s places a cell at %s, outside the bounded environment of shape %s",
                 organism.getId(), Arrays.toString(startPosition), Arrays.toString(absolutePos),
                 Arrays.toString(props.getWorldShape())));
         }

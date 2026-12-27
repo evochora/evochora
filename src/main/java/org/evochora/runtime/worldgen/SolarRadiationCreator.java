@@ -4,12 +4,12 @@ import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.util.ConfigReader;
 
 import java.util.Random;
-import java.util.Set;
-import java.util.TreeSet;
 
 /**
  * A solar radiation-based energy distribution tick plugin. Every tick it spawns energy in random
@@ -27,8 +27,41 @@ import java.util.TreeSet;
  */
 public class SolarRadiationCreator implements ITickPlugin {
 
-    /** The keys the settings block may carry. */
-    private static final Set<String> SETTING_KEYS = Set.of("fraction", "energy-amount", "safety-radius");
+    /**
+     * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
+     * required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String FRACTION = KEYS.add("fraction");
+        private static final String ENERGY_AMOUNT = KEYS.add("energy-amount");
+        private static final String SAFETY_RADIUS = KEYS.add("safety-radius");
+
+        /** The share of all cells that receive an attempt per tick, 0 to 1. */
+        private final double fraction;
+
+        /** The energy an attempt that succeeds places, within the range of a molecule's value. */
+        private final int energyAmount;
+
+        /** The radius around the placement that must be unowned, at least 0. */
+        private final int safetyRadius;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, of the wrong type or out of its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            fraction = reader.requiredDouble(FRACTION, 0, 1);
+            energyAmount = reader.requiredInt(ENERGY_AMOUNT, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            safetyRadius = reader.requiredInt(SAFETY_RADIUS, 0);
+        }
+    }
 
     private final Random random;
     private final double fraction;
@@ -39,22 +72,17 @@ public class SolarRadiationCreator implements ITickPlugin {
      * Creates a solar radiation distributor from its configuration.
      *
      * @param randomProvider Source of randomness.
-     * @param config Configuration with {@code fraction} (fraction of all cells that receive an
-     *               attempt per tick), {@code energy-amount} (energy placed by an attempt that
-     *               succeeds) and {@code safety-radius} (radius around the placement that must be
-     *               unowned).
-     * @throws IllegalArgumentException if the block carries an unknown key or {@code fraction}
-     *         lies outside 0.0–1.0.
+     * @param config The settings of the plugin, as {@link Settings} reads them.
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown, of the wrong type or out of its range; the message names the
+     *         setting
      */
     public SolarRadiationCreator(IRandomProvider randomProvider, com.typesafe.config.Config config) {
-        requireKnownKeys(config);
+        Settings settings = new Settings(ConfigReader.ofEntry(config, Settings.KEYS));
         this.random = randomProvider.asJavaRandom();
-        this.fraction = config.getDouble("fraction");
-        if (!(fraction >= 0.0 && fraction <= 1.0)) {
-            throw new IllegalArgumentException("fraction must lie between 0.0 and 1.0, is " + fraction);
-        }
-        this.energyAmount = config.getInt("energy-amount");
-        this.safetyRadius = config.getInt("safety-radius");
+        this.fraction = settings.fraction;
+        this.energyAmount = settings.energyAmount;
+        this.safetyRadius = settings.safetyRadius;
     }
 
     @Override
@@ -87,15 +115,6 @@ public class SolarRadiationCreator implements ITickPlugin {
     static int attemptsThisTick(double expected, Random random) {
         int whole = (int) expected;
         return random.nextDouble() < expected - whole ? whole + 1 : whole;
-    }
-
-    private static void requireKnownKeys(com.typesafe.config.Config config) {
-        for (String key : config.root().keySet()) {
-            if (!SETTING_KEYS.contains(key)) {
-                throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the settings of SolarRadiationCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
-            }
-        }
     }
 
     @Override

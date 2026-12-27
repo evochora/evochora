@@ -250,7 +250,7 @@ class SimulationToPersistenceIntegrationTest {
                                 "initial-energy", 10000,
                                 "placement", Map.of("positions", List.of(5, 5))
                             )),
-                            "plugins", Collections.emptyList()
+                            "plugins", Collections.emptyMap()
                         )
                     ),
                     "persistence-1", Map.of(

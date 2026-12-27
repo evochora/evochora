@@ -1,14 +1,14 @@
 package org.evochora.runtime.worldgen;
 
 import java.util.Random;
-import java.util.Set;
-import java.util.TreeSet;
 
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 
@@ -21,11 +21,13 @@ import com.typesafe.config.Config;
  * stateless.
  * <ul>
  *   <li><b>fraction:</b> Fraction of all cells to fill with energy (0.0–1.0).</li>
- *   <li><b>energy-amount:</b> The base amount of energy for each seeded molecule.</li>
+ *   <li><b>energy-amount:</b> The base amount of energy for each seeded molecule; may be zero or
+ *   negative.</li>
  *   <li><b>energy-amount-variance:</b> A factor to vary the energy amount randomly. For
  *   example, 0.2 with an amount of 100 will result in energy values between 80
- *   and 120.</li>
+ *   and 120; 0 places the base amount everywhere.</li>
  * </ul>
+ * Every drawn cell receives its molecule, whatever amount comes out for it.
  */
 public class SeedEnergyCreator implements ITickPlugin {
 
@@ -37,8 +39,50 @@ public class SeedEnergyCreator implements ITickPlugin {
      */
     private static final int MAX_ATTEMPTS_PER_CELL = 100;
 
-    /** The keys the settings block may carry. */
-    private static final Set<String> SETTING_KEYS = Set.of("fraction", "energy-amount", "energy-amount-variance");
+    /**
+     * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
+     * required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String FRACTION = KEYS.add("fraction");
+        private static final String ENERGY_AMOUNT = KEYS.add("energy-amount");
+        private static final String ENERGY_AMOUNT_VARIANCE = KEYS.add("energy-amount-variance");
+
+        /** The share of all cells to seed, 0 to 1. */
+        private final double fraction;
+
+        /** The energy of a seeded cell before it is varied, within the range of a molecule's value. */
+        private final int energyAmount;
+
+        /** The share of the amount by which it varies in both directions, at least 0. */
+        private final double energyAmountVariance;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, of the wrong type or out of its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            fraction = reader.requiredDouble(FRACTION, 0, 1);
+            energyAmount = reader.requiredInt(ENERGY_AMOUNT, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            energyAmountVariance = reader.requiredDouble(ENERGY_AMOUNT_VARIANCE, 0);
+            if (!isMoleculeValue(energyAmount * (1.0 - energyAmountVariance))
+                    || !isMoleculeValue(energyAmount * (1.0 + energyAmountVariance))) {
+                throw reader.invalid(ENERGY_AMOUNT_VARIANCE, "must keep " + ENERGY_AMOUNT + " " + energyAmount
+                    + " between " + ValueBounds.MIN_VALUE + " and " + ValueBounds.MAX_VALUE + ", but was " + energyAmountVariance);
+            }
+        }
+
+        private static boolean isMoleculeValue(double amount) {
+            return amount >= ValueBounds.MIN_VALUE && amount <= ValueBounds.MAX_VALUE;
+        }
+    }
 
     private final Random random;
     private final double fraction;
@@ -50,20 +94,17 @@ public class SeedEnergyCreator implements ITickPlugin {
      * Creates a new SeedEnergyCreator based on the given configuration.
      *
      * @param randomProvider The source of randomness.
-     * @param config The configuration object containing the creator's parameters.
-     *               Must contain 'fraction' and 'energy-amount'. 'energy-amount-variance' is optional.
-     * @throws IllegalArgumentException if the block carries an unknown key.
+     * @param config The settings of the plugin, as {@link Settings} reads them.
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown, of the wrong type or out of its range; the message names the
+     *         setting
      */
     public SeedEnergyCreator(IRandomProvider randomProvider, Config config) {
-        requireKnownKeys(config);
+        Settings settings = new Settings(ConfigReader.ofEntry(config, Settings.KEYS));
         this.random = randomProvider.asJavaRandom();
-        this.fraction = config.getDouble("fraction");
-        this.amount = config.getInt("energy-amount");
-        if (config.hasPath("energy-amount-variance")) {
-            this.amountVariance = config.getDouble("energy-amount-variance");
-        } else {
-            this.amountVariance = 0.0;
-        }
+        this.fraction = settings.fraction;
+        this.amount = settings.energyAmount;
+        this.amountVariance = settings.energyAmountVariance;
     }
 
     @Override
@@ -105,23 +146,12 @@ public class SeedEnergyCreator implements ITickPlugin {
                 double variance = (random.nextDouble() * 2.0 - 1.0) * amountVariance; // -1.0 to 1.0
                 finalAmount = (int) (amount * (1.0 + variance));
             }
-            if (finalAmount > 0) {
-                environment.setMoleculeAt(coord,
-                        new Molecule(org.evochora.runtime.Config.TYPE_ENERGY, finalAmount));
-            }
+            environment.setMoleculeAt(coord,
+                    new Molecule(org.evochora.runtime.Config.TYPE_ENERGY, finalAmount));
             seeded++;
         }
 
         this.hasRun = true;
-    }
-
-    private static void requireKnownKeys(Config config) {
-        for (String key : config.root().keySet()) {
-            if (!SETTING_KEYS.contains(key)) {
-                throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the settings of SeedEnergyCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
-            }
-        }
     }
 
     @Override

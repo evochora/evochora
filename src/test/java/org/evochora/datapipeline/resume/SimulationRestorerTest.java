@@ -8,6 +8,7 @@ import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
+import org.evochora.datapipeline.api.contracts.PluginState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
@@ -22,6 +23,7 @@ import org.evochora.runtime.isa.Instruction;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.isa.RegisterBank;
 import org.evochora.runtime.worldgen.DecayOnDeath;
+import org.evochora.runtime.worldgen.GeyserCreator;
 import org.evochora.test.utils.ProtoTestUtils;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.junit.jupiter.api.BeforeAll;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +49,10 @@ import java.util.Map;
 class SimulationRestorerTest {
 
     private static final String TEST_RUN_ID = "20250127-123456-test-run";
+
+    /** The entry of a geyser plugin, as the recorded configuration holds it. */
+    private static final String GEYSER_ENTRY = "{ \"class-name\": \"" + GeyserCreator.class.getName() + "\", \"settings\": "
+            + "{ \"fraction\": 0.0001, \"interval\": 100, \"energy-amount\": 10000, \"safety-radius\": 3 } }";
 
     @BeforeAll
     static void init() {
@@ -600,31 +607,70 @@ class SimulationRestorerTest {
         assertThatThrownBy(() -> SimulationRestorer.restore(
                     new ResumeCheckpoint(metadataWithDecayOnDeathPlugin(), snapshot), randomProvider, 1))
                 .isInstanceOf(ResumeException.class)
-                .hasMessageContaining(DecayOnDeath.class.getName())
-                .hasMessageContaining("holds no state");
+                .hasMessage("Checkpoint holds no state for plugin 'decay'");
     }
 
-    /**
-     * The other side of the same problem: state is keyed by plugin class, so configuring one class
-     * twice leaves the two instances with no way to get their own state back. Rejected where the
-     * configuration is read, so the message names the configuration rather than the checkpoint.
-     */
+    /** One class may stand in several entries: every instance gets the state of its own name. */
     @Test
-    void restore_PluginConfiguredTwice_Rejected() {
-        String twice = "[{ \"class-name\": \"" + DecayOnDeath.class.getName()
-                     + "\", \"settings\": { \"replacement\": \"ENERGY:100\" } },"
-                     + " { \"class-name\": \"" + DecayOnDeath.class.getName()
-                     + "\", \"settings\": { \"replacement\": \"ENERGY:100\" } }]";
-        SimulationMetadata metadata = createMinimalMetadata(twice);
+    void restore_OneClassUnderTwoNames_GivesEachItsOwnState() {
+        SimulationMetadata metadata = createMinimalMetadata(
+                "{ \"far\": " + GEYSER_ENTRY + ", \"near\": " + GEYSER_ENTRY + " }", "[\"near\", \"far\"]");
+        ByteString farState = geyserState(7, 7);
+        ByteString nearState = geyserState(1, 1);
         TickData snapshot = snapshotWith(createOrganismState(1, 500)).toBuilder()
-            .addPluginStates(pluginState(DecayOnDeath.class))
+            .addPluginStates(PluginState.newBuilder().setName("far").setStateBlob(farState))
+            .addPluginStates(PluginState.newBuilder().setName("near").setStateBlob(nearState))
             .build();
 
-        assertThatThrownBy(() -> SimulationRestorer.restore(
-                    new ResumeCheckpoint(metadata, snapshot), randomProvider, 1))
-                .isInstanceOf(ResumeException.class)
-                .hasMessageContaining(DecayOnDeath.class.getName())
-                .hasMessageContaining("configured more than once");
+        List<Simulation.NamedPlugin> plugins = SimulationRestorer.restore(
+                new ResumeCheckpoint(metadata, snapshot), randomProvider, 1).simulation().getPlugins();
+
+        assertThat(plugins).extracting(Simulation.NamedPlugin::name).containsExactly("near", "far");
+        assertThat(plugins).extracting(named -> ByteString.copyFrom(named.plugin().saveState()))
+                .containsExactly(nearState, farState);
+    }
+
+    /** The state of a geyser plugin with one source: the number of sources, the dimensions, the position. */
+    private static ByteString geyserState(int x, int y) {
+        return ByteString.copyFrom(ByteBuffer.allocate(16).putInt(1).putInt(2).putInt(x).putInt(y).array());
+    }
+
+    /** An entry the recorded order leaves out did not run: it needs no state and its class is not loaded. */
+    @Test
+    void restore_EntryOutsideTheOrder_IsNotBuilt() {
+        SimulationMetadata metadata = createMinimalMetadata(
+                "{ \"idle\": { \"class-name\": \"org.example.Missing\", \"settings\": {} } }", "[]");
+
+        SimulationRestorer.RestoredState state = SimulationRestorer.restore(
+                new ResumeCheckpoint(metadata, snapshotWith(createOrganismState(1, 500))), randomProvider, 1);
+
+        assertThat(state.simulation().getPlugins()).isEmpty();
+    }
+
+    @Test
+    void restore_RecordedPluginsThatCannotBeRead_AreAFaultOfTheResume() {
+        assertPluginsRejected("{}", "[\"gone\"]", "configuration recorded with run '" + TEST_RUN_ID
+                + "': setting 'plugin-order' names 'gone', which has no entry under plugins. Entries: ");
+        assertPluginsRejected("[]", "[]", "configuration recorded with run '" + TEST_RUN_ID
+                + "': setting 'plugins' must be a block, but was a list");
+        assertPluginsRejected("{ \"decay\": { \"class-name\": \"" + DecayOnDeath.class.getName() + "\" } }", "[\"decay\"]",
+                "plugin 'decay': setting 'settings' is missing");
+        assertPluginsRejected("{ \"decay\": { \"class-name\": \"org.example.Missing\", \"settings\": {} } }", "[\"decay\"]",
+                "plugin 'decay': setting 'class-name' names 'org.example.Missing', which is not found");
+    }
+
+    @Test
+    void restore_PluginThatRejectsItsRecordedSettings_IsAFaultOfTheResume() {
+        assertPluginsRejected("{ \"decay\": { \"class-name\": \"" + DecayOnDeath.class.getName()
+                        + "\", \"settings\": { \"replacement\": \"CODE\" } } }", "[\"decay\"]",
+                "plugin 'decay': setting 'replacement' names 'CODE', which is not of the form TYPE:VALUE");
+    }
+
+    private void assertPluginsRejected(String entriesJson, String orderJson, String message) {
+        assertThatThrownBy(() -> SimulationRestorer.restore(new ResumeCheckpoint(
+                    createMinimalMetadata(entriesJson, orderJson), snapshotWith(createOrganismState(1, 500))), randomProvider, 1))
+                .isExactlyInstanceOf(ResumeException.class)
+                .hasMessage(message);
     }
 
     /**
@@ -637,13 +683,10 @@ class SimulationRestorerTest {
      */
     @Test
     void restore_UnreadablePluginState_NamesTheStateNotTheClass() {
-        String geyser = org.evochora.runtime.worldgen.GeyserCreator.class.getName();
-        SimulationMetadata metadata = createMinimalMetadata(
-                "[{ \"class-name\": \"" + geyser + "\", \"settings\": "
-                + "{ \"fraction\": 0.0001, \"interval\": 100, \"energy-amount\": 10000, \"safety-radius\": 3 } }]");
+        SimulationMetadata metadata = createMinimalMetadata("{ \"geyser\": " + GEYSER_ENTRY + " }", "[\"geyser\"]");
         TickData snapshot = snapshotWith(createOrganismState(1, 500)).toBuilder()
-            .addPluginStates(org.evochora.datapipeline.api.contracts.PluginState.newBuilder()
-                .setPluginClass(geyser)
+            .addPluginStates(PluginState.newBuilder()
+                .setName("geyser")
                 // Announces entries it does not carry: the reader runs off the end of the block.
                 .setStateBlob(ByteString.copyFrom(new byte[]{0, 0, 0, 5}))
                 .build())
@@ -652,9 +695,7 @@ class SimulationRestorerTest {
         assertThatThrownBy(() -> SimulationRestorer.restore(
                     new ResumeCheckpoint(metadata, snapshot), randomProvider, 1))
                 .isInstanceOf(ResumeException.class)
-                .hasMessageContaining(geyser)
-                .hasMessageContaining("state")
-                .hasMessageNotContaining("instantiate");
+                .hasMessage("Checkpoint holds unreadable state for plugin 'geyser' (4 bytes)");
     }
 
     /**
@@ -722,25 +763,25 @@ class SimulationRestorerTest {
     @Test
     void restore_DuplicatePluginState_Rejected() {
         TickData snapshot = snapshotWith(createOrganismState(1, 500)).toBuilder()
-            .addPluginStates(pluginState(DecayOnDeath.class))
-            .addPluginStates(pluginState(DecayOnDeath.class))
+            .addPluginStates(stateOfDecayPlugin())
+            .addPluginStates(stateOfDecayPlugin())
             .build();
 
         assertThatThrownBy(() -> SimulationRestorer.restore(
                     new ResumeCheckpoint(metadataWithDecayOnDeathPlugin(), snapshot), randomProvider, 1))
                 .isInstanceOf(ResumeException.class)
-                .hasMessageContaining(DecayOnDeath.class.getName());
+                .hasMessage("Checkpoint holds more than one state for plugin 'decay'");
     }
 
     @Test
     void restore_PluginStateWithoutConfiguredPlugin_Rejected() {
         TickData snapshot = snapshotWith(createOrganismState(1, 500)).toBuilder()
-            .addPluginStates(pluginState(DecayOnDeath.class))
+            .addPluginStates(stateOfDecayPlugin())
             .build();
 
         assertThatThrownBy(() -> restoreSnapshot(snapshot))
                 .isInstanceOf(ResumeException.class)
-                .hasMessageContaining(DecayOnDeath.class.getName());
+                .hasMessage("Checkpoint holds state for plugins that are not configured: [decay]");
     }
 
     @Test
@@ -1208,9 +1249,9 @@ class SimulationRestorerTest {
                 new ResumeCheckpoint(createMinimalMetadata(), snapshot), randomProvider, 1);
     }
 
-    private org.evochora.datapipeline.api.contracts.PluginState pluginState(Class<?> pluginClass) {
-        return org.evochora.datapipeline.api.contracts.PluginState.newBuilder()
-            .setPluginClass(pluginClass.getName())
+    private PluginState stateOfDecayPlugin() {
+        return PluginState.newBuilder()
+            .setName("decay")
             .setStateBlob(ByteString.EMPTY)
             .build();
     }
@@ -1218,8 +1259,8 @@ class SimulationRestorerTest {
     /** Metadata configuring one plugin, so that plugin state reconciliation can be exercised. */
     private SimulationMetadata metadataWithDecayOnDeathPlugin() {
         return createMinimalMetadata(
-                "[{\"class-name\": \"" + DecayOnDeath.class.getName()
-                        + "\", \"settings\": {\"replacement\": \"ENERGY:100\"}}]");
+                "{\"decay\": {\"class-name\": \"" + DecayOnDeath.class.getName()
+                        + "\", \"settings\": {\"replacement\": \"ENERGY:100\"}}}", "[\"decay\"]");
     }
 
     /** Metadata carrying one program whose token map holds exactly the given token. */
@@ -1279,10 +1320,10 @@ class SimulationRestorerTest {
     }
 
     private SimulationMetadata createMinimalMetadata() {
-        return createMinimalMetadata("[]");
+        return createMinimalMetadata("{}", "[]");
     }
 
-    private SimulationMetadata createMinimalMetadata(String pluginsJson) {
+    private SimulationMetadata createMinimalMetadata(String pluginsJson, String pluginOrderJson) {
         String configJson = """
             {
               "runtime": {
@@ -1325,7 +1366,7 @@ class SimulationRestorerTest {
             .accumulatedDeltaInterval(5)
             .snapshotInterval(20)
             .chunkInterval(1)
-            .pluginsJson(pluginsJson)
+            .pluginsJson(pluginsJson, pluginOrderJson)
             .build();
 
         // Parse and merge with runtime config

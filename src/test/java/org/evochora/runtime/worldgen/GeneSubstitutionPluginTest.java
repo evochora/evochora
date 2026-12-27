@@ -33,7 +33,6 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link GeneSubstitutionPlugin}.
@@ -244,14 +243,14 @@ class GeneSubstitutionPluginTest {
         int gtr = Instruction.getInstructionIdByName("GTR");
         int ltr = Instruction.getInstructionIdByName("LTR");
         com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 1.0, operationFlipWeight = 1.0, familyFlipWeight = 0.0, variantFlipWeight = 0.0 }
+                substitution-rate = 1.0
+                types.CODE { weight = 1.0, operation-flip-weight = 1.0, family-flip-weight = 0.0, variant-flip-weight = 0.0 }
                 operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights {
+                instruction-weights {
                   default = 1
-                  families = [
-                    { class = "org.evochora.runtime.isa.instructions.ConditionalSkipInstruction", weight = 1, default = 0, opcodes { LTR = 1 } }
-                  ]
+                  families {
+                    "org.evochora.runtime.isa.instructions.ConditionalSkipInstruction" { weight = 1, default = 0, opcodes { LTR = 1 } }
+                  }
                 }
                 """);
         int flipped = 0;
@@ -270,37 +269,20 @@ class GeneSubstitutionPluginTest {
     }
 
     /**
-     * The weights of the opcodes a flip may produce are required: a configuration without them is
-     * rejected with a message that names the block.
-     */
-    @Test
-    void aConfigurationWithoutInstructionWeightsIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 1.0, operationFlipWeight = 1.0, familyFlipWeight = 0.0, variantFlipWeight = 0.0 }
-                operands { scalar = 1.0, vector = 1.0 }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("instructionWeights");
-    }
-
-    /**
      * A flip whose alternatives all weigh zero changes nothing and records nothing.
      */
     @Test
     void aFlipWithoutAnAlternativeOfWeightAboveZeroChangesNothing() {
         int gtr = Instruction.getInstructionIdByName("GTR");
         com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 1.0, operationFlipWeight = 1.0, familyFlipWeight = 0.0, variantFlipWeight = 0.0 }
+                substitution-rate = 1.0
+                types.CODE { weight = 1.0, operation-flip-weight = 1.0, family-flip-weight = 0.0, variant-flip-weight = 0.0 }
                 operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights {
+                instruction-weights {
                   default = 1
-                  families = [
-                    { class = "org.evochora.runtime.isa.instructions.ConditionalSkipInstruction", weight = 1, default = 0, opcodes { GTR = 1 } }
-                  ]
+                  families {
+                    "org.evochora.runtime.isa.instructions.ConditionalSkipInstruction" { weight = 1, default = 0, opcodes { GTR = 1 } }
+                  }
                 }
                 """);
         placeCode(5, 5, gtr);
@@ -318,12 +300,12 @@ class GeneSubstitutionPluginTest {
     @Test
     void aFlipToNopLeavesTheCellUnowned() {
         com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 1.0, operationFlipWeight = 1.0, familyFlipWeight = 0.0, variantFlipWeight = 0.0 }
+                substitution-rate = 1.0
+                types.CODE { weight = 1.0, operation-flip-weight = 1.0, family-flip-weight = 0.0, variant-flip-weight = 0.0 }
                 operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights {
+                instruction-weights {
                   default = 1
-                  families = []
+                  families {}
                 }
                 """);
         placeCode(5, 5, Instruction.getInstructionIdByName("WAIT"));
@@ -1410,7 +1392,7 @@ class GeneSubstitutionPluginTest {
     }
 
     @Test
-    void aRunThatChangesNothingRecordsNothing() {
+    void aCallThatChangesNothingRecordsNothing() {
         // A register outside every bank has no neighbour to move to, so the mutation returns the
         // value it was given and the plugin writes nothing
         placeRegister(5, 5, 200);
@@ -1423,7 +1405,7 @@ class GeneSubstitutionPluginTest {
     }
 
     @Test
-    void aRunThatFindsNothingToMutateRecordsNothing() {
+    void aCallThatFindsNothingToMutateRecordsNothing() {
         GeneSubstitutionPlugin plugin = allTypesPlugin(new SeededRandomProvider(42));
 
         plugin.substitute(child, environment);
@@ -1441,72 +1423,23 @@ class GeneSubstitutionPluginTest {
             double operationFlipWeight, double familyFlipWeight, double variantFlipWeight,
             double valueExponent, int labelBitflips, int labelrefBitflips) {
         Map<String, Object> config = new java.util.HashMap<>();
-        config.put("substitutionRate", substitutionRate);
-        config.put("CODE.weight", codeWeight);
-        config.put("CODE.operationFlipWeight", operationFlipWeight);
-        config.put("CODE.familyFlipWeight", familyFlipWeight);
-        config.put("CODE.variantFlipWeight", variantFlipWeight);
-        config.put("REGISTER.weight", registerWeight);
-        config.put("DATA.weight", dataWeight);
-        config.put("DATA.exponent", valueExponent);
-        config.put("LABEL.weight", labelWeight);
-        config.put("LABEL.bitflips", labelBitflips);
-        config.put("LABELREF.weight", labelrefWeight);
-        config.put("LABELREF.bitflips", labelrefBitflips);
+        config.put("substitution-rate", substitutionRate);
+        config.put("types.CODE.weight", codeWeight);
+        config.put("types.CODE.operation-flip-weight", operationFlipWeight);
+        config.put("types.CODE.family-flip-weight", familyFlipWeight);
+        config.put("types.CODE.variant-flip-weight", variantFlipWeight);
+        config.put("types.REGISTER.weight", registerWeight);
+        config.put("types.DATA.weight", dataWeight);
+        config.put("types.DATA.exponent", valueExponent);
+        config.put("types.LABEL.weight", labelWeight);
+        config.put("types.LABEL.bitflips", labelBitflips);
+        config.put("types.LABELREF.weight", labelrefWeight);
+        config.put("types.LABELREF.bitflips", labelrefBitflips);
         config.put("operands.scalar", 1.0);
         config.put("operands.vector", 1.0);
-        config.put("instructionWeights.default", 1);
-        config.put("instructionWeights.families", List.of());
+        config.put("instruction-weights.default", 1);
+        config.put("instruction-weights.families", Map.of());
         return new GeneSubstitutionPlugin(rng, ConfigFactory.parseMap(config));
-    }
-
-    // ---- Configuration validation tests ----
-
-    /** Creates a plugin with the given rate and DATA exponent, all other settings irrelevant. */
-    private GeneSubstitutionPlugin pluginWith(double substitutionRate, double dataExponent) {
-        return substitution(new SeededRandomProvider(0), substitutionRate,
-                1.0, 1.0, 1.0, 1.0, 1.0,
-                0.7, 0.2, 0.1,
-                dataExponent, 1, 1);
-    }
-
-    @Test
-    void acceptsTheBoundsOfBothRanges() {
-        assertThat(pluginWith(0.0, 0.0)).isNotNull();
-        assertThat(pluginWith(1.0, 1.0)).isNotNull();
-    }
-
-    @Test
-    void rejectsSubstitutionRateOutsideItsRange() {
-        assertThatThrownBy(() -> pluginWith(-0.1, 0.5))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("substitutionRate");
-        assertThatThrownBy(() -> pluginWith(1.1, 0.5))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("substitutionRate");
-    }
-
-    @Test
-    void rejectsDataExponentOutsideItsRange() {
-        // Above 1.0 the delta exceeds the value; from about 1.58 the int cast of the rounded
-        // power truncates instead of saturating, which silently corrupts the delta.
-        assertThatThrownBy(() -> pluginWith(1.0, -0.1))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("exponent");
-        assertThatThrownBy(() -> pluginWith(1.0, 1.1))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("exponent");
-    }
-
-    @Test
-    void rejectsNaNForBothValues() {
-        // NaN compares false to every bound, so a negated range check would let it through.
-        assertThatThrownBy(() -> pluginWith(Double.NaN, 0.5))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("substitutionRate");
-        assertThatThrownBy(() -> pluginWith(1.0, Double.NaN))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("exponent");
     }
 
     // ---- Registry-driven configuration tests ----
@@ -1517,20 +1450,23 @@ class GeneSubstitutionPluginTest {
      * settings, so any type can be enabled without a second place to edit.
      */
     private static String configWithOnly(String enabledType) {
-        StringBuilder text = new StringBuilder("substitutionRate = 1.0\n");
+        StringBuilder text = new StringBuilder("substitution-rate = 1.0\n");
         for (int type : MoleculeTypeRegistry.orderedTypes()) {
             String name = MoleculeTypeRegistry.typeToName(type);
-            text.append(name).append(" { weight = ").append(name.equals(enabledType) ? "1.0" : "0.0");
+            text.append("types.").append(name).append(" { weight = ").append(name.equals(enabledType) ? "1.0" : "0.0");
             if ("CODE".equals(name)) {
-                text.append(", operationFlipWeight = 0.7, familyFlipWeight = 0.2, variantFlipWeight = 0.1");
+                text.append(", operation-flip-weight = 0.7, family-flip-weight = 0.2, variant-flip-weight = 0.1");
             }
             if ("LABEL".equals(name) || "LABELREF".equals(name)) {
                 text.append(", bitflips = 1");
             }
+            if (!List.of("CODE", "REGISTER", "LABEL", "LABELREF").contains(name)) {
+                text.append(", exponent = 0.7");
+            }
             text.append(" }\n");
         }
         text.append("operands { scalar = 1.0, vector = 1.0 }\n");
-        text.append("instructionWeights { default = 1, families = [] }\n");
+        text.append("instruction-weights { default = 1, families {} }\n");
         return text.toString();
     }
 
@@ -1599,10 +1535,10 @@ class GeneSubstitutionPluginTest {
     void aMissingTypeBlockMeansWeightZero() {
         // No STATE block at all, so nothing may happen to a STATE cell
         com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 1.0, operationFlipWeight = 0.7, familyFlipWeight = 0.2, variantFlipWeight = 0.1 }
+                substitution-rate = 1.0
+                types.CODE { weight = 1.0, operation-flip-weight = 0.7, family-flip-weight = 0.2, variant-flip-weight = 0.1 }
                 operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
+                instruction-weights { default = 1, families {} }
                 """);
 
         for (int seed = 0; seed < 50; seed++) {
@@ -1617,26 +1553,6 @@ class GeneSubstitutionPluginTest {
                     .as("seed=%d: a type without a block is never selected", seed)
                     .isEqualTo(89);
         }
-    }
-
-    /**
-     * A block whose name is neither the substitution rate nor a molecule type would be read by
-     * nothing, so it is rejected instead of being silently ignored.
-     */
-    @Test
-    void anUnknownBlockNameIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                DATTA { weight = 1.0 }
-                operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("DATTA")
-                .hasMessageContaining("substitutionRate")
-                .hasMessageContaining("DATA");
     }
 
     @Test
@@ -1666,42 +1582,6 @@ class GeneSubstitutionPluginTest {
                 .isTrue();
     }
 
-    /**
-     * The exponent of a value-carrying type defaults where its block names none, so a block that
-     * only sets a weight still produces the same perturbation as the documented default.
-     */
-    @Test
-    void aValueBlockWithoutAnExponentUsesTheDefault() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                STATE { weight = 1.0 }
-                operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        boolean steppedBeyondOne = false;
-        for (int seed = 0; seed < 50; seed++) {
-            setUp();
-            environment.setMolecule(new Molecule(Config.TYPE_STATE, 100), child.getId(), new int[]{5, 5});
-
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                    .substitute(child, environment);
-
-            int value = environment.getMolecule(5, 5).value();
-            assertThat(value)
-                    .as("seed=%d: delta = round(100^0.7) = 25", seed)
-                    .isBetween(75, 125);
-            if (Math.abs(value - 100) > 1) {
-                steppedBeyondOne = true;
-            }
-        }
-        // The default exponent is what produces a step of more than 1: an exponent of 0.0 would
-        // make every delta max(1, round(1)) = 1 and leave the value at 99, 100 or 101.
-        assertThat(steppedBeyondOne)
-                .as("the default exponent produces a scale-proportional step")
-                .isTrue();
-    }
-
     // ---- Operand slot tests ----
 
     /**
@@ -1710,10 +1590,10 @@ class GeneSubstitutionPluginTest {
      */
     private static com.typesafe.config.Config dataConfigWithOperands(double scalar, double vector) {
         return ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                DATA { weight = 1.0, exponent = 0.9 }
+                substitution-rate = 1.0
+                types.DATA { weight = 1.0, exponent = 0.9 }
                 operands { scalar = %s, vector = %s }
-                instructionWeights { default = 1, families = [] }
+                instruction-weights { default = 1, families {} }
                 """.formatted(scalar, vector));
     }
 
@@ -1812,149 +1692,6 @@ class GeneSubstitutionPluginTest {
             written++;
         }
         assertThat(written).as("the cell outside every instruction is hit and changed").isPositive();
-    }
-
-    // ---- Operand block configuration tests ----
-
-    @Test
-    void aMissingOperandsBlockIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                DATA { weight = 1.0 }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("operands")
-                .hasMessageContaining("scalar")
-                .hasMessageContaining("vector");
-    }
-
-    @Test
-    void anOperandsBlockMissingAMultiplierIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                DATA { weight = 1.0 }
-                operands { scalar = 2.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("operands")
-                .hasMessageContaining("vector");
-    }
-
-    @Test
-    void anUnknownKeyInTheOperandsBlockIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                DATA { weight = 1.0 }
-                operands { scalar = 2.0, vector = 1.0, foo = 1 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("operands")
-                .hasMessageContaining("foo");
-    }
-
-    /**
-     * A CODE weight without any flip weight would flip a selected opcode in a mode nobody chose,
-     * so the configuration is rejected; a CODE block that is never selected may leave them at zero.
-     */
-    @Test
-    void aCodeWeightWithoutAnyFlipWeightIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 1.0, operationFlipWeight = 0.0, familyFlipWeight = 0.0, variantFlipWeight = 0.0 }
-                operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("flip");
-
-        com.typesafe.config.Config unselected = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 0.0, operationFlipWeight = 0.0, familyFlipWeight = 0.0, variantFlipWeight = 0.0 }
-                DATA { weight = 1.0 }
-                operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-        new GeneSubstitutionPlugin(new SeededRandomProvider(1), unselected);
-    }
-
-    /**
-     * A misspelt key inside a type block is read by nothing, and a misspelt weight would leave the
-     * type at weight 0 without saying so, so it is rejected instead of ignored.
-     */
-    @Test
-    void aMisspeltKeyInATypeBlockIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                DATA { weight = 1.0, wieght = 2.0 }
-                operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("DATA")
-                .hasMessageContaining("wieght")
-                .hasMessageContaining("weight");
-    }
-
-    /**
-     * REGISTER moves within its bank instead of being perturbed proportionally, so an exponent in
-     * its block would be read by nothing.
-     */
-    @Test
-    void anExponentInABlockWithoutTheValueStrategyIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                REGISTER { weight = 1.0, exponent = 0.5 }
-                operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("REGISTER")
-                .hasMessageContaining("exponent");
-    }
-
-    @Test
-    void aNegativeOperandMultiplierIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                DATA { weight = 1.0 }
-                operands { scalar = -1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
-                """);
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("scalar");
-    }
-
-    /**
-     * NaN compares false to every bound, so a negated range check would let it through and leave
-     * the cells of that slot silently unselectable.
-     */
-    @Test
-    void aNaNOperandMultiplierIsRejected() {
-        com.typesafe.config.Config config = ConfigFactory.parseMap(Map.of(
-                "substitutionRate", 1.0,
-                "DATA.weight", 1.0,
-                "operands.scalar", Double.NaN,
-                "operands.vector", 1.0));
-
-        assertThatThrownBy(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), config))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("scalar");
     }
 
     // ---- Plugin contract tests ----

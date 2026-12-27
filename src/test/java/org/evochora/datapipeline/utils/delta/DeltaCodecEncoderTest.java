@@ -458,7 +458,7 @@ class DeltaCodecEncoderTest {
                 0L,
                 new LongOpenHashSet(),
                 ByteString.copyFromUtf8("rng-" + tick),
-                List.of(PluginState.newBuilder().setPluginClass("TestPlugin").build())
+                List.of(PluginState.newBuilder().setName("test-plugin").build())
         );
     }
 }

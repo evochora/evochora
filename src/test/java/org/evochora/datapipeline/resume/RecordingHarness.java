@@ -47,9 +47,9 @@ import com.typesafe.config.ConfigFactory;
 final class RecordingHarness {
 
     /** Edge length of the square world. Wide enough for the program to lie in a single row. */
-    static final int WORLD_SIZE = 96;
+    private static final int WORLD_SIZE = 96;
 
-    static final long SEED = 42L;
+    private static final long SEED = 42L;
 
     /** Energy of the parent: enough to lay out its genome, fork and then idle for the whole run. */
     private static final int PARENT_ENERGY = 30_000;
@@ -162,7 +162,7 @@ final class RecordingHarness {
                 { program = "%s", initial-energy = %d, placement { positions = [0, 0] } },
                 { program = "%s", initial-energy = %d, placement { positions = [48, 48] } }
             ]
-            plugins = %s
+            %s
             runtime {
                 parallelism = 1
                 organism {

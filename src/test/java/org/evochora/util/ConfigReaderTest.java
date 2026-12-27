@@ -109,6 +109,26 @@ class ConfigReaderTest {
     }
 
     @Test
+    void aDoubleAboveItsUpperBoundFailsNamingTheComponentTheSettingAndTheValue() {
+        assertThat(reader.requiredDouble("factor", 2, 3)).isEqualTo(2.5);
+        assertFault(() -> reader.requiredDouble("factor", 0, 2),
+            "Broker 'queue': setting 'factor' must be at most 2, but was 2.5");
+        assertFault(() -> reader.requiredDouble("factor", 3, 4),
+            "Broker 'queue': setting 'factor' must be at least 3, but was 2.5");
+    }
+
+    @Test
+    void aDoubleThatIsNotFiniteIsAFaultWithAndWithoutBounds() {
+        ConfigReader numbers = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString(
+            "none = NaN, endless = Infinity, negative = -Infinity"));
+
+        assertFault(() -> numbers.requiredDouble("none"), "setting 'none' must be a finite number, but was NaN");
+        assertFault(() -> numbers.requiredDouble("negative"), "setting 'negative' must be a finite number, but was -Infinity");
+        assertFault(() -> numbers.requiredDouble("endless", 0), "setting 'endless' must be a finite number, but was Infinity");
+        assertFault(() -> numbers.requiredDouble("none", 0, 1), "setting 'none' must be a finite number, but was NaN");
+    }
+
+    @Test
     void aSettingSetToNullCountsAsMissing() {
         assertThatThrownBy(() -> reader.requiredString("unset"))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -480,17 +500,6 @@ class ConfigReaderTest {
     }
 
     @Test
-    void theBlocksOfAListAreReturnedAsTheyStand() {
-        ConfigReader lists = reader("list = [{ a = 1 }, { b = 2 }], none = [], mixed = [{}, 5]");
-
-        assertThat(lists.freeBlocks("list"))
-            .containsExactly(ConfigFactory.parseString("a = 1"), ConfigFactory.parseString("b = 2"));
-        assertThat(lists.freeBlocks("none")).isEmpty();
-        assertFault(() -> lists.freeBlocks("mixed"), "Resource 'storage': mixed[1]: the element must be a block, but was 5");
-        assertFault(() -> lists.freeBlocks("absent"), "Resource 'storage': setting 'absent' is missing");
-    }
-
-    @Test
     void anOrderOfEntriesNamesSomeAndTheOthersFollowInAlphabeticalOrder() {
         ConfigReader orders = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("some = [d, b], none = [], all = [a, d, c, b]"));
         // An order of its own, which the result must not take over
@@ -513,6 +522,20 @@ class ConfigReaderTest {
         assertFault(() -> orders.requiredEntryOrder("absent", "commands", entries), "Entry: setting 'absent' is missing");
         assertFault(() -> orders.requiredEntryOrder("text", "commands", entries),
             "Entry: setting 'text' must be a list of strings, but was \"a\"");
+    }
+
+    @Test
+    void aSelectionOfEntriesHoldsOnlyTheNamedOnesInTheOrderOfTheList() {
+        ConfigReader lists = ConfigReader.namedWithoutKeyCheck("Entry", ConfigFactory.parseString(
+            "some = [d, b], none = [], unknown = [a, x], twice = [b, a, b]"));
+        Set<String> entries = Set.of("a", "b", "c", "d");
+
+        assertThat(lists.requiredEntrySelection("some", "plugins", entries)).containsExactly("d", "b");
+        assertThat(lists.requiredEntrySelection("none", "plugins", entries)).isEmpty();
+        assertFault(() -> lists.requiredEntrySelection("unknown", "plugins", entries),
+            "Entry: setting 'unknown' names 'x', which has no entry under plugins. Entries: a, b, c, d");
+        assertFault(() -> lists.requiredEntrySelection("twice", "plugins", entries), "Entry: setting 'twice' names 'b' twice");
+        assertFault(() -> lists.requiredEntrySelection("absent", "plugins", entries), "Entry: setting 'absent' is missing");
     }
 
     @Test

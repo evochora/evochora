@@ -24,7 +24,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
  *   <li>No gaps possible between storage and database</li>
  * </ul>
  *
- * @param metadata Complete simulation metadata (config, programs, tick plugins, etc.)
+ * @param metadata Complete simulation metadata (config, programs, plugins, etc.)
  * @param snapshot The snapshot TickData from the last complete chunk
  */
 public record ResumeCheckpoint(

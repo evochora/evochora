@@ -4,10 +4,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.evochora.compiler.api.MachineInstructionInfo;
@@ -45,18 +44,18 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.Topology;
-import org.evochora.runtime.spi.IBirthHandler;
-import org.evochora.runtime.spi.IDeathHandler;
-import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
+import org.evochora.runtime.spi.SimulationPluginDefinition;
 import org.evochora.runtime.spi.ISimulationPlugin;
-import org.evochora.runtime.spi.ITickPlugin;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
+import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.ByteString;
+
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
@@ -72,7 +71,7 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
  *   <li>Restores RNG state for deterministic continuation</li>
  *   <li>Reconstructs ProgramArtifacts from metadata</li>
  *   <li>Rebuilds Organisms using RestoreBuilder</li>
- *   <li>Reinstantiates TickPlugins with saved state</li>
+ *   <li>Builds the plugins of the run with their saved state</li>
  * </ul>
  * <p>
  * The restored simulation is ready to run from the next tick after the checkpoint.
@@ -87,81 +86,17 @@ public class SimulationRestorer {
 
     private static final Logger log = LoggerFactory.getLogger(SimulationRestorer.class);
 
-    /**
-     * Bundles a tick plugin with its configuration.
-     * Used for extracting plugin state during simulation.
-     * <p>
-     * A plugin class that implements several of the plugin interfaces is instantiated once and
-     * bundled once per interface it implements, so the same instance appears in several of these
-     * bundles, each time with the same configuration.
-     *
-     * @param plugin the plugin instance created from the checkpoint's configuration, with the
-     *               state stored for its class already loaded into it
-     * @param config the {@code settings} block the instance was constructed with, taken from the
-     *               plugin's entry in the configuration the checkpoint carries; empty if that entry
-     *               declares no settings
-     */
-    public record PluginWithConfig(ITickPlugin plugin, Config config) {}
-
-    /**
-     * Bundles an instruction interceptor with its configuration.
-     * Used for extracting plugin state during simulation.
-     * <p>
-     * A plugin class that implements several of the plugin interfaces is instantiated once and
-     * bundled once per interface it implements, so the same instance appears in several of these
-     * bundles, each time with the same configuration.
-     *
-     * @param interceptor the plugin instance created from the checkpoint's configuration, with
-     *                    the state stored for its class already loaded into it
-     * @param config      the {@code settings} block the instance was constructed with, taken from
-     *                    the plugin's entry in the configuration the checkpoint carries; empty if
-     *                    that entry declares no settings
-     */
-    public record InterceptorWithConfig(IInstructionInterceptor interceptor, Config config) {}
-
-    /**
-     * Bundles a death handler with its configuration.
-     * Used for extracting plugin state during simulation.
-     * <p>
-     * A plugin class that implements several of the plugin interfaces is instantiated once and
-     * bundled once per interface it implements, so the same instance appears in several of these
-     * bundles, each time with the same configuration.
-     *
-     * @param handler the plugin instance created from the checkpoint's configuration, with the
-     *                state stored for its class already loaded into it
-     * @param config  the {@code settings} block the instance was constructed with, taken from the
-     *                plugin's entry in the configuration the checkpoint carries; empty if that
-     *                entry declares no settings
-     */
-    public record DeathHandlerWithConfig(IDeathHandler handler, Config config) {}
-
-    /**
-     * Bundles a birth handler with its configuration.
-     * Used for extracting plugin state during simulation.
-     * <p>
-     * A plugin class that implements several of the plugin interfaces is instantiated once and
-     * bundled once per interface it implements, so the same instance appears in several of these
-     * bundles, each time with the same configuration.
-     *
-     * @param handler the plugin instance created from the checkpoint's configuration, with the
-     *                state stored for its class already loaded into it
-     * @param config  the {@code settings} block the instance was constructed with, taken from the
-     *                plugin's entry in the configuration the checkpoint carries; empty if that
-     *                entry declares no settings
-     */
-    public record BirthHandlerWithConfig(IBirthHandler handler, Config config) {}
+    /** The keys of the recorded configuration the plugins of the run stand under. */
+    private static final String PLUGINS = "plugins";
+    private static final String PLUGIN_ORDER = "plugin-order";
 
     /**
      * Contains all state needed to resume a simulation in SimulationEngine.
      * <p>
      * This record is produced by {@link #restore} and consumed by SimulationEngine.
      *
-     * @param simulation The restored simulation ready to run
+     * @param simulation The restored simulation ready to run, with its plugins and their restored state
      * @param randomProvider The IRandomProvider with restored RNG state
-     * @param tickPlugins The tick plugins with restored state and their configs
-     * @param instructionInterceptors The instruction interceptors with restored state and their configs
-     * @param deathHandlers The death handlers with restored state and their configs
-     * @param birthHandlers The birth handlers with restored state and their configs
      * @param programArtifacts Map of programId to ProgramArtifact
      * @param runId The original simulation run ID
      * @param resumeFromTick The tick number to resume from (first tick to generate)
@@ -171,10 +106,6 @@ public class SimulationRestorer {
     public record RestoredState(
         Simulation simulation,
         IRandomProvider randomProvider,
-        List<PluginWithConfig> tickPlugins,
-        List<InterceptorWithConfig> instructionInterceptors,
-        List<DeathHandlerWithConfig> deathHandlers,
-        List<BirthHandlerWithConfig> birthHandlers,
         Map<String, ProgramArtifact> programArtifacts,
         String runId,
         long resumeFromTick,
@@ -195,7 +126,7 @@ public class SimulationRestorer {
      *   <li>The restored Simulation with its Environment and Organisms</li>
      *   <li>The ProgramArtifact map, keyed by program ID</li>
      *   <li>The IRandomProvider with restored RNG state</li>
-     *   <li>The instantiated TickPlugins with restored state</li>
+     *   <li>The plugins, added to the simulation, with restored state</li>
      *   <li>The original runId and metadata for continuity</li>
      * </ul>
      *
@@ -305,45 +236,13 @@ public class SimulationRestorer {
         log.debug("Restored {} living organisms, left out {} already recorded as dead",
                 simulation.getOrganisms().size(), deadCount);
 
-        // 11. Restore plugins from config (with their configs for SimulationEngine)
-        RestoredPlugins restoredPlugins = restorePlugins(
-            resolvedConfig.getConfigList("plugins"),
-            pluginStates,
-            randomProvider
-        );
-
-        // Register tick plugins with simulation
-        for (PluginWithConfig pwc : restoredPlugins.tickPlugins()) {
-            simulation.addTickPlugin(pwc.plugin());
-        }
-        log.debug("Restored {} tick plugins", restoredPlugins.tickPlugins().size());
-
-        // Register instruction interceptors with simulation
-        for (InterceptorWithConfig iwc : restoredPlugins.interceptors()) {
-            simulation.addInstructionInterceptor(iwc.interceptor());
-        }
-        log.debug("Restored {} instruction interceptors", restoredPlugins.interceptors().size());
-
-        // Register death handlers with simulation
-        for (DeathHandlerWithConfig dhc : restoredPlugins.deathHandlers()) {
-            simulation.addDeathHandler(dhc.handler());
-        }
-        log.debug("Restored {} death handlers", restoredPlugins.deathHandlers().size());
-
-        // Register birth handlers with simulation
-        for (BirthHandlerWithConfig bhc : restoredPlugins.birthHandlers()) {
-            simulation.addBirthHandler(bhc.handler());
-        }
-        log.debug("Restored {} birth handlers", restoredPlugins.birthHandlers().size());
+        // 11. Restore plugins from config
+        restorePlugins(resolvedConfig, metadata.getSimulationRunId(), pluginStates, randomProvider, simulation);
 
         // 12. Build and return RestoredState
         return new RestoredState(
             simulation,
             randomProvider,
-            restoredPlugins.tickPlugins(),
-            restoredPlugins.interceptors(),
-            restoredPlugins.deathHandlers(),
-            restoredPlugins.birthHandlers(),
             programs,
             metadata.getSimulationRunId(),
             checkpoint.getResumeFromTick(),
@@ -880,129 +779,84 @@ public class SimulationRestorer {
     }
 
     /**
-     * Holds restored plugins separated by type.
-     */
-    private record RestoredPlugins(
-        List<PluginWithConfig> tickPlugins,
-        List<InterceptorWithConfig> interceptors,
-        List<DeathHandlerWithConfig> deathHandlers,
-        List<BirthHandlerWithConfig> birthHandlers
-    ) {}
-
-    /**
-     * Restores plugins from config and saved states, separating by interface type.
-     * <p>
-     * A plugin can implement multiple interfaces (ITickPlugin, IInstructionInterceptor, IDeathHandler),
-     * in which case it will appear in multiple lists (with shared instance).
+     * Builds the plugins of the recorded configuration, loads the state the checkpoint holds for each
+     * under its name, and adds them to the simulation in the recorded order.
      *
-     * @param pluginConfigs List of plugin configurations from resolvedConfigJson
-     * @param savedStates List of saved plugin states from snapshot
-     * @param randomProvider The random provider for plugin initialization
-     * @return RestoredPlugins containing separate lists for each plugin type
+     * @param recordedConfig The configuration recorded with the run
+     * @param runId The run the configuration was recorded with, which the messages about it name
+     * @param savedStates The plugin states of the snapshot
+     * @param randomProvider The random provider the plugins are built with
+     * @param simulation The simulation the plugins are added to
+     * @throws ResumeException if the recorded configuration of the plugins cannot be read, a plugin rejects
+     *                         its settings or cannot be built, or the states do not match the plugins
      */
-    private static RestoredPlugins restorePlugins(
-            List<? extends Config> pluginConfigs,
+    private static void restorePlugins(
+            Config recordedConfig,
+            String runId,
             List<PluginState> savedStates,
-            IRandomProvider randomProvider) {
+            IRandomProvider randomProvider,
+            Simulation simulation) {
 
-        // Build map of class -> saved state. A duplicate class is unrecoverable: the schema keys state
-        // by class name, so two instances of one class produce two entries that cannot be told apart.
-        Map<String, byte[]> stateByClass = new HashMap<>();
-        for (PluginState ps : savedStates) {
-            byte[] previous = stateByClass.put(ps.getPluginClass(), ps.getStateBlob().toByteArray());
-            if (previous != null) {
-                throw new ResumeException("Checkpoint holds more than one state for plugin "
-                        + ps.getPluginClass() + "; the states cannot be assigned to instances");
+        Map<String, byte[]> unusedStates = new LinkedHashMap<>();
+        for (PluginState state : savedStates) {
+            if (unusedStates.put(state.getName(), state.getStateBlob().toByteArray()) != null) {
+                throw new ResumeException("Checkpoint holds more than one state for plugin '" + state.getName() + "'");
             }
         }
 
-        Set<String> unusedStates = new HashSet<>(stateByClass.keySet());
-        Set<String> configuredClasses = new HashSet<>();
+        for (SimulationPluginDefinition definition : readPlugins(recordedConfig, runId)) {
+            String name = definition.name();
+            ISimulationPlugin plugin = build(definition, randomProvider);
 
-        List<PluginWithConfig> tickPlugins = new ArrayList<>();
-        List<InterceptorWithConfig> interceptors = new ArrayList<>();
-        List<DeathHandlerWithConfig> deathHandlers = new ArrayList<>();
-        List<BirthHandlerWithConfig> birthHandlers = new ArrayList<>();
-
-        for (Config pluginConfig : pluginConfigs) {
-            String className = pluginConfig.getString("class-name");
-            try {
-                // Get plugin settings (may be empty)
-                Config settings = pluginConfig.hasPath("settings")
-                    ? pluginConfig.getConfig("settings")
-                    : ConfigFactory.empty();
-
-                // Instantiate via reflection - plugin must implement ISimulationPlugin
-                Object plugin = Class.forName(className)
-                    .getConstructor(IRandomProvider.class, Config.class)
-                    .newInstance(randomProvider, settings);
-
-                // Restore saved state (ISimulationPlugin extends ISerializable). An empty blob is the
-                // legitimate value for a plugin that had not initialized itself when the snapshot was
-                // taken; a missing entry means the checkpoint does not describe this plugin at all.
-                if (plugin instanceof ISimulationPlugin simulationPlugin) {
-                    if (!configuredClasses.add(className)) {
-                        // State is keyed by class, so two instances of one class have no way to get
-                        // their own state back. Rejecting here names the configuration; the duplicate
-                        // check on the stored states would name the checkpoint instead.
-                        throw new ResumeException("Plugin " + className
-                                + " is configured more than once; their states cannot be told apart");
-                    }
-                    byte[] savedState = stateByClass.get(className);
-                    if (savedState == null) {
-                        throw new ResumeException("Checkpoint holds no state for configured plugin "
-                                + className + "; it would resume with a fresh state");
-                    }
-                    unusedStates.remove(className);
-                    if (savedState.length > 0) {
-                        try {
-                            simulationPlugin.loadState(savedState);
-                        } catch (RuntimeException e) {
-                            // Separate from the failure below: the plugin exists and was built, and
-                            // what cannot be read is the state stored for it. Saying "failed to
-                            // instantiate" here would point at the configured class name while the
-                            // checkpoint is what needs looking at.
-                            throw new ResumeException("Checkpoint holds unreadable state for plugin "
-                                    + className + " (" + savedState.length + " bytes)", e);
-                        }
-                        log.debug("Loaded state for plugin {} ({} bytes)", className, savedState.length);
-                    }
-                }
-
-                // Classify by interface - a plugin can implement multiple interfaces
-                if (plugin instanceof ITickPlugin tickPlugin) {
-                    tickPlugins.add(new PluginWithConfig(tickPlugin, settings));
-                }
-                if (plugin instanceof IInstructionInterceptor interceptor) {
-                    interceptors.add(new InterceptorWithConfig(interceptor, settings));
-                }
-                if (plugin instanceof IDeathHandler deathHandler) {
-                    deathHandlers.add(new DeathHandlerWithConfig(deathHandler, settings));
-                }
-                if (plugin instanceof IBirthHandler birthHandler) {
-                    birthHandlers.add(new BirthHandlerWithConfig(birthHandler, settings));
-                }
-
-                // Warn if plugin implements no known interface
-                if (!(plugin instanceof ITickPlugin) && !(plugin instanceof IInstructionInterceptor)
-                        && !(plugin instanceof IDeathHandler) && !(plugin instanceof IBirthHandler)) {
-                    log.warn("Plugin {} does not implement ITickPlugin, IInstructionInterceptor, IDeathHandler, or IBirthHandler", className);
-                }
-            } catch (ResumeException e) {
-                // Already says what is wrong with the checkpoint; wrapping it would replace that with
-                // "failed to instantiate", which is not what happened.
-                throw e;
-            } catch (Exception e) {
-                throw new ResumeException("Failed to instantiate plugin: " + className, e);
+            // An empty blob is the legitimate value for a plugin that had not initialized itself when
+            // the snapshot was taken; a missing entry means the checkpoint does not describe this
+            // plugin at all.
+            byte[] savedState = unusedStates.remove(name);
+            if (savedState == null) {
+                throw new ResumeException("Checkpoint holds no state for plugin '" + name + "'");
             }
+            if (savedState.length > 0) {
+                try {
+                    plugin.loadState(savedState);
+                } catch (RuntimeException e) {
+                    throw new ResumeException("Checkpoint holds unreadable state for plugin '" + name
+                            + "' (" + savedState.length + " bytes)", e);
+                }
+                log.debug("Loaded state for plugin '{}' ({} bytes)", name, savedState.length);
+            }
+            simulation.addPlugin(name, plugin);
         }
 
         if (!unusedStates.isEmpty()) {
             throw new ResumeException("Checkpoint holds state for plugins that are not configured: "
-                    + unusedStates);
+                    + unusedStates.keySet());
         }
+        log.debug("Restored {} plugins", simulation.getPlugins().size());
+    }
 
-        return new RestoredPlugins(tickPlugins, interceptors, deathHandlers, birthHandlers);
+    /** Reads the plugins of the recorded configuration, in their order. */
+    private static List<SimulationPluginDefinition> readPlugins(Config recordedConfig, String runId) {
+        ConfigReader reader = ConfigReader.namedWithoutKeyCheck(
+            "configuration recorded with run '" + runId + "'", recordedConfig);
+        try {
+            Map<String, SimulationPluginDefinition.Settings> entries =
+                SimulationPluginDefinition.Settings.readAll(reader, PLUGINS);
+            return reader.requiredEntrySelection(PLUGIN_ORDER, PLUGINS, entries.keySet()).stream()
+                .map(name -> new SimulationPluginDefinition(name, entries.get(name))).toList();
+        } catch (InvalidConfigurationException e) {
+            throw new ResumeException(e.getMessage(), e);
+        }
+    }
+
+    /** Builds a plugin of the recorded configuration. */
+    private static ISimulationPlugin build(SimulationPluginDefinition definition, IRandomProvider randomProvider) {
+        try {
+            return definition.build(randomProvider);
+        } catch (InvalidConfigurationException e) {
+            throw new ResumeException(e.getMessage(), e);
+        } catch (RuntimeException e) {
+            throw new ResumeException("Failed to instantiate plugin '" + definition.name() + "'", e);
+        }
     }
 
     /**

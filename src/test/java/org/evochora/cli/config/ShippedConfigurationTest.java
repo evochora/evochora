@@ -16,9 +16,8 @@ import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
 import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.isa.Instruction;
+import org.evochora.runtime.spi.SimulationPluginDefinition;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
-import org.evochora.runtime.worldgen.GeneInsertionPlugin;
-import org.evochora.runtime.worldgen.GeneSubstitutionPlugin;
 import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -78,29 +77,23 @@ class ShippedConfigurationTest {
     }
 
     /**
-     * Builds the mutation plugins the shipped configuration names, with the instruction weights
-     * they refer to. A plugin rejects a key it cannot place and weights it cannot read, so a stale
-     * or misspelled setting fails here rather than when somebody starts a node.
+     * Builds every plugin of the simulation the shipped configuration has an entry for, those its order
+     * leaves out included, and reads the order as the engine does. A plugin rejects a key it cannot place
+     * and a value out of its range, so a stale or misspelled setting fails here rather than when somebody
+     * starts a node.
      */
     @Test
-    void theShippedConfigurationBuildsItsMutationPlugins() {
-        List<? extends Config> plugins = shippedConfig()
-                .getConfigList("pipeline.services.simulation-engine.settings.plugins");
-        int built = 0;
-        for (Config plugin : plugins) {
-            String className = plugin.getString("class-name");
-            Config settings = plugin.getConfig("settings");
-            if (className.equals(GeneInsertionPlugin.class.getName())) {
-                assertThatCode(() -> new GeneInsertionPlugin(new SeededRandomProvider(1), settings))
-                        .doesNotThrowAnyException();
-                built++;
-            } else if (className.equals(GeneSubstitutionPlugin.class.getName())) {
-                assertThatCode(() -> new GeneSubstitutionPlugin(new SeededRandomProvider(1), settings))
-                        .doesNotThrowAnyException();
-                built++;
-            }
-        }
-        assertThat(built).as("insertion and substitution are configured").isEqualTo(2);
+    void theShippedConfigurationBuildsItsSimulationPlugins() {
+        ConfigReader engine = ConfigReader.ofEntryWithoutKeyCheck(
+                shippedConfig().getConfig("pipeline.services.simulation-engine.settings"));
+        Map<String, SimulationPluginDefinition.Settings> plugins =
+                SimulationPluginDefinition.Settings.readAll(engine, "plugins");
+
+        assertThat(plugins).isNotEmpty();
+        plugins.forEach((name, settings) ->
+                assertThat(new SimulationPluginDefinition(name, settings).build(new SeededRandomProvider(1))).isNotNull());
+        assertThatCode(() -> engine.requiredEntrySelection("plugin-order", "plugins", plugins.keySet()))
+                .doesNotThrowAnyException();
     }
 
     /**

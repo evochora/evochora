@@ -24,7 +24,7 @@ package org.evochora.runtime.spi;
  * @see DeathContext
  * @see ITickPlugin
  */
-public interface IDeathHandler extends ISimulationPlugin {
+public non-sealed interface IDeathHandler extends ISimulationPlugin {
 
     /**
      * Called when an organism dies, before ownership is cleared.

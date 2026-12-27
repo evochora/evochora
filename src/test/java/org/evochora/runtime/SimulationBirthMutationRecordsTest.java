@@ -42,7 +42,7 @@ class SimulationBirthMutationRecordsTest {
 
     @Test
     void aNewbornWhoseBirthHandlerRecordedSomethingIsClearedWithTheNextRecording() {
-        sim.addBirthHandler(recordingHandler());
+        sim.addPlugin("recording", recordingHandler());
         Organism newborn = Organism.create(sim, new int[]{10, 10}, 100);
         sim.addNewOrganism(newborn);
 
@@ -59,7 +59,7 @@ class SimulationBirthMutationRecordsTest {
     void clearingTouchesOnlyTheNewbornsThatWerePending() {
         // A record that never came from a birth handler is not in the simulation's list, and the
         // clear must not walk the population looking for one
-        sim.addBirthHandler(recordingHandler());
+        sim.addPlugin("recording", recordingHandler());
         Organism newborn = Organism.create(sim, new int[]{10, 10}, 100);
         sim.addNewOrganism(newborn);
         sim.tick();
@@ -76,7 +76,7 @@ class SimulationBirthMutationRecordsTest {
 
     @Test
     void aNewbornThatDiedBeforeItsFirstRecordingIsStillSerializedWithItsRecords() {
-        sim.addBirthHandler(recordingHandler());
+        sim.addPlugin("recording", recordingHandler());
         Organism newborn = Organism.create(sim, new int[]{10, 10}, 100);
         sim.addNewOrganism(newborn);
         sim.tick();

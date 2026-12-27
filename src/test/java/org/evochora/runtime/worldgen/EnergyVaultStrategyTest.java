@@ -7,11 +7,13 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.test.utils.EnvironmentTestUtils;
+import com.typesafe.config.ConfigFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,7 +25,7 @@ import static org.mockito.Mockito.when;
  * a vault in two and three dimensions, the refill of emptied core cells, and the state it carries
  * across a resume. They operate on an in-memory environment and do not require external resources.
  */
-public class EnergyVaultStrategyTest {
+class EnergyVaultStrategyTest {
 
     /** Tile side 1 keeps the cell count of a world too small to be tiled. */
     private static final int TILE_SIDE = 1;
@@ -218,17 +220,7 @@ public class EnergyVaultStrategyTest {
      */
     @Test
     @Tag("unit")
-    void rejectsAnOwnerAnOrganismCouldHoldAndAWorldTooSmall() {
-        assertThatThrownBy(() -> new EnergyVaultCreator(
-                new SeededRandomProvider(0L), 0.02, 0, 1, ENERGY, HARDNESS, 1, 500, 0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("structure-owner");
-
-        assertThatThrownBy(() -> new EnergyVaultCreator(
-                new SeededRandomProvider(0L), 0.02, 0, 1, ENERGY, HARDNESS, 0, 500, 0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("structure-owner");
-
+    void rejectsAWorldTooSmall() {
         Environment tiny = world(2, 2);
         assertThatThrownBy(() -> creator(0.5, 0, 1, 500).execute(simulationAt(tiny, 0L)))
                 .isInstanceOf(IllegalStateException.class)
@@ -275,8 +267,10 @@ public class EnergyVaultStrategyTest {
      * @return A new creator.
      */
     private static EnergyVaultCreator creator(double fraction, int coreRadius, int wallThickness, int interval) {
-        return new EnergyVaultCreator(new SeededRandomProvider(0L), fraction, coreRadius,
-                wallThickness, ENERGY, HARDNESS, SHELL_OWNER, interval, 0);
+        return new EnergyVaultCreator(new SeededRandomProvider(0L), ConfigFactory.parseMap(Map.of(
+                "fraction", fraction, "core-radius", coreRadius, "wall-thickness", wallThickness,
+                "energy-amount", ENERGY, "structure-value", HARDNESS, "structure-owner", SHELL_OWNER,
+                "interval", interval, "safety-radius", 0)));
     }
 
     /**
@@ -322,23 +316,5 @@ public class EnergyVaultStrategyTest {
             }
         }
         return found;
-    }
-
-    /**
-     * A key the plugin does not know is rejected, so that a renamed or misspelled key fails at
-     * start instead of being ignored.
-     */
-    @Test
-    @Tag("unit")
-    void anUnknownKeyIsRejected() {
-        java.util.Map<String, Object> settings = new java.util.HashMap<>(java.util.Map.of(
-                "fraction", 0.01, "core-radius", 0, "wall-thickness", 1, "energy-amount", 10,
-                "structure-value", 1, "structure-owner", -1, "interval", 5, "safety-radius", 0));
-        settings.put("energyAmount", 10);
-        assertThatThrownBy(() -> new EnergyVaultCreator(new SeededRandomProvider(0L),
-                com.typesafe.config.ConfigFactory.parseMap(settings)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("energyAmount")
-                .hasMessageContaining("energy-amount");
     }
 }

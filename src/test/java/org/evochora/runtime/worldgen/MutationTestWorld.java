@@ -29,7 +29,7 @@ import com.typesafe.config.ConfigFactory;
  *   <li>a tail the machine reads in one frame only: the operands of the last instruction of the
  *       dense part, a block under a label of its own, a second block, and an unconditional jump
  *       back to the first of the two. That label is a jump target and nothing else, which is what a
- *       label entry of the insertion needs, and every row has one, so that such an entry chooses
+ *       label insertion needs, and every row has one, so that such an insertion chooses
  *       among as many candidates as there are rows;</li>
  *   <li>an owned empty stretch behind that jump, which execution does not run on into and which
  *       duplication and insertion can therefore target.</li>
@@ -40,10 +40,10 @@ import com.typesafe.config.ConfigFactory;
 public final class MutationTestWorld {
 
     /** Columns of every row of the body. */
-    public static final int COLUMNS = 50;
+    private static final int COLUMNS = 50;
 
     /** The newborn's organism ID. */
-    public static final int CHILD_ID = 2;
+    private static final int CHILD_ID = 2;
 
     /** The world the newborn lives in. */
     public final Environment env;
@@ -142,7 +142,7 @@ public final class MutationTestWorld {
     }
 
     /** All occupied cells as "index:molecule:owner", in ascending flat-index order. */
-    public List<String> cells() {
+    List<String> cells() {
         List<String> out = new ArrayList<>();
         env.forEachOccupiedCellInFlatIndexOrder((index, molecule, owner) -> out.add(index + ":" + molecule + ":" + owner));
         return out;

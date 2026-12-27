@@ -4,16 +4,16 @@ import org.evochora.runtime.Config;
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.util.ConfigReader;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
-import java.util.TreeSet;
 
 /**
  * A geyser-based energy distribution tick plugin. It creates geysers that erupt
@@ -22,7 +22,8 @@ import java.util.TreeSet;
  * The number of geysers scales with the environment size via a configurable
  * fraction of total cells.
  * <ul>
- *   <li><b>fraction:</b> Fraction of total cells to place as geyser sources (0.0–1.0).</li>
+ *   <li><b>fraction:</b> Fraction of total cells to place as geyser sources (0.0–1.0); at
+ *   least one is placed where a free cell is found.</li>
  *   <li><b>interval:</b> Tick interval between eruptions.</li>
  *   <li><b>energy-amount:</b> Energy amount placed per eruption.</li>
  *   <li><b>safety-radius:</b> Radius around placement that must be unowned.</li>
@@ -30,8 +31,46 @@ import java.util.TreeSet;
  */
 public class GeyserCreator implements ITickPlugin {
 
-    /** The keys the settings block may carry. */
-    private static final Set<String> SETTING_KEYS = Set.of("fraction", "interval", "energy-amount", "safety-radius");
+    /**
+     * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
+     * required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String FRACTION = KEYS.add("fraction");
+        private static final String INTERVAL = KEYS.add("interval");
+        private static final String ENERGY_AMOUNT = KEYS.add("energy-amount");
+        private static final String SAFETY_RADIUS = KEYS.add("safety-radius");
+
+        /** The share of all cells to place as geyser sources, 0 to 1; at least one source is placed where a free cell is found. */
+        private final double fraction;
+
+        /** The ticks from one eruption to the next, at least 1. */
+        private final int interval;
+
+        /** The energy an eruption places, within the range of a molecule's value. */
+        private final int energyAmount;
+
+        /** The radius around a placement that must be unowned, at least 0. */
+        private final int safetyRadius;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, of the wrong type or out of its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            fraction = reader.requiredDouble(FRACTION, 0, 1);
+            interval = reader.requiredInt(INTERVAL, 1);
+            energyAmount = reader.requiredInt(ENERGY_AMOUNT, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            safetyRadius = reader.requiredInt(SAFETY_RADIUS, 0);
+        }
+    }
 
     private final double geyserFraction;
     private final int tickInterval;
@@ -45,44 +84,18 @@ public class GeyserCreator implements ITickPlugin {
      * Creates a geyser-based energy distributor.
      *
      * @param randomProvider Source of randomness.
-     * @param fraction Fraction of total environment cells to place as geyser sources.
-     * @param interval Tick interval for eruptions.
-     * @param amount Energy amount placed per eruption.
-     * @param safetyRadius Radius around placement that must be unowned.
-     */
-    public GeyserCreator(IRandomProvider randomProvider, double fraction, int interval, int amount, int safetyRadius) {
-        this.random = randomProvider.asJavaRandom();
-        this.geyserFraction = fraction;
-        this.tickInterval = interval;
-        this.energyAmount = amount;
-        this.safetyRadius = Math.max(0, safetyRadius);
-    }
-
-    /**
-     * Config-based constructor used by the simulation engine plugin loader.
-     *
-     * @param randomProvider Source of randomness.
-     * @param config Configuration object containing geyser parameters.
-     * @throws IllegalArgumentException if the block carries an unknown key.
+     * @param config The settings of the plugin, as {@link Settings} reads them.
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown, of the wrong type or out of its range; the message names the
+     *         setting
      */
     public GeyserCreator(IRandomProvider randomProvider, com.typesafe.config.Config config) {
-        this(
-            randomProvider,
-            requireKnownKeys(config).getDouble("fraction"),
-            config.getInt("interval"),
-            config.getInt("energy-amount"),
-            config.getInt("safety-radius")
-        );
-    }
-
-    private static com.typesafe.config.Config requireKnownKeys(com.typesafe.config.Config config) {
-        for (String key : config.root().keySet()) {
-            if (!SETTING_KEYS.contains(key)) {
-                throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the settings of GeyserCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
-            }
-        }
-        return config;
+        Settings settings = new Settings(ConfigReader.ofEntry(config, Settings.KEYS));
+        this.random = randomProvider.asJavaRandom();
+        this.geyserFraction = settings.fraction;
+        this.tickInterval = settings.interval;
+        this.energyAmount = settings.energyAmount;
+        this.safetyRadius = settings.safetyRadius;
     }
 
     @Override

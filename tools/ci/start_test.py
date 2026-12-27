@@ -290,6 +290,7 @@ def take_ctrl_c() -> None:
 
 
 PLUGIN_SOURCE = Path(__file__).resolve().parent / "start-test-plugin" / "StartTestPlugin.java"
+PLUGIN_NAME = "start-test"
 PLUGIN_CLASS = "starttest.StartTestPlugin"
 PLUGIN_RAN = re.compile(r"Start test plugin ran at tick \d+")
 
@@ -309,8 +310,10 @@ def install_plugin(root: Path, jdk: Path, classes: Path) -> list:
             return [f"{Path(command[0]).name} exited {result.returncode}: {result.stdout}{result.stderr}"]
     (root / "config" / "start-test.conf").write_text(
         'include "evochora.conf"\n'
-        "pipeline.services.simulation-engine.settings.plugins += "
-        f'{{ class-name = "{PLUGIN_CLASS}", settings {{}} }}\n', encoding="utf-8")
+        "pipeline.services.simulation-engine.settings {\n"
+        f'  plugins.{PLUGIN_NAME} {{ class-name = "{PLUGIN_CLASS}", settings {{}} }}\n'
+        f"  plugin-order += {PLUGIN_NAME}\n"
+        "}\n", encoding="utf-8")
     return []
 
 

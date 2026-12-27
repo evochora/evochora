@@ -1,21 +1,22 @@
 package org.evochora.runtime.spi;
 
 /**
- * Base interface for all simulation plugins.
+ * Base interface of the plugins a simulation runs.
  * <p>
- * This is a marker interface that provides a common base for different plugin types
- * (tick plugins, future instruction plugins, etc.) and enables unified management
- * including serialization for checkpoints.
+ * It is sealed: a plugin implements at least one of the four interfaces it permits, each of which
+ * names a point of a tick, and may implement several. {@link SimulationPluginDefinition} builds a
+ * plugin from the configuration, and {@link org.evochora.runtime.Simulation#addPlugin} calls it at
+ * every point it implements.
  * </p>
  * <p>
  * All plugins must implement {@link ISerializable} to support simulation checkpointing
  * and resume. Stateless plugins should return an empty byte array from {@code saveState()}.
  * </p>
  * <p>
- * Implementations must provide a constructor with signature:
+ * Implementations must provide a public constructor with signature:
  * {@code (IRandomProvider rng, com.typesafe.config.Config settings)}
  * </p>
  */
-public interface ISimulationPlugin extends ISerializable {
-    // Marker interface for common plugin management
+public sealed interface ISimulationPlugin extends ISerializable
+    permits ITickPlugin, IInstructionInterceptor, IDeathHandler, IBirthHandler {
 }

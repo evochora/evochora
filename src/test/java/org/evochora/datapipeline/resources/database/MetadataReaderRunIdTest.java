@@ -131,7 +131,8 @@ class MetadataReaderRunIdTest {
                         "accumulated-delta-interval": 100,
                         "snapshot-interval": 10,
                         "chunk-interval": 1,
-                        "plugins": [],
+                        "plugins": {},
+                        "plugin-order": [],
                         "organisms": [],
                         "runtime": {
                             "organism": {

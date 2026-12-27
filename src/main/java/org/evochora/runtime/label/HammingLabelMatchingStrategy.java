@@ -104,7 +104,7 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String TOLERANCE = KEYS.add("tolerance");
@@ -115,25 +115,25 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
         private static final String NAMESPACE_BITS = KEYS.add("namespace-bits");
 
         /** The largest Hamming distance at which a label matches, 0 to the width of the value field. */
-        final int tolerance;
+        private final int tolerance;
 
         /** The half-weight distance of the lottery among own labels on one stage, at least 0; 0 takes the nearest. */
-        final int selectionSpread;
+        private final int selectionSpread;
 
         /**
          * The bound of {@code foreign-reach-deduction-per-bit × hammingDistance + distance} for a foreign
          * label; negative for no foreign label ever.
          */
-        final int foreignReach;
+        private final int foreignReach;
 
         /** What each differing bit deducts from the reach, at least 0. */
-        final int foreignReachDeductionPerBit;
+        private final int foreignReachDeductionPerBit;
 
         /** The probability per newborn of a namespace flip, 0 to 1. */
-        final double namespaceFlipRate;
+        private final double namespaceFlipRate;
 
         /** The number of uppermost value bits a flip can hit, 1 to the width of the value field. */
-        final int namespaceBits;
+        private final int namespaceBits;
 
         /**
          * Reads the settings.
@@ -142,15 +142,12 @@ public class HammingLabelMatchingStrategy implements ILabelMatchingStrategy {
          * @throws org.evochora.util.InvalidConfigurationException
          *         if a setting is missing, of the wrong type or out of its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             tolerance = reader.requiredInt(TOLERANCE, 0, VALUE_BITS);
             selectionSpread = reader.requiredInt(SELECTION_SPREAD, 0);
             foreignReach = reader.requiredInt(FOREIGN_REACH);
             foreignReachDeductionPerBit = reader.requiredInt(FOREIGN_REACH_DEDUCTION_PER_BIT, 0);
-            namespaceFlipRate = reader.requiredDouble(NAMESPACE_FLIP_RATE);
-            if (!(namespaceFlipRate >= 0.0 && namespaceFlipRate <= 1.0)) {
-                throw reader.invalid(NAMESPACE_FLIP_RATE, "must lie between 0 and 1, but was " + namespaceFlipRate);
-            }
+            namespaceFlipRate = reader.requiredDouble(NAMESPACE_FLIP_RATE, 0, 1);
             namespaceBits = reader.requiredInt(NAMESPACE_BITS, 1, VALUE_BITS);
         }
     }

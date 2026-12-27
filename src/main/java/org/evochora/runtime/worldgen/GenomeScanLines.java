@@ -92,8 +92,23 @@ final class GenomeScanLines {
     /** Receives the ends of a scan line's arc. */
     private final ScanLineArc.Result arc = new ScanLineArc.Result();
 
-    /** Coordinates of the cell a grouping pass is looking at. */
+    /** Coordinates of the cell a pass is looking at: one of the build, or the walk over the empty stretches. */
     private int[] coordBuffer;
+
+    /** The scan line whose empty stretches are walked. */
+    private int emptyStretchLine;
+
+    /** The coordinate along the walk's dimension of the next cell of the walk over the empty stretches. */
+    private int emptyStretchPos;
+
+    /** The number of cells of the scan line's extent the walk over the empty stretches has looked at. */
+    private int emptyStretchWalked;
+
+    /** The first coordinate of the current empty stretch. */
+    private int emptyStretchStart;
+
+    /** The number of cells of the current empty stretch. */
+    private int emptyStretchLength;
 
     /** Strides of the perpendicular key, zero in the dimension the walk runs along. */
     private int[] perpStrides;
@@ -133,7 +148,7 @@ final class GenomeScanLines {
      *                        scan line where the organism owns cells on that scan line; not
      *                        modified.
      */
-    public void build(Environment env, int organismId, int[] dv, int[] initialPosition) {
+    void build(Environment env, int organismId, int[] dv, int[] initialPosition) {
         scanLineByKey.clear();
         labels.clear();
         scanLineCount = 0;
@@ -175,7 +190,7 @@ final class GenomeScanLines {
      *
      * @return The flat index of the initial position, or {@code -1} if the build left no scan line.
      */
-    public int initialFlatIndex() {
+    int initialFlatIndex() {
         return initialFlatIndex;
     }
 
@@ -184,7 +199,7 @@ final class GenomeScanLines {
      *
      * @return The organism's id.
      */
-    public int organismId() {
+    int organismId() {
         return organismId;
     }
 
@@ -193,7 +208,7 @@ final class GenomeScanLines {
      *
      * @return The dimension, or {@code -1} if the direction vector named no direction.
      */
-    public int dvDim() {
+    int dvDim() {
         return dvDim;
     }
 
@@ -202,7 +217,7 @@ final class GenomeScanLines {
      *
      * @return {@code +1} or {@code -1}; meaningless where {@link #dvDim()} is {@code -1}.
      */
-    public int step() {
+    int step() {
         return step;
     }
 
@@ -212,7 +227,7 @@ final class GenomeScanLines {
      * @return The number of cells along that axis; meaningless where {@link #dvDim()} is
      *         {@code -1}.
      */
-    public int axisSize() {
+    int axisSize() {
         return axisSize;
     }
 
@@ -221,7 +236,7 @@ final class GenomeScanLines {
      *
      * @return The number of scan lines, numbered from zero in the order their first cell was met.
      */
-    public int scanLineCount() {
+    int scanLineCount() {
         return scanLineCount;
     }
 
@@ -231,7 +246,7 @@ final class GenomeScanLines {
      * @param line The scan line's number.
      * @return The first coordinate of the arc along the direction vector's dimension.
      */
-    public int arcStart(int line) {
+    int arcStart(int line) {
         return arcStart[line];
     }
 
@@ -242,7 +257,7 @@ final class GenomeScanLines {
      * @return The last coordinate of the arc; smaller than {@link #arcStart} if the arc crosses
      *         the world edge.
      */
-    public int arcEnd(int line) {
+    int arcEnd(int line) {
         return arcEnd[line];
     }
 
@@ -252,7 +267,7 @@ final class GenomeScanLines {
      * @param line The scan line's number.
      * @return The number of cells from the first to the last coordinate of the arc.
      */
-    public int arcLength(int line) {
+    int arcLength(int line) {
         return arcEnd[line] >= arcStart[line]
                 ? arcEnd[line] - arcStart[line] + 1
                 : axisSize - arcStart[line] + arcEnd[line] + 1;
@@ -265,7 +280,7 @@ final class GenomeScanLines {
      * @param line The scan line's number.
      * @return The flat index of the first owned cell met on the scan line.
      */
-    public int sampleFlatIndex(int line) {
+    int sampleFlatIndex(int line) {
         return sampleFlatIndex[line];
     }
 
@@ -275,7 +290,7 @@ final class GenomeScanLines {
      * @param cell The coordinates of the cell; not modified.
      * @return The scan line's number, or {@code -1} if the organism owns no cell on that scan line.
      */
-    public int scanLineOf(int[] cell) {
+    int scanLineOf(int[] cell) {
         if (dvDim == -1 || cell.length != dims) {
             return -1;
         }
@@ -289,7 +304,7 @@ final class GenomeScanLines {
      * @param cell The coordinates of the cell; not modified.
      * @return The number of cells before it, or {@code -1} if the cell lies outside the extent.
      */
-    public int cellsBefore(int[] cell) {
+    int cellsBefore(int[] cell) {
         int line = scanLineHolding(cell);
         if (line == -1) {
             return -1;
@@ -306,7 +321,7 @@ final class GenomeScanLines {
      * @return The number of cells from it to the end of the extent, or {@code -1} if the cell lies
      *         outside the extent.
      */
-    public int cellsFrom(int[] cell) {
+    int cellsFrom(int[] cell) {
         int line = scanLineHolding(cell);
         if (line == -1) {
             return -1;
@@ -320,7 +335,7 @@ final class GenomeScanLines {
      *
      * @return The number of its LABEL cells.
      */
-    public int labelCount() {
+    int labelCount() {
         return labels.size();
     }
 
@@ -330,8 +345,70 @@ final class GenomeScanLines {
      * @param index The position in the list, from zero in flat-index order.
      * @return The flat index of the LABEL cell.
      */
-    public int labelFlatIndex(int index) {
+    int labelFlatIndex(int index) {
         return labels.getInt(index);
+    }
+
+    /**
+     * Begins a walk over the empty stretches of a scan line, which {@link #nextEmptyStretch} goes on
+     * with. A walk that was begun before is given up.
+     *
+     * @param line The scan line's number.
+     */
+    void startEmptyStretches(int line) {
+        emptyStretchLine = line;
+        emptyStretchPos = arcStart[line];
+        emptyStretchWalked = 0;
+    }
+
+    /**
+     * Walks on to the next empty stretch of the scan line {@link #startEmptyStretches} named, in the
+     * direction of rising coordinates and within the scan line's extent. An empty stretch ends
+     * at an occupied cell or at the end of the extent; it crosses the world edge where
+     * the extent does.
+     *
+     * @param env The environment holding the cells, unchanged since the walk began.
+     * @return {@code true} if there is a further one, which {@link #emptyStretchStart} and
+     *         {@link #emptyStretchLength} then describe.
+     */
+    boolean nextEmptyStretch(Environment env) {
+        EnvironmentProperties props = env.getProperties();
+        props.flatIndexToCoordinates(sampleFlatIndex[emptyStretchLine], coordBuffer);
+        int extent = arcLength(emptyStretchLine);
+        emptyStretchLength = 0;
+        while (emptyStretchWalked < extent) {
+            int pos = emptyStretchPos;
+            coordBuffer[dvDim] = pos;
+            emptyStretchPos = props.stepAlongAxis(pos, dvDim, 1);
+            emptyStretchWalked++;
+            if (env.getMoleculeIntAt(coordBuffer) == 0) {
+                if (emptyStretchLength == 0) {
+                    emptyStretchStart = pos;
+                }
+                emptyStretchLength++;
+            } else if (emptyStretchLength > 0) {
+                break;
+            }
+        }
+        return emptyStretchLength > 0;
+    }
+
+    /**
+     * Reports where the current empty stretch begins, in the direction of rising coordinates.
+     *
+     * @return The coordinate of its first cell along the direction vector's dimension.
+     */
+    int emptyStretchStart() {
+        return emptyStretchStart;
+    }
+
+    /**
+     * Reports how long the current empty stretch is.
+     *
+     * @return The number of its cells.
+     */
+    int emptyStretchLength() {
+        return emptyStretchLength;
     }
 
     /**

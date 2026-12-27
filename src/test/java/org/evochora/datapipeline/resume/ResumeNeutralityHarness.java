@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,14 +22,12 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IBirthHandler;
-import org.evochora.runtime.spi.IDeathHandler;
-import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.IRandomProvider;
-import org.evochora.runtime.spi.ISimulationPlugin;
-import org.evochora.runtime.spi.ITickPlugin;
 import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
+import org.evochora.runtime.spi.SimulationPluginDefinition;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.evochora.runtime.worldgen.MutationTestWorld;
+import org.evochora.util.ConfigReader;
 
 import com.google.protobuf.ByteString;
 import com.typesafe.config.Config;
@@ -46,7 +43,7 @@ import com.typesafe.config.ConfigFactory;
  */
 final class ResumeNeutralityHarness {
 
-    static final long SEED = 42L;
+    private static final long SEED = 42L;
 
     /** Scan lines of the body {@link #processLargeNewborn} hands to the birth handlers. */
     private static final int LARGE_BODY_ROWS = 400;
@@ -65,53 +62,58 @@ final class ResumeNeutralityHarness {
      * fire reliably instead of once in forty births.
      *
      * @param mutationRate probability each birth handler applies its mutation
-     * @return the {@code plugins} array as JSON
+     * @return the settings {@code plugins} and {@code plugin-order} as JSON
      */
     static String pluginsJson(double mutationRate) {
         return """
-            [
-              { "class-name": "org.evochora.runtime.worldgen.SeedEnergyCreator",
+            "plugins": {
+              "seed-energy": {
+                "class-name": "org.evochora.runtime.worldgen.SeedEnergyCreator",
                 "settings": { "fraction": 0.001, "energy-amount": 5000, "energy-amount-variance": 0.2 } },
-              { "class-name": "org.evochora.runtime.worldgen.GeyserCreator",
+              "geyser-energy": {
+                "class-name": "org.evochora.runtime.worldgen.GeyserCreator",
                 "settings": { "fraction": 0.001, "interval": 5, "energy-amount": 5000, "safety-radius": 3 } },
-              { "class-name": "org.evochora.runtime.worldgen.SolarRadiationCreator",
+              "solar-energy": {
+                "class-name": "org.evochora.runtime.worldgen.SolarRadiationCreator",
                 "settings": { "fraction": 5e-6, "energy-amount": 5000, "safety-radius": 1 } },
-              { "class-name": "org.evochora.runtime.worldgen.EnergyVaultCreator",
+              "vault-energy": {
+                "class-name": "org.evochora.runtime.worldgen.EnergyVaultCreator",
                 "settings": { "fraction": 0.001, "core-radius": 1, "wall-thickness": 1, "energy-amount": 5000,
                              "structure-value": 500, "structure-owner": -1, "interval": 5, "safety-radius": 3 } },
-              { "class-name": "org.evochora.runtime.worldgen.DecayOnDeath",
+              "death-decay": {
+                "class-name": "org.evochora.runtime.worldgen.DecayOnDeath",
                 "settings": { "replacement": "CODE:0" } },
-              { "class-name": "org.evochora.runtime.worldgen.GeneDuplicationPlugin",
-                "settings": { "duplicationRate": %1$s, "minNopSize": 8 } },
-              { "class-name": "org.evochora.runtime.worldgen.GeneDeletionPlugin",
-                "settings": { "deletionRate": %1$s, "countExponent": 2.0, "minLabelCount": 1 } },
-              { "class-name": "org.evochora.runtime.worldgen.GeneInsertionPlugin",
-                "settings": { "mutationRate": %1$s,
-                             "entries": [
-                               { "instructionWeights": { "default": 1, "families": [] }, "weight": 3,
-                                 "args": { "REGISTER": { "range": [0, 7] },
-                                           "LOCATION_REGISTER": { "range": [0, 3] },
-                                           "DATA": { "min": 0, "max": 255 },
-                                           "LABELREF": "existing",
-                                           "VECTOR": "unit" } },
-                               { "type": "label", "weight": 1, "instructionWeights": { "default": 1, "families": [] },
-                                 "args": { "REGISTER": { "range": [0, 7] },
-                                           "LOCATION_REGISTER": { "range": [0, 3] },
-                                           "DATA": { "min": 0, "max": 255 },
-                                           "LABELREF": "existing",
-                                           "VECTOR": "unit" } }
-                             ] } },
-              { "class-name": "org.evochora.runtime.worldgen.GeneSubstitutionPlugin",
-                "settings": { "substitutionRate": %1$s,
-                             "CODE": { "weight": 1.0, "operationFlipWeight": 0.7,
-                                       "familyFlipWeight": 0.2, "variantFlipWeight": 0.1 },
-                             "REGISTER": { "weight": 1.0 },
-                             "DATA": { "weight": 1.0, "exponent": 0.7 },
-                             "LABEL": { "weight": 1.0, "bitflips": 1 },
-                             "LABELREF": { "weight": 1.0, "bitflips": 1 },
+              "duplication": {
+                "class-name": "org.evochora.runtime.worldgen.GeneDuplicationPlugin",
+                "settings": { "duplication-rate": %1$s, "min-nop-size": 8 } },
+              "deletion": {
+                "class-name": "org.evochora.runtime.worldgen.GeneDeletionPlugin",
+                "settings": { "deletion-rate": %1$s, "count-exponent": 2.0, "min-label-count": 1 } },
+              "instruction-insertion": {
+                "class-name": "org.evochora.runtime.worldgen.GeneInstructionInsertionPlugin",
+                "settings": { "insertion-rate": %1$s, "instruction-weights": { "default": 1, "families": {} },
+                             "args": { "register": { "range": [0, 7] }, "location-register": { "range": [0, 3] },
+                                         "data": { "range": [0, 255] }, "label-ref": "existing", "vector": "unit" } } },
+              "label-insertion": {
+                "class-name": "org.evochora.runtime.worldgen.GeneLabelInsertionPlugin",
+                "settings": { "insertion-rate": %1$s, "instruction-weights": { "default": 1, "families": {} },
+                             "args": { "register": { "range": [0, 7] }, "location-register": { "range": [0, 3] },
+                                         "data": { "range": [0, 255] }, "label-ref": "existing", "vector": "unit" } } },
+              "substitution": {
+                "class-name": "org.evochora.runtime.worldgen.GeneSubstitutionPlugin",
+                "settings": { "substitution-rate": %1$s,
+                             "types": {
+                               "CODE": { "weight": 1.0, "operation-flip-weight": 0.7,
+                                         "family-flip-weight": 0.2, "variant-flip-weight": 0.1 },
+                               "REGISTER": { "weight": 1.0 },
+                               "DATA": { "weight": 1.0, "exponent": 0.7 },
+                               "LABEL": { "weight": 1.0, "bitflips": 1 },
+                               "LABELREF": { "weight": 1.0, "bitflips": 1 } },
                              "operands": { "scalar": 1.0, "vector": 1.0 },
-                             "instructionWeights": { "default": 1, "families": [] } } }
-            ]
+                             "instruction-weights": { "default": 1, "families": {} } } }
+            },
+            "plugin-order": ["seed-energy", "geyser-energy", "solar-energy", "vault-energy", "death-decay",
+              "duplication", "deletion", "instruction-insertion", "label-insertion", "substitution"]
             """.formatted(mutationRate);
     }
 
@@ -132,10 +134,10 @@ final class ResumeNeutralityHarness {
      * exactly which plugins take part.
      *
      * @param size edge length of the square world
-     * @param pluginsJson the {@code plugins} array as JSON
+     * @param pluginsJson the settings {@code plugins} and {@code plugin-order} as JSON
      * @return the resolved configuration as JSON
      */
-    static String configJson(int size, String pluginsJson) {
+    private static String configJson(int size, String pluginsJson) {
         return """
             {
               "environment": { "shape": [%d, %d], "topology": "TORUS" },
@@ -143,7 +145,7 @@ final class ResumeNeutralityHarness {
               "accumulated-delta-interval": 1,
               "snapshot-interval": 1,
               "chunk-interval": 1,
-              "plugins": %s,
+              %s,
               "organisms": [],
               "runtime": {
                 "organism": {
@@ -169,8 +171,8 @@ final class ResumeNeutralityHarness {
             """.formatted(size, size, pluginsJson);
     }
 
-    /** A simulation built from a configuration, with its provider and its registered plugins. */
-    record Fixture(Environment env, Simulation sim, IRandomProvider provider, List<ISimulationPlugin> plugins) {}
+    /** A simulation built from a configuration, with its provider and its plugins. */
+    record Fixture(Environment env, Simulation sim, IRandomProvider provider) {}
 
     /**
      * Builds environment, simulation and plugins from a resolved configuration — the same way the
@@ -199,61 +201,38 @@ final class ResumeNeutralityHarness {
                 config.getConfig("runtime.organism"), parallelism);
         IRandomProvider provider = new SeededRandomProvider(SEED);
         sim.setRandomProvider(provider);
-        return new Fixture(env, sim, provider, registerConfiguredPlugins(sim, config, provider));
+        addConfiguredPlugins(sim, config, provider);
+        return new Fixture(env, sim, provider);
     }
 
     /**
-     * Instantiates the configured plugins the way the restorer does and registers them, so the
+     * Builds the configured plugins the way the engine and the restorer do and adds them, so the
      * reference run carries the same plugin state the resumed run will be rebuilt with.
      */
-    private static List<ISimulationPlugin> registerConfiguredPlugins(
-            Simulation sim, Config config, IRandomProvider provider) {
-        List<ISimulationPlugin> plugins = new ArrayList<>();
-        for (Config pluginConfig : config.getConfigList("plugins")) {
-            String className = pluginConfig.getString("class-name");
-            Config settings = pluginConfig.hasPath("settings")
-                    ? pluginConfig.getConfig("settings") : ConfigFactory.empty();
-            try {
-                Object plugin = Class.forName(className)
-                        .getConstructor(IRandomProvider.class, Config.class)
-                        .newInstance(provider, settings);
-                if (plugin instanceof ITickPlugin p) sim.addTickPlugin(p);
-                if (plugin instanceof IInstructionInterceptor p) sim.addInstructionInterceptor(p);
-                if (plugin instanceof IDeathHandler p) sim.addDeathHandler(p);
-                if (plugin instanceof IBirthHandler p) sim.addBirthHandler(p);
-                plugins.add((ISimulationPlugin) plugin);
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException("test plugin must be instantiable: " + className, e);
-            }
+    private static void addConfiguredPlugins(Simulation sim, Config config, IRandomProvider provider) {
+        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(config);
+        Map<String, SimulationPluginDefinition.Settings> entries =
+                SimulationPluginDefinition.Settings.readAll(reader, "plugins");
+        for (String name : reader.requiredEntrySelection("plugin-order", "plugins", entries.keySet())) {
+            sim.addPlugin(name, new SimulationPluginDefinition(name, entries.get(name)).build(provider));
         }
-        return plugins;
     }
 
     /**
      * Hands one newborn with a large body - {@value #LARGE_BODY_ROWS} scan lines - to every birth
-     * handler among the plugins, in a world of its own. The handlers draw from the fixture's random
+     * handler of a simulation, in a world of its own. The handlers draw from the simulation's random
      * stream and keep whatever they build for the next birth, as the operators of a long run do by
      * the time a checkpoint is taken; the scenario's own world is not touched.
      *
-     * @param plugins the plugins of a fixture, in registration order
+     * @param sim the simulation whose birth handlers run
      */
-    static void processLargeNewborn(List<ISimulationPlugin> plugins) {
+    static void processLargeNewborn(Simulation sim) {
         MutationTestWorld world = new MutationTestWorld(LARGE_BODY_ROWS, LARGE_BODY_WORLD_SIDE, 0L);
-        for (ISimulationPlugin plugin : plugins) {
-            if (plugin instanceof IBirthHandler handler) {
+        for (Simulation.NamedPlugin named : sim.getPlugins()) {
+            if (named.plugin() instanceof IBirthHandler handler) {
                 handler.onBirth(world.child, world.env);
             }
         }
-    }
-
-    /** The plugin instances a restored state holds, each exactly once, in registration order. */
-    static List<ISimulationPlugin> uniquePlugins(SimulationRestorer.RestoredState state) {
-        LinkedHashSet<ISimulationPlugin> unique = new LinkedHashSet<>();
-        state.tickPlugins().forEach(p -> unique.add(p.plugin()));
-        state.instructionInterceptors().forEach(p -> unique.add((ISimulationPlugin) p.interceptor()));
-        state.deathHandlers().forEach(p -> unique.add((ISimulationPlugin) p.handler()));
-        state.birthHandlers().forEach(p -> unique.add((ISimulationPlugin) p.handler()));
-        return new ArrayList<>(unique);
     }
 
     /**
@@ -262,14 +241,12 @@ final class ResumeNeutralityHarness {
      *
      * @param live the simulation to capture
      * @param liveProvider its random provider, whose state goes into the snapshot
-     * @param plugins the plugin instances whose state goes into the snapshot
      * @param configJson the resolved configuration the restorer rebuilds from
      * @param parallelism thread count for the resumed simulation
      * @return the restored state
      */
     static SimulationRestorer.RestoredState restore(
-            Simulation live, IRandomProvider liveProvider, List<ISimulationPlugin> plugins,
-            String configJson, int parallelism) {
+            Simulation live, IRandomProvider liveProvider, String configJson, int parallelism) {
         OrganismStateSerializer serializer = new OrganismStateSerializer();
         List<OrganismState> states = live.getOrganisms().stream().map(serializer::serialize).toList();
 
@@ -281,7 +258,7 @@ final class ResumeNeutralityHarness {
                 snapshotTick, live.getEnvironment(), states,
                 live.getTotalOrganismsCreatedCount(), live.getTotalUniqueGenomesCount(),
                 live.getGenomesInDiscoveryOrder(),
-                ByteString.copyFrom(liveProvider.saveState()), pluginStates(plugins));
+                ByteString.copyFrom(liveProvider.saveState()), pluginStates(live));
         TickData snapshot = chunk.or(encoder::flushPartialChunk).orElseThrow().getSnapshot();
 
         SimulationMetadata metadata = SimulationMetadata.newBuilder()
@@ -293,16 +270,14 @@ final class ResumeNeutralityHarness {
                 new ResumeCheckpoint(metadata, snapshot), new SeededRandomProvider(SEED), parallelism);
     }
 
-    /** One state entry per plugin instance, in registration order, as the engine writes them. */
-    private static List<PluginState> pluginStates(List<ISimulationPlugin> plugins) {
-        List<PluginState> states = new ArrayList<>(plugins.size());
-        for (ISimulationPlugin plugin : plugins) {
-            states.add(PluginState.newBuilder()
-                    .setPluginClass(plugin.getClass().getName())
-                    .setStateBlob(ByteString.copyFrom(plugin.saveState()))
-                    .build());
-        }
-        return states;
+    /** One state entry per plugin, in the order of the simulation, as the engine writes them. */
+    private static List<PluginState> pluginStates(Simulation sim) {
+        return sim.getPlugins().stream()
+                .map(named -> PluginState.newBuilder()
+                        .setName(named.name())
+                        .setStateBlob(ByteString.copyFrom(named.plugin().saveState()))
+                        .build())
+                .toList();
     }
 
     /**
@@ -319,8 +294,7 @@ final class ResumeNeutralityHarness {
      *                      than as a puzzling state difference later
      * @return one entry per tick, each holding a line per organism plus one for the world
      */
-    static List<List<String>> tick(Simulation sim, List<ISimulationPlugin> plugins, int n,
-                                   boolean allowFailures) {
+    static List<List<String>> tick(Simulation sim, int n, boolean allowFailures) {
         List<List<String>> trajectory = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             sim.tick();
@@ -338,7 +312,7 @@ final class ResumeNeutralityHarness {
                 state.add(describe(organism));
             }
             state.add(describe(sim.getEnvironment()));
-            state.add(describe(plugins));
+            state.add(describePlugins(sim));
             trajectory.add(state);
             sim.pruneDeadOrganisms();
         }
@@ -346,25 +320,16 @@ final class ResumeNeutralityHarness {
     }
 
     /**
-     * The state of every plugin, keyed by class. A plugin that resumes with a fresh state changes the
-     * run from that point on — the geyser positions are the clearest case — so it belongs in the
-     * comparison like any organism field. Keyed rather than positional, because the write side groups
-     * plugins by interface while the read side follows configuration order.
+     * The state of every plugin under its name, in the order of the simulation. A plugin that resumes
+     * with a fresh state changes the run from that point on — the geyser positions are the clearest
+     * case — so it belongs in the comparison like any organism field.
      */
-    static String describe(List<ISimulationPlugin> plugins) {
+    private static String describePlugins(Simulation sim) {
         StringBuilder line = new StringBuilder(128).append("plugins=");
-        for (Map.Entry<String, String> entry : pluginStateByClass(plugins).entrySet()) {
-            line.append(entry.getKey()).append(':').append(entry.getValue()).append(' ');
+        for (Simulation.NamedPlugin named : sim.getPlugins()) {
+            line.append(named.name()).append(':').append(Arrays.toString(named.plugin().saveState())).append(' ');
         }
         return line.toString();
-    }
-
-    private static TreeMap<String, String> pluginStateByClass(List<ISimulationPlugin> plugins) {
-        TreeMap<String, String> byClass = new TreeMap<>();
-        for (ISimulationPlugin plugin : plugins) {
-            byClass.put(plugin.getClass().getName(), Arrays.toString(plugin.saveState()));
-        }
-        return byClass;
     }
 
     /**
@@ -409,7 +374,7 @@ final class ResumeNeutralityHarness {
      * are listed under their flat index, so that two environments with different memory
      * layouts describe the same world identically.
      */
-    static String describe(Environment environment) {
+    private static String describe(Environment environment) {
         StringBuilder line = new StringBuilder(256).append("world=");
         environment.forEachOccupiedCellInFlatIndexOrder((flatIndex, molecule, owner) ->
                 line.append(flatIndex).append(':').append(molecule).append('/').append(owner).append(' '));

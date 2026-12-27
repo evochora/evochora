@@ -21,19 +21,25 @@ import static org.mockito.Mockito.when;
  * ensuring that energy sources are not placed too close to owned cells.
  * These tests operate on an in-memory environment and do not use external resources.
  */
-public class EnergySafetyTest {
+class EnergySafetyTest {
 
-    /**
-     * Verifies that the {@link SolarRadiationCreator} does not place energy within the
-     * configured safety radius of an already owned cell.
-     * This is a unit test for world generation logic.
-     */
     /** Builds a solar radiation creator from its configuration. */
     private static SolarRadiationCreator solar(double fraction, int amount, int safetyRadius) {
         return new SolarRadiationCreator(new SeededRandomProvider(0L), ConfigFactory.parseMap(Map.of(
                 "fraction", fraction, "energy-amount", amount, "safety-radius", safetyRadius)));
     }
 
+    /** Builds a geyser creator from its configuration. */
+    private static GeyserCreator geyser(double fraction, int interval, int amount, int safetyRadius) {
+        return new GeyserCreator(new SeededRandomProvider(0L), ConfigFactory.parseMap(Map.of(
+                "fraction", fraction, "interval", interval, "energy-amount", amount, "safety-radius", safetyRadius)));
+    }
+
+    /**
+     * Verifies that the {@link SolarRadiationCreator} does not place energy within the
+     * configured safety radius of an already owned cell.
+     * This is a unit test for world generation logic.
+     */
     @Test
     @Tag("unit")
     void solar_does_not_place_within_safety_radius_of_owned_cells() {
@@ -85,7 +91,7 @@ public class EnergySafetyTest {
         }
 
         // Deterministic RNG and safety radius 2
-        GeyserCreator geyser = new GeyserCreator(new SeededRandomProvider(0L), 0.021, 1, 13, 2);
+        GeyserCreator geyser = geyser(0.021, 1, 13, 2);
 
         // Create mock Simulation
         Simulation sim = mock(Simulation.class);

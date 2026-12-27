@@ -61,7 +61,8 @@ public final class SimulationEngineTestSettings {
           generation-ticks = 10000
           max-cells-per-organism = 20000
         }
-        plugins = []
+        plugins {}
+        plugin-order = []
         organisms = [{ program = "never-compiled.evo", initial-energy = 1000, placement { positions = [0, 0] } }]
         metadata {}
         shutdown-timeout = 5

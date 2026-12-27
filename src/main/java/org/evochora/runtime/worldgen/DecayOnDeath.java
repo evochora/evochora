@@ -5,6 +5,7 @@ import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.spi.DeathContext;
 import org.evochora.runtime.spi.IDeathHandler;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.util.ConfigReader;
 
 /**
  * A death handler that replaces all molecules of a dying organism with a configured molecule.
@@ -43,26 +44,48 @@ import org.evochora.runtime.spi.IRandomProvider;
  */
 public class DecayOnDeath implements IDeathHandler {
 
+    /**
+     * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
+     * required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String REPLACEMENT = KEYS.add("replacement");
+
+        /** The molecule that takes the place of a dead organism's molecules. */
+        private final Molecule replacement;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if the setting is missing or names no molecule; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            try {
+                replacement = Molecule.parse(reader.requiredString(REPLACEMENT));
+            } catch (Molecule.ParseException e) {
+                throw reader.invalid(REPLACEMENT, "names '" + e.text() + "', " + e.reason());
+            }
+        }
+    }
+
     private final Molecule replacementMolecule;
 
     /**
      * Creates a new decay handler with the specified configuration.
      *
      * @param randomProvider Source of randomness (unused, required by plugin interface)
-     * @param config Configuration containing {@code replacement} in format "TYPE:VALUE"
-     * @throws IllegalArgumentException if {@code replacement} is not a valid molecule specification
+     * @param config The settings of the plugin, as {@link Settings} reads them
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown or names no molecule; the message names the setting
      */
     public DecayOnDeath(IRandomProvider randomProvider, Config config) {
-        this.replacementMolecule = Molecule.parse(config.getString("replacement"));
-    }
-
-    /**
-     * Test constructor for unit tests.
-     *
-     * @param replacementMolecule The molecule to replace dead organism's molecules with
-     */
-    DecayOnDeath(Molecule replacementMolecule) {
-        this.replacementMolecule = replacementMolecule;
+        this.replacementMolecule = new Settings(ConfigReader.ofEntry(config, Settings.KEYS)).replacement;
     }
 
     @Override

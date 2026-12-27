@@ -37,7 +37,7 @@ class ResumeForkNeutralityTest {
     /** Rows of inheritable genome when the operators must choose among several scan lines. */
     private static final int SEVERAL_GENOME_ROWS = 8;
 
-    /** Mutations always apply, so the single birth exercises all four plugins. */
+    /** Mutations always apply, so the single birth exercises every mutation plugin. */
     private static final String MUTATING = ResumeNeutralityHarness.configJson(SIZE, 1.0);
 
     /**
@@ -109,7 +109,7 @@ class ResumeForkNeutralityTest {
         simulations.add(fixture.sim());
         Organism parent = ForkProgram.place(fixture.sim(), fixture.env(), new int[]{0, 0}, PARENT_ENERGY);
 
-        ResumeNeutralityHarness.tick(fixture.sim(), fixture.plugins(), ForkProgram.FORK_TICK + 2, true);
+        ResumeNeutralityHarness.tick(fixture.sim(), ForkProgram.FORK_TICK + 2, true);
 
         Organism child = child(fixture.sim(), parent);
         return cellsOf(fixture.env(), child.getId());
@@ -145,31 +145,26 @@ class ResumeForkNeutralityTest {
 
         ResumeNeutralityHarness.Fixture reference = newWorld(parallelism, Environment.TILE_SIDE, genomeRows, configJson);
         if (operatorsProcessedALargeBody) {
-            ResumeNeutralityHarness.processLargeNewborn(reference.plugins());
+            ResumeNeutralityHarness.processLargeNewborn(reference.sim());
         }
-        List<List<String>> expected = ResumeNeutralityHarness.tick(reference.sim(), reference.plugins(), totalTicks, true);
+        List<List<String>> expected = ResumeNeutralityHarness.tick(reference.sim(), totalTicks, true);
 
         ResumeNeutralityHarness.Fixture interrupted = newWorld(parallelism, Environment.TILE_SIDE, genomeRows, configJson);
         if (operatorsProcessedALargeBody) {
-            ResumeNeutralityHarness.processLargeNewborn(interrupted.plugins());
+            ResumeNeutralityHarness.processLargeNewborn(interrupted.sim());
         }
         List<List<String>> actual = new ArrayList<>(
-                ResumeNeutralityHarness.tick(interrupted.sim(), interrupted.plugins(), pauseBeforeBirth, true));
+                ResumeNeutralityHarness.tick(interrupted.sim(), pauseBeforeBirth, true));
 
         SimulationRestorer.RestoredState beforeBirth = ResumeNeutralityHarness.restore(
-                interrupted.sim(), interrupted.provider(), interrupted.plugins(), configJson, parallelism);
+                interrupted.sim(), interrupted.provider(), configJson, parallelism);
         simulations.add(beforeBirth.simulation());
-        actual.addAll(ResumeNeutralityHarness.tick(beforeBirth.simulation(),
-                ResumeNeutralityHarness.uniquePlugins(beforeBirth),
-                pauseAfterBirth - pauseBeforeBirth, true));
+        actual.addAll(ResumeNeutralityHarness.tick(beforeBirth.simulation(), pauseAfterBirth - pauseBeforeBirth, true));
 
         SimulationRestorer.RestoredState afterBirth = ResumeNeutralityHarness.restore(
-                beforeBirth.simulation(), beforeBirth.randomProvider(),
-                ResumeNeutralityHarness.uniquePlugins(beforeBirth), configJson, parallelism);
+                beforeBirth.simulation(), beforeBirth.randomProvider(), configJson, parallelism);
         simulations.add(afterBirth.simulation());
-        actual.addAll(ResumeNeutralityHarness.tick(afterBirth.simulation(),
-                ResumeNeutralityHarness.uniquePlugins(afterBirth),
-                totalTicks - pauseAfterBirth, true));
+        actual.addAll(ResumeNeutralityHarness.tick(afterBirth.simulation(), totalTicks - pauseAfterBirth, true));
 
         assertThat(actual.get(totalTicks - 1))
                 .as("the run must have produced a child")
@@ -203,13 +198,13 @@ class ResumeForkNeutralityTest {
     void resumedRun_keepsTheLabelsOfABodyUnderConstructionOutOfTheLabelIndex() {
         int pauseBeforeBirth = ForkProgram.FORK_TICK - 3;
         ResumeNeutralityHarness.Fixture interrupted = newWorld(1);
-        ResumeNeutralityHarness.tick(interrupted.sim(), interrupted.plugins(), pauseBeforeBirth, true);
+        ResumeNeutralityHarness.tick(interrupted.sim(), pauseBeforeBirth, true);
         assertThat(jumpTargetOfTheGenomeLabel(interrupted.sim()))
                 .as("uninterrupted: a marked label is no target")
                 .isEqualTo(-1);
 
         SimulationRestorer.RestoredState restored = ResumeNeutralityHarness.restore(
-                interrupted.sim(), interrupted.provider(), interrupted.plugins(), MUTATING, 1);
+                interrupted.sim(), interrupted.provider(), MUTATING, 1);
         simulations.add(restored.simulation());
 
         assertThat(jumpTargetOfTheGenomeLabel(restored.simulation()))
@@ -234,14 +229,15 @@ class ResumeForkNeutralityTest {
         for (int parallelism : new int[]{1, 2}) {
             int totalTicks = ForkProgram.FORK_TICK + 12;
             ResumeNeutralityHarness.Fixture tiled = newWorld(parallelism);
-            assertThat(tiled.plugins().stream().map(plugin -> plugin.getClass().getSimpleName()).toList())
+            assertThat(tiled.sim().getPlugins().stream().map(named -> named.plugin().getClass().getSimpleName()).toList())
                     .as("every production plugin takes part, so that none can depend on the layout unnoticed")
                     .containsExactlyInAnyOrder("SeedEnergyCreator", "GeyserCreator", "SolarRadiationCreator",
                             "EnergyVaultCreator", "DecayOnDeath", "GeneDuplicationPlugin",
-                            "GeneDeletionPlugin", "GeneInsertionPlugin", "GeneSubstitutionPlugin");
-            List<List<String>> expected = ResumeNeutralityHarness.tick(tiled.sim(), tiled.plugins(), totalTicks, true);
+                            "GeneDeletionPlugin", "GeneInstructionInsertionPlugin", "GeneLabelInsertionPlugin",
+                            "GeneSubstitutionPlugin");
+            List<List<String>> expected = ResumeNeutralityHarness.tick(tiled.sim(), totalTicks, true);
             ResumeNeutralityHarness.Fixture rowMajor = newWorld(parallelism, 1);
-            List<List<String>> actual = ResumeNeutralityHarness.tick(rowMajor.sim(), rowMajor.plugins(), totalTicks, true);
+            List<List<String>> actual = ResumeNeutralityHarness.tick(rowMajor.sim(), totalTicks, true);
 
             assertThat(actual.get(totalTicks - 1))
                     .as("the run must have produced a child")

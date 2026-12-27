@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link GeneDeletionPlugin}.
@@ -164,7 +163,7 @@ class GeneDeletionPluginTest {
     private static GeneDeletionPlugin deletion(IRandomProvider rng, double deletionRate, double countExponent,
                                                int minLabelCount) {
         return new GeneDeletionPlugin(rng, ConfigFactory.parseMap(Map.of(
-                "deletionRate", deletionRate, "countExponent", countExponent, "minLabelCount", minLabelCount)));
+                "deletion-rate", deletionRate, "count-exponent", countExponent, "min-label-count", minLabelCount)));
     }
 
     @Test
@@ -329,8 +328,8 @@ class GeneDeletionPluginTest {
     }
 
     @Test
-    void bridgesNopGaps() {
-        // Layout with NOP gaps between owned molecules:
+    void bridgesEmptyStretches() {
+        // Layout with empty stretches between owned molecules:
         // [LABEL @ x=2] ... [CODE @ x=5] ... [CODE @ x=8] [STRUCTURE @ x=12]
         placeLabel(2, 5, LABEL_HASH_A);
         // x=3,4 are NOP (unowned)
@@ -810,28 +809,5 @@ class GeneDeletionPluginTest {
             assertThat(environment.getMolecule(1, y).type()).isEqualTo(Config.TYPE_CODE);
         }
         assertThat(child.getBirthMutations()).isNull();
-    }
-
-    // ---- Configuration ----
-
-    @Test
-    void aConfigurationWithoutTheMinimumIsRejected() {
-        IRandomProvider rng = new SeededRandomProvider(42L);
-        com.typesafe.config.Config settings = ConfigFactory.parseMap(
-                Map.of("deletionRate", 0.01, "countExponent", 2.0));
-
-        assertThatThrownBy(() -> new GeneDeletionPlugin(rng, settings))
-                .hasMessageContaining("minLabelCount");
-    }
-
-    @Test
-    void aMinimumBelowOneIsRejected() {
-        IRandomProvider rng = new SeededRandomProvider(42L);
-        com.typesafe.config.Config settings = ConfigFactory.parseMap(
-                Map.of("deletionRate", 0.01, "countExponent", 2.0, "minLabelCount", 0));
-
-        assertThatThrownBy(() -> new GeneDeletionPlugin(rng, settings))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("minLabelCount");
     }
 }

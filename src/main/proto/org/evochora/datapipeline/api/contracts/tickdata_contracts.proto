@@ -40,8 +40,8 @@ message TickData {
   // For Well19937c: serialized int[] v array (624 ints) + index (1 int)
   bytes rng_state = 6;
 
-  // State of all tick plugins (for checkpoint/resume)
-  // Created by: calling ISerializable.saveState() on each active plugin
+  // State of all plugins of the simulation (for checkpoint/resume)
+  // Created by: calling ISerializable.saveState() on each plugin, in the order of the run
   // Example: GeyserCreator serializes geyser locations
   repeated PluginState plugin_states = 7;
 
@@ -64,11 +64,11 @@ message TickData {
   repeated int64 all_genome_hashes_ever_seen = 10 [packed=true];
 }
 
-// Represents the serialized state of a tick plugin
+// Represents the serialized state of a plugin of the simulation
 message PluginState {
-  // Fully qualified class name of the plugin
-  // Example: "org.evochora.runtime.worldgen.GeyserCreator"
-  string plugin_class = 1;
+  // Name of the plugin, its key in the block "plugins" of the run's configuration
+  // Example: "geyser-energy"
+  string name = 1;
 
   // Plugin-specific serialized state
   // Created via: ISerializable.saveState() implementation
@@ -318,7 +318,6 @@ message OrganismState {
 message MutationEvent {
   // Fully qualified class name of the plugin that reported this event
   // Example: "org.evochora.runtime.worldgen.GeneSubstitutionPlugin"
-  // Same convention as PluginState.plugin_class
   string plugin_class = 1;
 
   // Short name the plugin chose for what it did, for example "substitution".

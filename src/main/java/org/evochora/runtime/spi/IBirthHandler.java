@@ -29,7 +29,7 @@ import org.evochora.runtime.model.Organism;
  * @see IDeathHandler
  * @see ITickPlugin
  */
-public interface IBirthHandler extends ISimulationPlugin {
+public non-sealed interface IBirthHandler extends ISimulationPlugin {
 
     /**
      * Called once for each newborn organism, after ownership transfer and before

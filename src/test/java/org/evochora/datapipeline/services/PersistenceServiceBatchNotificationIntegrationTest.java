@@ -275,7 +275,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                       }
                     }
                   ]
-                  plugins = []
+                  plugins {}
+                  plugin-order = []
                 }
               }
               

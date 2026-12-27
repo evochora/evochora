@@ -11,7 +11,6 @@ import org.evochora.runtime.Simulation;
  *   <li>Environment (molecules, ownership, etc.) via {@code simulation.getEnvironment()}</li>
  *   <li>All organisms via {@code simulation.getOrganisms()}</li>
  *   <li>Current tick via {@code simulation.getCurrentTick()}</li>
- *   <li>Random provider via {@code simulation.getRandomProvider()}</li>
  * </ul>
  * <p>
  * Plugins are executed sequentially in their configured order. A plugin may use
@@ -22,7 +21,7 @@ import org.evochora.runtime.Simulation;
  *
  * @see ISimulationPlugin
  */
-public interface ITickPlugin extends ISimulationPlugin {
+public non-sealed interface ITickPlugin extends ISimulationPlugin {
 
     /**
      * Executes the plugin logic for the current tick.

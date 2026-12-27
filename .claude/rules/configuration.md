@@ -33,12 +33,12 @@ described here and is the authority for it; this file says which form belongs wh
 ## Definitions
 
 A **definition** is the one place that builds an object whose class the configuration names: a
-resource, a service, a process, a controller, a command, an analytics plugin, a thermodynamic policy,
-the label matching strategy. Its form is the same for every kind:
+resource, a service, a process, a controller, a command, an analytics plugin, a plugin of the
+simulation, a thermodynamic policy, the label matching strategy. Its form is the same for every kind:
 
 - **Where It Lies**: a final class `<Kind>Definition` in the `api` or `spi` package, beside the interface of what it builds
 - **Its `Settings` Read the Entry**: `class-name`, taken with `ConfigReader.requiredClassName`; the block `settings`, held unread; and whatever the building place has to know of the entry before the object exists, such as `resources` of a service, `require` of a process, `path` of a controller, `card` of an analytics plugin. The definition itself reads no configuration
-- **Entries Under Names**: for a block of named entries the `Settings` offer `readAll(ConfigReader, String key)`, which returns the settings of every entry by its name. The class that owns the block calls it from its own settings class and makes a definition of each, `new <Kind>Definition(name, settings)`. Where the order of the entries matters, a list beside the block gives it, and the owner of the block reads that list: `help-order` beside `commands`, `page-order` beside `pages`
+- **Entries Under Names**: for a block of named entries the `Settings` offer `readAll(ConfigReader, String key)`, which returns the settings of every entry by its name. The class that owns the block calls it from its own settings class and makes a definition of each, `new <Kind>Definition(name, settings)`. Where the order of the entries matters, a list beside the block gives it, and the owner of the block reads that list: `help-order` beside `commands`, `page-order` beside `pages`. Where the list also selects the entries, as `plugin-order` beside `plugins` does, the owner reads it with `ConfigReader.requiredEntrySelection`
 - **Building**: `build(...)` loads the class with `ClassName.load`, which checks that it is of the kind, and calls the one constructor the kind fixes, with the `settings` block of the entry among its arguments. The class that is built reads that block through its own nested `Settings`
 - **Faults**: a class name that cannot be used is a fault of the setting. A class without the constructor is a defect of the class and an `IllegalStateException`. An `InvalidConfigurationException` from the constructor says that the object rejects its settings. How a definition reports that, and what it does with anything else the constructor throws, stands in its JavaDoc; `ServiceDefinition` passes everything on as a cause and leaves the judgement to `ServiceManager`
 - **One Entry Instead of Many**: where the configuration holds exactly one entry of a kind, the definition offers a static `read(Config)` in place of `readAll`: `LabelMatchingStrategyDefinition`

@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -23,7 +22,7 @@ import static org.mockito.Mockito.when;
  * These tests verify that energy is placed correctly and that safety rules are respected.
  * They operate on an in-memory environment and do not require external resources.
  */
-public class SolarRadiationStrategyTest {
+class SolarRadiationStrategyTest {
 
     /**
      * Verifies that the solar radiation strategy correctly places an energy molecule
@@ -137,33 +136,5 @@ public class SolarRadiationStrategyTest {
             }
         }
         assertThat(energyCells).isEqualTo(1);
-    }
-
-    /**
-     * A fraction outside 0.0 to 1.0 is rejected at construction.
-     */
-    @Test
-    @Tag("unit")
-    void aFractionOutsideTheUnitRangeIsRejected() {
-        assertThatThrownBy(() -> solar(1.5, 5, 0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("fraction");
-        assertThatThrownBy(() -> solar(-0.1, 5, 0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("fraction");
-    }
-
-    /**
-     * A key the plugin does not know is rejected, so that a renamed or misspelled key fails at
-     * start instead of being ignored.
-     */
-    @Test
-    @Tag("unit")
-    void anUnknownKeyIsRejected() {
-        assertThatThrownBy(() -> new SolarRadiationCreator(new SeededRandomProvider(0L), ConfigFactory.parseMap(Map.of(
-                "fraction", 0.01, "energy-amount", 5, "safety-radius", 0, "probability", 0.25))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("probability")
-                .hasMessageContaining("energy-amount");
     }
 }

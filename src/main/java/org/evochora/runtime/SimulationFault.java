@@ -33,7 +33,7 @@ public final class SimulationFault extends IllegalStateException {
      * @param cause the exception the defect raised
      * @return the fault, with the cause attached
      */
-    public static SimulationFault inInstruction(long tick, Organism organism, Instruction instruction,
+    static SimulationFault inInstruction(long tick, Organism organism, Instruction instruction,
                                                 RuntimeException cause) {
         StringBuilder text = new StringBuilder("Organism ").append(organism.getId())
                 .append(" at tick ").append(tick);
@@ -54,7 +54,7 @@ public final class SimulationFault extends IllegalStateException {
      * @param cause the exception the defect raised
      * @return the fault, with the cause attached
      */
-    public static SimulationFault atBirth(long tick, Organism newborn, RuntimeException cause) {
+    static SimulationFault atBirth(long tick, Organism newborn, RuntimeException cause) {
         return new SimulationFault("Newborn " + newborn.getId() + " at tick " + tick + ": " + cause, cause);
     }
 
@@ -62,14 +62,14 @@ public final class SimulationFault extends IllegalStateException {
      * Creates the fault for a plugin or handler that the tick loop ran.
      *
      * @param tick the tick that was running
-     * @param plugin the plugin or handler that threw
+     * @param name the name the simulation knows the plugin or handler by
      * @param organism the organism the plugin or handler was run for, or {@code null} when it was
      *        run for the tick as a whole
      * @param cause the exception the defect raised
      * @return the fault, with the cause attached
      */
-    public static SimulationFault inPlugin(long tick, Object plugin, Organism organism, RuntimeException cause) {
-        return new SimulationFault(plugin.getClass().getName()
+    static SimulationFault inPlugin(long tick, String name, Organism organism, RuntimeException cause) {
+        return new SimulationFault("plugin '" + name + "'"
                 + (organism == null ? "" : " for organism " + organism.getId())
                 + " at tick " + tick + ": " + cause, cause);
     }

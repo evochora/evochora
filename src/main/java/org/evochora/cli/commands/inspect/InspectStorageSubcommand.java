@@ -183,7 +183,7 @@ public class InspectStorageSubcommand extends AbstractSubcommand<InspectCommand,
         }
         if (total > Integer.MAX_VALUE) {
             throw new IllegalStateException(
-                "World too large: " + total + " cells exceeds Integer.MAX_VALUE. " +
+                "Environment too large: " + total + " cells exceeds Integer.MAX_VALUE. " +
                 "Reduce environment dimensions.");
         }
         return (int) total;

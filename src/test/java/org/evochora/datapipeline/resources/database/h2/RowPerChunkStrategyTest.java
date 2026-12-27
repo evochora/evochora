@@ -846,7 +846,7 @@ class RowPerChunkStrategyTest {
         return encoder.captureTick(tick, env, organisms, organismCount,
                 tick * 10L, new LongOpenHashSet(new long[]{1000L + tick}),
                 ByteString.copyFromUtf8("rng-" + tick),
-                List.of(PluginState.newBuilder().setPluginClass("TestPlugin")
+                List.of(PluginState.newBuilder().setName("test-plugin")
                         .setStateBlob(ByteString.copyFromUtf8("s-" + tick)).build()));
     }
 

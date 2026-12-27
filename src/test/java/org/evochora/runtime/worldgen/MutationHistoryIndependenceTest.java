@@ -100,52 +100,45 @@ class MutationHistoryIndependenceTest {
 
     private static IBirthHandler duplication(IRandomProvider rng) {
         return new GeneDuplicationPlugin(rng, ConfigFactory.parseMap(Map.of(
-                "duplicationRate", 1.0, "minNopSize", 8)));
+                "duplication-rate", 1.0, "min-nop-size", 8)));
     }
 
     private static IBirthHandler deletion(IRandomProvider rng) {
         // Every label of this body is a candidate, so the operator finds a site although almost
         // all of the label values here occur only once.
         return new GeneDeletionPlugin(rng, ConfigFactory.parseMap(Map.of(
-                "deletionRate", 1.0, "countExponent", 2.0, "minLabelCount", 1)));
+                "deletion-rate", 1.0, "count-exponent", 2.0, "min-label-count", 1)));
     }
 
-    // The two entry types of the insertion are compared one at a time: each walks the body its own
-    // way, and a plugin that holds both would pass on the strength of whichever of them placed
-    // something.
+    private static final String INSERTION_SETTINGS = """
+            insertion-rate = 1.0
+            instruction-weights { default = 1, families {} }
+            args {
+              register { range = [0, 7] }, location-register { range = [0, 3] }, data { range = [0, 255] }
+              label-ref = "existing", vector = "unit"
+            }
+            """;
 
     private static IBirthHandler instructionInsertion(IRandomProvider rng) {
-        return new GeneInsertionPlugin(rng, ConfigFactory.parseString("""
-                mutationRate = 1.0
-                entries = [
-                  { instructionWeights { default = 1, families = [] }, weight = 1,
-                    args { REGISTER { range = [0, 7] }, LOCATION_REGISTER { range = [0, 3] },
-                           DATA { min = 0, max = 255 }, LABELREF = "existing", VECTOR = "unit" } }
-                ]
-                """));
+        return new GeneInstructionInsertionPlugin(rng, ConfigFactory.parseString(INSERTION_SETTINGS));
     }
 
     private static IBirthHandler labelInsertion(IRandomProvider rng) {
-        return new GeneInsertionPlugin(rng, ConfigFactory.parseString("""
-                mutationRate = 1.0
-                entries = [
-                  { type = "label", weight = 1, instructionWeights { default = 1, families = [] },
-                    args { REGISTER { range = [0, 7] }, LOCATION_REGISTER { range = [0, 3] },
-                           DATA { min = 0, max = 255 }, LABELREF = "existing", VECTOR = "unit" } }
-                ]
-                """));
+        return new GeneLabelInsertionPlugin(rng, ConfigFactory.parseString(INSERTION_SETTINGS));
     }
 
     private static IBirthHandler substitution(IRandomProvider rng) {
         return new GeneSubstitutionPlugin(rng, ConfigFactory.parseString("""
-                substitutionRate = 1.0
-                CODE { weight = 1.0, operationFlipWeight = 0.7, familyFlipWeight = 0.2, variantFlipWeight = 0.1 }
-                REGISTER { weight = 1.0 }
-                DATA { weight = 1.0, exponent = 0.7 }
-                LABEL { weight = 1.0, bitflips = 1 }
-                LABELREF { weight = 1.0, bitflips = 1 }
+                substitution-rate = 1.0
+                types {
+                  CODE { weight = 1.0, operation-flip-weight = 0.7, family-flip-weight = 0.2, variant-flip-weight = 0.1 }
+                  REGISTER { weight = 1.0 }
+                  DATA { weight = 1.0, exponent = 0.7 }
+                  LABEL { weight = 1.0, bitflips = 1 }
+                  LABELREF { weight = 1.0, bitflips = 1 }
+                }
                 operands { scalar = 1.0, vector = 1.0 }
-                instructionWeights { default = 1, families = [] }
+                instruction-weights { default = 1, families {} }
                 """));
     }
 

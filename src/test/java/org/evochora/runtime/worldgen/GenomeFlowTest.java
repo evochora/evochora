@@ -283,6 +283,44 @@ class GenomeFlowTest {
         assertThat(behindJump).isFalse();
     }
 
+    /** An empty stretch is entered on its own from the side execution comes from, and only from there. */
+    @Test
+    void anEmptyStretchBehindAnOrdinaryInstructionIsEntered() {
+        label(2, LABEL_VALUE);
+        ordinaryInstruction(3);
+        withLabelOperand(9, "JMPI", LABEL_VALUE);
+        ordinaryInstruction(14);
+        build(2, FORWARD);
+
+        assertThat(flow.entersEmptyStretch(env, frame, 0, 6, 3)).as("behind SETI").isTrue();
+        assertThat(flow.entersEmptyStretch(env, frame, 0, 11, 3)).as("behind JMPI").isFalse();
+    }
+
+    /** For a direction vector towards falling coordinates an empty stretch is entered at its greatest one. */
+    @Test
+    void anEmptyStretchIsEnteredFromAboveAlongABackwardDirectionVector() {
+        label(20, LABEL_VALUE);
+        opcode(19, "JMPI");
+        labelRef(18, LABEL_VALUE);
+        place(12, new Molecule(Config.TYPE_LABEL, LABEL_VALUE));
+        place(8, new Molecule(Config.TYPE_DATA, 0));
+        build(20, BACKWARD);
+
+        assertThat(flow.entersEmptyStretch(env, frame, 0, 13, 5)).as("behind JMPI, before a label").isFalse();
+        assertThat(flow.entersEmptyStretch(env, frame, 0, 9, 3)).as("behind the label").isTrue();
+    }
+
+    /** An empty stretch the organism starts in is entered wherever in it the start lies. */
+    @Test
+    void anEmptyStretchTheOrganismStartsInIsEntered() {
+        label(2, LABEL_VALUE);
+        withLabelOperand(3, "JMPI", LABEL_VALUE);
+        ordinaryInstruction(12);
+        build(8, FORWARD);
+
+        assertThat(flow.entersEmptyStretch(env, frame, 0, 5, 7)).isTrue();
+    }
+
     /**
      * The organism's initial position on an empty cell before the cell, with no code between:
      * execution starts there and runs on into the cell.

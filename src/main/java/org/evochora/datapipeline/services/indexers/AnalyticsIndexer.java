@@ -528,10 +528,10 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
         for (int dim : MetadataConfigHelper.getEnvironmentShape(metadata)) {
             totalCellsLong *= dim;
         }
-        // DeltaCodec.Decoder uses int arrays, so worlds > 2.1B cells are not supported
+        // DeltaCodec.Decoder uses int arrays, so environments > 2.1B cells are not supported
         if (totalCellsLong > Integer.MAX_VALUE) {
             throw new IllegalStateException(
-                "World too large for delta decoding: " + totalCellsLong + " cells exceeds Integer.MAX_VALUE. " +
+                "Environment too large for delta decoding: " + totalCellsLong + " cells exceeds Integer.MAX_VALUE. " +
                 "Reduce environment dimensions.");
         }
         return new DeltaCodec.Decoder((int) totalCellsLong);

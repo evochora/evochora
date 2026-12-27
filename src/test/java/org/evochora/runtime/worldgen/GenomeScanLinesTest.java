@@ -6,6 +6,9 @@ import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.test.utils.EnvironmentTestUtils;
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -102,7 +105,7 @@ class GenomeScanLinesTest {
         assertThat(scanLines.cellsFrom(at(1))).isEqualTo(3);
     }
 
-    /** The same cells in a bounded world: the arc runs from the smallest to the largest coordinate. */
+    /** The same cells in a bounded world: the arc stretches from the smallest to the largest coordinate. */
     @Test
     void theExtentInABoundedWorldDoesNotWrap() {
         data(30, ROW);
@@ -212,5 +215,64 @@ class GenomeScanLinesTest {
         assertThat(scanLines.scanLineCount()).isZero();
         assertThat(scanLines.labelCount()).isZero();
         assertThat(scanLines.organismId()).isEqualTo(OTHER_ORGANISM_ID);
+    }
+
+    /** The empty stretches of a scan line, each as its first coordinate and its length. */
+    private List<List<Integer>> emptyStretches(int line) {
+        List<List<Integer>> stretches = new ArrayList<>();
+        scanLines.startEmptyStretches(line);
+        while (scanLines.nextEmptyStretch(env)) {
+            stretches.add(List.of(scanLines.emptyStretchStart(), scanLines.emptyStretchLength()));
+        }
+        return stretches;
+    }
+
+    /**
+     * The empty stretches are those between the ends of the extent, in rising coordinates whichever way the
+     * direction vector points; the empty cells outside belong to none.
+     */
+    @Test
+    void theEmptyStretchesLieBetweenTheOccupiedCellsOfTheExtent() {
+        data(3, ROW);
+        data(6, ROW);
+        data(7, ROW);
+        data(9, ROW);
+
+        for (int[] dv : new int[][]{FORWARD, BACKWARD}) {
+            scanLines.build(env, ORGANISM_ID, dv, ELSEWHERE);
+
+            assertThat(emptyStretches(0)).containsExactly(List.of(4, 2), List.of(8, 1));
+        }
+    }
+
+    /** An initial position on an empty cell extends the scan line, and the empty stretch reaches up to it. */
+    @Test
+    void anEmptyStretchReachesToTheEndOfTheExtent() {
+        data(3, ROW);
+
+        scanLines.build(env, ORGANISM_ID, FORWARD, at(6));
+
+        assertThat(emptyStretches(0)).containsExactly(List.of(4, 3));
+    }
+
+    @Test
+    void anEmptyStretchCrossesTheWorldEdgeWithTheExtent() {
+        env = EnvironmentTestUtils.createEnvironment(new int[]{32, 32}, true);
+        data(29, ROW);
+        data(2, ROW);
+
+        scanLines.build(env, ORGANISM_ID, FORWARD, ELSEWHERE);
+
+        assertThat(emptyStretches(0)).containsExactly(List.of(30, 4));
+    }
+
+    @Test
+    void aScanLineWithoutAnEmptyCellHasNoEmptyStretch() {
+        data(3, ROW);
+        data(4, ROW);
+
+        scanLines.build(env, ORGANISM_ID, FORWARD, ELSEWHERE);
+
+        assertThat(emptyStretches(0)).isEmpty();
     }
 }

@@ -79,7 +79,7 @@ class SimulationFaultTest {
     /** Replaces every planned instruction by one whose execution throws. */
     private void installThrowingInstruction() {
         int nopOpcode = Instruction.getInstructionIdByName("NOP");
-        simulation.addInstructionInterceptor(new IInstructionInterceptor() {
+        simulation.addPlugin("interceptor", new IInstructionInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 context.setInstruction(new NopInstruction(context.getOrganism(), nopOpcode) {
@@ -151,7 +151,7 @@ class SimulationFaultTest {
         // An environment-modifying instruction is resolved for conflicts before it runs; this one
         // throws where its target cell is asked for.
         int pokeOpcode = Instruction.getInstructionIdByName("POKE");
-        simulation.addInstructionInterceptor(new IInstructionInterceptor() {
+        simulation.addPlugin("interceptor", new IInstructionInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 context.setInstruction(new EnvironmentInteractionInstruction(context.getOrganism(), pokeOpcode) {
@@ -194,27 +194,40 @@ class SimulationFaultTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessage(DEFECT);
     }
-    /** A plugin of every kind the tick loop runs, each one throwing when it is called. */
+    /** A plugin of every kind the tick loop runs, which throws where it is called as the given kind. */
     private static final class ThrowingPlugin implements ITickPlugin, IBirthHandler, IDeathHandler,
             IInstructionInterceptor {
+
+        private final Class<?> throwsAs;
+
+        private ThrowingPlugin(Class<?> throwsAs) {
+            this.throwsAs = throwsAs;
+        }
+
+        private void calledAs(Class<?> kind) {
+            if (kind == throwsAs) {
+                throw new IllegalStateException(DEFECT);
+            }
+        }
+
         @Override
         public void execute(Simulation simulation) {
-            throw new IllegalStateException(DEFECT);
+            calledAs(ITickPlugin.class);
         }
 
         @Override
         public void onBirth(Organism child, Environment environment) {
-            throw new IllegalStateException(DEFECT);
+            calledAs(IBirthHandler.class);
         }
 
         @Override
         public void onDeath(DeathContext context) {
-            throw new IllegalStateException(DEFECT);
+            calledAs(IDeathHandler.class);
         }
 
         @Override
         public void intercept(InterceptionContext context) {
-            throw new IllegalStateException(DEFECT);
+            calledAs(IInstructionInterceptor.class);
         }
 
         @Override
@@ -231,13 +244,11 @@ class SimulationFaultTest {
     @Test
     void faultInATickPluginNamesThePluginAndTheTick() {
         createSimulation(true, 1, new int[]{5, 5});
-        simulation.addTickPlugin(new ThrowingPlugin());
+        simulation.addPlugin("defective", new ThrowingPlugin(ITickPlugin.class));
 
         assertThatThrownBy(simulation::tick)
             .isInstanceOf(SimulationFault.class)
-            .hasMessageContaining(ThrowingPlugin.class.getName())
-            .hasMessageContaining("at tick 0")
-            .hasMessageNotContaining("for organism")
+            .hasMessage("plugin 'defective' at tick 0: java.lang.IllegalStateException: " + DEFECT)
             .cause()
             .hasMessage(DEFECT);
     }
@@ -245,12 +256,11 @@ class SimulationFaultTest {
     @Test
     void faultInAnInterceptorNamesTheOrganism() {
         createSimulation(true, 1, new int[]{5, 5});
-        simulation.addInstructionInterceptor(new ThrowingPlugin());
+        simulation.addPlugin("defective", new ThrowingPlugin(IInstructionInterceptor.class));
 
         assertThatThrownBy(simulation::tick)
             .isInstanceOf(SimulationFault.class)
-            .hasMessageContaining(ThrowingPlugin.class.getName())
-            .hasMessageContaining("for organism " + organism.getId())
+            .hasMessage("plugin 'defective' for organism " + organism.getId() + " at tick 0: java.lang.IllegalStateException: " + DEFECT)
             .cause()
             .hasMessage(DEFECT);
     }
@@ -258,14 +268,13 @@ class SimulationFaultTest {
     @Test
     void faultInABirthHandlerNamesTheNewborn() {
         createSimulation(true, 1, new int[]{5, 5});
-        simulation.addBirthHandler(new ThrowingPlugin());
+        simulation.addPlugin("defective", new ThrowingPlugin(IBirthHandler.class));
         Organism newborn = Organism.create(simulation, new int[]{9, 9}, 100);
         simulation.addNewOrganism(newborn);
 
         assertThatThrownBy(simulation::tick)
             .isInstanceOf(SimulationFault.class)
-            .hasMessageContaining(ThrowingPlugin.class.getName())
-            .hasMessageContaining("for organism " + newborn.getId())
+            .hasMessage("plugin 'defective' for organism " + newborn.getId() + " at tick 0: java.lang.IllegalStateException: " + DEFECT)
             .cause()
             .hasMessage(DEFECT);
     }
@@ -321,15 +330,68 @@ class SimulationFaultTest {
     @Test
     void faultInADeathHandlerNamesTheDeadOrganism() {
         createSimulation(true, 1, new int[]{5, 5});
-        simulation.addDeathHandler(new ThrowingPlugin());
+        simulation.addPlugin("defective", new ThrowingPlugin(IDeathHandler.class));
         // One unit of energy: the base cost of the NOP at the start position kills the organism.
         organism.takeEr(organism.getEr() - 1);
 
         assertThatThrownBy(simulation::tick)
             .isInstanceOf(SimulationFault.class)
-            .hasMessageContaining(ThrowingPlugin.class.getName())
-            .hasMessageContaining("for organism " + organism.getId())
+            .hasMessage("plugin 'defective' for organism " + organism.getId() + " at tick 0: java.lang.IllegalStateException: " + DEFECT)
             .cause()
             .hasMessage(DEFECT);
+    }
+
+    @Test
+    void aFaultNamesThePluginThatThrewAmongSeveralOfOneClass() {
+        createSimulation(true, 1, new int[]{5, 5});
+        simulation.addPlugin("quiet", new QuietPlugin());
+        simulation.addPlugin("defective", new ThrowingPlugin(ITickPlugin.class));
+        simulation.addPlugin("defective-too", new ThrowingPlugin(ITickPlugin.class));
+
+        assertThatThrownBy(simulation::tick)
+            .isInstanceOf(SimulationFault.class)
+            .hasMessageStartingWith("plugin 'defective' at tick 0");
+    }
+
+    /** A tick plugin that does nothing. */
+    private static final class QuietPlugin implements ITickPlugin {
+        @Override
+        public void execute(Simulation simulation) {
+            // Nothing to do
+        }
+
+        @Override
+        public byte[] saveState() {
+            return new byte[0];
+        }
+
+        @Override
+        public void loadState(byte[] state) {
+            // Stateless
+        }
+    }
+
+    @Test
+    void thePluginsAreGivenOutOnceEachWithTheirNamesInTheOrderTheyWereAdded() {
+        createSimulation(true, 1, new int[]{5, 5});
+        ThrowingPlugin ofEveryKind = new ThrowingPlugin(ITickPlugin.class);
+        QuietPlugin quiet = new QuietPlugin();
+        simulation.addPlugin("b", ofEveryKind);
+        simulation.addPlugin("a", quiet);
+
+        assertThat(simulation.getPlugins()).containsExactly(
+            new Simulation.NamedPlugin("b", ofEveryKind), new Simulation.NamedPlugin("a", quiet));
+        assertThatThrownBy(() -> simulation.getPlugins().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void aNameTwoPluginsWouldShareIsRejected() {
+        createSimulation(true, 1, new int[]{5, 5});
+        simulation.addPlugin("quiet", new QuietPlugin());
+
+        assertThatThrownBy(() -> simulation.addPlugin("quiet", new QuietPlugin()))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("The simulation has a plugin 'quiet' already");
+        assertThat(simulation.getPlugins()).hasSize(1);
     }
 }

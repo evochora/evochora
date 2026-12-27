@@ -2,6 +2,7 @@ package org.evochora.util;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -54,8 +55,7 @@ import com.typesafe.config.ConfigValueType;
  * one form is read through {@link #elements(String, Keys)}, which gives a reader for each block that
  * names it by its place in the list, such as {@code organisms[2]}. Any other nested block whose
  * keys are names the user chooses is taken as it stands through {@link #freeBlock(String)}, and so
- * is a block whose keys another class checks; a list of such blocks is taken through {@link
- * #freeBlocks(String)}.
+ * is a block whose keys another class checks.
  * A key that begins with {@code x-} passes every check: it belongs to whoever writes the configuration and holds a value of theirs that several entries of
  * the block refer to, and no code reads it. A reader built without known keys checks no key, and a key given
  * to it may also be a path into a nested block, such as {@code memory-estimate.cell-occupancy}.
@@ -255,12 +255,16 @@ public final class ConfigReader {
      * Reads a required double setting.
      *
      * @param key the key of the setting
-     * @return the value of the setting
-     * @throws InvalidConfigurationException if the setting is missing or of another type; the message
-     *                                       names the setting
+     * @return the value of the setting, a finite number
+     * @throws InvalidConfigurationException if the setting is missing, of another type, infinite or no
+     *                                       number ({@code NaN}); the message names the setting
      */
     public double requiredDouble(String key) {
-        return required(key, "a number", config::getDouble);
+        double value = required(key, "a number", config::getDouble);
+        if (!Double.isFinite(value)) {
+            throw invalid(key, "must be a finite number, but was " + value);
+        }
+        return value;
     }
 
     /**
@@ -269,14 +273,34 @@ public final class ConfigReader {
      * @param key the key of the setting
      * @param min the smallest value the setting may have
      * @return the value of the setting
-     * @throws InvalidConfigurationException if the setting is missing, of another type or smaller than
-     *                                       {@code min}; the message names the setting and, for a value
-     *                                       that is too small, the bound and the value
+     * @throws InvalidConfigurationException if the setting is missing, of another type, not finite or
+     *                                       smaller than {@code min}; the message names the setting and,
+     *                                       for a value that is too small, the bound and the value
      */
     public double requiredDouble(String key, int min) {
         double value = requiredDouble(key);
         if (value < min) {
             throw invalid(key, "must be at least " + min + ", but was " + value);
+        }
+        return value;
+    }
+
+    /**
+     * Reads a required double setting that has a lower and an upper bound, which are whole numbers.
+     *
+     * @param key the key of the setting
+     * @param min the smallest value the setting may have
+     * @param max the greatest value the setting may have
+     * @return the value of the setting
+     * @throws InvalidConfigurationException if the setting is missing, of another type, not finite,
+     *                                       smaller than {@code min} or greater than {@code max}; the
+     *                                       message names the setting and, for a value out of bounds, the
+     *                                       bound and the value
+     */
+    public double requiredDouble(String key, int min, int max) {
+        double value = requiredDouble(key, min);
+        if (value > max) {
+            throw invalid(key, "must be at most " + max + ", but was " + value);
         }
         return value;
     }
@@ -337,20 +361,43 @@ public final class ConfigReader {
      *                                       and, for an entry that is not there, the entries
      */
     public List<String> requiredEntryOrder(String key, String entriesKey, Set<String> entries) {
+        List<String> order = new ArrayList<>(entriesNamed(key, entriesKey, entries));
         SortedSet<String> unnamed = new TreeSet<>(entries);
-        List<String> order = new ArrayList<>();
+        order.forEach(unnamed::remove);
+        order.addAll(unnamed);
+        return List.copyOf(order);
+    }
+
+    /**
+     * Reads a required list that selects entries of a block of named entries and puts them into an order,
+     * such as the plugins a simulation runs. An entry the list does not name is not selected; an empty
+     * list selects none.
+     *
+     * @param key the key of the list
+     * @param entriesKey the key of the block of entries, as the message for an unknown name gives it
+     * @param entries the names of the entries of that block
+     * @return the names the list gives, in its order; unmodifiable
+     * @throws InvalidConfigurationException if the list is missing or of another type, or names an entry
+     *                                       that is not there or one twice; the message names the setting
+     *                                       and, for an entry that is not there, the entries
+     */
+    public List<String> requiredEntrySelection(String key, String entriesKey, Set<String> entries) {
+        return List.copyOf(entriesNamed(key, entriesKey, entries));
+    }
+
+    /** Reads a required list of names of entries, of which each has to be there and none may stand twice. */
+    private Set<String> entriesNamed(String key, String entriesKey, Set<String> entries) {
+        Set<String> names = new LinkedHashSet<>();
         for (String name : requiredStringList(key)) {
             if (!entries.contains(name)) {
                 throw invalid(key, "names '" + name + "', which has no entry under " + pathOf(entriesKey) + ". Entries: "
                     + String.join(", ", new TreeSet<>(entries)));
             }
-            if (!unnamed.remove(name)) {
+            if (!names.add(name)) {
                 throw invalid(key, "names '" + name + "' twice");
             }
-            order.add(name);
         }
-        order.addAll(unnamed);
-        return List.copyOf(order);
+        return names;
     }
 
     /**
@@ -390,26 +437,6 @@ public final class ConfigReader {
      */
     public Config freeBlock(String key) {
         return required(key, "a block", config::getConfig);
-    }
-
-    /**
-     * Returns the blocks of a list as they stand, for a list of blocks whose keys another class
-     * checks, the one that receives them. The reader does not look into the blocks: their keys are not
-     * checked here, and what they hold is read by whoever receives them.
-     *
-     * @param key the key of the list
-     * @return the blocks in the order of the list, which may be none; unmodifiable
-     * @throws InvalidConfigurationException if the list is missing or no list, or if an element of it is
-     *                                       no block; the message names the setting and, for an element,
-     *                                       its place in the list
-     */
-    public List<Config> freeBlocks(String key) {
-        List<ConfigValue> elements = required(key, "a list of blocks", config::getList);
-        List<Config> blocks = new ArrayList<>(elements.size());
-        for (int i = 0; i < elements.size(); i++) {
-            blocks.add(elementBlock(elements.get(i), ownerOfElement(key, i)));
-        }
-        return List.copyOf(blocks);
     }
 
     /**

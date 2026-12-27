@@ -70,13 +70,8 @@ class SimulationEngineTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        @SuppressWarnings("unchecked")
-        IOutputQueueResource<TickData> tickQueue = mock(IOutputQueueResource.class);
-        mockTickDataOutput = tickQueue;
-        
-        @SuppressWarnings("unchecked")
-        IOutputQueueResource<SimulationMetadata> metadataQueue = mock(IOutputQueueResource.class);
-        mockMetadataOutput = metadataQueue;
+        mockTickDataOutput = mock();
+        mockMetadataOutput = mock();
 
         resources = new HashMap<>();
         resources.put("tick-data", Collections.singletonList(mockTickDataOutput));
@@ -121,7 +116,7 @@ class SimulationEngineTest {
                         "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(5, 5))
                 )),
-                "plugins", Collections.emptyList(),
+                "plugins", Collections.emptyMap(),
                 "seed", 12345L,
                 "runtime", runtimeConfig
         )).withFallback(ConfigFactory.parseString("""
@@ -147,7 +142,7 @@ class SimulationEngineTest {
         Config emptyConfig = ConfigFactory.parseMap(Map.of(
                 "organisms", Collections.emptyList(),
                 "environment", Map.of("shape", List.of(32, 32), "topology", "TORUS"),
-                "plugins", Collections.emptyList()
+                "plugins", Collections.emptyMap()
         )).withFallback(ConfigFactory.parseString("""
                 shutdown-timeout = 5
                 memory-estimate {
@@ -450,7 +445,7 @@ class SimulationEngineTest {
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> new SimulationEngine("test-engine", config, resources));
-        assertTrue(exception.getMessage().contains("outside the bounded world"), exception.getMessage());
+        assertTrue(exception.getMessage().contains("outside the bounded environment"), exception.getMessage());
         assertTrue(exception.getMessage().contains("[32, 0]"), exception.getMessage());
     }
 

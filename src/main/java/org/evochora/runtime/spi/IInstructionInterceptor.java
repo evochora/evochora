@@ -32,7 +32,7 @@ package org.evochora.runtime.spi;
  * @see InterceptionContext
  * @see ITickPlugin
  */
-public interface IInstructionInterceptor extends ISimulationPlugin {
+public non-sealed interface IInstructionInterceptor extends ISimulationPlugin {
 
     /**
      * Intercepts a planned instruction before conflict resolution.

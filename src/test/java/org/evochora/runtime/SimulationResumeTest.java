@@ -178,7 +178,7 @@ class SimulationResumeTest {
             1
         );
 
-        assertThat(sim.getTickPlugins()).isEmpty();
+        assertThat(sim.getPlugins()).isEmpty();
     }
 
     // ==================== Integration Tests ====================

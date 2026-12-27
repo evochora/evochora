@@ -1,6 +1,7 @@
 package org.evochora.runtime;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -22,6 +23,7 @@ import org.evochora.runtime.spi.IDeathHandler;
 import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.InterceptionContext;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.runtime.spi.ISimulationPlugin;
 import org.evochora.runtime.spi.ITickPlugin;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.evochora.util.ConfigReader;
@@ -54,7 +56,7 @@ public class Simulation {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String MAX_ENERGY = KEYS.add("max-energy");
@@ -64,19 +66,19 @@ public class Simulation {
         private static final String GENOME_EXCLUDE = KEYS.add("genome-exclude");
 
         /** The most energy an organism holds, 1 to the largest value a molecule holds. */
-        final int maxEnergy;
+        private final int maxEnergy;
 
         /** The most entropy an organism holds and still lives, 0 to the largest value a molecule holds. */
-        final int maxEntropy;
+        private final int maxEntropy;
 
         /** The most cells an organism skips on its way to the next instruction, at least 0. */
-        final int maxSkips;
+        private final int maxSkips;
 
         /** The energy a failed instruction costs, within the range of a molecule's value; negative for a gain. */
-        final int errorPenalty;
+        private final int errorPenalty;
 
         /** Which of an organism's molecules the genome hash leaves out. */
-        final GenomeRule genomeRule;
+        private final GenomeRule genomeRule;
 
         /**
          * Reads the settings.
@@ -87,7 +89,7 @@ public class Simulation {
          *         {@code genome-exclude} names neither a molecule type nor a molecule; the message names the
          *         setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             maxEnergy = reader.requiredInt(MAX_ENERGY, 1, ValueBounds.MAX_VALUE);
             maxEntropy = reader.requiredInt(MAX_ENTROPY, 0, ValueBounds.MAX_VALUE);
             maxSkips = reader.requiredInt(MAX_SKIPS, 0);
@@ -112,10 +114,6 @@ public class Simulation {
     private final VirtualMachine vm;
     private final List<Organism> organisms;
     private long currentTick = 0L;
-    /**
-     * A flag to pause or resume the simulation.
-     */
-    public boolean paused = true;
     private final List<Organism> newOrganismsThisTick = new ArrayList<>();
     /**
      * The newborns whose birth mutation records have not been written out yet. Holding them
@@ -123,6 +121,8 @@ public class Simulation {
      * records rather than to the population.
      */
     private final List<Organism> newbornsWithBirthMutations = new ArrayList<>();
+    /** Every plugin once, with its name, in the order the plugins were added. */
+    private final List<NamedPlugin> plugins = new ArrayList<>();
     private final List<ITickPlugin> tickPlugins = new ArrayList<>();
     private final List<IInstructionInterceptor> instructionInterceptors = new ArrayList<>();
     private final List<IDeathHandler> deathHandlers = new ArrayList<>();
@@ -231,7 +231,7 @@ public class Simulation {
      * allowing the simulation to continue from where it was interrupted. Organisms must be
      * added after construction via {@link #addOrganism(Organism)}.
      * <p>
-     * Note: The random provider and tick plugins must be set separately after calling this method.
+     * Note: The random provider and the plugins must be set separately after calling this method.
      *
      * @param environment Pre-populated environment with restored cell state
      * @param currentTick The tick number to resume from
@@ -334,14 +334,6 @@ public class Simulation {
     }
 
     /**
-     * Gets the random number provider for the simulation.
-     * @return The current random provider.
-     */
-    public IRandomProvider getRandomProvider() {
-        return this.randomProvider;
-    }
-
-    /**
      * Gets the seed of the current tick.
      * <p>
      * It is computed once at the start of {@link #tick()} and is constant while the tick runs, so
@@ -375,79 +367,69 @@ public class Simulation {
      *
      * @return {@code true} when register values are collected
      */
-    public boolean isCaptureExecutionDetails() {
+    boolean isCaptureExecutionDetails() {
         return this.captureExecutionDetails;
     }
 
     /**
-     * Adds a tick plugin to the simulation.
-     * Plugins are executed in the order they are added, at the beginning of each tick.
-     * @param plugin The tick plugin to add.
+     * A plugin of a simulation with the name the simulation knows it by.
+     *
+     * @param name the name of the plugin; no two plugins of a simulation share one
+     * @param plugin the plugin
      */
-    public void addTickPlugin(ITickPlugin plugin) {
-        this.tickPlugins.add(plugin);
+    public record NamedPlugin(String name, ISimulationPlugin plugin) {
     }
 
     /**
-     * Returns the list of tick plugins.
-     * @return An unmodifiable view of the tick plugins list.
+     * Adds a plugin to the simulation, which calls it at every point of a tick whose interface it
+     * implements. At each point the plugins are called in the order they were added:
+     * <ul>
+     *   <li>an {@link ITickPlugin} at the beginning of each tick,</li>
+     *   <li>an {@link IInstructionInterceptor} during the Plan phase, after operand resolution but
+     *       before conflict resolution,</li>
+     *   <li>an {@link IDeathHandler} when an organism dies, before ownership is cleared,</li>
+     *   <li>an {@link IBirthHandler} once per newborn organism, in the synchronous post-Execute phase
+     *       before genome hash computation.</li>
+     * </ul>
+     *
+     * @param name the name of the plugin, by which a fault names it and its state is recorded
+     * @param plugin the plugin to add
+     * @throws IllegalArgumentException if the simulation has a plugin of that name
      */
-    public List<ITickPlugin> getTickPlugins() {
-        return java.util.Collections.unmodifiableList(this.tickPlugins);
+    public void addPlugin(String name, ISimulationPlugin plugin) {
+        for (NamedPlugin added : plugins) {
+            if (added.name().equals(name)) {
+                throw new IllegalArgumentException("The simulation has a plugin '" + name + "' already");
+            }
+        }
+        plugins.add(new NamedPlugin(name, plugin));
+        if (plugin instanceof ITickPlugin tickPlugin) {
+            tickPlugins.add(tickPlugin);
+        }
+        if (plugin instanceof IInstructionInterceptor interceptor) {
+            instructionInterceptors.add(interceptor);
+        }
+        if (plugin instanceof IDeathHandler deathHandler) {
+            deathHandlers.add(deathHandler);
+        }
+        if (plugin instanceof IBirthHandler birthHandler) {
+            birthHandlers.add(birthHandler);
+        }
     }
 
     /**
-     * Adds an instruction interceptor to the simulation.
-     * Interceptors are called in the order they are added, during the Plan phase,
-     * after operand resolution but before conflict resolution.
-     * @param interceptor The instruction interceptor to add.
+     * Returns the plugins of the simulation with their names.
+     *
+     * @return an unmodifiable view of the plugins, each once, in the order they were added
      */
-    public void addInstructionInterceptor(IInstructionInterceptor interceptor) {
-        this.instructionInterceptors.add(interceptor);
+    public List<NamedPlugin> getPlugins() {
+        return Collections.unmodifiableList(plugins);
     }
 
-    /**
-     * Returns the list of instruction interceptors.
-     * @return An unmodifiable view of the instruction interceptors list.
-     */
-    public List<IInstructionInterceptor> getInstructionInterceptors() {
-        return java.util.Collections.unmodifiableList(this.instructionInterceptors);
-    }
-
-    /**
-     * Adds a death handler to the simulation.
-     * Death handlers are called in the order they are added, when an organism dies,
-     * before ownership is cleared.
-     * @param handler The death handler to add.
-     */
-    public void addDeathHandler(IDeathHandler handler) {
-        this.deathHandlers.add(handler);
-    }
-
-    /**
-     * Returns the list of death handlers.
-     * @return An unmodifiable view of the death handlers list.
-     */
-    public List<IDeathHandler> getDeathHandlers() {
-        return java.util.Collections.unmodifiableList(this.deathHandlers);
-    }
-
-    /**
-     * Adds a birth handler to the simulation.
-     * Birth handlers are called in the order they are added, once per newborn organism,
-     * in the synchronous post-Execute phase before genome hash computation.
-     * @param handler The birth handler to add.
-     */
-    public void addBirthHandler(IBirthHandler handler) {
-        this.birthHandlers.add(handler);
-    }
-
-    /**
-     * Returns the list of birth handlers.
-     * @return An unmodifiable view of the birth handlers list.
-     */
-    public List<IBirthHandler> getBirthHandlers() {
-        return java.util.Collections.unmodifiableList(this.birthHandlers);
+    /** Creates the fault for a plugin that threw, whose name is looked up only here. */
+    private SimulationFault faultInPlugin(ISimulationPlugin plugin, Organism organism, RuntimeException cause) {
+        String name = plugins.stream().filter(added -> added.plugin() == plugin).findFirst().orElseThrow().name();
+        return SimulationFault.inPlugin(currentTick, name, organism, cause);
     }
 
     /**
@@ -557,7 +539,7 @@ public class Simulation {
             try {
                 plugin.execute(this);
             } catch (RuntimeException e) {
-                throw SimulationFault.inPlugin(currentTick, plugin, null, e);
+                throw faultInPlugin(plugin, null, e);
             }
         }
 
@@ -569,7 +551,7 @@ public class Simulation {
                 try {
                     handler.onBirth(newborn, environment);
                 } catch (RuntimeException e) {
-                    throw SimulationFault.inPlugin(currentTick, handler, newborn, e);
+                    throw faultInPlugin(handler, newborn, e);
                 }
             }
             // After the mutation operators, so that what they wrote moves into the newborn's label
@@ -709,7 +691,7 @@ public class Simulation {
                     try {
                         interceptor.intercept(context);
                     } catch (RuntimeException e) {
-                        throw SimulationFault.inPlugin(currentTick, interceptor, organism, e);
+                        throw faultInPlugin(interceptor, organism, e);
                     }
                 }
                 instruction = context.getInstruction();
@@ -776,7 +758,7 @@ public class Simulation {
             try {
                 handler.onDeath(deathContext);
             } catch (RuntimeException e) {
-                throw SimulationFault.inPlugin(currentTick, handler, organism, e);
+                throw faultInPlugin(handler, organism, e);
             }
         }
         environment.clearOwnershipFor(organism.getId());

@@ -99,7 +99,7 @@ class InstructionInterceptorTest {
     void interceptor_isCalledDuringTick() {
         AtomicInteger callCount = new AtomicInteger(0);
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 callCount.incrementAndGet();
@@ -115,7 +115,7 @@ class InstructionInterceptorTest {
     void interceptor_receivesCorrectOrganism() {
         AtomicReference<Organism> capturedOrganism = new AtomicReference<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 capturedOrganism.set(context.getOrganism());
@@ -131,7 +131,7 @@ class InstructionInterceptorTest {
     void interceptor_receivesCorrectInstruction() {
         AtomicReference<String> capturedInstructionName = new AtomicReference<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 capturedInstructionName.set(context.getInstruction().getName());
@@ -150,7 +150,7 @@ class InstructionInterceptorTest {
         AtomicReference<String> originalInstructionName = new AtomicReference<>();
         AtomicReference<String> replacedWith = new AtomicReference<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 originalInstructionName.set(context.getInstruction().getName());
@@ -174,7 +174,7 @@ class InstructionInterceptorTest {
 
         // Place an expensive instruction (e.g., FORK which costs energy)
         // For simplicity, just verify NOP replacement doesn't crash
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 Instruction nop = new NopInstruction(context.getOrganism(),
@@ -221,7 +221,7 @@ class InstructionInterceptorTest {
     void interceptor_canAccessOperands() {
         AtomicReference<List<Instruction.Operand>> capturedOperands = new AtomicReference<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 capturedOperands.set(new ArrayList<>(context.getOperands()));
@@ -239,7 +239,7 @@ class InstructionInterceptorTest {
         AtomicReference<List<Instruction.Operand>> firstCall = new AtomicReference<>();
         AtomicReference<List<Instruction.Operand>> secondCall = new AtomicReference<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 firstCall.set(context.getOperands());
@@ -258,21 +258,21 @@ class InstructionInterceptorTest {
     void multipleInterceptors_calledInRegistrationOrder() {
         List<String> callOrder = new ArrayList<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("first", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 callOrder.add("first");
             }
         });
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("second", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 callOrder.add("second");
             }
         });
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("third", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 callOrder.add("third");
@@ -288,7 +288,7 @@ class InstructionInterceptorTest {
     void multipleInterceptors_laterSeesReplacementFromEarlier() {
         AtomicReference<String> secondInterceptorSaw = new AtomicReference<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("first", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 // Replace with NOP
@@ -298,7 +298,7 @@ class InstructionInterceptorTest {
             }
         });
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("second", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 secondInterceptorSaw.set(context.getInstruction().getName());
@@ -330,7 +330,7 @@ class InstructionInterceptorTest {
             }
         };
 
-        simulation.addInstructionInterceptor(interceptor);
+        simulation.addPlugin("interceptor", interceptor);
 
         // Directly call saveState to verify it works
         byte[] state = interceptor.saveState();
@@ -362,7 +362,7 @@ class InstructionInterceptorTest {
     void interceptor_notCalledForDeadOrganisms() {
         AtomicInteger callCount = new AtomicInteger(0);
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 callCount.incrementAndGet();
@@ -383,14 +383,14 @@ class InstructionInterceptorTest {
     void interceptor_exceptionEndsTheTickAsAFault() {
         AtomicInteger secondInterceptorCalled = new AtomicInteger(0);
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("first", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 throw new RuntimeException("Test exception");
             }
         });
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("second", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 secondInterceptorCalled.incrementAndGet();
@@ -417,7 +417,7 @@ class InstructionInterceptorTest {
         AtomicReference<List<Instruction.Operand>> capturedOperands = new AtomicReference<>();
         AtomicReference<Boolean> failedWhenIntercepted = new AtomicReference<>();
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 capturedOperands.set(new ArrayList<>(context.getOperands()));
@@ -441,7 +441,7 @@ class InstructionInterceptorTest {
         organism.pushData(value);
         organism.pushData(value);
 
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 context.getOperands().clear();
@@ -493,7 +493,7 @@ class InstructionInterceptorTest {
         organism.writeOperand(0, new Molecule(Config.TYPE_DATA, 50).toInt());
 
         // Interceptor modifies the immediate operand from 100 to 200
-        simulation.addInstructionInterceptor(new TestInterceptor() {
+        simulation.addPlugin("interceptor", new TestInterceptor() {
             @Override
             public void intercept(InterceptionContext context) {
                 if (context.getOperands().size() >= 2) {
@@ -535,11 +535,11 @@ class InstructionInterceptorTest {
     private static class StatefulInterceptor implements IInstructionInterceptor {
         private int counter = 0;
 
-        public void setCounter(int value) {
+        private void setCounter(int value) {
             this.counter = value;
         }
 
-        public int getCounter() {
+        private int getCounter() {
             return counter;
         }
 

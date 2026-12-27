@@ -100,8 +100,8 @@ class HammingLabelMatchingStrategySettingsTest {
             Arguments.of("selection-spread = -1", "setting 'selection-spread' must be at least 0, but was -1"),
             Arguments.of("foreign-reach-deduction-per-bit = -1",
                 "setting 'foreign-reach-deduction-per-bit' must be at least 0, but was -1"),
-            Arguments.of("namespace-flip-rate = -0.1", "setting 'namespace-flip-rate' must lie between 0 and 1, but was -0.1"),
-            Arguments.of("namespace-flip-rate = 1.5", "setting 'namespace-flip-rate' must lie between 0 and 1, but was 1.5"),
+            Arguments.of("namespace-flip-rate = -0.1", "setting 'namespace-flip-rate' must be at least 0, but was -0.1"),
+            Arguments.of("namespace-flip-rate = 1.5", "setting 'namespace-flip-rate' must be at most 1, but was 1.5"),
             Arguments.of("namespace-bits = 0", "setting 'namespace-bits' must be at least 1, but was 0"),
             Arguments.of("namespace-bits = 21", "setting 'namespace-bits' must be at most 20, but was 21"));
     }

@@ -3,15 +3,15 @@ package org.evochora.runtime.worldgen;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Random;
-import java.util.Set;
-import java.util.TreeSet;
 
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
+import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -65,9 +65,66 @@ public class EnergyVaultCreator implements ITickPlugin {
 
     private static final int[] NO_CELLS = new int[0];
 
-    /** The keys the settings block may carry. */
-    private static final Set<String> SETTING_KEYS = Set.of("fraction", "core-radius", "wall-thickness",
-            "energy-amount", "structure-value", "structure-owner", "interval", "safety-radius");
+    /**
+     * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
+     * required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String FRACTION = KEYS.add("fraction");
+        private static final String CORE_RADIUS = KEYS.add("core-radius");
+        private static final String WALL_THICKNESS = KEYS.add("wall-thickness");
+        private static final String ENERGY_AMOUNT = KEYS.add("energy-amount");
+        private static final String STRUCTURE_VALUE = KEYS.add("structure-value");
+        private static final String STRUCTURE_OWNER = KEYS.add("structure-owner");
+        private static final String INTERVAL = KEYS.add("interval");
+        private static final String SAFETY_RADIUS = KEYS.add("safety-radius");
+
+        /** The share of all cells to place as vault centres, 0 to 1; above 0 at least one vault is placed. */
+        private final double fraction;
+
+        /** The Manhattan radius of the energy core, at least 0; 0 is a single cell. */
+        private final int coreRadius;
+
+        /** The shell layers around the core, at least 1. */
+        private final int wallThickness;
+
+        /** The energy placed in each core cell, within the range of a molecule's value. */
+        private final int energyAmount;
+
+        /** The value of each shell molecule, within the range of a molecule's value. */
+        private final int structureValue;
+
+        /** The owner id of the shell, negative, so that it is the id of no organism. */
+        private final int structureOwner;
+
+        /** The ticks from one refill of emptied core cells to the next, at least 1. */
+        private final int interval;
+
+        /** The additional distance from organism-owned cells a placement keeps, at least 0. */
+        private final int safetyRadius;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, of the wrong type or out of its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            fraction = reader.requiredDouble(FRACTION, 0, 1);
+            coreRadius = reader.requiredInt(CORE_RADIUS, 0);
+            wallThickness = reader.requiredInt(WALL_THICKNESS, 1);
+            energyAmount = reader.requiredInt(ENERGY_AMOUNT, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            structureValue = reader.requiredInt(STRUCTURE_VALUE, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
+            structureOwner = reader.requiredInt(STRUCTURE_OWNER, Integer.MIN_VALUE, -1);
+            interval = reader.requiredInt(INTERVAL, 1);
+            safetyRadius = reader.requiredInt(SAFETY_RADIUS, 0);
+        }
+    }
 
     private final Random random;
     private final double vaultFraction;
@@ -109,84 +166,22 @@ public class EnergyVaultCreator implements ITickPlugin {
      * Creates an energy vault creator.
      *
      * @param randomProvider Source of randomness.
-     * @param fraction Fraction of total environment cells to place as vault centres.
-     * @param coreRadius Manhattan radius of the energy core; 0 places a single cell.
-     * @param wallThickness Number of shell layers around the core; at least 1.
-     * @param energyAmount Energy placed in each core cell; positive.
-     * @param structureValue Value of each shell molecule; positive.
-     * @param structureOwner Owner id of the shell; must be negative.
-     * @param interval Tick interval at which emptied core cells are refilled; at least 1.
-     * @param safetyRadius Additional distance from organism-owned cells a placement keeps.
-     */
-    public EnergyVaultCreator(IRandomProvider randomProvider, double fraction, int coreRadius,
-                              int wallThickness, int energyAmount, int structureValue,
-                              int structureOwner, int interval, int safetyRadius) {
-        if (fraction < 0.0) {
-            throw new IllegalArgumentException("fraction must not be negative, is " + fraction);
-        }
-        if (coreRadius < 0) {
-            throw new IllegalArgumentException("core-radius must not be negative, is " + coreRadius);
-        }
-        if (wallThickness < 1) {
-            throw new IllegalArgumentException("wall-thickness must be at least 1, is " + wallThickness);
-        }
-        if (energyAmount <= 0) {
-            throw new IllegalArgumentException("energy-amount must be positive, is " + energyAmount);
-        }
-        if (structureValue <= 0) {
-            throw new IllegalArgumentException("structure-value must be positive, is " + structureValue);
-        }
-        if (structureOwner >= 0) {
-            throw new IllegalArgumentException(
-                    "structure-owner must be negative so that it cannot collide with an organism id, is "
-                    + structureOwner);
-        }
-        if (interval < 1) {
-            throw new IllegalArgumentException("interval must be at least 1, is " + interval);
-        }
-        if (safetyRadius < 0) {
-            throw new IllegalArgumentException("safety-radius must not be negative, is " + safetyRadius);
-        }
-        this.random = randomProvider.asJavaRandom();
-        this.vaultFraction = fraction;
-        this.coreRadius = coreRadius;
-        this.wallThickness = wallThickness;
-        this.structureOwner = structureOwner;
-        this.refillInterval = interval;
-        this.safetyRadius = safetyRadius;
-        this.energyMolecule = new Molecule(org.evochora.runtime.Config.TYPE_ENERGY, energyAmount);
-        this.shellMolecule = new Molecule(org.evochora.runtime.Config.TYPE_STRUCTURE, structureValue);
-    }
-
-    /**
-     * Config-based constructor used by the simulation engine plugin loader.
-     *
-     * @param randomProvider Source of randomness.
-     * @param config Configuration object containing the vault parameters.
-     * @throws IllegalArgumentException if the block carries an unknown key.
+     * @param config The settings of the plugin, as {@link Settings} reads them.
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown, of the wrong type or out of its range; the message names the
+     *         setting
      */
     public EnergyVaultCreator(IRandomProvider randomProvider, Config config) {
-        this(
-            randomProvider,
-            requireKnownKeys(config).getDouble("fraction"),
-            config.getInt("core-radius"),
-            config.getInt("wall-thickness"),
-            config.getInt("energy-amount"),
-            config.getInt("structure-value"),
-            config.getInt("structure-owner"),
-            config.getInt("interval"),
-            config.getInt("safety-radius")
-        );
-    }
-
-    private static Config requireKnownKeys(Config config) {
-        for (String key : config.root().keySet()) {
-            if (!SETTING_KEYS.contains(key)) {
-                throw new IllegalArgumentException("Unknown key '" + key
-                        + "' in the settings of EnergyVaultCreator. Accepted keys: " + new TreeSet<>(SETTING_KEYS));
-            }
-        }
-        return config;
+        Settings settings = new Settings(ConfigReader.ofEntry(config, Settings.KEYS));
+        this.random = randomProvider.asJavaRandom();
+        this.vaultFraction = settings.fraction;
+        this.coreRadius = settings.coreRadius;
+        this.wallThickness = settings.wallThickness;
+        this.structureOwner = settings.structureOwner;
+        this.refillInterval = settings.interval;
+        this.safetyRadius = settings.safetyRadius;
+        this.energyMolecule = new Molecule(org.evochora.runtime.Config.TYPE_ENERGY, settings.energyAmount);
+        this.shellMolecule = new Molecule(org.evochora.runtime.Config.TYPE_STRUCTURE, settings.structureValue);
     }
 
     @Override

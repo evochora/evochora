@@ -11,6 +11,7 @@ import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,7 +44,7 @@ import java.util.Random;
  * passed over, because it is not part of the newborn's genome.
  * <p>
  * <strong>Which labels are candidates:</strong> only those whose value the newborn's body holds at
- * least {@code minLabelCount} times among its LABEL cells that are entry points. With a minimum of
+ * least {@code min-label-count} times among its LABEL cells that are entry points. With a minimum of
  * two the deletion removes only a block of which the body carries a second one under the same label
  * value, so that the references to the removed label find that one — the counterpart of
  * duplication, which leaves a second block under the same label value. The two need not be equal:
@@ -52,7 +53,7 @@ import java.util.Random;
  * references to it then find the second place. A label insertion leaves no value twice: the label
  * it writes takes over the value of a block's label, and that label is renamed, so both values
  * occur once and neither is drawn from. A label occurring fewer times is not drawn from at all;
- * {@code minLabelCount = 1} makes every label a candidate, unique blocks included.
+ * {@code min-label-count = 1} makes every label a candidate, unique blocks included.
  * <p>
  * Among the candidates a label is drawn with weight = count^exponent, count being how often its
  * value occurs and the exponent configurable. An exponent of two yields quadratic scaling —
@@ -77,7 +78,7 @@ import java.util.Random;
  * cell, in the order they are cleared; the old value is the removed molecule, the new value the
  * empty cell. Its one parameter is how often the chosen label's hash occurs among the entry points
  * of the genome, the weight that made the deletion choose this label and the one thing the child
- * no longer shows, because the label is gone. A run that finds no candidate label deletes nothing
+ * no longer shows, because the label is gone. A call that finds no candidate label deletes nothing
  * and records nothing.
  * <p>
  * <strong>Thread Safety:</strong> Not thread-safe. Runs in the sequential post-Execute phase of
@@ -95,6 +96,42 @@ public class GeneDeletionPlugin implements IBirthHandler {
 
     /** What a cleared cell holds. */
     private static final Molecule EMPTY_CELL = new Molecule(Config.TYPE_CODE, 0);
+
+    /**
+     * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
+     * required.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String DELETION_RATE = KEYS.add("deletion-rate");
+        private static final String COUNT_EXPONENT = KEYS.add("count-exponent");
+        private static final String MIN_LABEL_COUNT = KEYS.add("min-label-count");
+
+        /** The probability per newborn of a deletion, 0 to 1. */
+        private final double deletionRate;
+
+        /** The exponent of the weight of a label, by how often its value occurs, at least 0. */
+        private final double countExponent;
+
+        /** How often the value of a label has to occur for the label to be a candidate, at least 1. */
+        private final int minLabelCount;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, of the wrong type or out of its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            deletionRate = reader.requiredDouble(DELETION_RATE, 0, 1);
+            countExponent = reader.requiredDouble(COUNT_EXPONENT, 0);
+            minLabelCount = reader.requiredInt(MIN_LABEL_COUNT, 1);
+        }
+    }
 
     private final Random random;
     private final double deletionRate;
@@ -128,23 +165,17 @@ public class GeneDeletionPlugin implements IBirthHandler {
      * Creates a gene deletion plugin from configuration.
      *
      * @param randomProvider Source of randomness.
-     * @param config Configuration containing deletionRate, countExponent and minLabelCount; each
-     *               key is mandatory, and a missing or malformed one is reported by name.
+     * @param config The settings of the plugin, as {@link Settings} reads them.
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown, of the wrong type or out of its range; the message names the
+     *         setting
      */
     public GeneDeletionPlugin(IRandomProvider randomProvider, com.typesafe.config.Config config) {
+        Settings settings = new Settings(ConfigReader.ofEntry(config, Settings.KEYS));
         this.random = randomProvider.asJavaRandom();
-        this.deletionRate = config.getDouble("deletionRate");
-        this.countExponent = config.getDouble("countExponent");
-        this.minLabelCount = config.getInt("minLabelCount");
-        if (deletionRate < 0.0 || deletionRate > 1.0) {
-            throw new IllegalArgumentException("deletionRate must be in [0.0, 1.0], got: " + deletionRate);
-        }
-        if (countExponent < 0.0) {
-            throw new IllegalArgumentException("countExponent must be non-negative, got: " + countExponent);
-        }
-        if (minLabelCount < 1) {
-            throw new IllegalArgumentException("minLabelCount must be at least 1, got: " + minLabelCount);
-        }
+        this.deletionRate = settings.deletionRate;
+        this.countExponent = settings.countExponent;
+        this.minLabelCount = settings.minLabelCount;
     }
 
     /** {@inheritDoc} */
@@ -160,7 +191,7 @@ public class GeneDeletionPlugin implements IBirthHandler {
      * Performs gene deletion for a single newborn organism.
      * <p>
      * Collects the LABEL molecules owned by the child that are entry points of its reading frame,
-     * keeps as candidates those whose value occurs at least {@code minLabelCount} times among them
+     * keeps as candidates those whose value occurs at least {@code min-label-count} times among them
      * and whose block can be removed without leaving a cliff, selects one of them using weighted
      * reservoir sampling (weight = hashCount^countExponent), and clears the child's cells of its
      * block. A deletion that is applied is recorded on the child.

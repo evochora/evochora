@@ -1,10 +1,10 @@
 package org.evochora.runtime.worldgen;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -21,6 +21,7 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +43,7 @@ import org.slf4j.LoggerFactory;
  * range as the instruction set brings a computed number ({@link ValueBounds#bound(long)}).
  * <p>
  * <strong>Selection:</strong> Every type registered in {@link org.evochora.runtime.model.MoleculeTypeRegistry}
- * has a selection weight, read from the plugin configuration under the type's name. A type without
+ * has a selection weight, read from the block {@code types} under the type's name. A type without
  * a configuration block, and a type of a molecule the registry does not know, has weight 0 and is
  * never selected.
  * <p>
@@ -62,8 +63,8 @@ import org.slf4j.LoggerFactory;
  * with the operands; a family flip keeps the operand sources and leaves the family, so the cells
  * behind the opcode keep their meaning; a variant flip keeps family and operation and takes an
  * opcode with the same number of operands, changing how they are supplied. Within its mode a flip
- * draws its target in proportion to the weights of {@code instructionWeights}
- * ({@link InstructionWeights}); an alternative of weight zero is never drawn, and a flip without an
+ * draws its target in proportion to the weights of {@code instruction-weights}
+ * ({@link WeightedOpcodes.Settings}); an alternative of weight zero is never drawn, and a flip without an
  * alternative of weight above zero changes nothing and records nothing. The weights steer only
  * what a flip produces, not which cell is mutated. Every mutation result is guaranteed to be a
  * registered opcode.
@@ -92,7 +93,7 @@ import org.slf4j.LoggerFactory;
  * vector slot. The second is the action code, which names what was done: 0 for a value
  * perturbation, 1, 2 and 3 for an opcode flip of the operation, family and variant mode, 4 for a
  * register step, 5 for a register swap, 6 for a LABEL bit flip and 7 for a LABELREF bit flip.
- * Every action but the swap names one cell; the swap names two, the selected cell first. A run
+ * Every action but the swap names one cell; the swap names two, the selected cell first. A call
  * that changes nothing - no alternative opcode, a value that came out equal, a swap of two equal
  * molecules - records nothing, so a record always stands for molecules that differ.
  * <p>
@@ -100,7 +101,8 @@ import org.slf4j.LoggerFactory;
  * {@code Simulation.tick()}.
  *
  * @see org.evochora.runtime.spi.IBirthHandler
- * @see GeneInsertionPlugin
+ * @see GeneInstructionInsertionPlugin
+ * @see GeneLabelInsertionPlugin
  * @see GeneDeletionPlugin
  */
 public class GeneSubstitutionPlugin implements IBirthHandler {
@@ -113,9 +115,6 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
 
     /** The kind this plugin reports its writes under. */
     private static final String MUTATION_KIND = "substitution";
-
-    /** Exponent used for a value-carrying type whose configuration block names none. */
-    private static final double DEFAULT_EXPONENT = 0.7;
 
     /** Slot code of a cell standing in neither a scalar nor a vector operand slot. */
     private static final int SLOT_CODE_NONE = 0;
@@ -150,20 +149,163 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
     /** Action code of a bit flip in a LABELREF hash. */
     private static final int ACTION_LABELREF_BITFLIP = 7;
 
-    /** Name of the configuration block carrying the operand slot multipliers. */
-    private static final String OPERANDS_BLOCK = "operands";
-
-    /** The block that weights the opcodes a flip may produce. */
-    private static final String INSTRUCTION_WEIGHTS_BLOCK = "instructionWeights";
-
-    /** The keys the operand block carries, both mandatory. */
-    private static final String[] OPERAND_KEYS = {"scalar", "vector"};
-
     /**
      * Length of the per-type lookup arrays: one slot for every raw type index a registered type
      * can produce, so the highest registered index is still addressable.
      */
     private static final int TYPE_TABLE_SIZE = typeTableSize();
+
+    /**
+     * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
+     * required but the blocks of the types.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String SUBSTITUTION_RATE = KEYS.add("substitution-rate");
+        private static final String INSTRUCTION_WEIGHTS = KEYS.add("instruction-weights");
+        private static final String TYPES = KEYS.add("types");
+        private static final String OPERANDS = KEYS.add("operands");
+
+        /** The probability per newborn of a substitution, 0 to 1. */
+        private final double substitutionRate;
+
+        /** The weights of the opcodes a flip may produce. */
+        private final WeightedOpcodes.Settings instructionWeights;
+
+        /** How the molecules of each type are selected and changed. */
+        private final Types types;
+
+        /** The multipliers on the weight of a type, by the operand slot a cell stands in. */
+        private final Operands operands;
+
+        /**
+         * Reads the settings.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException
+         *         if a setting is missing, unknown, of the wrong type or out of its range, or if CODE has a weight
+         *         and no kind of flip has one; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            substitutionRate = reader.requiredDouble(SUBSTITUTION_RATE, 0, 1);
+            instructionWeights = new WeightedOpcodes.Settings(
+                reader.block(INSTRUCTION_WEIGHTS, WeightedOpcodes.Settings.KEYS));
+            types = new Types(reader.block(TYPES, Types.KEYS));
+            operands = new Operands(reader.block(OPERANDS, Operands.KEYS));
+        }
+
+        /**
+         * The block {@code types}: one block per molecule type, named after the type. A type without a
+         * block has weight 0. A block holds the weight and what the strategy of its type reads.
+         */
+        private static final class Types {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+
+            static {
+                for (int type : MoleculeTypeRegistry.orderedTypes()) {
+                    KEYS.add(MoleculeTypeRegistry.typeToName(type));
+                }
+            }
+
+            private static final ConfigReader.Keys TYPE_KEYS = new ConfigReader.Keys();
+            private static final String WEIGHT = TYPE_KEYS.add("weight");
+
+            private static final ConfigReader.Keys VALUE_KEYS = new ConfigReader.Keys(TYPE_KEYS);
+            private static final String EXPONENT = VALUE_KEYS.add("exponent");
+
+            private static final ConfigReader.Keys LABEL_KEYS = new ConfigReader.Keys(TYPE_KEYS);
+            private static final String BITFLIPS = LABEL_KEYS.add("bitflips");
+
+            private static final ConfigReader.Keys CODE_KEYS = new ConfigReader.Keys(TYPE_KEYS);
+            private static final String OPERATION_FLIP_WEIGHT = CODE_KEYS.add("operation-flip-weight");
+            private static final String FAMILY_FLIP_WEIGHT = CODE_KEYS.add("family-flip-weight");
+            private static final String VARIANT_FLIP_WEIGHT = CODE_KEYS.add("variant-flip-weight");
+
+            /** The selection weight of each type, at least 0, by its raw type index; 0 for a type without a block. */
+            private final double[] weights = new double[TYPE_TABLE_SIZE];
+
+            /** The perturbation exponent of each type that carries a number, 0 to 1, by its raw type index. */
+            private final double[] exponents = new double[TYPE_TABLE_SIZE];
+
+            /** The weight of an opcode flip that changes the operation, at least 0; 0 without a block CODE. */
+            private final double operationFlipWeight;
+
+            /** The weight of an opcode flip that leaves the family, at least 0; 0 without a block CODE. */
+            private final double familyFlipWeight;
+
+            /** The weight of an opcode flip that changes the operand form, at least 0; 0 without a block CODE. */
+            private final double variantFlipWeight;
+
+            /** The bits a flip changes in the hash of a LABEL, 0 to the bits of a value; 0 without its block. */
+            private final int labelBitflips;
+
+            /** The bits a flip changes in the hash of a LABELREF, 0 to the bits of a value; 0 without its block. */
+            private final int labelrefBitflips;
+
+            private Types(ConfigReader reader) {
+                for (int type : MoleculeTypeRegistry.orderedTypes()) {
+                    Optional<ConfigReader> block = block(reader, type);
+                    if (block.isPresent()) {
+                        weights[rawIndex(type)] = block.get().requiredDouble(WEIGHT, 0);
+                        if (usesValueStrategy(type)) {
+                            exponents[rawIndex(type)] = block.get().requiredDouble(EXPONENT, 0, 1);
+                        }
+                    }
+                }
+                Optional<ConfigReader> code = block(reader, Config.TYPE_CODE);
+                operationFlipWeight = code.map(block -> block.requiredDouble(OPERATION_FLIP_WEIGHT, 0)).orElse(0.0);
+                familyFlipWeight = code.map(block -> block.requiredDouble(FAMILY_FLIP_WEIGHT, 0)).orElse(0.0);
+                variantFlipWeight = code.map(block -> block.requiredDouble(VARIANT_FLIP_WEIGHT, 0)).orElse(0.0);
+                double codeWeight = weights[rawIndex(Config.TYPE_CODE)];
+                if (codeWeight > 0 && operationFlipWeight + familyFlipWeight + variantFlipWeight == 0) {
+                    throw reader.invalid(MoleculeTypeRegistry.typeToName(Config.TYPE_CODE),
+                        "must give at least one flip weight a value above 0, but was 0 for all three");
+                }
+                labelBitflips = readBitflips(reader, Config.TYPE_LABEL);
+                labelrefBitflips = readBitflips(reader, Config.TYPE_LABELREF);
+            }
+
+            private static int readBitflips(ConfigReader reader, int type) {
+                return block(reader, type).map(block -> block.requiredInt(BITFLIPS, 0, LABEL_HASH_BITS)).orElse(0);
+            }
+
+            private static Optional<ConfigReader> block(ConfigReader reader, int type) {
+                return reader.optional(MoleculeTypeRegistry.typeToName(type), name -> reader.block(name, keysOf(type)));
+            }
+
+            private static ConfigReader.Keys keysOf(int type) {
+                return switch (type) {
+                    case Config.TYPE_CODE -> CODE_KEYS;
+                    case Config.TYPE_REGISTER -> TYPE_KEYS;
+                    case Config.TYPE_LABEL, Config.TYPE_LABELREF -> LABEL_KEYS;
+                    default -> VALUE_KEYS;
+                };
+            }
+        }
+
+        /** The multipliers on the weight of a type, by the operand slot a cell stands in: the block {@code operands}. */
+        private static final class Operands {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String SCALAR = KEYS.add("scalar");
+            private static final String VECTOR = KEYS.add("vector");
+
+            /** The multiplier of a cell in a scalar immediate slot, at least 0. */
+            private final double scalar;
+
+            /** The multiplier of a cell that holds one component of a vector operand, at least 0. */
+            private final double vector;
+
+            private Operands(ConfigReader reader) {
+                scalar = reader.requiredDouble(SCALAR, 0);
+                vector = reader.requiredDouble(VECTOR, 0);
+            }
+        }
+    }
 
     // --- Immutable config ---
     private final Random random;
@@ -225,76 +367,32 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
 
     /**
      * Creates a gene substitution plugin from configuration.
-     * <p>
-     * The configuration carries {@code substitutionRate}, the mandatory {@code operands} block
-     * with the multipliers {@code scalar} and {@code vector}, the mandatory
-     * {@code instructionWeights} block ({@link InstructionWeights}) that weights the opcodes a flip
-     * may produce, and one block per molecule type,
-     * named after the type. A type with a block contributes its {@code weight}, and, if it uses
-     * the general value strategy, its {@code exponent} or {@value #DEFAULT_EXPONENT} when the
-     * block names none. A type without a block gets weight 0. Any other key, at the top level or
-     * inside a block, is rejected.
      *
      * @param randomProvider Source of randomness.
-     * @param config Configuration containing substitutionRate, the operands block and one block
-     *               per mutable type.
-     * @throws IllegalArgumentException if the configuration carries a key that names no setting of
-     *         this plugin, if the {@code operands} block or one of its keys is missing, or if a
-     *         value lies outside its range
+     * @param config The settings of the plugin, as {@link Settings} reads them.
+     * @throws org.evochora.util.InvalidConfigurationException
+     *         if a setting is missing, unknown, of the wrong type or out of its range; the message names the
+     *         setting
      */
     public GeneSubstitutionPlugin(IRandomProvider randomProvider, com.typesafe.config.Config config) {
-        requireKnownKeys(config);
-        requireKnownBlockKeys(config);
+        Settings settings = new Settings(ConfigReader.ofEntry(config, Settings.KEYS));
         this.random = randomProvider.asJavaRandom();
-        this.substitutionRate = config.getDouble("substitutionRate");
-
-        com.typesafe.config.Config operandsConfig = requireOperandsBlock(config);
-        this.operandsScalar = operandsConfig.getDouble("scalar");
-        this.operandsVector = operandsConfig.getDouble("vector");
-        requireMultiplier("scalar", this.operandsScalar);
-        requireMultiplier("vector", this.operandsVector);
-
-        this.typeWeights = new double[TYPE_TABLE_SIZE];
-        this.typeExponents = new double[TYPE_TABLE_SIZE];
-        for (int type : MoleculeTypeRegistry.orderedTypes()) {
-            com.typesafe.config.Config typeConfig = blockOrNull(config, MoleculeTypeRegistry.typeToName(type));
-            if (typeConfig == null) {
-                continue;
-            }
-            int index = rawIndex(type);
-            this.typeWeights[index] = typeConfig.getDouble("weight");
-            if (usesValueStrategy(type)) {
-                this.typeExponents[index] = typeConfig.hasPath("exponent")
-                        ? typeConfig.getDouble("exponent")
-                        : DEFAULT_EXPONENT;
-            }
-        }
-        validateRanges(this.substitutionRate, this.typeExponents);
-
-        com.typesafe.config.Config codeConfig = blockOrNull(config, "CODE");
-        this.operationFlipWeight = codeConfig == null ? 0.0 : codeConfig.getDouble("operationFlipWeight");
-        this.familyFlipWeight = codeConfig == null ? 0.0 : codeConfig.getDouble("familyFlipWeight");
-        this.variantFlipWeight = codeConfig == null ? 0.0 : codeConfig.getDouble("variantFlipWeight");
+        this.substitutionRate = settings.substitutionRate;
+        this.operandsScalar = settings.operands.scalar;
+        this.operandsVector = settings.operands.vector;
+        this.typeWeights = settings.types.weights;
+        this.typeExponents = settings.types.exponents;
+        this.operationFlipWeight = settings.types.operationFlipWeight;
+        this.familyFlipWeight = settings.types.familyFlipWeight;
+        this.variantFlipWeight = settings.types.variantFlipWeight;
         this.totalFlipWeight = operationFlipWeight + familyFlipWeight + variantFlipWeight;
-        requireFlipWeights(this.typeWeights[rawIndex(Config.TYPE_CODE)], this.totalFlipWeight);
-
-        com.typesafe.config.Config labelConfig = blockOrNull(config, "LABEL");
-        this.labelBitflips = labelConfig == null ? 0 : labelConfig.getInt("bitflips");
-
-        com.typesafe.config.Config labelrefConfig = blockOrNull(config, "LABELREF");
-        this.labelrefBitflips = labelrefConfig == null ? 0 : labelrefConfig.getInt("bitflips");
-
-        if (!config.hasPath(INSTRUCTION_WEIGHTS_BLOCK)) {
-            throw new IllegalArgumentException("GeneSubstitutionPlugin needs '" + INSTRUCTION_WEIGHTS_BLOCK
-                    + "', the weights of the opcodes a flip may produce.");
-        }
-        InstructionWeights instructionWeights = InstructionWeights.fromConfig(
-                config.getConfig(INSTRUCTION_WEIGHTS_BLOCK), "GeneSubstitutionPlugin");
+        this.labelBitflips = settings.types.labelBitflips;
+        this.labelrefBitflips = settings.types.labelrefBitflips;
 
         this.operationFlipAlternatives = new Int2ObjectOpenHashMap<>();
         this.familyFlipAlternatives = new Int2ObjectOpenHashMap<>();
         this.variantFlipAlternatives = new Int2ObjectOpenHashMap<>();
-        buildCodeAlternatives(instructionWeights);
+        buildCodeAlternatives(settings.instructionWeights);
     }
 
     /** {@inheritDoc} */
@@ -414,7 +512,7 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
         env.setMoleculeAt(chosen, written, written.isEmpty() ? 0 : childId);
 
         // The one changed cell, as the flat index the environment persists cells by, the slot code
-        // it stood in and what was done to it. A run that decided to change nothing has already
+        // it stood in and what was done to it. A call that decided to change nothing has already
         // returned above, so every record here names a molecule that actually differs.
         child.recordBirthMutation(recordBuilder
                 .start(getClass().getName(), MUTATION_KIND, child.getDv())
@@ -706,7 +804,7 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
      * This is called once at construction time; the resulting tables provide O(1) lookup during
      * mutation.
      */
-    private void buildCodeAlternatives(InstructionWeights instructionWeights) {
+    private void buildCodeAlternatives(WeightedOpcodes.Settings instructionWeights) {
         Map<Integer, String> allOpcodes = Instruction.getAllInstructions();
 
         // Intermediate grouping maps, keyed by what the respective flip keeps unchanged.
@@ -767,11 +865,11 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
      * @param alternatives The alternatives, or {@code null} if there are none.
      * @return The alternatives a flip may draw, or {@code null} if none weighs more than zero.
      */
-    private static WeightedOpcodes weighted(InstructionWeights instructionWeights, int[] alternatives) {
+    private static WeightedOpcodes weighted(WeightedOpcodes.Settings instructionWeights, int[] alternatives) {
         if (alternatives == null) {
             return null;
         }
-        WeightedOpcodes selected = instructionWeights.select(alternatives);
+        WeightedOpcodes selected = new WeightedOpcodes(instructionWeights, alternatives);
         return selected.isEmpty() ? null : selected;
     }
 
@@ -828,56 +926,6 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
     // ---- Utilities ----
 
     /**
-     * Rejects configuration values outside their valid range.
-     * <p>
-     * Both conditions are written positively, because {@code NaN} compares {@code false} to every
-     * bound and would pass a negated form. Its effects are silent: a {@code NaN} rate makes the
-     * probability test false and mutates every newborn, and a {@code NaN} exponent collapses delta
-     * to 1, turning the perturbation into a constant step of one.
-     * <p>
-     * The exponent is limited to {@code [0.0, 1.0]} by its meaning. At 0 the delta is 1 for every
-     * value, at 1 it equals the value itself, which is the strongest step that is still
-     * proportional. Beyond that the delta exceeds the value and the perturbation is no longer
-     * scale-proportional.
-     *
-     * @param substitutionRate Probability of substitution per newborn.
-     * @param exponents Perturbation exponents indexed by raw type index.
-     * @throws IllegalArgumentException If any value lies outside {@code [0.0, 1.0]}.
-     */
-    private static void validateRanges(double substitutionRate, double[] exponents) {
-        if (!(substitutionRate >= 0.0 && substitutionRate <= 1.0)) {
-            throw new IllegalArgumentException("substitutionRate must be in [0.0, 1.0], got: " + substitutionRate);
-        }
-        for (int type : MoleculeTypeRegistry.orderedTypes()) {
-            double exponent = exponents[rawIndex(type)];
-            if (!(exponent >= 0.0 && exponent <= 1.0)) {
-                throw new IllegalArgumentException(MoleculeTypeRegistry.typeToName(type)
-                        + " exponent must be in [0.0, 1.0], got: " + exponent);
-            }
-        }
-    }
-
-    /**
-     * Rejects a CODE weight that could select a cell for which no flip mode carries any weight.
-     * <p>
-     * The flip mode is drawn in proportion to the three flip weights; with all three at zero the
-     * draw has nothing to decide between, and a selected CODE cell would be flipped in a mode
-     * nobody configured. A CODE block that is never selected, weight zero, may leave the flip
-     * weights at zero.
-     *
-     * @param codeWeight The selection weight of CODE cells.
-     * @param totalFlipWeight The sum of the three flip weights.
-     * @throws IllegalArgumentException if CODE cells can be selected but no flip mode has weight
-     */
-    private static void requireFlipWeights(double codeWeight, double totalFlipWeight) {
-        if (codeWeight > 0.0 && !(totalFlipWeight > 0.0)) {
-            throw new IllegalArgumentException("CODE has weight " + codeWeight
-                    + " but no flip mode has weight; at least one of operationFlipWeight, "
-                    + "familyFlipWeight, variantFlipWeight must be positive.");
-        }
-    }
-
-    /**
      * Returns the position of a molecule type's bits within the packed molecule integer, shifted
      * down to a small index. This is the index of every per-type lookup array in this class.
      *
@@ -916,144 +964,6 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
                 && type != Config.TYPE_REGISTER
                 && type != Config.TYPE_LABEL
                 && type != Config.TYPE_LABELREF;
-    }
-
-    /**
-     * Rejects a configuration key that names neither a setting of the plugin nor a molecule type.
-     * <p>
-     * Besides the substitution rate and the operand multipliers, every block of this plugin's
-     * settings is the configuration of one molecule type and is read under the type's name as
-     * {@link MoleculeTypeRegistry} spells it. A key that names no registered type is read by
-     * nothing, so its weight and exponent would have no effect at all.
-     *
-     * @param config The plugin configuration.
-     * @throws IllegalArgumentException if the configuration carries an unaccepted key
-     */
-    private static void requireKnownKeys(com.typesafe.config.Config config) {
-        List<String> accepted = new ArrayList<>();
-        accepted.add("substitutionRate");
-        accepted.add(OPERANDS_BLOCK);
-        accepted.add(INSTRUCTION_WEIGHTS_BLOCK);
-        for (int type : MoleculeTypeRegistry.orderedTypes()) {
-            accepted.add(MoleculeTypeRegistry.typeToName(type));
-        }
-        for (String key : config.root().keySet()) {
-            if (!accepted.contains(key)) {
-                throw new IllegalArgumentException("GeneSubstitutionPlugin has no setting '" + key
-                        + "'; accepted names are " + String.join(", ", accepted) + ".");
-            }
-        }
-    }
-
-    /**
-     * Rejects a key inside a type block that the block has no setting for.
-     * <p>
-     * A block carries a weight, and beyond that only what its type's strategy reads: an exponent
-     * where the general value perturbation applies, the three flip weights for CODE, the number of
-     * bit flips for LABEL and LABELREF. Every other key would be read by nothing, and a misspelt
-     * weight that is silently ignored leaves the type at weight 0.
-     *
-     * @param config The plugin configuration.
-     * @throws IllegalArgumentException if a type block carries an unaccepted key
-     */
-    private static void requireKnownBlockKeys(com.typesafe.config.Config config) {
-        for (int type : MoleculeTypeRegistry.orderedTypes()) {
-            String name = MoleculeTypeRegistry.typeToName(type);
-            com.typesafe.config.Config block = blockOrNull(config, name);
-            if (block == null) {
-                continue;
-            }
-            List<String> accepted = new ArrayList<>();
-            accepted.add("weight");
-            if (usesValueStrategy(type)) {
-                accepted.add("exponent");
-            }
-            if (type == Config.TYPE_CODE) {
-                accepted.add("operationFlipWeight");
-                accepted.add("familyFlipWeight");
-                accepted.add("variantFlipWeight");
-            }
-            if (type == Config.TYPE_LABEL || type == Config.TYPE_LABELREF) {
-                accepted.add("bitflips");
-            }
-            requireBlockKeys(block, name, accepted);
-        }
-    }
-
-    /**
-     * Returns the operand block, which every configuration must carry with both its multipliers.
-     * <p>
-     * The multipliers decide how much of the substitution pressure falls on the literals and on
-     * the vector components of a genome, so a configuration that leaves them out would silently
-     * run at a weighting nobody chose.
-     *
-     * @param config The plugin configuration.
-     * @return The operand block.
-     * @throws IllegalArgumentException if the block is missing, carries an unaccepted key, or does
-     *         not name both multipliers
-     */
-    private static com.typesafe.config.Config requireOperandsBlock(com.typesafe.config.Config config) {
-        com.typesafe.config.Config block = blockOrNull(config, OPERANDS_BLOCK);
-        if (block == null) {
-            throw new IllegalArgumentException("GeneSubstitutionPlugin needs the block '"
-                    + OPERANDS_BLOCK + "' with the settings " + String.join(", ", OPERAND_KEYS) + ".");
-        }
-        requireBlockKeys(block, OPERANDS_BLOCK, Arrays.asList(OPERAND_KEYS));
-        for (String key : OPERAND_KEYS) {
-            if (!block.hasPath(key)) {
-                throw new IllegalArgumentException("GeneSubstitutionPlugin block '" + OPERANDS_BLOCK
-                        + "' is missing the setting '" + key + "'.");
-            }
-        }
-        return block;
-    }
-
-    /**
-     * Rejects a key of a block that is not among the ones the block is read for.
-     *
-     * @param block The block to check.
-     * @param blockName The block's name, as the configuration spells it.
-     * @param accepted The keys the block is read for.
-     * @throws IllegalArgumentException if the block carries any other key
-     */
-    private static void requireBlockKeys(com.typesafe.config.Config block, String blockName,
-                                         List<String> accepted) {
-        for (String key : block.root().keySet()) {
-            if (!accepted.contains(key)) {
-                throw new IllegalArgumentException("GeneSubstitutionPlugin block '" + blockName
-                        + "' has no setting '" + key + "'; accepted names are "
-                        + String.join(", ", accepted) + ".");
-            }
-        }
-    }
-
-    /**
-     * Rejects an operand multiplier that is not a factor a weight can be multiplied by.
-     * <p>
-     * The condition is written positively, because {@code NaN} compares {@code false} to every
-     * bound and would pass a negated form; it would make every weighted comparison of the
-     * reservoir false and leave the cells of that slot unselectable without saying so.
-     *
-     * @param key The multiplier's key inside the operand block.
-     * @param multiplier The configured multiplier.
-     * @throws IllegalArgumentException if the multiplier is negative or not a number
-     */
-    private static void requireMultiplier(String key, double multiplier) {
-        if (!(multiplier >= 0.0)) {
-            throw new IllegalArgumentException(OPERANDS_BLOCK + "." + key
-                    + " must be >= 0.0, got: " + multiplier);
-        }
-    }
-
-    /**
-     * Returns a configuration block if the configuration has one under that path.
-     *
-     * @param config The plugin configuration.
-     * @param path The block name.
-     * @return The block, or {@code null} if the configuration does not contain it.
-     */
-    private static com.typesafe.config.Config blockOrNull(com.typesafe.config.Config config, String path) {
-        return config.hasPath(path) ? config.getConfig(path) : null;
     }
 
     /**
