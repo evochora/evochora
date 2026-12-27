@@ -64,7 +64,7 @@ public final class SimulationEngineTestSettings {
         plugins {}
         plugin-order = []
         organisms = [{ program = "never-compiled.evo", initial-energy = 1000, placement { positions = [0, 0] } }]
-        metadata {}
+        metadata { experiment = "test", version = "1" }
         shutdown-timeout = 5
         """);
 

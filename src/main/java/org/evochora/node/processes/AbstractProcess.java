@@ -1,21 +1,19 @@
 package org.evochora.node.processes;
 
-import com.typesafe.config.Config;
 import org.evochora.node.spi.IProcess;
 
 import java.util.Collections;
 import java.util.Map;
 
 /**
- * An abstract base class for {@link IProcess} implementations. It provides a consistent
- * constructor for dependency injection, ensuring that every process receives its
- * dependencies and specific configuration block.
+ * An abstract base class for {@link IProcess} implementations. It holds the name of the process and
+ * the dependencies injected into it.
  *
  * <p>Dependencies are explicitly declared in the configuration and injected via the constructor.
  * Subclasses can use {@link #getDependency(String, Class)} for type-safe access to required
  * dependencies, or {@link #getOptionalDependency(String, Class)} for optional ones.</p>
  *
- * <p>A process with a settings class reads its settings in its constructor. The fault its
+ * <p>A process reads its {@code settings} block in its constructor and hands none of it to this class. The fault its
  * {@link org.evochora.util.ConfigReader} reports, an {@link org.evochora.util.InvalidConfigurationException}, goes through: whoever builds
  * the process, {@link org.evochora.node.spi.ProcessDefinition}, turns it into the {@link org.evochora.node.spi.ProcessStartException} that ends the
  * start of the node. The base knows no setting of any process.</p>
@@ -35,24 +33,16 @@ public abstract class AbstractProcess implements IProcess {
      * {@link #getOptionalDependency(String, Class)}, which add the type check.
      */
     protected final Map<String, Object> dependencies;
-    /**
-     * The {@code settings} block of this process instance's configuration entry, holding the
-     * settings that belong to this instance alone. Every entry of a process has this block; it may
-     * be empty.
-     */
-    protected final Config settings;
 
     /**
      * Constructs a new AbstractProcess.
      *
      * @param processName The name of this process instance from the configuration.
      * @param dependencies A map of dependency names to their instances, as declared in the configuration.
-     * @param settings The HOCON configuration specific to this process instance.
      */
-    public AbstractProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
+    public AbstractProcess(final String processName, final Map<String, Object> dependencies) {
         this.processName = processName;
         this.dependencies = dependencies != null ? dependencies : Collections.emptyMap();
-        this.settings = settings;
     }
 
     /**

@@ -160,7 +160,8 @@ class AbstractIndexerTest {
 
         when(mockStorage.listRunIds(any(Instant.class))).thenReturn(Collections.emptyList());
 
-        assertThrows(TimeoutException.class, indexer::discoverRunId);
+        TimeoutException timeout = assertThrows(TimeoutException.class, indexer::discoverRunId);
+        assertEquals("No simulation run appeared within 50ms.", timeout.getMessage());
     }
 
     @Test

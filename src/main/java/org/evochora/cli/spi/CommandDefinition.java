@@ -43,10 +43,10 @@ public final class CommandDefinition {
         private static final String SETTINGS = KEYS.add("settings");
 
         /** The class of the command. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings the command reads, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);

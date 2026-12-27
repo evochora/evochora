@@ -36,17 +36,17 @@ public final class LabelMatchingStrategyDefinition {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String CLASS_NAME = KEYS.add("class-name");
         private static final String SETTINGS = KEYS.add("settings");
 
         /** The class of the strategy. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings handed to the constructor of the strategy, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         /**
          * Reads the settings.
@@ -55,7 +55,7 @@ public final class LabelMatchingStrategyDefinition {
          * @throws InvalidConfigurationException if a setting is missing or of the wrong type; the message
          *                                       names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
             settings = reader.freeBlock(SETTINGS);
         }

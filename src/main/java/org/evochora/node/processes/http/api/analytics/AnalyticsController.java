@@ -65,16 +65,16 @@ public class AnalyticsController implements IController {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(CardPlacements.Settings.KEYS);
         private static final String MANIFEST_CACHE_TTL_SECONDS = KEYS.add("analytics-manifest-cache-ttl-seconds");
 
         /** The seconds the manifest of a run is served from the cache. */
-        final int manifestCacheTtlSeconds;
+        private final int manifestCacheTtlSeconds;
 
         /** Where the analyzer puts the cards of each plugin; the analytics plugins and the pages say so. */
-        final CardPlacements placements;
+        private final CardPlacements placements;
 
         /**
          * Reads the settings of the controller.
@@ -85,7 +85,7 @@ public class AnalyticsController implements IController {
          *                                       are refused, as {@link CardPlacements#read} says; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             manifestCacheTtlSeconds = reader.requiredInt(MANIFEST_CACHE_TTL_SECONDS);
             placements = CardPlacements.read(reader);
         }

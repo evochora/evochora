@@ -50,13 +50,13 @@ public final class ControllerDefinition {
         private static final String SETTINGS = KEYS.add("settings");
 
         /** The class of the controller. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The path the routes of the controller are nested under; it begins with a slash. */
-        final String path;
+        private final String path;
 
         /** The settings handed to the constructor of the controller, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);

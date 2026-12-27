@@ -13,7 +13,6 @@ import io.javalin.openapi.OpenApiParam;
 import io.javalin.openapi.OpenApiResponse;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.services.ServiceStatus;
-import org.evochora.node.processes.http.AbstractController;
 import org.evochora.node.processes.http.RequestFailure;
 import org.evochora.node.processes.http.api.pipeline.dto.ErrorResponseDto;
 import org.evochora.node.processes.http.api.pipeline.dto.MessageResponseDto;
@@ -21,6 +20,7 @@ import org.evochora.node.processes.http.api.pipeline.dto.PipelineStatusDto;
 import org.evochora.node.processes.http.api.pipeline.dto.ResourceStatusDto;
 import org.evochora.node.processes.http.api.pipeline.dto.ServiceStatusDto;
 import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.node.spi.IController;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,27 +34,7 @@ import java.util.stream.Collectors;
  * Controller that exposes a REST API for controlling and monitoring the data pipeline.
  * It provides endpoints to manage the lifecycle of the entire pipeline and its individual services.
  */
-public class PipelineController extends AbstractController {
-
-    /**
-     * The settings of a {@link PipelineController}, of which there are none: its reader rejects every
-     * key.
-     * <p>
-     * <strong>Thread Safety:</strong> immutable.
-     */
-    static final class Settings {
-
-        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-
-        /**
-         * Reads nothing.
-         *
-         * @param reader the reader of the {@code settings} block of the controller
-         */
-        Settings(final ConfigReader reader) {
-            // The controller has no settings
-        }
-    }
+public class PipelineController implements IController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PipelineController.class);
     private final ServiceManager serviceManager;
@@ -65,12 +45,12 @@ public class PipelineController extends AbstractController {
      *
      * @param dependencies What the HTTP server hands its controllers; it holds the
      *                     {@link ServiceManager}.
-     * @param settings The settings of this controller, as {@link Settings} reads them.
+     * @param settings The settings of this controller, of which there are none.
      * @throws org.evochora.util.InvalidConfigurationException if the block holds a key; the message names it
      */
     public PipelineController(final ControllerDependencies dependencies, final Config settings) {
-        super(dependencies);
-        new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
+        // The controller has no settings: the reader rejects every key
+        ConfigReader.ofEntry(settings, new ConfigReader.Keys());
         this.serviceManager = dependencies.get(ServiceManager.class);
         this.nodeId = determineNodeId();
     }

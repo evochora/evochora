@@ -1,0 +1,960 @@
+Constructor org.evochora.cli.commands.video.VideoRenderEngine$BatchScanResult.<init>(java.util.List, long, long) is package-private, and no other class uses it
+Constructor org.evochora.cli.commands.video.frame.ExactFrameRenderer$OrganismPosition.<init>(int, int) is package-private, and no other class uses it
+Constructor org.evochora.cli.commands.video.frame.LineageRenderer$ColorState.<init>(float, java.util.Map, float) is package-private, and no other class uses it
+Constructor org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder.<init>(long) is package-private, and no other class uses it
+Constructor org.evochora.cli.commands.video.frame.descent.DescentRecord$UnusableFileException.<init>(java.lang.String) is package-private, and no other class uses it
+Constructor org.evochora.cli.commands.video.frame.descent.DescentRecord.<init>(int[], byte[], int, long[], int[], int[]) is package-private, and no other class uses it
+Constructor org.evochora.cli.commands.video.frame.descent.LineUnfolding.<init>(int, boolean, double, double) is package-private, and no other class uses it
+Constructor org.evochora.compiler.Compiler.<init>(java.util.List) is package-private, and no other class uses it
+Constructor org.evochora.compiler.FeatureRegistry.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.api.CompilationException.<init>(java.lang.String, java.lang.Throwable) is public, and no other package uses it
+Constructor org.evochora.compiler.backend.emit.EmissionContext.<init>(java.util.Map) is public, and no other package uses it
+Constructor org.evochora.compiler.backend.emit.OperandEncoder.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.backend.layout.LayoutContext.<init>(org.evochora.runtime.model.EnvironmentProperties, org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.backend.link.LinkingContext.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.expression.OperationRegistry$Overloads.<init>(java.lang.String, org.evochora.compiler.expression.Notation, org.evochora.compiler.expression.Level) is package-private, and no other class uses it
+Constructor org.evochora.compiler.expression.parser.ExpressionParser$Failure.<init>(java.lang.String, org.evochora.compiler.api.SourceInfo) is package-private, and no other class uses it
+Constructor org.evochora.compiler.expression.parser.ExpressionParser$Reader.<init>(org.evochora.compiler.expression.parser.ExpressionParser, java.util.List) is package-private, and no other class uses it
+Constructor org.evochora.compiler.expression.symbols.SymbolTableResolution.<init>(org.evochora.compiler.model.symbols.SymbolTable) is public, and no other package uses it
+Constructor org.evochora.compiler.features.conditional.Condition$Invalid.<init>(java.lang.String) is public, and no other class uses it
+Constructor org.evochora.compiler.features.constdir.ConstAnalysisHandler.<init>(org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.constdir.ConstNode.<init>(java.lang.String, org.evochora.compiler.api.SourceInfo, org.evochora.compiler.model.ast.AstNode) is public, and no other class uses it
+Constructor org.evochora.compiler.features.dir.DirAnalysisHandler.<init>(org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.importdir.ImportAnalysisHandler.<init>(org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.importdir.RequireAnalysisHandler.<init>(org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.instruction.InstructionAnalysisHandler.<init>(org.evochora.compiler.isa.IInstructionSet, org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.macro.MacroExpansionHandler.<init>(org.evochora.compiler.features.macro.MacroDefinition) is public, and no other package uses it
+Constructor org.evochora.compiler.features.org.OrgAnalysisHandler.<init>(org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.place.PlaceAnalysisHandler.<init>(org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.place.PlaceLayoutHandler.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.features.proc.CallAnalysisHandler.<init>(org.evochora.compiler.isa.IInstructionSet, org.evochora.compiler.expression.OperationRegistry) is public, and no other package uses it
+Constructor org.evochora.compiler.features.proc.IrCallInstruction.<init>(java.lang.String, java.util.List, java.util.List, java.util.List, java.util.List, java.util.List, org.evochora.compiler.api.SourceInfo) is public, and no other package uses it
+Constructor org.evochora.compiler.features.proc.ProcDirectiveHandler.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.features.reg.RegDirectiveHandler.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.features.reg.RegSymbolCollector.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.features.reg.RegisterAliasEmissionContributor.<init>(org.evochora.compiler.isa.IInstructionSet) is public, and no other package uses it
+Constructor org.evochora.compiler.frontend.irgen.IrGenContext.<init>(java.lang.String, org.evochora.compiler.diagnostics.DiagnosticsEngine, org.evochora.compiler.frontend.irgen.IrConverterRegistry, java.lang.String) is public, and no other package uses it
+Constructor org.evochora.compiler.frontend.lexer.Lexer$Context.<init>(org.evochora.compiler.frontend.lexer.Lexer, org.evochora.compiler.frontend.lexer.Lexer$State, java.lang.String, java.lang.String, boolean, java.util.List) is package-private, and no other class uses it
+Constructor org.evochora.compiler.frontend.lexer.Tokenizer.<init>(java.lang.String, org.evochora.compiler.diagnostics.DiagnosticsEngine, java.lang.String, org.evochora.compiler.isa.IInstructionSet, java.util.Set) is public, and no other package uses it
+Constructor org.evochora.compiler.frontend.preprocessor.PreProcessorHandlerRegistry.<init>() is public, and no other package uses it
+Constructor org.evochora.compiler.frontend.semantics.ModuleSetupContext.<init>(org.evochora.compiler.model.symbols.SymbolTable, org.evochora.compiler.diagnostics.DiagnosticsEngine, java.lang.String) is public, and no other package uses it
+Constructor org.evochora.compiler.model.ir.IrInstruction.<init>(java.lang.String, java.util.List, org.evochora.compiler.api.SourceInfo, boolean) is public, and no other class uses it
+Constructor org.evochora.compiler.model.symbols.ModuleScope.<init>(java.lang.String, java.lang.String) is public, and no other package uses it
+Constructor org.evochora.compiler.model.symbols.Symbol.<init>(java.lang.String, org.evochora.compiler.api.SourceInfo, org.evochora.compiler.model.symbols.Symbol$Type) is public, and no other class uses it
+Constructor org.evochora.compiler.model.symbols.SymbolTable$Scope.<init>(org.evochora.compiler.model.symbols.SymbolTable$Scope, java.lang.String) is package-private, and no other class uses it
+Constructor org.evochora.compiler.util.SourceRootResolver$UnresolvablePathException.<init>(java.lang.String) is public, and no other class uses it
+Constructor org.evochora.datapipeline.ServiceStartException.<init>(java.lang.String, java.lang.Throwable) is public, and no other package uses it
+Constructor org.evochora.datapipeline.api.delta.ChunkCorruptedException.<init>(java.lang.String, java.lang.Throwable) is public, and no other class uses it
+Constructor org.evochora.datapipeline.backends.artemis.BrokerManagement$BrokerManagementException.<init>(java.lang.String) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.backends.artemis.BrokerManagement$BrokerManagementException.<init>(java.lang.String, java.lang.Throwable) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.analytics.AbstractAnalyticsResource$DeletingInputStream.<init>(org.evochora.datapipeline.resources.analytics.AbstractAnalyticsResource, java.io.InputStream, java.nio.file.Path) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource$NotFound.<init>(org.evochora.datapipeline.api.resources.analytics.AnalyticsNotFoundException) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.database.H2DatabaseReader.<init>(java.sql.Connection, org.evochora.datapipeline.resources.database.H2Database, org.evochora.datapipeline.resources.database.h2.IH2EnvStorageStrategy, org.evochora.datapipeline.resources.database.h2.IH2OrgStorageStrategy, java.lang.String) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy$RangeAccumulator.<init>(org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy, java.lang.String, java.util.List, long) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy$UncheckedSQLException.<init>(java.sql.SQLException) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.queues.ArtemisQueueConsumer$Batch.<init>(org.evochora.datapipeline.resources.queues.ArtemisQueueConsumer, java.util.List, jakarta.jms.Session) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue$InMemoryStreamingBatch.<init>(java.util.List) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue$TimestampedObject.<init>(java.lang.Object) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue$TimestampedObject.<init>(java.lang.Object, boolean) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.queues.MonitoredQueueConsumer.<init>(org.evochora.datapipeline.resources.queues.AbstractQueueResource, org.evochora.datapipeline.api.resources.ResourceContext) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resources.queues.MonitoredQueueProducer.<init>(org.evochora.datapipeline.resources.queues.AbstractQueueResource, org.evochora.datapipeline.api.resources.ResourceContext) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$CountingInputStream.<init>(java.io.InputStream) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$CountingOutputStream.<init>(java.io.OutputStream) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$TrackingIterable.<init>(org.evochora.datapipeline.api.contracts.TickDataChunk, java.util.Iterator) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.resources.topics.ArtemisTopicReaderDelegate.<init>(org.evochora.datapipeline.resources.topics.ArtemisTopicResource, org.evochora.datapipeline.api.resources.ResourceContext) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resources.topics.ArtemisTopicWriterDelegate.<init>(org.evochora.datapipeline.resources.topics.ArtemisTopicResource, org.evochora.datapipeline.api.resources.ResourceContext) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resources.topics.H2TopicReaderDelegate.<init>(org.evochora.datapipeline.resources.topics.H2TopicResource, org.evochora.datapipeline.api.resources.ResourceContext) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resources.topics.H2TopicWriterDelegate.<init>(org.evochora.datapipeline.resources.topics.H2TopicResource, org.evochora.datapipeline.api.resources.ResourceContext) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resume.ResumeException.<init>(java.lang.String) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resume.ResumeException.<init>(java.lang.String, java.lang.Throwable) is public, and no other package uses it
+Constructor org.evochora.datapipeline.resume.SnapshotLoader$1EarlyExit.<init>(org.evochora.datapipeline.resume.SnapshotLoader) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.services.DummyConsumerService$RetryInfo.<init>() is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.services.analytics.plugins.PreviousRecordedTick.<init>(org.evochora.datapipeline.api.contracts.SimulationMetadata) is public, and no other package uses it
+Constructor org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker$PendingBatch.<init>(java.lang.String, org.evochora.datapipeline.api.resources.topics.TopicMessage) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.services.indexers.AnalyticsIndexer$AnalyticsContextImpl.<init>(org.evochora.datapipeline.services.indexers.AnalyticsIndexer, java.lang.String) is package-private, and no other class uses it
+Constructor org.evochora.datapipeline.utils.compression.CompressionException.<init>(java.lang.String) is public, and no other package uses it
+Constructor org.evochora.datapipeline.utils.compression.CompressionException.<init>(java.lang.String, java.lang.Throwable) is public, and no other package uses it
+Constructor org.evochora.datapipeline.utils.compression.CompressionException.<init>(java.lang.Throwable) is public, and no other class uses it
+Constructor org.evochora.datapipeline.utils.compression.ZstdCodec.<init>() is public, and no other package uses it
+Constructor org.evochora.datapipeline.utils.compression.ZstdCodec.<init>(int) is public, and no other package uses it
+Constructor org.evochora.datapipeline.utils.delta.MutableCellState.<init>(int) is public, and no other package uses it
+Constructor org.evochora.datapipeline.utils.monitoring.PercentileTracker.<init>() is public, and no other package uses it
+Constructor org.evochora.datapipeline.utils.monitoring.PercentileTracker.<init>(long[]) is public, and no other class uses it
+Constructor org.evochora.node.processes.http.api.visualizer.VisualizerBaseController$NoRunIdException.<init>(java.lang.String) is public, and no other package uses it
+Constructor org.evochora.node.processes.http.api.visualizer.VisualizerBaseController$NoRunIdException.<init>(java.lang.String, java.lang.Throwable) is public, and no other package uses it
+Constructor org.evochora.node.processes.http.api.visualizer.VisualizerBaseController$PoolExhaustionException.<init>(java.lang.String) is public, and no other class uses it
+Constructor org.evochora.node.processes.http.api.visualizer.VisualizerBaseController$PoolExhaustionException.<init>(java.lang.String, java.lang.Throwable) is public, and no other package uses it
+Constructor org.evochora.node.processes.http.api.visualizer.descent.AncestryIndexes.<init>(org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider, java.util.concurrent.ExecutorService, int, java.util.function.LongSupplier, int) is package-private, and no other class uses it
+Constructor org.evochora.node.processes.http.api.visualizer.descent.AncestryIndexes.<init>(org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider, java.util.concurrent.ExecutorService, int, java.util.function.LongSupplier, int, long) is package-private, and no other class uses it
+Constructor org.evochora.runtime.TickWorkerPool.<init>(int) is public, and no other package uses it
+Constructor org.evochora.runtime.VirtualMachine.<init>(org.evochora.runtime.Simulation) is public, and no other package uses it
+Constructor org.evochora.runtime.internal.services.SeededRandomProvider$GuardedGenerator.<init>(org.apache.commons.rng.RestorableUniformRandomProvider) is package-private, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.ArithmeticInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.BitwiseInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.ConditionalJumpInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.ConditionalSkipInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.ControlFlowInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.DataInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.EnvironmentInteractionInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.LocationInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.StackInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.StateInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.isa.instructions.VectorInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
+Constructor org.evochora.runtime.model.ChangeTrackingDeque.<init>(java.util.Deque, java.lang.Runnable) is public, and no other class uses it
+Constructor org.evochora.runtime.model.Environment.<init>(org.evochora.runtime.model.EnvironmentProperties, org.evochora.runtime.spi.ILabelMatchingStrategy, int) is public, and no other class uses it
+Constructor org.evochora.runtime.model.MutationRecord.<init>(java.lang.String, java.lang.String, int[], int[], int[], long[], int[]) is public, and no other class uses it
+Constructor org.evochora.runtime.model.Organism$InvalidRestoreState.<init>(java.lang.String) is public, and no other class uses it
+Constructor org.evochora.runtime.model.Organism.<init>(int, int[], int, org.evochora.runtime.Simulation) is package-private, and no other class uses it
+Constructor org.evochora.runtime.model.OrganismRandom.<init>(int) is public, and no other package uses it
+Field org.evochora.cli.commands.cleanup.CleanupCommand$PatternOptions.deletePattern is package-private, and no other class uses it
+Field org.evochora.cli.commands.cleanup.CleanupCommand$PatternOptions.keepPattern is package-private, and no other class uses it
+Field org.evochora.cli.commands.cleanup.CleanupCommand.patternOptions is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.AbstractFrameRenderer.envProps is protected, and no other class uses it
+Field org.evochora.cli.commands.video.VideoRenderEngine$BatchScanResult.batchPaths is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.VideoRenderEngine$BatchScanResult.maxTick is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.VideoRenderEngine$BatchScanResult.minTick is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.crf is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.endTick is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.format is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.fps is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.outputFile is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.overlayNames is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.preset is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.runId is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.samplingInterval is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.startTick is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.storageName is public, and no other package uses it
+Field org.evochora.cli.commands.video.VideoRenderOptions.verbose is public, and no other package uses it
+Field org.evochora.cli.commands.video.frame.ExactFrameRenderer$OrganismPosition.x is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.frame.ExactFrameRenderer$OrganismPosition.y is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.frame.LineageRenderer$ColorState.genomeColorOverride is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.frame.LineageRenderer$ColorState.genomeHueMap is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.frame.LineageRenderer$ColorState.organismGenomeMap is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.frame.descent.DescentLegend.OTHER is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.frame.shared.EnvironmentBackgroundLayer.NUM_NON_EMPTY_TYPES is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.frame.shared.EnvironmentBackgroundLayer.TYPE_EMPTY is public, and no other class uses it
+Field org.evochora.cli.commands.video.overlay.GraphOverlayRenderer.LINE_GENOMES is package-private, and no other class uses it
+Field org.evochora.cli.commands.video.overlay.GraphOverlayRenderer.LINE_ORGANISMS is package-private, and no other class uses it
+Field org.evochora.cli.console.ConsoleProfile.NO_TERMINAL is public, and no other package uses it
+Field org.evochora.cli.console.Consoles$StreamFacts.NO_TERMINAL is package-private, and no other class uses it
+Field org.evochora.compiler.features.conditional.ConditionalScanHandler.WORDS is public, and no other package uses it
+Field org.evochora.compiler.features.source.SourceDependencyScanHandler$Inclusions.chain is package-private, and no other class uses it
+Field org.evochora.compiler.frontend.lexer.Lexer$State.featureState is package-private, and no other class uses it
+Field org.evochora.compiler.frontend.lexer.Lexer$State.importPath is package-private, and no other class uses it
+Field org.evochora.compiler.frontend.lexer.Lexer$State.lines is package-private, and no other class uses it
+Field org.evochora.compiler.frontend.lexer.Lexer$State.placements is package-private, and no other class uses it
+Field org.evochora.compiler.frontend.lexer.Lexer$State.tokens is package-private, and no other class uses it
+Field org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin.context is protected, and no other class uses it
+Field org.evochora.datapipeline.api.analytics.AbstractAnalyticsPlugin.maxDataPoints is protected, and no other class uses it
+Field org.evochora.datapipeline.api.analytics.ManifestEntry.customVisualizerPath is public, and no other class uses it
+Field org.evochora.datapipeline.api.analytics.ManifestEntry.maxDataPoints is public, and no other package uses it
+Field org.evochora.datapipeline.api.analytics.ManifestEntry.summedColumns is public, and no other package uses it
+Field org.evochora.datapipeline.api.analytics.VisualizationHint.config is public, and no other class uses it
+Field org.evochora.datapipeline.api.analytics.VisualizationHint.type is public, and no other class uses it
+Field org.evochora.datapipeline.resources.database.AbstractDatabaseResource.readErrors is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.database.AbstractDatabaseResource.writeErrors is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.database.AbstractDatabaseWrapper.context is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.database.H2Database$SimulationInfo.runId is package-private, and no other class uses it
+Field org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue$TimestampedObject.object is package-private, and no other class uses it
+Field org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue$TimestampedObject.timestamp is package-private, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.bytesRead is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.bytesWritten is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.codec is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.folderLevels is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.lastReadBatchSizeMB is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.maxReadBatchSizeMB is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.metricsWindowSeconds is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.readErrors is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.readOperations is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.writeErrors is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.writeOperations is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.topics.AbstractTopicResource.activeDelegates is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.topics.AbstractTopicResource.readThroughput is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.topics.AbstractTopicResource.unreadableMessages is protected, and no other class uses it
+Field org.evochora.datapipeline.resources.topics.AbstractTopicResource.writeThroughput is protected, and no other class uses it
+Field org.evochora.datapipeline.services.DummyConsumerService$RetryInfo.attemptCount is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.DummyConsumerService$RetryInfo.firstAttempt is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.DummyConsumerService$RetryInfo.lastAttempt is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.analytics.plugins.DeathCause.ENERGY is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.analytics.plugins.DeathCause.ENTROPY is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents.dlq is public, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents.idempotency is public, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents.metadata is public, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents.retryCount is public, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker$PendingBatch.chunksCommitted is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker$PendingBatch.chunksProcessed is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker$PendingBatch.complete is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker$PendingBatch.message is package-private, and no other class uses it
+Field org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker$PendingBatch.ticksProcessed is package-private, and no other class uses it
+Field org.evochora.datapipeline.utils.paths.FileTrees$RegularFiles.files is package-private, and no other class uses it
+Field org.evochora.node.processes.AbstractProcess.dependencies is protected, and no other class uses it
+Field org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex.COOLDOWN_NANOS is package-private, and no other class uses it
+Field org.evochora.node.processes.http.api.visualizer.descent.AncestryIndexes.DEFAULT_KEEP_IDLE_NANOS is package-private, and no other class uses it
+Field org.evochora.runtime.isa.Instruction$Operand.MISSING is public, and no other class uses it
+Field org.evochora.runtime.isa.Instruction.OPERAND_SOURCES is protected, and no other class uses it
+Field org.evochora.runtime.isa.Instruction.conflictStatus is protected, and no other class uses it
+Field org.evochora.runtime.isa.Instruction.processedInTick is protected, and no other class uses it
+Field org.evochora.runtime.isa.RegisterBank.prefixLength is public, and no other package uses it
+Field org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.energyFixed is package-private, and no other class uses it
+Field org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.energyPerMille is package-private, and no other class uses it
+Field org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.entropyFixed is package-private, and no other class uses it
+Field org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.entropyPerMille is package-private, and no other class uses it
+Field org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$TypeRule.defaultRule is package-private, and no other class uses it
+Field org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$TypeRule.valueOverrides is package-private, and no other class uses it
+Method org.evochora.BuildInfo.doi() is public, and no other class uses it
+Method org.evochora.BuildInfo.doiOf(java.util.Properties) is package-private, and no other class uses it
+Method org.evochora.BuildInfo.revisionOf(java.util.Properties) is package-private, and no other class uses it
+Method org.evochora.BuildInfo.versionLines(java.util.Optional, java.lang.String, java.util.Optional) is package-private, and no other class uses it
+Method org.evochora.BuildInfo.versionOf(java.util.Properties) is package-private, and no other class uses it
+Method org.evochora.cli.JavaVersionGuard.refusal(java.util.Properties, java.lang.String, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.cli.commands.cleanup.DatabaseCleaner.cleanup(java.util.List, java.util.List, boolean, java.io.PrintWriter) is public, and no other package uses it
+Method org.evochora.cli.commands.cleanup.DatabaseCleaner.compact() is public, and no other package uses it
+Method org.evochora.cli.commands.cleanup.DatabaseCleaner.listRunIds() is public, and no other package uses it
+Method org.evochora.cli.commands.cleanup.TopicCleaner.cleanup(java.util.List, java.util.List, boolean, java.io.PrintWriter) is public, and no other package uses it
+Method org.evochora.cli.commands.cleanup.TopicCleaner.listRunIds() is public, and no other package uses it
+Method org.evochora.cli.commands.compile.CompileCommand.parseDefines(java.util.List) is package-private, and no other class uses it
+Method org.evochora.cli.commands.compile.CompileCommand.parseValues(java.util.List) is package-private, and no other class uses it
+Method org.evochora.cli.commands.inspect.InspectStorageSubcommand.tickAsJson(org.evochora.datapipeline.api.contracts.TickData) is package-private, and no other class uses it
+Method org.evochora.cli.commands.node.NodeForkCommand.overrides(java.lang.String, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.cli.commands.node.NodeForkCommand.profileError(com.typesafe.config.Config) is package-private, and no other class uses it
+Method org.evochora.cli.commands.node.NodeForkCommand.rangeError() is package-private, and no other class uses it
+Method org.evochora.cli.commands.node.NodeResumeCommand.overrides(java.lang.String, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.VideoRenderEngine.execute() is public, and no other package uses it
+Method org.evochora.cli.commands.video.VideoRenderEngine.withExtension(java.io.File, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.DensityMapRenderer.boxBlur(int[], int[], int[], int, int, int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.LineageRenderer$ColorState.processOrganisms(java.util.List) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.LineageRenderer.hslToRgb(float, float, float) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder.accept(org.evochora.datapipeline.api.contracts.TickDataChunk) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder.acceptTick(long, java.util.List, long) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder.build() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder.isComplete() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder.lastTick() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder.tickCount() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory.of(org.evochora.cli.commands.video.frame.descent.DescentRecord, long, long) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentHistory.read(org.evochora.datapipeline.api.resources.storage.IBatchStorageRead, java.util.List, long, long) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.borderWidth() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.cellBorn(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.cellColour(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.cellCount() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.cellRank(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.cellShare(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.formatTick(long) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.hasMore() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.hasSecondColumn() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.moreLines() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.moreSquareColour(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.moreSquareCount() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.moreText() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.panel() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.rootBorn() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentLegend.rootIsAll() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRecord.coveredTick() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRecord.lastTick() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$Prepared.lastTick() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$Prepared.maxLines() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$Prepared.of(org.evochora.cli.commands.video.frame.descent.DescentHistory, java.lang.Integer, int, org.evochora.cli.commands.video.frame.descent.LineUnfolding, boolean) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$Prepared.position(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$Prepared.segmentAt(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$RootLines.rankOf(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$Segment.colourOf(int, long, org.evochora.cli.commands.video.frame.descent.LineUnfolding) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer$Segment.colours(long, org.evochora.cli.commands.video.frame.descent.LineUnfolding, int[]) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer.colourOf(long, int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer.legend() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer.paletteOfPair(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer.parseRoot(java.lang.String) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.DescentRenderer.rootOf(long) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.LineUnfolding.frames() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.LineUnfolding.mix(int, int, double) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.descent.LineUnfolding.progress(int, int, long) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.shared.EnvironmentBackgroundLayer.getCellTypeIndex(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.frame.shared.MoleculeTypeColors.colorOfSlot(int) is public, and no other package uses it
+Method org.evochora.cli.commands.video.frame.shared.MoleculeTypeColors.slotCount() is public, and no other package uses it
+Method org.evochora.cli.commands.video.frame.shared.MoleculeTypeColors.slotOf(int) is public, and no other package uses it
+Method org.evochora.cli.commands.video.frame.shared.MoleculeTypeColors.unknownSlot() is public, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.DiversityOverlayRenderer.computeDiversity(java.util.List) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.DiversityOverlayRenderer.getActiveGenomes() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.DiversityOverlayRenderer.getEvenness() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.DiversityOverlayRenderer.getShannonIndex() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$GraphHistory.addPoint(long, int, int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$GraphHistory.getSampledPoints() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$GraphHistory.getStableMaxY() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$GraphHistory.roundUpToNice(int) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$GraphHistory.size() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.GraphOverlayRenderer.getHistory() is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.InfoOverlayRenderer.formatNumber(long) is package-private, and no other class uses it
+Method org.evochora.cli.commands.video.overlay.OverlayFonts.getLogoFont(int) is public, and no other package uses it
+Method org.evochora.cli.config.ConfigLoader.detectProjectDirectory(java.lang.String, java.io.File, java.io.File) is package-private, and no other class uses it
+Method org.evochora.cli.config.ConfigLoader.loadDefaults() is package-private, and no other class uses it
+Method org.evochora.cli.config.ConfigLoader.loadDefaults(com.typesafe.config.Config) is package-private, and no other class uses it
+Method org.evochora.cli.config.ConfigLoader.loadFromFile(java.io.File) is package-private, and no other class uses it
+Method org.evochora.cli.config.ConfigLoader.loadFromFile(java.io.File, com.typesafe.config.Config) is package-private, and no other class uses it
+Method org.evochora.cli.config.ConfigLoader.resolve(java.io.File, org.evochora.cli.config.ConfigLoader$ConfigMessageHandler) is public, and no other class uses it
+Method org.evochora.cli.console.ConsoleProfile.fit(java.lang.String) is public, and no other package uses it
+Method org.evochora.cli.console.ConsoleProfile.ofTerminal(java.nio.charset.Charset, boolean) is public, and no other package uses it
+Method org.evochora.cli.console.ConsoleProfile.withoutColorCodes(java.lang.String) is public, and no other package uses it
+Method org.evochora.cli.console.ConsoleSymbols.plainForms() is public, and no other package uses it
+Method org.evochora.cli.console.ConsoleSymbols.plainFormsFor(java.nio.charset.Charset) is public, and no other package uses it
+Method org.evochora.cli.console.Consoles.err() is public, and no other package uses it
+Method org.evochora.cli.console.Consoles.out() is public, and no other class uses it
+Method org.evochora.cli.console.Consoles.profile(org.evochora.cli.console.Consoles$StreamFacts, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.cli.console.Consoles.unixFacts(boolean, java.nio.charset.Charset, java.lang.String, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.cli.console.Consoles.windowsFacts(org.evochora.cli.console.WindowsConsole$Answer, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.compiler.FeatureRegistry.analysisHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.checkRequirements(java.util.List) is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.defaultParserStatementHandler() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.dependencyScanHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.dependencySetupHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.emissionContributors() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.irConverters() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.layoutHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.lexerSymbols() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.linkingDirectiveHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.linkingRules() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.parserBlocks() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.parserStatementHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.postProcessHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.preprocessorBlocks() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.preprocessorHandlers() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.preprocessorTopLevelOnly() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.rewriteRules() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.symbolCollectors() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.tokenMapContributors() is public, and no other package uses it
+Method org.evochora.compiler.FeatureRegistry.validate() is public, and no other package uses it
+Method org.evochora.compiler.StandardFeatures.all() is public, and no other package uses it
+Method org.evochora.compiler.api.Expansion.withRecords(java.util.List, java.util.List) is public, and no other package uses it
+Method org.evochora.compiler.api.SourceFile.withRecords(java.util.List, java.util.List) is public, and no other package uses it
+Method org.evochora.compiler.api.SourceView.holds(java.lang.String, java.lang.String, int) is public, and no other class uses it
+Method org.evochora.compiler.backend.emit.EmissionContext.procNameToParamNames() is public, and no other package uses it
+Method org.evochora.compiler.backend.emit.EmissionContext.registerAliasMap() is public, and no other package uses it
+Method org.evochora.compiler.backend.emit.EmissionContributorRegistry.contributors() is public, and no other package uses it
+Method org.evochora.compiler.backend.emit.OperandEncoder.encodeLabel(int) is public, and no other package uses it
+Method org.evochora.compiler.backend.emit.OperandEncoder.encodeOpcode(org.evochora.compiler.model.ir.IrInstruction) is public, and no other package uses it
+Method org.evochora.compiler.backend.emit.OperandEncoder.encodeOperand(org.evochora.compiler.model.ir.IrOperand, org.evochora.compiler.api.SourceInfo) is public, and no other package uses it
+Method org.evochora.compiler.backend.emit.ProgramIdentity.of(java.util.Map, java.util.Map, java.util.Map, java.util.Map) is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext$Occupant.location() is package-private, and no other class uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.initialWorldObjects() is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.linearAddress() is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.linearToCoord() is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.namedValues() is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.notes() is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.placeInstruction(java.lang.String, org.evochora.compiler.isa.IInstructionSet$Signature, java.util.List, org.evochora.compiler.api.SourceInfo) is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.placeLabel(java.lang.String, org.evochora.compiler.api.SourceInfo) is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.placeOpcode(org.evochora.compiler.api.SourceInfo) is public, and no other class uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.placeOperand(org.evochora.compiler.api.SourceInfo) is public, and no other class uses it
+Method org.evochora.compiler.backend.layout.LayoutContext.sourceMap() is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.LayoutDirectiveRegistry.get(org.evochora.compiler.model.ir.IrDirective) is public, and no other class uses it
+Method org.evochora.compiler.backend.layout.LayoutDirectiveRegistry.register(java.lang.String, java.lang.String, org.evochora.compiler.backend.layout.ILayoutDirectiveHandler) is public, and no other class uses it
+Method org.evochora.compiler.backend.layout.LayoutDirectiveRegistry.resolve(org.evochora.compiler.model.ir.IrDirective) is public, and no other package uses it
+Method org.evochora.compiler.backend.layout.Nd.dims(int[]) is public, and no other class uses it
+Method org.evochora.compiler.backend.layout.Nd.scale(int[], int) is public, and no other class uses it
+Method org.evochora.compiler.backend.layout.Nd.toList(int[]) is public, and no other class uses it
+Method org.evochora.compiler.backend.link.LinkingContext.setCurrentAddress(int) is public, and no other package uses it
+Method org.evochora.compiler.backend.link.LinkingDirectiveRegistry.get(org.evochora.compiler.model.ir.IrDirective) is public, and no other class uses it
+Method org.evochora.compiler.backend.link.LinkingDirectiveRegistry.register(java.lang.String, java.lang.String, org.evochora.compiler.backend.link.ILinkingDirectiveHandler) is public, and no other class uses it
+Method org.evochora.compiler.backend.link.LinkingDirectiveRegistry.resolve(org.evochora.compiler.model.ir.IrDirective) is public, and no other package uses it
+Method org.evochora.compiler.backend.link.LinkingRegistry.register(org.evochora.compiler.backend.link.ILinkingRule) is public, and no other class uses it
+Method org.evochora.compiler.backend.link.LinkingRegistry.rules() is public, and no other package uses it
+Method org.evochora.compiler.backend.rewrite.RewriteRegistry.register(org.evochora.compiler.backend.rewrite.IRewriteRule) is public, and no other class uses it
+Method org.evochora.compiler.backend.rewrite.RewriteRegistry.rules() is public, and no other package uses it
+Method org.evochora.compiler.diagnostics.CompilerLogger.error(java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.diagnostics.CompilerLogger.info(java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.diagnostics.CompilerLogger.trace(java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.diagnostics.CompilerLogger.warn(java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.diagnostics.DiagnosticsEngine.reportWarning(java.lang.String, java.lang.String, int) is public, and no other class uses it
+Method org.evochora.compiler.expression.Level.isOrdered() is public, and no other class uses it
+Method org.evochora.compiler.expression.OperationRegistry$Overloads.add(org.evochora.compiler.expression.IOperation) is package-private, and no other class uses it
+Method org.evochora.compiler.expression.OperationRegistry.levelOf(java.lang.String, org.evochora.compiler.expression.Notation) is public, and no other class uses it
+Method org.evochora.compiler.expression.Signature.accepts(java.util.List) is public, and no other package uses it
+Method org.evochora.compiler.expression.Signature.parameterAt(int) is public, and no other package uses it
+Method org.evochora.compiler.expression.parser.ExpressionParser$Parsed.atom(org.evochora.compiler.model.expression.Expression, org.evochora.compiler.api.SourceInfo) is package-private, and no other class uses it
+Method org.evochora.compiler.expression.parser.ExpressionParser$Parsed.needsParenthesesNextTo(java.lang.String) is package-private, and no other class uses it
+Method org.evochora.compiler.expression.parser.ExpressionParser$Reader.atEnd() is package-private, and no other class uses it
+Method org.evochora.compiler.expression.parser.ExpressionParser$Reader.endSource() is package-private, and no other class uses it
+Method org.evochora.compiler.expression.parser.ExpressionParser$Reader.level(org.evochora.compiler.expression.Level) is package-private, and no other class uses it
+Method org.evochora.compiler.expression.parser.ExpressionParser$Reader.peek() is package-private, and no other class uses it
+Method org.evochora.compiler.expression.parser.ExpressionParser$Reader.unexpected(org.evochora.compiler.model.token.Token) is package-private, and no other class uses it
+Method org.evochora.compiler.features.conditional.Condition$Operator.holds(long, long) is package-private, and no other class uses it
+Method org.evochora.compiler.features.conditional.Condition$Operator.of(java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.features.conditional.Condition$Operator.symbols() is public, and no other package uses it
+Method org.evochora.compiler.features.conditional.Condition.holds(org.evochora.compiler.frontend.Flags, java.util.function.Function) is public, and no other package uses it
+Method org.evochora.compiler.features.conditional.Condition.negates(java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.features.conditional.Condition.parse(org.evochora.compiler.model.token.Token, java.util.List) is public, and no other package uses it
+Method org.evochora.compiler.features.importdir.Requirements.boundValue(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.features.importdir.Requirements.none() is public, and no other package uses it
+Method org.evochora.compiler.features.importdir.Requirements.withBoundValue(java.lang.String, org.evochora.compiler.model.ast.OperandNode) is public, and no other package uses it
+Method org.evochora.compiler.features.importdir.Requirements.withModule(java.lang.String, java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.features.importdir.Requirements.withValue(java.lang.String, boolean) is public, and no other package uses it
+Method org.evochora.compiler.features.macro.MacroDefinition.sameParametersAs(org.evochora.compiler.features.macro.MacroDefinition) is public, and no other package uses it
+Method org.evochora.compiler.features.macro.MacroDefinition.sameTextAs(org.evochora.compiler.features.macro.MacroDefinition) is public, and no other package uses it
+Method org.evochora.compiler.features.macro.MacroExpansionHandler.definedAt() is public, and no other package uses it
+Method org.evochora.compiler.features.macro.MacroExpansionHandler.definition() is public, and no other package uses it
+Method org.evochora.compiler.features.proc.IrCallInstruction.lrefOperands() is public, and no other package uses it
+Method org.evochora.compiler.features.proc.IrCallInstruction.lvalOperands() is public, and no other package uses it
+Method org.evochora.compiler.features.proc.IrCallInstruction.refOperands() is public, and no other package uses it
+Method org.evochora.compiler.features.proc.IrCallInstruction.valOperands() is public, and no other package uses it
+Method org.evochora.compiler.frontend.BlockKind.isCloser(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.BlockKind.isOpener(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.DirectiveLine.nextSeparator(java.util.List, int, java.util.Set, java.util.Set) is public, and no other class uses it
+Method org.evochora.compiler.frontend.ModuleContextTracker.currentAliasChain() is public, and no other class uses it
+Method org.evochora.compiler.frontend.TreeWalker.walk(java.util.List) is public, and no other class uses it
+Method org.evochora.compiler.frontend.TreeWalker.walk(org.evochora.compiler.model.ast.AstNode) is public, and no other class uses it
+Method org.evochora.compiler.frontend.irgen.IrConverterRegistry.defaultConverter() is public, and no other class uses it
+Method org.evochora.compiler.frontend.irgen.IrConverterRegistry.get(java.lang.Class) is public, and no other class uses it
+Method org.evochora.compiler.frontend.irgen.IrConverterRegistry.register(java.lang.Class, org.evochora.compiler.frontend.irgen.IAstNodeToIrConverter) is public, and no other class uses it
+Method org.evochora.compiler.frontend.irgen.IrConverterRegistry.resolve(org.evochora.compiler.model.ast.AstNode) is public, and no other package uses it
+Method org.evochora.compiler.frontend.irgen.IrGenContext.build(org.evochora.compiler.model.ir.DebugInfo) is public, and no other package uses it
+Method org.evochora.compiler.frontend.irgen.IrGenContext.diagnostics() is public, and no other package uses it
+Method org.evochora.compiler.frontend.irgen.IrGenerator.generate(java.util.List, java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.frontend.lexer.Tokenizer.scanTokens() is public, and no other package uses it
+Method org.evochora.compiler.frontend.lexer.Tokenizer.stripEofToken(java.util.List) is public, and no other package uses it
+Method org.evochora.compiler.frontend.parser.Parser.checkNext(org.evochora.compiler.model.token.TokenType) is public, and no other class uses it
+Method org.evochora.compiler.frontend.parser.ParserState.get(java.lang.Class) is public, and no other class uses it
+Method org.evochora.compiler.frontend.parser.ParserState.getOrCreate(java.lang.Class, java.util.function.Supplier) is public, and no other class uses it
+Method org.evochora.compiler.frontend.parser.ParserState.put(java.lang.Class, java.lang.Object) is public, and no other class uses it
+Method org.evochora.compiler.frontend.parser.ParserStatementRegistry.blockHandlerOf(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.parser.ParserStatementRegistry.blockKindOf(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.parser.ParserStatementRegistry.get(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.parser.ParserStatementRegistry.getDefault() is public, and no other package uses it
+Method org.evochora.compiler.frontend.postprocess.AstPostProcessor.process(org.evochora.compiler.model.ast.AstNode) is public, and no other class uses it
+Method org.evochora.compiler.frontend.postprocess.PostProcessHandlerRegistry.get(java.lang.Class) is public, and no other package uses it
+Method org.evochora.compiler.frontend.postprocess.PostProcessHandlerRegistry.register(java.lang.Class, org.evochora.compiler.frontend.postprocess.IPostProcessHandler) is public, and no other class uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessor.match(org.evochora.compiler.model.token.TokenType[]) is public, and no other class uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessor.previous() is public, and no other class uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessorContext.getOrCreate(java.lang.Class, java.util.function.Supplier) is public, and no other class uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessorContext.options() is public, and no other class uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessorHandlerRegistry.blockHandlerOf(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessorHandlerRegistry.blockKindOf(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessorHandlerRegistry.enterModule() is public, and no other package uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessorHandlerRegistry.isStored(java.lang.String) is public, and no other package uses it
+Method org.evochora.compiler.frontend.preprocessor.PreProcessorHandlerRegistry.leaveModule() is public, and no other package uses it
+Method org.evochora.compiler.frontend.semantics.AnalysisHandlerRegistry.register(java.lang.Class, org.evochora.compiler.frontend.semantics.IAnalysisHandler) is public, and no other class uses it
+Method org.evochora.compiler.frontend.semantics.AnalysisHandlerRegistry.resolveCollector(java.lang.Class) is public, and no other package uses it
+Method org.evochora.compiler.frontend.semantics.AnalysisHandlerRegistry.resolveHandler(java.lang.Class) is public, and no other package uses it
+Method org.evochora.compiler.frontend.semantics.ModuleSetupContext.diagnostics() is public, and no other class uses it
+Method org.evochora.compiler.frontend.semantics.ModuleSetupContext.symbolTable() is public, and no other class uses it
+Method org.evochora.compiler.frontend.semantics.ModuleSetupRegistry.resolve(java.lang.Class) is public, and no other package uses it
+Method org.evochora.compiler.frontend.tokenmap.TokenKindMapper.map(org.evochora.compiler.model.symbols.Symbol$Type) is public, and no other package uses it
+Method org.evochora.compiler.frontend.tokenmap.TokenMapContributorRegistry.get(java.lang.Class) is public, and no other package uses it
+Method org.evochora.compiler.frontend.tokenmap.TokenMapContributorRegistry.register(java.lang.Class, org.evochora.compiler.frontend.tokenmap.ITokenMapContributor) is public, and no other class uses it
+Method org.evochora.compiler.frontend.tokenmap.TokenMapGenerator.generate(org.evochora.compiler.model.ast.AstNode) is public, and no other class uses it
+Method org.evochora.compiler.internal.JsonSourceInfo.from(org.evochora.compiler.api.SourceInfo) is public, and no other package uses it
+Method org.evochora.compiler.isa.IInstructionSet$ValueRange.contains(long) is public, and no other class uses it
+Method org.evochora.compiler.model.ast.ExpressionNode.end() is public, and no other class uses it
+Method org.evochora.compiler.model.ast.RegisterNode.isAlias() is public, and no other class uses it
+Method org.evochora.compiler.model.symbols.ModuleScope.aliasChain() is public, and no other package uses it
+Method org.evochora.compiler.model.symbols.ModuleScope.defineSymbol(java.lang.String, org.evochora.compiler.model.symbols.Symbol) is public, and no other package uses it
+Method org.evochora.compiler.model.symbols.ModuleScope.sourcePath() is public, and no other class uses it
+Method org.evochora.compiler.model.symbols.ModuleScope.symbols() is public, and no other package uses it
+Method org.evochora.compiler.model.symbols.SymbolTable$Lookup.missing(java.lang.String) is package-private, and no other class uses it
+Method org.evochora.compiler.model.symbols.SymbolTable$Lookup.undefined() is package-private, and no other class uses it
+Method org.evochora.compiler.util.SourceLoader.loadClasspath(java.lang.String) is public, and no other class uses it
+Method org.evochora.compiler.util.SourceLoader.resolveHttpRelative(java.lang.String, java.lang.String) is public, and no other package uses it
+Method org.evochora.datapipeline.ServiceManager.getAllServices() is public, and no other class uses it
+Method org.evochora.datapipeline.ServiceManager.getServiceErrors() is public, and no other class uses it
+Method org.evochora.datapipeline.ServiceManager.getServiceErrors(java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$Builder.baseColumn(java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$Builder.baseColumns(java.lang.String[]) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$Builder.build() is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$Builder.computedColumn(java.lang.String, org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$Builder.orderBy(java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$Builder.outputColumns(java.lang.String[]) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.delta(java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.expression(java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.getExpression() is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.getName() is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.getSourceColumn() is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.getType() is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.lag(java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.toSql(java.lang.String) is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn.withName(java.lang.String) is package-private, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec.builder() is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec.getBaseColumns() is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec.getComputedColumns() is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec.getOrderBy() is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec.getOutputColumns() is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.QuerySpec.passthrough(org.evochora.datapipeline.api.analytics.TableSchema) is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.QuerySqlGenerator.generateSql(org.evochora.datapipeline.api.analytics.QuerySpec) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySqlGenerator.readParquet(java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySqlGenerator.readParquetMultiple(java.util.List) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.QuerySqlGenerator.withTable(java.lang.String, java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.TableSchema.getDescription() is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.TableSchema.getKind() is public, and no other package uses it
+Method org.evochora.datapipeline.api.analytics.TableSchema.summedColumnIndexes() is public, and no other class uses it
+Method org.evochora.datapipeline.api.analytics.TableSchema.summedColumnNames() is public, and no other package uses it
+Method org.evochora.datapipeline.api.memory.MemoryEstimate.of(java.lang.String, long, org.evochora.datapipeline.api.memory.MemoryEstimate$Category) is public, and no other class uses it
+Method org.evochora.datapipeline.api.memory.ObjectLayout.callFrameBytes() is public, and no other package uses it
+Method org.evochora.datapipeline.api.memory.ObjectLayout.organismStateBytes() is public, and no other package uses it
+Method org.evochora.datapipeline.api.memory.ObjectLayout.persistentSnapshotBytes() is public, and no other package uses it
+Method org.evochora.datapipeline.api.memory.ObjectLayout.scalarRegisterValueBytes() is public, and no other package uses it
+Method org.evochora.datapipeline.api.memory.ObjectLayout.vectorBytes() is public, and no other package uses it
+Method org.evochora.datapipeline.api.memory.ObjectLayout.vectorRegisterValueBytes() is public, and no other package uses it
+Method org.evochora.datapipeline.api.memory.SimulationParameters.changedCellsPerAccumulatedDelta(int) is public, and no other class uses it
+Method org.evochora.datapipeline.api.memory.SimulationParameters.changedCellsPerIncrementalDelta() is public, and no other class uses it
+Method org.evochora.datapipeline.api.memory.SimulationParameters.estimateBytesPerTick() is public, and no other class uses it
+Method org.evochora.datapipeline.api.memory.SimulationParameters.estimateEnvironmentBytesPerTick() is public, and no other class uses it
+Method org.evochora.datapipeline.api.memory.SimulationParameters.estimateSerializedBytesPerTick() is public, and no other class uses it
+Method org.evochora.datapipeline.api.memory.SimulationParameters.estimatedGenerationTicks() is public, and no other class uses it
+Method org.evochora.datapipeline.api.memory.SimulationParameters.organismBytes() is public, and no other class uses it
+Method org.evochora.datapipeline.api.resources.database.dto.InstructionArgumentView.stack() is public, and no other class uses it
+Method org.evochora.datapipeline.api.resources.database.dto.SpatialRegion.getDimensions() is public, and no other class uses it
+Method org.evochora.datapipeline.api.resources.storage.BatchFileListResult.isTruncated() is public, and no other class uses it
+Method org.evochora.datapipeline.api.resources.storage.StreamingWriteResult.tickRange() is public, and no other class uses it
+Method org.evochora.datapipeline.api.resources.topics.TopicMessage.consumerGroup() is public, and no other class uses it
+Method org.evochora.datapipeline.api.resources.topics.TopicMessage.timestamp() is public, and no other class uses it
+Method org.evochora.datapipeline.backends.artemis.BrokerConnections.callTimeoutMs() is public, and no other package uses it
+Method org.evochora.datapipeline.backends.artemis.BrokerSession.failed(jakarta.jms.JMSException) is public, and no other package uses it
+Method org.evochora.datapipeline.backends.artemis.BrokerSession.isClosed() is public, and no other class uses it
+Method org.evochora.datapipeline.backends.artemis.EmbeddedBrokerRegistry.resetForTesting() is public, and no other class uses it
+Method org.evochora.datapipeline.backends.h2.H2SchemaUtil.cleanupRunSchema(java.sql.Connection, java.lang.String, org.evochora.datapipeline.backends.h2.H2SchemaUtil$SchemaCleanupCallback) is public, and no other class uses it
+Method org.evochora.datapipeline.backends.h2.H2SchemaUtil.createSchemaIfNotExists(java.sql.Connection, java.lang.String) is package-private, and no other class uses it
+Method org.evochora.datapipeline.backends.h2.H2SchemaUtil.toSchemaName(java.lang.String) is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.AbstractResource.getMaxErrors() is protected, and no other class uses it
+Method org.evochora.datapipeline.resources.analytics.AbstractAnalyticsResource.answerQuery(java.lang.String, org.evochora.datapipeline.api.analytics.TableDescription, java.lang.Long, java.lang.Long, java.lang.Long) is protected, and no other class uses it
+Method org.evochora.datapipeline.resources.analytics.AbstractAnalyticsResource.retryPauseMillis(int, long, double) is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.analytics.wrappers.MonitoredAnalyticsDataWriter.getContext() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.database.AbstractDatabaseResource.closeAllWrappers() is protected, and no other class uses it
+Method org.evochora.datapipeline.resources.database.OrganismStateConverter.convertProcFrame(org.evochora.datapipeline.api.contracts.ProcFrame, java.util.Map, int) is public, and no other package uses it
+Method org.evochora.datapipeline.resources.database.OrganismStateConverter.convertRegisterValue(org.evochora.datapipeline.api.contracts.RegisterValue) is public, and no other package uses it
+Method org.evochora.datapipeline.resources.database.OrganismStateConverter.decodeVector(byte[]) is public, and no other package uses it
+Method org.evochora.datapipeline.resources.database.OrganismStateConverter.resolveInstructionView(int, java.util.List, int, int, int[], int[], boolean, java.lang.String, java.util.List, int[], java.util.Map) is public, and no other package uses it
+Method org.evochora.datapipeline.resources.database.OrganismStateConverter.resolveRegisterValue(int, java.util.List) is public, and no other class uses it
+Method org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy$RangeAccumulator.add(org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy$IndexedChunk) is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy$RangeAccumulator.finish() is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy.getChunkDirectory() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker.getMaxKeys() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker.getTotalEvictions() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.queues.AbstractQueueResource.clearErrors(java.util.function.Predicate) is public, and no other package uses it
+Method org.evochora.datapipeline.resources.queues.ArtemisQueueResource.getMaxSizeBytes() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue.getCapacity() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$CountingInputStream.getBytesRead() is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$CountingOutputStream.getBytesWritten() is public, and no other package uses it
+Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$TrackingIterable.getChunkCount() is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$TrackingIterable.getLastTick() is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$TrackingIterable.getTotalTickCount() is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.getRaw(java.lang.String) is protected, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.parseBatchEndTick(java.lang.String) is protected, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageReader.getContext() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageWriter.getContext() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.topics.AbstractTopicDelegate.getWrappedResource() is public, and no other class uses it
+Method org.evochora.datapipeline.resources.topics.AbstractTopicResource.getSimulationRunId() is public, and no other package uses it
+Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getBaseTopicName() is public, and no other package uses it
+Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getClaimTimeoutSeconds() is public, and no other package uses it
+Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getTopicName() is public, and no other package uses it
+Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.resetKnownSubscriptionsForTesting() is package-private, and no other class uses it
+Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.retryIntervalMs() is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.AbstractService.getMaxErrors() is protected, and no other class uses it
+Method org.evochora.datapipeline.services.AbstractService.getResources(java.lang.String, java.lang.Class) is protected, and no other class uses it
+Method org.evochora.datapipeline.services.AbstractService.hasResource(java.lang.String) is protected, and no other class uses it
+Method org.evochora.datapipeline.services.AbstractService.restart() is public, and no other class uses it
+Method org.evochora.datapipeline.services.DummyConsumerService$RetryInfo.recordRetry() is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.DummyConsumerService.processMessage(java.lang.Object) is protected, and no other class uses it
+Method org.evochora.datapipeline.services.analytics.plugins.PreviousRecordedTick.of(long) is public, and no other package uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents$Builder.build() is public, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents$Builder.withDlq(org.evochora.datapipeline.services.indexers.components.DlqComponent) is public, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents$Builder.withIdempotency(org.evochora.datapipeline.services.indexers.components.IdempotencyComponent) is public, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents$Builder.withMetadata(org.evochora.datapipeline.services.indexers.components.MetadataReadingComponent) is public, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents$Builder.withRetryCount(org.evochora.datapipeline.services.indexers.components.RetryCountComponent) is public, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents.builder() is public, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker.clear() is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker.completeBatch(java.lang.String) is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker.drainCompleted() is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker.onChunkProcessed(java.lang.String, int) is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker.onCommit() is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker.registerBatch(java.lang.String, org.evochora.datapipeline.api.resources.topics.TopicMessage) is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker.removeBatch(java.lang.String) is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractIndexer.discoverRunId() is protected, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.AbstractIndexer.getIndexerStartTime() is protected, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.OrganismIndexer.storedMutationEvents(org.evochora.runtime.model.EnvironmentProperties, org.evochora.datapipeline.api.contracts.OrganismState) is package-private, and no other class uses it
+Method org.evochora.datapipeline.services.indexers.components.MetadataReadingComponent.getSamplingInterval() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.RunIds.of(java.time.Instant, java.lang.String) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.DeltaCodec$Decoder.decompressChunk(org.evochora.datapipeline.api.contracts.TickDataChunk) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.DeltaCodec$Decoder.reset() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.DeltaCodec$Encoder.flushPartialChunk() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.DeltaCodec$Encoder.hasPartialChunk() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.DeltaCodec.captureDelta(long, long, org.evochora.datapipeline.api.contracts.DeltaType, org.evochora.datapipeline.api.contracts.CellDataColumns, java.util.List, long, long, com.google.protobuf.ByteString, java.util.List) is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.DeltaCodec.createChunk(java.lang.String, int, org.evochora.datapipeline.api.contracts.TickData, java.util.List) is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.DeltaCodec.createDelta(long, long, org.evochora.datapipeline.api.contracts.DeltaType, org.evochora.datapipeline.api.contracts.CellDataColumns, java.util.List, long, long, com.google.protobuf.ByteString, java.util.List) is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.applyDelta(org.evochora.datapipeline.api.contracts.CellDataColumns) is public, and no other package uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.applySnapshot(org.evochora.datapipeline.api.contracts.CellDataColumns) is public, and no other package uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.countOccupied() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.getMoleculeData(int) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.getOwnerId(int) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.isOccupied(int) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.reset() is public, and no other package uses it
+Method org.evochora.datapipeline.utils.delta.MutableCellState.toCellDataColumns() is public, and no other package uses it
+Method org.evochora.datapipeline.utils.monitoring.PercentileTracker.getAverage() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.PercentileTracker.getBucketCount() is public, and no other package uses it
+Method org.evochora.datapipeline.utils.monitoring.PercentileTracker.getCount() is public, and no other package uses it
+Method org.evochora.datapipeline.utils.monitoring.PercentileTracker.getPercentile(double) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.PercentileTracker.getTotalSum() is public, and no other package uses it
+Method org.evochora.datapipeline.utils.monitoring.PercentileTracker.record(long) is public, and no other package uses it
+Method org.evochora.datapipeline.utils.monitoring.PercentileTracker.reset() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter$BucketStats.addSum(long) is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter$BucketStats.getMax() is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter$BucketStats.getMin() is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter$BucketStats.getSum() is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter$BucketStats.getValueCount() is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter$BucketStats.getValueSum() is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter$BucketStats.recordValue(double) is package-private, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.getBucketCount() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.getRate(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.getWindowAverage(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.getWindowMax(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.getWindowMin() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.getWindowMin(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.getWindowSum(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.recordCount(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.recordSum(long, long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter.recordValue(double, long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles.getAverage(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles.getCount() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles.getCount(long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles.getPercentile(double, long) is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles.getSecondBucketCount() is public, and no other class uses it
+Method org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles.record(long, long) is public, and no other class uses it
+Method org.evochora.node.Node.stop() is public, and no other class uses it
+Method org.evochora.node.processes.AbstractProcess.getOptionalDependency(java.lang.String, java.lang.Class) is protected, and no other class uses it
+Method org.evochora.node.processes.AbstractProcess.getProcessName() is public, and no other class uses it
+Method org.evochora.node.processes.h2.H2ServerNetwork.restrictToThisComputer() is package-private, and no other class uses it
+Method org.evochora.node.processes.http.HttpServerProcess.webInterfaceUrl(java.lang.String, int) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.JavalinFactory.create(java.util.function.Consumer) is public, and no other package uses it
+Method org.evochora.node.processes.http.api.analytics.AnalyticsController$TableInfo.of(org.evochora.datapipeline.api.analytics.TableDescription) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.getPipelineStatus(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.getServiceStatus(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleLifecycleCommand(io.javalin.http.Context, java.lang.Runnable) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handlePause(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleRestart(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleResume(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleServiceLifecycleCommand(io.javalin.http.Context, org.evochora.node.processes.http.api.pipeline.PipelineController$ServiceCommand) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleServicePause(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleServiceRestart(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleServiceResume(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleServiceStart(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleServiceStop(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleStart(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.PipelineController.handleStop(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.pipeline.dto.ResourceBindingDto.from(org.evochora.datapipeline.api.services.ResourceBinding) is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.EnvironmentController.getEnvironment(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.EnvironmentController.getOrganismBody(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.EnvironmentController.getTicks(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.MinimapAggregator.aggregate(org.evochora.datapipeline.api.contracts.CellDataColumns, org.evochora.runtime.model.EnvironmentProperties, int) is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.OrganismController.getOrganismDetails(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.OrganismController.getOrganismMutations(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.OrganismController.getOrganismsAtTick(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.OrganismController.getTicks(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.SimulationController.getMetadata(io.javalin.http.Context) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.VisualizerBaseController.createErrorBody(io.javalin.http.HttpStatus, java.lang.String) is protected, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.VisualizerBaseController.createErrorBody(io.javalin.http.HttpStatus, java.lang.String, java.lang.String) is protected, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.childCount(int) is public, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.commonAncestor() is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.down(int) is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.isLiving(int) is public, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.knownLiving() is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.outsideTop() is public, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.unknownLiving() is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living.up(int) is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry.limit() is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.Ancestry.living(it.unimi.dsi.fastutil.ints.IntIterable, int) is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex$State.wireName() is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex.requestCatchUp(int) is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex.requestGapReread() is public, and no other package uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.AncestryIndexes.keptRuns() is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery$RootSizes.count(org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex$Snapshot, int) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery$RootSizes.extend(org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex$Snapshot) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery$View.state() is public, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery$View.version() is public, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery.attributionArrays() is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery.fullCounts() is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery.index() is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery.organismsInRun(org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex$Snapshot, int) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.DescentQuery.sizesOf(org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex$Snapshot, int) is package-private, and no other class uses it
+Method org.evochora.node.processes.http.api.visualizer.descent.RootRequest.token() is public, and no other package uses it
+Method org.evochora.runtime.Simulation.getAllGenomesEverSeen() is public, and no other class uses it
+Method org.evochora.runtime.Simulation.getPolicyManager() is public, and no other package uses it
+Method org.evochora.runtime.TickWorkerPool.dispatch(int, int, org.evochora.runtime.TickWorkerPool$ChunkTask) is public, and no other package uses it
+Method org.evochora.runtime.TickWorkerPool.dispatch(int, org.evochora.runtime.TickWorkerPool$ChunkTask) is public, and no other class uses it
+Method org.evochora.runtime.TickWorkerPool.getThreadIndex() is public, and no other package uses it
+Method org.evochora.runtime.TickWorkerPool.shutdown() is public, and no other package uses it
+Method org.evochora.runtime.VirtualMachine.execute(org.evochora.runtime.isa.Instruction, org.evochora.runtime.internal.services.ExecutionContext) is public, and no other package uses it
+Method org.evochora.runtime.VirtualMachine.plan(org.evochora.runtime.model.Organism) is public, and no other package uses it
+Method org.evochora.runtime.isa.Instruction.opcodeIdOf(int, int) is package-private, and no other class uses it
+Method org.evochora.runtime.isa.Instruction.resolveLabelHash(int[], org.evochora.runtime.model.Environment) is protected, and no other class uses it
+Method org.evochora.runtime.isa.InstructionArgumentTypeUtils.fromDisplayString(java.lang.String) is public, and no other class uses it
+Method org.evochora.runtime.isa.InstructionArgumentTypeUtils.getDefaultDisplayString() is public, and no other class uses it
+Method org.evochora.runtime.isa.InstructionArgumentTypeUtils.toDisplayString(org.evochora.runtime.isa.InstructionArgumentType) is public, and no other class uses it
+Method org.evochora.runtime.isa.InstructionSignature.getArity() is public, and no other class uses it
+Method org.evochora.runtime.isa.InstructionSignature.noArgs() is public, and no other class uses it
+Method org.evochora.runtime.isa.InstructionSignature.of(org.evochora.runtime.isa.InstructionArgumentType) is public, and no other class uses it
+Method org.evochora.runtime.isa.InstructionSignature.of(org.evochora.runtime.isa.InstructionArgumentType, org.evochora.runtime.isa.InstructionArgumentType) is public, and no other class uses it
+Method org.evochora.runtime.isa.InstructionSignature.of(org.evochora.runtime.isa.InstructionArgumentType, org.evochora.runtime.isa.InstructionArgumentType, org.evochora.runtime.isa.InstructionArgumentType) is public, and no other class uses it
+Method org.evochora.runtime.isa.instructions.ArithmeticInstruction.plan(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is public, and no other class uses it
+Method org.evochora.runtime.isa.instructions.BitwiseInstruction.plan(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is public, and no other class uses it
+Method org.evochora.runtime.isa.instructions.Condition.operandCount() is public, and no other package uses it
+Method org.evochora.runtime.isa.instructions.DataInstruction.plan(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is public, and no other class uses it
+Method org.evochora.runtime.isa.instructions.NopInstruction.plan(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is public, and no other class uses it
+Method org.evochora.runtime.isa.instructions.StackInstruction.plan(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is public, and no other class uses it
+Method org.evochora.runtime.label.HammingLabelMatchingStrategy.ownerOf(int, int) is public, and no other class uses it
+Method org.evochora.runtime.label.LabelList.lowerBound(int) is package-private, and no other class uses it
+Method org.evochora.runtime.label.OwnLabelTable.size() is package-private, and no other class uses it
+Method org.evochora.runtime.model.Environment$OwnedCellCursor.leave() is package-private, and no other class uses it
+Method org.evochora.runtime.model.Environment$OwnedCellCursor.moveTo(int) is package-private, and no other class uses it
+Method org.evochora.runtime.model.Environment.clearOwner(int[]) is public, and no other class uses it
+Method org.evochora.runtime.model.Environment.contains(int[]) is package-private, and no other class uses it
+Method org.evochora.runtime.model.Environment.exists(int[], int[], int) is public, and no other package uses it
+Method org.evochora.runtime.model.Environment.getCoordinateFromIndex(int, int[]) is package-private, and no other class uses it
+Method org.evochora.runtime.model.Environment.getNormalizedCoordinate(int[]) is public, and no other class uses it
+Method org.evochora.runtime.model.Environment.setMoleculeByIndex(int, org.evochora.runtime.model.Molecule) is package-private, and no other class uses it
+Method org.evochora.runtime.model.Environment.setOwnerId(int, int[]) is public, and no other package uses it
+Method org.evochora.runtime.model.Environment.toFlatIndex(int) is package-private, and no other class uses it
+Method org.evochora.runtime.model.GenomeRule.excludes(int) is public, and no other package uses it
+Method org.evochora.runtime.model.Molecule.getOwner(org.evochora.runtime.model.Environment, int[]) is public, and no other class uses it
+Method org.evochora.runtime.model.Molecule.getOwnerFrom(org.evochora.runtime.model.Environment, int[]) is public, and no other class uses it
+Method org.evochora.runtime.model.Molecule.setOwner(org.evochora.runtime.model.Environment, int, int[]) is public, and no other class uses it
+Method org.evochora.runtime.model.Molecule.setOwnerIn(org.evochora.runtime.model.Environment, int, int[]) is public, and no other class uses it
+Method org.evochora.runtime.model.MoleculeTypeRegistry.findType(java.lang.String) is public, and no other package uses it
+Method org.evochora.runtime.model.MoleculeTypeRegistry.isRegistered(int) is public, and no other class uses it
+Method org.evochora.runtime.model.MoleculeTypeRegistry.register(int, java.lang.String, org.evochora.runtime.model.MoleculeValueFormat) is package-private, and no other class uses it
+Method org.evochora.runtime.model.MoleculeValueFormat.read(int) is public, and no other package uses it
+Method org.evochora.runtime.model.MutationRecord.cellCount() is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.fetchArgument(int[], org.evochora.runtime.model.Environment) is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.getDp(int) is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.getMaxEnergy() is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.isLocationBank(int) is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.setDp(int, int[]) is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.setParentId(java.lang.Integer) is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.setPersistentRegisterState(java.util.Map) is public, and no other class uses it
+Method org.evochora.runtime.model.Organism.takeSr(int) is public, and no other class uses it
+Method org.evochora.runtime.model.OrganismRandom.beginTick(long) is public, and no other package uses it
+Method org.evochora.runtime.model.OrganismRandom.nextBoolean() is public, and no other class uses it
+Method org.evochora.runtime.model.OrganismRandom.nextDouble() is public, and no other class uses it
+Method org.evochora.runtime.model.OrganismRandom.nextLong() is public, and no other class uses it
+Method org.evochora.runtime.services.Disassembler.disassemble(org.evochora.runtime.isa.IEnvironmentReader, int[]) is public, and no other class uses it
+Method org.evochora.runtime.spi.InterceptionContext.getOperands() is public, and no other class uses it
+Method org.evochora.runtime.spi.InterceptionContext.getOrganism() is public, and no other class uses it
+Method org.evochora.runtime.spi.InterceptionContext.setInstruction(org.evochora.runtime.isa.Instruction) is public, and no other class uses it
+Method org.evochora.runtime.spi.InterceptionContext.setOperand(int, org.evochora.runtime.isa.Instruction$Operand) is public, and no other class uses it
+Method org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.calculateEnergy(int) is package-private, and no other class uses it
+Method org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.calculateEntropy(int) is package-private, and no other class uses it
+Method org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$TypeRule.resolve(int) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.GeneDeletionPlugin.delete(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.GeneSubstitutionPlugin.flipBits(int, int) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.GeneSubstitutionPlugin.substitute(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.GenomeFrame.componentIndex(int) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.GenomeScanLines.arcEnd(int) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.GenomeScanLines.arcLength(int) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.GenomeScanLines.arcStart(int) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.SolarRadiationCreator.attemptsThisTick(double, java.util.Random) is package-private, and no other class uses it
+Method org.evochora.runtime.worldgen.WeightedOpcodes.size() is package-private, and no other class uses it
+Type org.evochora.cli.LogLevelHighlightConverter is public, and no other package uses it
+Type org.evochora.cli.commands.cleanup.CleanupCommand$PatternOptions is package-private, and no other class uses it
+Type org.evochora.cli.commands.cleanup.DatabaseCleaner is public, and no other package uses it
+Type org.evochora.cli.commands.cleanup.TopicCleaner is public, and no other package uses it
+Type org.evochora.cli.commands.inspect.InspectStorageSubcommand is public, and no other package uses it
+Type org.evochora.cli.commands.inspect.InspectStorageSubcommand$Format is package-private, and no other class uses it
+Type org.evochora.cli.commands.node.NodeForkCommand is public, and no other package uses it
+Type org.evochora.cli.commands.node.NodeResumeCommand is public, and no other package uses it
+Type org.evochora.cli.commands.video.frame.LineageRenderer$ColorState is package-private, and no other class uses it
+Type org.evochora.cli.commands.video.frame.descent.DescentHistory$Builder is package-private, and no other class uses it
+Type org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$DataPoint is package-private, and no other class uses it
+Type org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$GraphHistory is package-private, and no other class uses it
+Type org.evochora.cli.config.ConfigLoader$ProjectDirectory is public, and no other class uses it
+Type org.evochora.cli.console.ColorCodeMasker is public, and no other package uses it
+Type org.evochora.cli.console.ConsoleEncoder is public, and no other package uses it
+Type org.evochora.cli.console.ConsoleProfile is public, and no other package uses it
+Type org.evochora.cli.console.ConsoleSymbols is public, and no other package uses it
+Type org.evochora.cli.console.Consoles$StreamFacts is package-private, and no other class uses it
+Type org.evochora.compiler.FeatureRegistry is public, and no other package uses it
+Type org.evochora.compiler.FeatureRegistry$ParserBlock is public, and no other package uses it
+Type org.evochora.compiler.FeatureRegistry$PreprocessorBlock is public, and no other package uses it
+Type org.evochora.compiler.StandardFeatures is public, and no other package uses it
+Type org.evochora.compiler.backend.emit.OperandEncoder is public, and no other package uses it
+Type org.evochora.compiler.backend.emit.ProgramIdentity is public, and no other package uses it
+Type org.evochora.compiler.expression.symbols.SymbolTableResolution is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.Condition is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.Condition$Comparison is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.Condition$Invalid is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.Condition$Operator is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.ConditionalBlockHandler is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.ConditionalScanHandler is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.DefineHandler is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.DefineScanHandler is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.UndefHandler is public, and no other package uses it
+Type org.evochora.compiler.features.conditional.UndefScanHandler is public, and no other package uses it
+Type org.evochora.compiler.features.constdir.ConstAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.constdir.ConstDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.constdir.ConstNode is public, and no other package uses it
+Type org.evochora.compiler.features.constdir.ConstNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.constdir.ConstSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.constdir.ConstValueLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.constdir.ConstantValueEmissionContributor is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlCase is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlCaseConverter is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlCaseSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlEnd is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlNode is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.control.ControlSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PopCtxDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PopCtxLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PopCtxNode is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PopCtxNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PopCtxPreProcessorHandler is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PushCtxDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PushCtxLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PushCtxNode is public, and no other package uses it
+Type org.evochora.compiler.features.ctx.PushCtxNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.dir.DirAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.dir.DirDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.dir.DirLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.dir.DirNode is public, and no other package uses it
+Type org.evochora.compiler.features.dir.DirNode$Mode is public, and no other package uses it
+Type org.evochora.compiler.features.dir.DirNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.BoundValueLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportDependencyInfo is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportDependencyScanHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportModuleSetupHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportNode is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportNode$UsingClause is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportNode$ValueBinding is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportSourceHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ImportSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.RequireAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.RequireDependencyInfo is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.RequireDependencyScanHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.RequireDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.RequireNode is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.RequireNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.RequireSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.Requirements is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ValueBindingNode is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ValueEmissionContributor is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ValueLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ValueRequirementNode is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ValueRequirementNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.importdir.ValueRequirementPostProcessHandler is public, and no other package uses it
+Type org.evochora.compiler.features.instruction.InstructionAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.instruction.InstructionNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.instruction.InstructionParsingHandler is public, and no other package uses it
+Type org.evochora.compiler.features.instruction.InstructionTokenMapContributor is public, and no other package uses it
+Type org.evochora.compiler.features.label.ColonLabelHandler is public, and no other package uses it
+Type org.evochora.compiler.features.label.LabelAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.label.LabelDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.label.LabelNode is public, and no other package uses it
+Type org.evochora.compiler.features.label.LabelNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.label.LabelRefLinkingRule is public, and no other package uses it
+Type org.evochora.compiler.features.label.LabelSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.macro.MacroDefinition is public, and no other package uses it
+Type org.evochora.compiler.features.macro.MacroDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.macro.MacroExpansionHandler is public, and no other package uses it
+Type org.evochora.compiler.features.org.OrgAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.org.OrgDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.org.OrgLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.org.OrgNode is public, and no other package uses it
+Type org.evochora.compiler.features.org.OrgNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.place.PlaceAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.place.PlaceDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.place.PlaceLayoutHandler is public, and no other package uses it
+Type org.evochora.compiler.features.place.PlaceNode is public, and no other package uses it
+Type org.evochora.compiler.features.place.PlaceNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.proc.CallAnalysisHandler is public, and no other package uses it
+Type org.evochora.compiler.features.proc.CallNode is public, and no other package uses it
+Type org.evochora.compiler.features.proc.CallNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.proc.CallSiteBindingRule is public, and no other package uses it
+Type org.evochora.compiler.features.proc.CallStatementHandler is public, and no other package uses it
+Type org.evochora.compiler.features.proc.CallerMarshallingRule is public, and no other package uses it
+Type org.evochora.compiler.features.proc.IrCallInstruction is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ParameterBinding is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcedureEmissionContributor is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcedureMarshallingRule is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcedureNode is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcedureNode$ParamDecl is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcedureNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcedureSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.proc.ProcedureTokenMapContributor is public, and no other package uses it
+Type org.evochora.compiler.features.reg.RegDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.reg.RegNode is public, and no other package uses it
+Type org.evochora.compiler.features.reg.RegNodeConverter is public, and no other package uses it
+Type org.evochora.compiler.features.reg.RegSymbolCollector is public, and no other package uses it
+Type org.evochora.compiler.features.reg.RegisterAliasEmissionContributor is public, and no other package uses it
+Type org.evochora.compiler.features.repeat.CaretDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.repeat.RepeatDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.features.source.SourceDependencyInfo is public, and no other package uses it
+Type org.evochora.compiler.features.source.SourceDependencyScanHandler is public, and no other package uses it
+Type org.evochora.compiler.features.source.SourceDependencyScanHandler$Inclusions is package-private, and no other class uses it
+Type org.evochora.compiler.features.source.SourceDirectiveHandler is public, and no other package uses it
+Type org.evochora.compiler.frontend.parser.IScopedParserState is public, and no other package uses it
+Type org.evochora.compiler.frontend.tokenmap.TokenKindMapper is public, and no other package uses it
+Type org.evochora.compiler.internal.InstructionMapping is public, and no other package uses it
+Type org.evochora.compiler.internal.JsonSourceInfo is public, and no other package uses it
+Type org.evochora.compiler.internal.PlacedMoleculeMapping is public, and no other package uses it
+Type org.evochora.datapipeline.ServiceStartException is public, and no other package uses it
+Type org.evochora.datapipeline.api.analytics.QuerySpec is public, and no other package uses it
+Type org.evochora.datapipeline.api.analytics.QuerySpec$Builder is public, and no other class uses it
+Type org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn is public, and no other package uses it
+Type org.evochora.datapipeline.api.analytics.QuerySpec$ComputedColumn$Type is public, and no other class uses it
+Type org.evochora.datapipeline.api.resources.database.IEnvironmentDataReader is public, and no other package uses it
+Type org.evochora.datapipeline.api.resources.database.IEnvironmentDataWriter is public, and no other package uses it
+Type org.evochora.datapipeline.api.resources.database.IMetadataReader is public, and no other package uses it
+Type org.evochora.datapipeline.api.resources.database.IOrganismDataWriter is public, and no other package uses it
+Type org.evochora.datapipeline.api.resources.database.dto.RegisterValueView$Kind is public, and no other class uses it
+Type org.evochora.datapipeline.backends.h2.H2SchemaUtil$SchemaCleanupCallback is public, and no other class uses it
+Type org.evochora.datapipeline.resources.database.AbstractDatabaseResource is public, and no other package uses it
+Type org.evochora.datapipeline.resources.database.AbstractDatabaseWrapper is public, and no other package uses it
+Type org.evochora.datapipeline.resources.database.EnvironmentDataWriterWrapper is public, and no other package uses it
+Type org.evochora.datapipeline.resources.database.H2DatabaseReader is public, and no other package uses it
+Type org.evochora.datapipeline.resources.database.MetadataWriterWrapper is public, and no other package uses it
+Type org.evochora.datapipeline.resources.database.OrganismDataWriterWrapper is public, and no other package uses it
+Type org.evochora.datapipeline.resources.queues.AbstractQueueConsumer is public, and no other package uses it
+Type org.evochora.datapipeline.resources.queues.AbstractQueueProducer is public, and no other package uses it
+Type org.evochora.datapipeline.resources.queues.MonitoredQueueConsumer is public, and no other package uses it
+Type org.evochora.datapipeline.resources.queues.MonitoredQueueProducer is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.AbstractTopicDelegate is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.AbstractTopicDelegateReader is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.AbstractTopicDelegateWriter is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.ArtemisTopicReaderDelegate is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.ArtemisTopicWriterDelegate is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.H2TopicReaderDelegate is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.H2TopicWriterDelegate is public, and no other package uses it
+Type org.evochora.datapipeline.resources.topics.ReceivedEnvelope is public, and no other package uses it
+Type org.evochora.datapipeline.services.analytics.plugins.PreviousRecordedTick is public, and no other package uses it
+Type org.evochora.datapipeline.services.indexers.AbstractBatchIndexer is public, and no other package uses it
+Type org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents is public, and no other class uses it
+Type org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$BatchIndexerComponents$Builder is public, and no other class uses it
+Type org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$ComponentType is public, and no other package uses it
+Type org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker is package-private, and no other class uses it
+Type org.evochora.datapipeline.services.indexers.AbstractBatchIndexer$StreamingAckTracker$CompletedBatch is package-private, and no other class uses it
+Type org.evochora.datapipeline.services.indexers.AbstractIndexer is public, and no other package uses it
+Type org.evochora.datapipeline.utils.delta.DeltaCapture is public, and no other package uses it
+Type org.evochora.datapipeline.utils.delta.MutableCellState is public, and no other package uses it
+Type org.evochora.datapipeline.utils.monitoring.PercentileTracker is public, and no other package uses it
+Type org.evochora.datapipeline.utils.paths.FileTrees$RegularFiles is package-private, and no other class uses it
+Type org.evochora.node.processes.http.JavalinFactory is public, and no other package uses it
+Type org.evochora.node.processes.http.api.analytics.AnalyticsController$ColumnInfo is public, and no other class uses it
+Type org.evochora.node.processes.http.api.analytics.AnalyticsController$RunInfo is public, and no other class uses it
+Type org.evochora.node.processes.http.api.analytics.AnalyticsController$TableInfo is public, and no other class uses it
+Type org.evochora.node.processes.http.api.pipeline.PipelineController$ServiceCommand is package-private, and no other class uses it
+Type org.evochora.node.processes.http.api.pipeline.dto.ResourceBindingDto is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.MinimapAggregator$MinimapResult is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.VisualizerBaseController is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.VisualizerBaseController$NoRunIdException is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.VisualizerBaseController$PoolExhaustionException is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Landing is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.descent.Ancestry$Living is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.descent.AncestryIndex$State is public, and no other package uses it
+Type org.evochora.node.processes.http.api.visualizer.descent.DescentQuery$LineSizes is package-private, and no other class uses it
+Type org.evochora.runtime.SimulationFault is public, and no other package uses it
+Type org.evochora.runtime.TickWorkerPool is public, and no other package uses it
+Type org.evochora.runtime.TickWorkerPool$ChunkTask is public, and no other package uses it
+Type org.evochora.runtime.isa.InstructionArgumentTypeUtils is public, and no other package uses it
+Type org.evochora.runtime.isa.instructions.AbstractConditionInstruction is public, and no other package uses it
+Type org.evochora.runtime.isa.instructions.Condition is public, and no other package uses it
+Type org.evochora.runtime.model.ChangeTrackingDeque is public, and no other package uses it
+Type org.evochora.runtime.model.Organism$ForkRequest is package-private, and no other class uses it
+Type org.evochora.runtime.services.Disassembler is public, and no other package uses it
+Type org.evochora.runtime.services.DisassemblyData is public, and no other package uses it
+Type org.evochora.runtime.spi.ISerializable is public, and no other package uses it

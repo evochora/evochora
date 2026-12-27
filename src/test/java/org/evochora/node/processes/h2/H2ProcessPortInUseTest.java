@@ -10,6 +10,9 @@ import java.net.ServerSocket;
 import java.util.Map;
 import java.util.UUID;
 
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.FailOnLog;
+import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.node.spi.ProcessStartException;
 import org.evochora.util.CauseChain;
@@ -23,9 +26,10 @@ import com.typesafe.config.ConfigFactory;
 /**
  * Tests that the H2 console and the H2 TCP server end the start of the node when their port cannot
  * be opened because it is in use, with a message that names the process, the port and the reason
- * the operating system gave.
+ * the operating system gave, and that the TCP server, once it has opened its port, names the URL a
+ * client connects with.
  * <p>
- * Integration test: each test holds a free port the operating system names and starts the process
+ * Integration test: each test of a port in use holds a free port the operating system names and starts the process
  * on it. The port is held on the address H2 opens its ports on in this JVM, which H2 reads once,
  * when it is first used, so that the two collide on every operating system. The database is
  * declared reachable from the network, so that the process leaves that address as it is.
@@ -61,6 +65,22 @@ class H2ProcessPortInUseTest {
                 .satisfies(e -> assertThat(e).hasMessage("cannot open port " + port + ": "
                     + CauseChain.find(e, BindException.class).getMessage()));
         }
+    }
+
+    /** The path in the URL is what follows {@code jdbc:h2:} in the setting, without the parameters. */
+    @Test
+    @FailOnLog(level = LogLevel.INFO)
+    @ExpectLog(level = LogLevel.INFO,
+        messagePattern = "H2 TCP server: jdbc:h2:tcp://localhost:0//data/indexdb \\(localhost only\\)")
+    void theTcpServerNamesTheUrlOfTheDatabaseFileWithoutItsParameters() {
+        H2TcpServerProcess process = new H2TcpServerProcess("h2-tcp-server", Map.of(), ConfigFactory.parseString("""
+            tcp-port = 0
+            tcp-allow-others = false
+            database { jdbc-url = "jdbc:h2:/data/indexdb;MODE=PostgreSQL", reachable-from-network = true }
+            """));
+
+        process.start();
+        process.stop();
     }
 
     /**

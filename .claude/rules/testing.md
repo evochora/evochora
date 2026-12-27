@@ -30,6 +30,7 @@ paths:
 **Production code serves the program, not the tests:**
 - Tests adapt to the production code, never the other way round: no constructor, factory, parameter or widened visibility that exists only so that a test can call it more conveniently
 - A test that needs an object builds it the way the program does, from its configuration or its public API; a helper for that lives in the test sources
+- `MinimalVisibilityRulesTest` enforces this for every class: a type or a member that no other class of the production code uses is private, and what no other package uses is not public. A place that fails it is narrowed. Nobody adds a line to `known-visibility-violations.txt`, the places that broke the rule when it was introduced; a test run only takes lines out of it, and the changed file is committed with the change. An entry of `intended-visibility-exceptions.txt`, a place that stays visible for tests, is added only on the maintainer's decision
 
 **Assertions & Timing:**
 - Use Awaitility for async conditions: `await().atMost(...).until(...)`

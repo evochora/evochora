@@ -133,7 +133,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String COMPILER = KEYS.add("compiler");
@@ -153,44 +153,45 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         private static final String ORGANISMS = KEYS.add("organisms");
         private static final String METADATA = KEYS.add("metadata");
 
+        private static final ConfigReader.Keys METADATA_KEYS = new ConfigReader.Keys();
+        private static final String EXPERIMENT = METADATA_KEYS.add("experiment");
+        private static final String VERSION = METADATA_KEYS.add("version");
+
         /** Where the programs lie. */
-        final Compiler compiler;
+        private final Compiler compiler;
 
         /** Whether the engine starts a new run or takes up an existing one, and which. */
-        final Resume resume;
+        private final Resume resume;
 
         /** The settings of the runtime. */
-        final Runtime runtime;
+        private final Runtime runtime;
 
         /** How the run is recorded and what the memory estimate assumes about it. */
-        final Recording recording;
+        private final Recording recording;
 
         /** The seconds over which the ticks per second are measured. */
-        final int metricsWindowSeconds;
+        private final int metricsWindowSeconds;
 
         /** The ticks after which the engine pauses itself; empty for none; unmodifiable. */
-        final List<Long> pauseTicks;
+        private final List<Long> pauseTicks;
 
         /** The seed of a new run; without it the seed comes from the clock. */
-        final Optional<Long> seed;
+        private final Optional<Long> seed;
 
         /** The environment of a new run. */
-        final Environment environment;
+        private final Environment environment;
 
         /**
          * The plugins a new run is built with: those {@code plugin-order} names, in its order;
          * unmodifiable. An entry of {@code plugins} the order does not name is read and not built.
          */
-        final List<SimulationPluginDefinition> plugins;
+        private final List<SimulationPluginDefinition> plugins;
 
         /** The organisms a new run starts with, at least one, in their order; unmodifiable. */
-        final List<Organism> organisms;
-
-        /** What the user notes down about the experiment, unread; it is recorded with the run. */
-        final Config metadata;
+        private final List<Organism> organisms;
 
         /** The settings every service has. */
-        final AbstractService.Settings base;
+        private final AbstractService.Settings base;
 
         /**
          * Reads the settings from the block of the engine.
@@ -205,7 +206,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
          *                                       refuses its settings as its description says; the message names the setting and,
          *                                       for an element of a list, its place
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             base = new AbstractService.Settings(reader);
             compiler = new Compiler(reader.block(COMPILER, Compiler.KEYS));
             resume = new Resume(reader.block(RESUME, Resume.KEYS));
@@ -224,11 +225,14 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             if (organisms.isEmpty()) {
                 throw reader.invalid(ORGANISMS, "must hold at least one organism, but was []");
             }
-            metadata = reader.freeBlock(METADATA);
+            // The notes about the experiment are recorded with the configuration of the run; the engine uses none
+            ConfigReader metadata = reader.block(METADATA, METADATA_KEYS);
+            metadata.requiredString(EXPERIMENT);
+            metadata.requiredString(VERSION);
         }
 
         /** Where the programs lie: the block {@code compiler}. */
-        static final class Compiler {
+        private static final class Compiler {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String BASE_DIRECTORY = KEYS.add("base-directory");
@@ -239,13 +243,13 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             private static final String PREFIX = SOURCE_ROOT_KEYS.add("prefix");
 
             /** The directory a relative source root is resolved against. */
-            final Path baseDirectory;
+            private final Path baseDirectory;
 
             /**
              * The directories the path of a program begins at, in their order, each with its prefix; a
              * root without a prefix is the one of the paths that name none; unmodifiable.
              */
-            final List<SourceRoot> sourceRoots;
+            private final List<SourceRoot> sourceRoots;
 
             private Compiler(ConfigReader reader) {
                 baseDirectory = Path.of(reader.requiredString(BASE_DIRECTORY));
@@ -261,7 +265,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         /** Whether the engine takes up an existing run, and which: the block {@code resume}. */
-        static final class Resume {
+        private static final class Resume {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String ENABLED = KEYS.add("enabled");
@@ -269,13 +273,13 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             private static final String FORK = KEYS.add("fork");
 
             /** Whether the engine restores an existing run; otherwise it starts a new one. */
-            final boolean enabled;
+            private final boolean enabled;
 
             /** The run to restore; there where {@code enabled} is true, and without a meaning otherwise. */
-            final Optional<String> runId;
+            private final Optional<String> runId;
 
             /** The ticks to record again as a new run; without it the run is continued as it is. */
-            final Optional<Fork> fork;
+            private final Optional<Fork> fork;
 
             private Resume(ConfigReader reader) {
                 enabled = reader.requiredBoolean(ENABLED);
@@ -291,17 +295,17 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
          * The window a fork was asked to record, the block {@code fork}: the ticks from {@code fromTick}
          * to {@code toTick} inclusive must be part of the recording.
          */
-        static final class Fork {
+        private static final class Fork {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String FROM_TICK = KEYS.add("from-tick");
             private static final String TO_TICK = KEYS.add("to-tick");
 
             /** The first tick that must be recorded, at least 0. */
-            final long fromTick;
+            private final long fromTick;
 
             /** The last tick that must be recorded, not before {@code fromTick}. */
-            final long toTick;
+            private final long toTick;
 
             private Fork(ConfigReader reader) {
                 fromTick = reader.requiredLong(FROM_TICK, 0);
@@ -314,7 +318,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         /** The threads of a tick, and the blocks the runtime reads itself: the block {@code runtime}. */
-        static final class Runtime {
+        private static final class Runtime {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String PARALLELISM = KEYS.add("parallelism");
@@ -326,22 +330,22 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             private static final String ORGANISM_MAX_ENERGY = ORGANISM + ".max-energy";
 
             /** The threads that execute a tick, at least 0; 0 takes them from the processors of the machine. */
-            final int parallelism;
+            private final int parallelism;
 
             /** How many threads a tick uses at most from which number of organisms on; unmodifiable. */
-            final List<ParallelismScaling> parallelismScaling;
+            private final List<ParallelismScaling> parallelismScaling;
 
             /** The limits and costs of an organism, unread. */
-            final Config organism;
+            private final Config organism;
 
             /** The most energy an organism holds, which {@link #organism} holds as well. */
-            final int maxEnergy;
+            private final int maxEnergy;
 
             /** The strategy a jump finds its label by, unread. */
-            final Config labelMatching;
+            private final Config labelMatching;
 
             /** The policies of the energy and the entropy, unread. */
-            final Config thermodynamics;
+            private final Config thermodynamics;
 
             private Runtime(ConfigReader reader) {
                 parallelism = reader.requiredInt(PARALLELISM, 0);
@@ -358,17 +362,17 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
          * The threads a tick uses at most from a number of organisms on: an element of the list {@code
          * parallelism-scaling}.
          */
-        static final class ParallelismScaling {
+        private static final class ParallelismScaling {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String ORGANISMS = KEYS.add("organisms");
             private static final String MAX_THREADS = KEYS.add("max-threads");
 
             /** The number of organisms from which on the step holds, at least 0. */
-            final int organisms;
+            private final int organisms;
 
             /** The most threads of a tick, at least 0; 0 for all the engine has. */
-            final int maxThreads;
+            private final int maxThreads;
 
             private ParallelismScaling(ConfigReader reader) {
                 organisms = reader.requiredInt(ORGANISMS, 0);
@@ -381,22 +385,22 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
          * directly in the block of the engine, and the configuration recorded with a run holds them as
          * well: a run that is continued keeps those it was recorded with.
          */
-        static final class Recording {
+        private static final class Recording {
 
             /** The ticks from one recorded tick to the next, at least 1. */
-            final int samplingInterval;
+            private final int samplingInterval;
 
             /** The recorded ticks from one accumulated delta to the next, at least 1. */
-            final int accumulatedDeltaInterval;
+            private final int accumulatedDeltaInterval;
 
             /** The accumulated deltas from one snapshot to the next, at least 1. */
-            final int snapshotInterval;
+            private final int snapshotInterval;
 
             /** The snapshots of a chunk, at least 1. */
-            final int chunkInterval;
+            private final int chunkInterval;
 
             /** What the memory estimate assumes about the run. */
-            final EstimateAssumptions assumptions;
+            private final EstimateAssumptions assumptions;
 
             /**
              * Reads the settings of the recording.
@@ -432,14 +436,14 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         /** The environment of a new run: the block {@code environment}. */
-        static final class Environment {
+        private static final class Environment {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String SHAPE = KEYS.add("shape");
             private static final String TOPOLOGY = KEYS.add("topology");
 
             /** The shape and the topology, with which an environment can be created. */
-            final EnvironmentProperties properties;
+            private final EnvironmentProperties properties;
 
             private Environment(ConfigReader reader) {
                 String word = reader.requiredString(TOPOLOGY);
@@ -460,7 +464,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         }
 
         /** An organism a new run starts with: an element of the list {@code organisms}. */
-        static final class Organism {
+        private static final class Organism {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String PROGRAM = KEYS.add("program");
@@ -473,29 +477,29 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             private static final String POSITIONS = PLACEMENT_KEYS.add("positions");
 
             /** The path of the program the organism runs. */
-            final String program;
+            private final String program;
 
             /**
              * The preprocessor flags the program is compiled with, by their names as written: set without
              * a value for {@code true}, with a value for an integer, switched off for {@code false}. A flag
              * that is not named is left to the program; unmodifiable.
              */
-            final Map<String, FlagSetting> defines;
+            private final Map<String, FlagSetting> defines;
 
             /**
              * The texts the program's {@code .REQUIRE VALUE} take in place of their defaults, by the names
              * of the values as written. A value that is not named keeps its default; unmodifiable.
              */
-            final Map<String, String> values;
+            private final Map<String, String> values;
 
             /** The energy the organism starts with, at most the most an organism holds. */
-            final int initialEnergy;
+            private final int initialEnergy;
 
             /**
              * The coordinates the organism starts at, one for each dimension of the environment, and within a
              * bounded one; unmodifiable.
              */
-            final List<Integer> position;
+            private final List<Integer> position;
 
             private Organism(ConfigReader reader, EnvironmentProperties environment, int maxEnergy) {
                 program = reader.requiredString(PROGRAM);
@@ -991,10 +995,10 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *         variant share the same artifact instance.
      * @throws IllegalArgumentException if a program cannot be read or compiled.
      */
-    static List<ProgramArtifact> compileOrganismPrograms(List<Settings.Organism> organisms,
-                                                         List<SourceRoot> sourceRoots,
-                                                         Path baseDirectory,
-                                                         EnvironmentProperties envProps) {
+    private static List<ProgramArtifact> compileOrganismPrograms(List<Settings.Organism> organisms,
+                                                                 List<SourceRoot> sourceRoots,
+                                                                 Path baseDirectory,
+                                                                 EnvironmentProperties envProps) {
         Compiler compiler = new Compiler();
         Map<ProgramVariant, ProgramArtifact> artifactsByVariant = new HashMap<>();
         List<ProgramArtifact> organismArtifacts = new ArrayList<>(organisms.size());

@@ -51,7 +51,7 @@ public abstract class AbstractService implements IService, IMonitorable {
          * The seconds a stop waits for the service's thread to end before it interrupts it whatever it
          * is doing.
          */
-        final int shutdownTimeoutSeconds;
+        private final int shutdownTimeoutSeconds;
 
         /**
          * Reads these settings from the block of an implementation.

@@ -49,7 +49,7 @@ public class ServiceManagerProcess extends AbstractProcess implements IServicePr
      *                               what cannot be read, built or started
      */
     public ServiceManagerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
-        super(processName, dependencies, settings);
+        super(processName, dependencies);
 
         try {
             this.serviceManager = new ServiceManager(settings);

@@ -7,6 +7,8 @@ import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.util.ConfigReader;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
@@ -548,6 +550,21 @@ public class AbstractServiceTest {
         // Service should NOT have been interrupted while in PROCESSING
         assertFalse(service.wasInterruptedDuringProcessing(),
             "Service should not be interrupted during PROCESSING phase");
+    }
+
+    /** A service that is still processing when its shutdown timeout is over is interrupted all the same. */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "ProcessingPhaseService did not stop within 0s, forcing interrupt")
+    void aServiceStillProcessingAfterItsShutdownTimeoutIsInterrupted() throws InterruptedException {
+        Config noTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(0));
+        ProcessingPhaseService service = new ProcessingPhaseService("processing-svc", noTimeout, resources, Long.MAX_VALUE);
+        service.start();
+        assertTrue(service.processingLatch.await(2, TimeUnit.SECONDS), "Service should be processing");
+
+        service.stop();
+
+        assertEquals(IService.State.STOPPED, service.getCurrentState());
+        assertTrue(service.wasInterruptedDuringProcessing(), "Service should be interrupted once its timeout is over");
     }
 
     /**

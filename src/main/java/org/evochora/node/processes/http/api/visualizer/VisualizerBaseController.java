@@ -8,9 +8,9 @@ import java.util.Map;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.database.OrganismNotFoundException;
 import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
-import org.evochora.node.processes.http.AbstractController;
 import org.evochora.node.processes.http.RequestFailure;
 import org.evochora.node.spi.ControllerDependencies;
+import org.evochora.node.spi.IController;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +35,7 @@ import io.javalin.http.HttpStatus;
  * <p>
  * Thread Safety: This controller is thread-safe and can handle concurrent requests.
  */
-public abstract class VisualizerBaseController extends AbstractController {
+public abstract class VisualizerBaseController implements IController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VisualizerBaseController.class);
     
@@ -53,7 +53,6 @@ public abstract class VisualizerBaseController extends AbstractController {
      *                     {@link IDatabaseReaderProvider}.
      */
     protected VisualizerBaseController(final ControllerDependencies dependencies) {
-        super(dependencies);
         this.databaseProvider = dependencies.get(IDatabaseReaderProvider.class);
     }
 
@@ -264,7 +263,7 @@ public abstract class VisualizerBaseController extends AbstractController {
          * <p>
          * <strong>Thread Safety:</strong> immutable.
          */
-        static final class Settings {
+        private static final class Settings {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String ENABLED = KEYS.add("enabled");
@@ -272,13 +271,13 @@ public abstract class VisualizerBaseController extends AbstractController {
             private static final String USE_ETAG = KEYS.add("use-etag");
 
             /** Whether the answers may be cached. */
-            final boolean enabled;
+            private final boolean enabled;
 
             /** The seconds an answer may be cached; counts only while caching is enabled. */
-            final int maxAge;
+            private final int maxAge;
 
             /** Whether answers carry an ETag; counts only while caching is enabled. */
-            final boolean useETag;
+            private final boolean useETag;
 
             /**
              * Reads the settings.
@@ -287,7 +286,7 @@ public abstract class VisualizerBaseController extends AbstractController {
              * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
              *                                       message names the setting
              */
-            Settings(final ConfigReader reader) {
+            private Settings(final ConfigReader reader) {
                 enabled = reader.requiredBoolean(ENABLED);
                 maxAge = reader.requiredInt(MAX_AGE);
                 useETag = reader.requiredBoolean(USE_ETAG);
@@ -295,7 +294,7 @@ public abstract class VisualizerBaseController extends AbstractController {
         }
 
         /** What the block of the endpoint sets. */
-        final Settings settings;
+        private final Settings settings;
 
         private CacheConfig(final Settings settings) {
             this.settings = settings;

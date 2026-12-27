@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.cli.spi.CommandConfigurationException;
-import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,9 +13,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that the {@link CommandLoader.Settings} read the block {@code commandline} and the entries of its
- * commands, take none of their settings for granted, reject a setting they do not know, and put
- * the commands in the order of the help.
+ * Tests that the {@link CommandLoader} takes no setting of the block {@code commandline} and of the entries
+ * of its commands for granted, and rejects a setting it does not know.
  */
 @Tag("unit")
 class CommandLoaderSettingsTest {
@@ -34,22 +31,11 @@ class CommandLoaderSettingsTest {
         settings { storage = "s", resources { r { class-name = "a.Resource" } } }
         """);
 
-    private static CommandLoader.Settings settings(Config commandline) {
-        return new CommandLoader.Settings(ConfigReader.namedWithoutKeyCheck("Command line", commandline));
-    }
-
-    @Test
-    void readsEverySetting() {
-        CommandLoader.Settings settings = settings(COMPLETE);
-
-        assertThat(settings.commands.keySet()).containsExactly("any-name");
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"commands", "help-order"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> settings(COMPLETE.withoutPath(setting)))
-            .isInstanceOf(InvalidConfigurationException.class)
+        assertThatThrownBy(() -> CommandLoader.settingsOf(COMPLETE.withoutPath(setting), "any-name"))
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessage("Command line: setting '" + setting + "' is missing");
     }
 
@@ -72,16 +58,16 @@ class CommandLoaderSettingsTest {
     @ParameterizedTest
     @ValueSource(strings = {"class-name", "settings"})
     void aMissingSettingOfAnEntryIsNamedWithTheCommand(String setting) {
-        assertThatThrownBy(() -> settings(withInspect(ENTRY.withoutPath(setting))))
-            .isInstanceOf(InvalidConfigurationException.class)
+        assertThatThrownBy(() -> CommandLoader.settingsOf(withInspect(ENTRY.withoutPath(setting)), "inspect"))
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessage("Command 'inspect': setting '" + setting + "' is missing");
     }
 
     @Test
     void anUnknownSettingOfAnEntryIsNamedWithTheCommand() {
-        assertThatThrownBy(() -> settings(
-                withInspect(ConfigFactory.parseString("resources {}").withFallback(ENTRY))))
-            .isInstanceOf(InvalidConfigurationException.class)
+        assertThatThrownBy(() -> CommandLoader.settingsOf(
+                withInspect(ConfigFactory.parseString("resources {}").withFallback(ENTRY)), "inspect"))
+            .isInstanceOf(CommandConfigurationException.class)
             .hasMessageStartingWith("Command 'inspect': unknown setting 'resources'. Known settings: ");
     }
 

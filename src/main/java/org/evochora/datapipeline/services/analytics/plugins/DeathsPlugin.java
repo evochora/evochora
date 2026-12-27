@@ -49,16 +49,16 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
         private static final String BIRTHS_METRIC_ID = KEYS.add("births-metric-id");
 
         /** The metric holding the births the card reads every lifetime's beginning from. */
-        final String birthsMetricId;
+        private final String birthsMetricId;
 
         /** The settings every analytics plugin has. */
-        final AbstractAnalyticsPlugin.Settings base;
+        private final AbstractAnalyticsPlugin.Settings base;
 
         /**
          * Reads the settings from the block of the plugin.
@@ -68,7 +68,7 @@ public class DeathsPlugin extends AbstractAnalyticsPlugin {
          *                                       name of another metric is empty; the message names the
          *                                       setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             birthsMetricId = otherMetricId(reader, BIRTHS_METRIC_ID,
                 "the births the card reads every lifetime's beginning from");
             base = new AbstractAnalyticsPlugin.Settings(reader);

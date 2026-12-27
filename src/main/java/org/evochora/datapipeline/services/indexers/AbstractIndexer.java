@@ -43,22 +43,22 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
     protected static final class Settings {
 
         /** The keys of these settings, with which the keys of an implementation begin. */
-        public static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String RUN_ID = KEYS.add("run-id");
         private static final String POLL_INTERVAL_MS = KEYS.add("poll-interval-ms");
         private static final String MAX_POLL_DURATION_MS = KEYS.add("max-poll-duration-ms");
 
         /** The run to index; without one the indexer waits for a run that starts after it. */
-        final Optional<String> runId;
+        private final Optional<String> runId;
 
         /** The milliseconds between two looks into the storage while the indexer waits for a run. */
-        final int pollIntervalMs;
+        private final int pollIntervalMs;
 
         /** The milliseconds the indexer waits for a run before it fails. */
-        final int maxPollDurationMs;
+        private final int maxPollDurationMs;
 
         /** The settings every service has. */
-        final AbstractService.Settings base;
+        private final AbstractService.Settings base;
 
         /**
          * Reads these settings from the block of an implementation.
@@ -67,7 +67,7 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
-        public Settings(ConfigReader reader) {
+        Settings(ConfigReader reader) {
             runId = reader.optional(RUN_ID, reader::requiredString);
             pollIntervalMs = reader.requiredInt(POLL_INTERVAL_MS);
             maxPollDurationMs = reader.requiredInt(MAX_POLL_DURATION_MS);

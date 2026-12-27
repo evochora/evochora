@@ -68,7 +68,7 @@ public class H2TcpServerProcess extends AbstractProcess {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String TCP_PORT = KEYS.add("tcp-port");
@@ -80,19 +80,19 @@ public class H2TcpServerProcess extends AbstractProcess {
         private static final String REACHABLE_FROM_NETWORK = DATABASE_KEYS.add("reachable-from-network");
 
         /** The port the server listens on. */
-        final int tcpPort;
+        private final int tcpPort;
 
         /** Whether the server lets other computers connect. */
-        final boolean tcpAllowOthers;
+        private final boolean tcpAllowOthers;
 
         /**
          * The path of the database file: what follows {@code jdbc:h2:} in the JDBC URL, up to the first
          * parameter.
          */
-        final String databasePath;
+        private final String databasePath;
 
         /** Whether the database may be reached from other computers. */
-        final boolean reachableFromNetwork;
+        private final boolean reachableFromNetwork;
 
         /**
          * Reads the settings of the server.
@@ -102,7 +102,7 @@ public class H2TcpServerProcess extends AbstractProcess {
          *                                       nested block, unknown, or {@code database.jdbc-url} is no
          *                                       H2 URL; the message names the setting
          */
-        Settings(final ConfigReader reader) {
+        private Settings(final ConfigReader reader) {
             final ConfigReader database = reader.block(DATABASE, DATABASE_KEYS);
             final String jdbcUrl = database.requiredString(JDBC_URL);
             if (!jdbcUrl.startsWith(H2_PREFIX)) {
@@ -137,7 +137,7 @@ public class H2TcpServerProcess extends AbstractProcess {
      *                                       database file; the message names the setting
      */
     public H2TcpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
-        super(processName, dependencies, settings);
+        super(processName, dependencies);
         this.serverSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
     }
 

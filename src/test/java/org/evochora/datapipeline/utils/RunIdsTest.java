@@ -57,14 +57,12 @@ class RunIdsTest {
     @ParameterizedTest
     @ValueSource(strings = {"a", "0", "-", "run-7", "abcdefghijklmnopqrstuvwxyz-0123456789-ab"})
     void aNameOfLowerCaseLettersDigitsAndHyphensUpToTheLongestIsValid(String name) {
-        assertThat(RunIds.isValidName(name)).isTrue();
         assertThat(RunIds.nameOf(RunIds.of(Instant.EPOCH, name))).hasValue(name);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "abcdefghijklmnopqrstuvwxyz-0123456789-abc", "Run", "my_run", "my run", "a/b", "ä"})
     void aNameThatBreaksTheRuleIsRejectedWithTheRuleAndTheName(String name) {
-        assertThat(RunIds.isValidName(name)).isFalse();
         assertThatThrownBy(() -> RunIds.requireValidName(name))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Not a valid name of a run: '" + name
@@ -74,7 +72,6 @@ class RunIdsTest {
 
     @Test
     void noNameIsAValidName() {
-        assertThat(RunIds.isValidName(null)).isFalse();
         assertThatThrownBy(() -> RunIds.requireValidName(null)).isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("'null'");
     }

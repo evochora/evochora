@@ -1,11 +1,9 @@
 package org.evochora.datapipeline.services.indexers;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,8 +15,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link EnvironmentIndexer.Settings} reads every setting of the service, takes none for
- * granted but the run to index, rejects a value that breaks a rule and rejects a setting it does not know.
+ * Tests that {@link EnvironmentIndexer} takes no setting for granted but the run to index, rejects a
+ * value that breaks a rule and rejects a setting it does not know.
  */
 @Tag("unit")
 class EnvironmentIndexerSettingsTest {
@@ -35,20 +33,6 @@ class EnvironmentIndexerSettingsTest {
         shutdown-timeout = 5
         """);
 
-    @Test
-    void readsEverySetting() {
-        EnvironmentIndexer.Settings settings = read(COMPLETE);
-
-        assertThat(settings.base.metadataPollIntervalMs).isEqualTo(100);
-        assertThat(settings.base.metadataMaxPollDurationMs).isEqualTo(5000);
-        assertThat(settings.base.insertBatchSize).isEqualTo(3);
-        assertThat(settings.base.flushTimeoutMs).isEqualTo(2000);
-        assertThat(settings.base.maxRetries).isEqualTo(4);
-        assertThat(settings.base.base.runId).hasValue("20260101-run");
-        assertThat(settings.base.base.pollIntervalMs).isEqualTo(1000);
-        assertThat(settings.base.base.maxPollDurationMs).isEqualTo(300000);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"metadata-poll-interval-ms", "metadata-max-poll-duration-ms", "insert-batch-size",
         "flush-timeout-ms", "max-retries", "poll-interval-ms", "max-poll-duration-ms",
@@ -57,11 +41,6 @@ class EnvironmentIndexerSettingsTest {
         assertThatThrownBy(() -> new EnvironmentIndexer<>("test", COMPLETE.withoutPath(setting), Map.of()))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
-    }
-
-    @Test
-    void theRunToIndexMayBeLeftOut() {
-        assertThat(read(COMPLETE.withoutPath("run-id")).base.base.runId).isEmpty();
     }
 
     @Test
@@ -80,9 +59,5 @@ class EnvironmentIndexerSettingsTest {
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), Map.of()))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
-    }
-
-    private static EnvironmentIndexer.Settings read(Config config) {
-        return new EnvironmentIndexer.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

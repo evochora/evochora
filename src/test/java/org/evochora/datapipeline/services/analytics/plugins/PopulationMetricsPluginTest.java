@@ -73,7 +73,7 @@ class PopulationMetricsPluginTest {
         TableSchema schema = plugin.getSchema();
 
         assertThat(schema).isNotNull();
-        assertThat(schema.getColumnCount()).isEqualTo(13);
+        assertThat(schema.getColumns()).hasSize(13);
 
         List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");

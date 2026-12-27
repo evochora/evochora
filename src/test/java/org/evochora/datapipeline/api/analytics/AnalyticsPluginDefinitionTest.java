@@ -53,7 +53,7 @@ class AnalyticsPluginDefinitionTest {
         public ConstructionFailingPlugin(String metricId, Config settings) throws IOException {
             super(metricId, settings);
             switch (settings.getString("failure")) {
-                case "fault" -> throw new InvalidConfigurationException("setting 'size' is missing");
+                case "fault" -> ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("size");
                 case "argument" -> throw new IllegalArgumentException("test-induced defect");
                 case "error" -> throw new LinkageError("test-induced error");
                 default -> throw new IOException("test-induced failure");
@@ -92,11 +92,8 @@ class AnalyticsPluginDefinitionTest {
     }
 
     @Test
-    void givesItsNameAndItsCardAsItStands() {
-        AnalyticsPluginDefinition definition = definition(RecordingPlugin.class.getName(), "");
-
-        assertThat(definition.name()).isEqualTo("births");
-        assertThat(definition.card()).hasValue(ConfigFactory.parseString("full-width = true"));
+    void givesItsCardAsItStands() {
+        assertThat(definition(RecordingPlugin.class.getName(), "").card()).hasValue(ConfigFactory.parseString("full-width = true"));
     }
 
     @Test

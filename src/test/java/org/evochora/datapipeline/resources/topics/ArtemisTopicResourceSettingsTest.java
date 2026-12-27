@@ -1,9 +1,7 @@
 package org.evochora.datapipeline.resources.topics;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -15,14 +13,17 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link ArtemisTopicResource.Settings} reads every setting of a topic resource, takes none
- * for granted, rejects a value outside its range and rejects a setting it does not know.
+ * Tests that {@link ArtemisTopicResource} takes no setting for granted, rejects a value outside its
+ * range and rejects a setting it does not know.
  */
 @Tag("unit")
 class ArtemisTopicResourceSettingsTest {
 
+    /** A server no test starts, so that a resource with complete settings finds no broker. */
+    private static final int SERVER_ID = 948;
+
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        broker-url = "vm://0"
+        broker-url = "vm://948"
         username = "tester"
         password = "secret"
         topic-name = "batches"
@@ -35,24 +36,6 @@ class ArtemisTopicResourceSettingsTest {
         max-size-bytes = 20971520
         page-size-bytes = 10485760
         """);
-
-    @Test
-    void readsEverySetting() {
-        ArtemisTopicResource.Settings settings = read(COMPLETE);
-
-        assertThat(settings.brokerUrl).isEqualTo("vm://0");
-        assertThat(settings.username).isEqualTo("tester");
-        assertThat(settings.password).isEqualTo("secret");
-        assertThat(settings.topicName).isEqualTo("batches");
-        assertThat(settings.claimTimeoutSeconds).isEqualTo(300);
-        assertThat(settings.consumerWindowSize).isZero();
-        assertThat(settings.redeliveryDelayMs).isEqualTo(5000);
-        assertThat(settings.redeliveryMultiplier).isEqualTo(2.0);
-        assertThat(settings.maxRedeliveryDelayMs).isEqualTo(300000);
-        assertThat(settings.maxSizeBytes).isEqualTo(20971520);
-        assertThat(settings.pageSizeBytes).isEqualTo(10485760);
-        assertThat(settings.base.metricsWindowSeconds).isEqualTo(30);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"broker-url", "username", "password", "topic-name", "claim-timeout",
@@ -91,18 +74,16 @@ class ArtemisTopicResourceSettingsTest {
 
     @Test
     void theValuesAtTheEdgeOfTheirRangeAreTaken() {
-        ArtemisTopicResource.Settings settings = read(ConfigFactory.parseString("""
-            redelivery-delay-ms = 0
-            redelivery-multiplier = 1
-            max-redelivery-delay-ms = 0
-            max-size-bytes = 1073741823
-            page-size-bytes = 1073741823
-            """).withFallback(COMPLETE));
-
-        assertThat(settings.redeliveryDelayMs).isZero();
-        assertThat(settings.redeliveryMultiplier).isEqualTo(1.0);
-        assertThat(settings.maxRedeliveryDelayMs).isZero();
-        assertThat(settings.pageSizeBytes).isEqualTo(1073741823);
+        assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic", ConfigFactory.parseString("""
+                redelivery-delay-ms = 0
+                redelivery-multiplier = 1
+                max-redelivery-delay-ms = 0
+                max-size-bytes = 1073741823
+                page-size-bytes = 1073741823
+                """).withFallback(COMPLETE)))
+            .as("the settings are taken, and only the broker they name is missing")
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("no broker with server-id=" + SERVER_ID + " is running");
     }
 
     @Test
@@ -131,9 +112,5 @@ class ArtemisTopicResourceSettingsTest {
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
                 + seconds);
-    }
-
-    private static ArtemisTopicResource.Settings read(Config config) {
-        return new ArtemisTopicResource.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

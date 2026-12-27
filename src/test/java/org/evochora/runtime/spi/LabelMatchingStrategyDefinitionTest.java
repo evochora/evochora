@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 
 import org.evochora.runtime.label.ExactLabelMatchingStrategy;
+import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class LabelMatchingStrategyDefinitionTest {
         public ConstructionFailingStrategy(Config settings) throws IOException {
             super(settings);
             switch (settings.getString("failure")) {
-                case "fault" -> throw new InvalidConfigurationException("setting 'size' is missing");
+                case "fault" -> ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("size");
                 case "argument" -> throw new IllegalArgumentException("test-induced defect");
                 case "error" -> throw new LinkageError("test-induced error");
                 default -> throw new IOException("test-induced failure");

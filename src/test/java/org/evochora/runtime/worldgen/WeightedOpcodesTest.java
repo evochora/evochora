@@ -34,8 +34,32 @@ class WeightedOpcodesTest {
         return new WeightedOpcodes.Settings(ConfigReader.ofEntry(ConfigFactory.parseString(block), WeightedOpcodes.Settings.KEYS));
     }
 
-    private static double weightOf(WeightedOpcodes.Settings weights, String name) {
-        return weights.weightOf(Instruction.getInstructionIdByName(name));
+    /** Tells whether an opcode that is the only candidate can be drawn, which it can with a weight above zero. */
+    private static boolean isDrawn(WeightedOpcodes.Settings weights, String name) {
+        return !new WeightedOpcodes(weights, new int[]{Instruction.getInstructionIdByName(name)}).isEmpty();
+    }
+
+    /**
+     * Asserts that an opcode weighs a multiple of what another one weighs: of the two, it takes the share
+     * of the random numbers from 0 up to 1 that its weight gives it, and the other one takes the rest.
+     */
+    private static void assertWeighsAsMuchAs(WeightedOpcodes.Settings weights, String name, double times, String other) {
+        int opcode = Instruction.getInstructionIdByName(name);
+        int otherOpcode = Instruction.getInstructionIdByName(other);
+        WeightedOpcodes both = new WeightedOpcodes(weights, new int[]{opcode, otherOpcode});
+        double share = times / (times + 1);
+
+        assertThat(both.opcodeAt(both.drawIndex(drawing(share - 1e-9)))).as(name).isEqualTo(opcode);
+        assertThat(both.opcodeAt(both.drawIndex(drawing(share + 1e-9)))).as(name + " beyond its share").isEqualTo(otherOpcode);
+    }
+
+    private static Random drawing(double number) {
+        return new Random() {
+            @Override
+            public double nextDouble() {
+                return number;
+            }
+        };
     }
 
     /**
@@ -51,9 +75,8 @@ class WeightedOpcodesTest {
                 }
                 """.formatted(SKIP));
 
-        assertThat(weightOf(weights, "ADDR")).as("a family not listed").isEqualTo(1.0);
-        assertThat(weightOf(weights, "IFI")).as("an opcode not named").isEqualTo(0.5);
-        assertThat(weightOf(weights, "PGTI")).as("a named opcode").isEqualTo(1.0);
+        assertWeighsAsMuchAs(weights, "IFI", 0.5, "ADDR");
+        assertWeighsAsMuchAs(weights, "PGTI", 1.0, "ADDR");
     }
 
     /**
@@ -68,9 +91,11 @@ class WeightedOpcodesTest {
                 """.formatted(SKIP));
 
         for (Instruction.InstructionInfo info : Instruction.getInstructionSetInfo()) {
-            assertThat(weights.weightOf(info.opcodeId()))
-                    .as(info.name())
-                    .isEqualTo(info.family() == ConditionalSkipInstruction.class ? 0.0 : 1.0);
+            if (info.family() == ConditionalSkipInstruction.class) {
+                assertThat(isDrawn(weights, info.name())).as(info.name()).isFalse();
+            } else {
+                assertWeighsAsMuchAs(weights, info.name(), 1.0, "ADDR");
+            }
         }
     }
 
@@ -86,9 +111,7 @@ class WeightedOpcodesTest {
                 """.formatted(DATA));
 
         for (Instruction.InstructionInfo info : Instruction.getInstructionSetInfo()) {
-            assertThat(weights.weightOf(info.opcodeId()))
-                    .as(info.name())
-                    .isEqualTo("SETI".equals(info.name()) ? 1.0 : 0.0);
+            assertThat(isDrawn(weights, info.name())).as(info.name()).isEqualTo("SETI".equals(info.name()));
         }
     }
 
@@ -103,7 +126,7 @@ class WeightedOpcodesTest {
                 families { "%s" { weight = 0, default = 1, opcodes { PGTI = 2 } } }
                 """.formatted(SKIP));
 
-        assertThat(weightOf(weights, "PGTI")).isEqualTo(0.0);
+        assertThat(isDrawn(weights, "PGTI")).isFalse();
     }
 
     /**
@@ -139,8 +162,8 @@ class WeightedOpcodesTest {
     /** The name of an opcode is read without regard to its case. */
     @Test
     void anOpcodeMayBeNamedInLowerCase() {
-        assertThat(weightOf(weights("default = 1, families { \"" + SKIP + "\" { weight = 1, default = 1, opcodes { pgti = 2 } } }"),
-                "PGTI")).isEqualTo(2.0);
+        assertWeighsAsMuchAs(weights("default = 1, families { \"" + SKIP + "\" { weight = 1, default = 1, opcodes { pgti = 2 } } }"),
+                "PGTI", 2.0, "ADDR");
     }
 
     @Test

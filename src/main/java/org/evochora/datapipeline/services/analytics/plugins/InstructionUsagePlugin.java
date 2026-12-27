@@ -52,20 +52,20 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
         private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
         private static final String FAILURES_METRIC_ID = KEYS.add("failures-metric-id");
 
         /** The plugin analyzes one recorded tick in this many; at least 1. */
-        final int analysisInterval;
+        private final int analysisInterval;
 
         /** The metric holding the failed instructions and their failure texts. */
-        final String failuresMetricId;
+        private final String failuresMetricId;
 
         /** The settings every analytics plugin has. */
-        final AbstractAnalyticsPlugin.Settings base;
+        private final AbstractAnalyticsPlugin.Settings base;
 
         /**
          * Reads the settings from the block of the plugin.
@@ -75,7 +75,7 @@ public class InstructionUsagePlugin extends AbstractAnalyticsPlugin {
          *                                       its range, or the name of another metric is empty; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
             failuresMetricId = otherMetricId(reader, FAILURES_METRIC_ID,
                 "the failed instructions shown below the shares");

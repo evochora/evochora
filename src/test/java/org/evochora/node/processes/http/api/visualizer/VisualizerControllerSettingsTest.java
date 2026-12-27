@@ -1,6 +1,5 @@
 package org.evochora.node.processes.http.api.visualizer;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
@@ -10,7 +9,6 @@ import java.util.function.BiFunction;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.node.spi.IController;
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -30,23 +28,6 @@ class VisualizerControllerSettingsTest {
 
     private static final ControllerDependencies DEPENDENCIES = new ControllerDependencies(
         Map.of(IDatabaseReaderProvider.class, mock(IDatabaseReaderProvider.class)));
-
-    @Test
-    void everyEndpointHasItsOwnCaching() {
-        Config settings = ConfigFactory.parseString("http-cache.organism-mutations { enabled = true, max-age = 7, use-etag = true }")
-            .withFallback(VisualizerSettings.ORGANISMS);
-
-        OrganismController.Settings read = new OrganismController.Settings(ConfigReader.ofEntryWithoutKeyCheck(settings));
-
-        assertThat(read.organismMutationsCache.settings).satisfies(caching -> {
-            assertThat(caching.enabled).isTrue();
-            assertThat(caching.maxAge).isEqualTo(7);
-            assertThat(caching.useETag).isTrue();
-        });
-        assertThat(read.organismsCache.settings.enabled).isFalse();
-        assertThat(read.organismDetailsCache.settings.enabled).isFalse();
-        assertThat(read.ticksCache.settings.enabled).isFalse();
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"chunk-cache", "chunk-cache.expire-after-access", "http-cache", "http-cache.environment",

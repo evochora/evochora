@@ -86,7 +86,7 @@ class EnvironmentCompositionPluginTest {
     @Test
     void schemaRowAndChartFollowTheRegistryCount() {
         int expectedColumns = MoleculeTypeRegistry.typeCount() + 3; // tick, unknown and empty
-        assertThat(plugin.getSchema().getColumnCount()).isEqualTo(expectedColumns);
+        assertThat(plugin.getSchema().getColumns()).hasSize(expectedColumns);
 
         Object[] row = rowsOf(tick(1L), new FixedCellState(100)).get(0);
         assertThat(row).hasSize(expectedColumns);

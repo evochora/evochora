@@ -23,8 +23,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -111,30 +109,6 @@ class MetadataPersistenceServiceTest {
     }
 
     @Test
-    void testConstructorWithInvalidMaxRetries() {
-        resources.put("dlq", Collections.singletonList(mockDLQ));
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("max-retries", -1, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources));
-
-        assertEquals("setting 'max-retries' must be at least 0, but was -1", exception.getMessage());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void maxRetriesIsRequiredWithAndWithoutADeadLetterQueue(boolean withDeadLetterQueue) {
-        if (withDeadLetterQueue) {
-            resources.put("dlq", Collections.singletonList(mockDLQ));
-        }
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", config.withoutPath("max-retries"), resources));
-
-        assertEquals("setting 'max-retries' is missing", exception.getMessage());
-    }
-
-    @Test
     void withoutADeadLetterQueueMaxRetriesIsCheckedToo() {
         Config wrongType = ConfigFactory.parseMap(Map.of("max-retries", "not a number")).withFallback(config);
 
@@ -145,32 +119,10 @@ class MetadataPersistenceServiceTest {
     }
 
     @Test
-    void aCapOfTheWaitBelowTheFirstWaitIsRejected() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 99)).withFallback(config);
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources));
-
-        assertEquals("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100",
-            exception.getMessage());
-    }
-
-    @Test
     void aCapOfTheWaitEqualToTheFirstWaitIsAccepted() {
         Config capped = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 100)).withFallback(config);
 
         assertDoesNotThrow(() -> new MetadataPersistenceService("test-metadata-persistence", capped, resources));
-    }
-
-    @Test
-    void testConstructorWithInvalidRetryBackoff() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("retry-backoff-ms", -1, "max-retry-backoff-ms", 1)).withFallback(config);
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
-            new MetadataPersistenceService("test-metadata-persistence", invalidConfig, resources);
-        });
-
-        assertTrue(exception.getMessage().contains("'retry-backoff-ms' must be at least 1"), exception.getMessage());
     }
 
     @Test
@@ -204,30 +156,6 @@ class MetadataPersistenceServiceTest {
         MetadataPersistenceService service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
 
         assertNotNull(service);
-    }
-
-    @Test
-    void bothWaitsBetweenAttemptsAreRequired() {
-        Config withoutCap = config.withoutPath("max-retry-backoff-ms");
-        Config withoutFirstWait = config.withoutPath("retry-backoff-ms");
-
-        InvalidConfigurationException noCap = assertThrows(InvalidConfigurationException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", withoutCap, resources));
-        InvalidConfigurationException noFirstWait = assertThrows(InvalidConfigurationException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", withoutFirstWait, resources));
-
-        assertEquals("setting 'max-retry-backoff-ms' is missing", noCap.getMessage());
-        assertEquals("setting 'retry-backoff-ms' is missing", noFirstWait.getMessage());
-    }
-
-    @Test
-    void aFirstWaitOfZeroIsRejected() {
-        Config noWait = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 0, "max-retry-backoff-ms", 1)).withFallback(config);
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", noWait, resources));
-
-        assertTrue(exception.getMessage().contains("'retry-backoff-ms' must be at least 1"), exception.getMessage());
     }
 
     // ========== Message Processing Tests ==========

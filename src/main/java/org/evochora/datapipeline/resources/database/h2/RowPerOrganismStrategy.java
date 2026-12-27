@@ -68,13 +68,13 @@ public class RowPerOrganismStrategy extends AbstractH2OrgStorageStrategy {
      * The settings of a {@link RowPerOrganismStrategy}, read from its {@code settings} block. Every
      * setting is required; the shipped values stand in {@code reference.conf}.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS =
             new ConfigReader.Keys(AbstractH2OrgStorageStrategy.Settings.KEYS);
 
         /** The settings every organism strategy has. */
-        final AbstractH2OrgStorageStrategy.Settings base;
+        private final AbstractH2OrgStorageStrategy.Settings base;
 
         /**
          * Reads the settings from the block of the strategy.
@@ -83,7 +83,7 @@ public class RowPerOrganismStrategy extends AbstractH2OrgStorageStrategy {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             base = new AbstractH2OrgStorageStrategy.Settings(reader);
         }
     }

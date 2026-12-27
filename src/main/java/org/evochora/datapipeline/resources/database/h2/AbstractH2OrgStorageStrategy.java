@@ -49,7 +49,7 @@ abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
          * The codec the BLOB columns are compressed with; the codec that leaves the bytes as they are
          * where compression is switched off.
          */
-        final ICompressionCodec compression;
+        private final ICompressionCodec compression;
 
         /**
          * Reads these settings from the block of a strategy.

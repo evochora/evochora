@@ -50,7 +50,7 @@ class ThermodynamicPolicyDefinitionTest {
         public ConstructionFailingPolicy(Config settings) throws IOException {
             super(settings);
             switch (settings.getString("failure")) {
-                case "fault" -> throw new InvalidConfigurationException("setting 'size' is missing");
+                case "fault" -> ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("size");
                 case "argument" -> throw new IllegalArgumentException("test-induced defect");
                 case "error" -> throw new LinkageError("test-induced error");
                 default -> throw new IOException("test-induced failure");

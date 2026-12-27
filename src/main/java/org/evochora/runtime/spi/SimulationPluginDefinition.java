@@ -53,10 +53,10 @@ public final class SimulationPluginDefinition {
         private static final Pattern NAME = Pattern.compile("[a-z0-9-]+");
 
         /** The class of the plugin. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings handed to the constructor of the plugin, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);

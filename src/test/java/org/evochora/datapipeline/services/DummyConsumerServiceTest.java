@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,8 +28,13 @@ import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker;
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.LogLevel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -164,6 +170,80 @@ public class DummyConsumerServiceTest {
         assertEquals(1L, metrics.get("messages_duplicate").longValue()); // One was duplicate
         // Idempotency tracker should have 3 unique IDs (100, 101, 102)
         assertEquals(3L, metrics.get("idempotency_tracker_size").longValue());
+    }
+
+    /** A message goes to the dead letter queue at the failure that uses up its attempts, and is retried before that. */
+    @ParameterizedTest
+    @CsvSource({"3, 2, 2", "5, 3, 1"})
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to process message ID=1", occurrences = 4)
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Message ID=1 sent to Dead Letter Queue after \\d attempts")
+    void maxRetriesDecidesHowOftenAFailingMessageIsTriedBeforeItGoesToTheDeadLetterQueue(int maxRetries, long retried,
+            long movedToTheDeadLetterQueue) throws InterruptedException {
+        Config config = ConfigFactory.parseString("max-messages=-1, processing-delay-ms=0, log-received-messages=false, "
+            + "metrics-window-seconds=30, shutdown-timeout=5, max-retries=" + maxRetries);
+        DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources) {
+            @Override
+            protected void processMessage(DummyMessage message) {
+                throw new IllegalStateException("test-induced failure of the processing");
+            }
+        };
+        StreamingBatch<DummyMessage> failing = batchOf(DummyMessage.newBuilder().setId(1).build());
+        when(mockInputQueue.getResourceName()).thenReturn("a-queue");
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
+                .thenReturn(failing, failing, failing, failing, emptyBatch());
+
+        service.start();
+        // The first empty batch is asked for once the fourth failure has been dealt with
+        verify(mockInputQueue, timeout(5000).atLeast(5)).receiveBatch(anyInt(), anyLong(), any(TimeUnit.class));
+        service.stop();
+
+        assertEquals(retried, service.getMetrics().get("messages_retried").longValue());
+        assertEquals(movedToTheDeadLetterQueue, service.getMetrics().get("messages_sent_to_dlq").longValue());
+    }
+
+    /** A message whose commit fails every time is counted like one whose processing fails, and ends in the dead letter queue. */
+    @Test
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to process message ID=1", occurrences = 3)
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "Message ID=1 sent to Dead Letter Queue after 3 attempts")
+    void aMessageWhoseCommitKeepsFailingGoesToTheDeadLetterQueue() throws InterruptedException {
+        Config config = ConfigFactory.parseString("max-messages=-1, processing-delay-ms=0, log-received-messages=false, "
+            + "metrics-window-seconds=30, shutdown-timeout=5, max-retries=3");
+        DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources);
+        DummyMessage message = DummyMessage.newBuilder().setId(1).build();
+        StreamingBatch<DummyMessage> uncommitted = new StreamingBatch<>() {
+            @Override public int size() { return 1; }
+            @Override public Iterator<DummyMessage> iterator() { return List.of(message).iterator(); }
+            @Override public void commit() { throw new IllegalStateException("test-induced failure of the commit"); }
+            @Override public void close() {}
+        };
+        when(mockInputQueue.getResourceName()).thenReturn("a-queue");
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
+                .thenReturn(uncommitted, uncommitted, uncommitted, emptyBatch());
+
+        service.start();
+        // The first empty batch is asked for once the third failure has been dealt with
+        verify(mockInputQueue, timeout(5000).atLeast(4)).receiveBatch(anyInt(), anyLong(), any(TimeUnit.class));
+        service.stop();
+
+        assertEquals(2L, service.getMetrics().get("messages_retried").longValue());
+        assertEquals(1L, service.getMetrics().get("messages_sent_to_dlq").longValue());
+    }
+
+    /** The throughput is an average over the window: the same two messages count for less in a longer one. */
+    @ParameterizedTest
+    @ValueSource(ints = {1000, 4000})
+    void theThroughputIsAveragedOverTheMetricsWindow(int windowSeconds) throws InterruptedException {
+        Config config = ConfigFactory.parseString("max-messages=2, processing-delay-ms=0, log-received-messages=false, "
+            + "max-retries=3, shutdown-timeout=5, metrics-window-seconds=" + windowSeconds);
+        DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, resources);
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
+                .thenReturn(batchOf(DummyMessage.newBuilder().setId(1).build()))
+                .thenReturn(batchOf(DummyMessage.newBuilder().setId(2).build()));
+
+        service.start();
+        await().atMost(5, TimeUnit.SECONDS).until(() -> service.getCurrentState() == IService.State.STOPPED);
+
+        assertEquals(2.0 / windowSeconds, service.getMetrics().get("throughput_per_sec").doubleValue());
     }
 
     // ========== Helper Methods ==========

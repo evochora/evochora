@@ -89,7 +89,7 @@ public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
      * The settings of a {@link RowPerChunkStrategy}, read from its {@code settings} block. Every
      * setting is required; the shipped values stand in {@code reference.conf}.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String CHUNK_DIRECTORY = KEYS.add("chunk-directory");
@@ -97,16 +97,16 @@ public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
         private static final String COMPRESSION = KEYS.add("compression");
 
         /** The directory below which the chunk files are stored. */
-        final Path chunkDirectory;
+        private final Path chunkDirectory;
 
         /** The number of chunk files a subdirectory holds at most; at least 1. */
-        final int maxFilesPerDirectory;
+        private final int maxFilesPerDirectory;
 
         /**
          * The codec a chunk file is compressed with when it is written; the codec that leaves the bytes
          * as they are where compression is switched off.
          */
-        final ICompressionCodec compression;
+        private final ICompressionCodec compression;
 
         /**
          * Reads the settings from the block of the strategy.
@@ -115,7 +115,7 @@ public class RowPerChunkStrategy implements IH2EnvStorageStrategy {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             chunkDirectory = Path.of(reader.requiredString(CHUNK_DIRECTORY));
             maxFilesPerDirectory = reader.requiredInt(MAX_FILES_PER_DIRECTORY, 1);
             compression = CompressionCodecFactory.read(reader, COMPRESSION);

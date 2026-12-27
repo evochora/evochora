@@ -45,10 +45,10 @@ public final class ThermodynamicPolicyDefinition {
         private static final String SETTINGS = KEYS.add("settings");
 
         /** The class of the policy. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings handed to the constructor of the policy, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         /**
          * Reads these settings from the entry of a policy.

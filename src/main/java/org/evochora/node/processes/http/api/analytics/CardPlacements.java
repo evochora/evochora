@@ -59,10 +59,10 @@ final class CardPlacements {
          * The analytics plugins by their names, in the alphabetical order of the names, each with its block
          * {@code card}, which is empty for a plugin that has none; unmodifiable.
          */
-        final Map<String, Optional<Card>> plugins;
+        private final Map<String, Optional<Card>> plugins;
 
         /** The pages in the order they stand in; unmodifiable. */
-        final List<Page> pages;
+        private final List<Page> pages;
 
         /**
          * Reads the settings of the placements.
@@ -78,7 +78,7 @@ final class CardPlacements {
          *                                       page that has no entry or one twice. The message names the
          *                                       setting, and the plugin or the page it belongs to
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             Map<String, Optional<Card>> cardsOfPlugins = new LinkedHashMap<>();
             AnalyticsPluginDefinition.Settings.readAll(reader, PLUGINS).forEach((name, entry) ->
                 cardsOfPlugins.put(name, new AnalyticsPluginDefinition(name, entry).card().map(card ->
@@ -124,7 +124,7 @@ final class CardPlacements {
         }
 
         /** A page of the analyzer, read from its entry in the block of pages. */
-        static final class Page {
+        private static final class Page {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String TITLE = KEYS.add("title");
@@ -134,13 +134,13 @@ final class CardPlacements {
             private static final Pattern NAME = Pattern.compile("[a-z0-9-]+");
 
             /** The name of the page's entry in the block of pages, which identifies the page. */
-            final String name;
+            private final String name;
 
             /** The title the analyzer shows for the page. */
-            final String title;
+            private final String title;
 
             /** The names of the plugins whose cards stand on the page, in their order; unmodifiable. */
-            final List<String> plugins;
+            private final List<String> plugins;
 
             private Page(String name, ConfigReader reader) {
                 this.name = name;
@@ -158,17 +158,17 @@ final class CardPlacements {
         }
 
         /** The block {@code card} of an analytics plugin: how the cards of the plugin are shown. */
-        static final class Card {
+        private static final class Card {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String FULL_WIDTH = KEYS.add("full-width");
             private static final String CARDS = KEYS.add("cards");
 
             /** Whether each card takes a row of the analyzer on its own. */
-            final boolean fullWidth;
+            private final boolean fullWidth;
 
             /** The ids of the plugin's cards in the order they stand in; without it, the storage gives the order. */
-            final Optional<List<String>> cards;
+            private final Optional<List<String>> cards;
 
             private Card(ConfigReader reader) {
                 fullWidth = reader.requiredBoolean(FULL_WIDTH);

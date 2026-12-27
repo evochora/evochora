@@ -26,7 +26,7 @@ import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
  * nothing of it exists yet. The resources are built on the first call of {@link #listRunIds()} and
  * stay open until {@link #close()}.
  */
-public class AnalyticsCleaner implements AutoCloseable {
+class AnalyticsCleaner implements AutoCloseable {
 
     /** The area of the output the analytics resources belong to. */
     private static final String AREA = "Analytics";
@@ -42,7 +42,7 @@ public class AnalyticsCleaner implements AutoCloseable {
      *
      * @param definitions the definitions of the resources of the pipeline
      */
-    public AnalyticsCleaner(List<ResourceDefinition> definitions) {
+    AnalyticsCleaner(List<ResourceDefinition> definitions) {
         this.definitions = definitions;
     }
 
@@ -53,7 +53,7 @@ public class AnalyticsCleaner implements AutoCloseable {
      * @throws IOException if a resource cannot list its runs
      * @throws org.evochora.datapipeline.api.resources.ResourceBuildException if a resource cannot be built; the message names it
      */
-    public List<String> listRunIds() throws IOException {
+    List<String> listRunIds() throws IOException {
         Set<String> runIds = new HashSet<>();
         for (ResourceCleaner cleaner : cleaners().values()) {
             runIds.addAll(cleaner.listRunIds());
@@ -73,8 +73,8 @@ public class AnalyticsCleaner implements AutoCloseable {
      * @return statistics with kept and deleted counts, by the name of the resource; empty where no
      *         analytics resource is configured
      */
-    public Map<String, CleanupService.AreaStats> cleanup(List<String> toKeep, List<String> toDelete, boolean force,
-                                                         PrintWriter out) {
+    Map<String, CleanupService.AreaStats> cleanup(List<String> toKeep, List<String> toDelete, boolean force,
+                                                   PrintWriter out) {
         Map<String, CleanupService.AreaStats> stats = new LinkedHashMap<>();
         if (cleaners == null || cleaners.isEmpty()) {
             out.printf("%s (none configured):%n%n", AREA);

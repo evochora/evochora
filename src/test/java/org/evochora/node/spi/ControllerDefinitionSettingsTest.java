@@ -35,11 +35,8 @@ class ControllerDefinitionSettingsTest {
             """);
 
         assertThat(controllers.keySet()).containsExactly("runs", "ticks");
-        assertThat(controllers.get("runs").path).isEqualTo("/runs/");
-        ControllerDefinition.Settings ticks = controllers.get("ticks");
-        assertThat(ticks.className.name()).isEqualTo("a.Ticks");
-        assertThat(ticks.path).isEqualTo("/ticks");
-        assertThat(ticks.settings.getInt("size")).isEqualTo(1);
+        assertThat(new ControllerDefinition("runs", controllers.get("runs")).path())
+            .as("the path as it stands, with its slash at the end").isEqualTo("/runs/");
     }
 
     @Test

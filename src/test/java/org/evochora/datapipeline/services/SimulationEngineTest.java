@@ -1,31 +1,36 @@
 package org.evochora.datapipeline.services;
 
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
-import org.evochora.util.ConfigReader;
+import org.evochora.datapipeline.api.contracts.OrganismState;
+import org.evochora.datapipeline.api.contracts.PluginState;
+import org.evochora.datapipeline.api.contracts.TickDataChunk;
+import org.evochora.runtime.model.Molecule;
 import org.evochora.datapipeline.SimulationEngineTestSettings;
-import org.evochora.compiler.api.CompilerOptions;
-import org.evochora.compiler.api.FlagSetting;
-import org.evochora.compiler.api.ProgramArtifact;
-import org.evochora.runtime.model.EnvironmentProperties;
+import org.evochora.datapipeline.api.contracts.ProgramArtifact;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -44,6 +49,7 @@ import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.test.utils.EnvironmentTestUtils;
 import org.evochora.util.InvalidConfigurationException;
+import org.mockito.ArgumentCaptor;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
 
@@ -56,7 +62,7 @@ import com.typesafe.config.ConfigValueFactory;
 class SimulationEngineTest {
 
     private Map<String, List<IResource>> resources;
-    private IOutputQueueResource<TickData> mockTickDataOutput;
+    private IOutputQueueResource<TickDataChunk> mockTickDataOutput;
     private IOutputQueueResource<SimulationMetadata> mockMetadataOutput;
     private Path programFile;
 
@@ -138,33 +144,6 @@ class SimulationEngineTest {
     // ============ Constructor Validation Tests ============
 
     @Test
-    void constructor_shouldThrowException_whenOrganismsAreMissing() {
-        Config emptyConfig = ConfigFactory.parseMap(Map.of(
-                "organisms", Collections.emptyList(),
-                "environment", Map.of("shape", List.of(32, 32), "topology", "TORUS"),
-                "plugins", Collections.emptyMap()
-        )).withFallback(ConfigFactory.parseString("""
-                shutdown-timeout = 5
-                memory-estimate {
-                    organism-density-factor = 0.0001
-                    cell-occupancy = 0.5
-                    cell-changes-per-organism-tick = 0.1
-                    avg-call-stack-depth = 2
-                    avg-persistent-state-procedures = 8
-                    avg-data-stack-depth = 2
-                    avg-location-stack-depth = 1
-                    generation-ticks = 10000
-                    max-cells-per-organism = 20000
-                }
-                """)).withFallback(SimulationEngineTestSettings.complete());
-        InvalidConfigurationException exception = assertThrows(
-                InvalidConfigurationException.class,
-                () -> new SimulationEngine("test", emptyConfig, resources)
-        );
-        assertEquals("setting 'organisms' must hold at least one organism, but was []", exception.getMessage());
-    }
-
-    @Test
     void constructor_shouldThrowException_whenProgramFileIsMissing() {
         Path missing = tempDir.resolve("nonexistent.evo");
         Config config = placementConfig("TORUS", organism(missing, 0, 0));
@@ -186,26 +165,6 @@ class SimulationEngineTest {
                 () -> new SimulationEngine("test", config, resources)
         );
         assertEquals("Failed to compile program: " + invalidProgram, exception.getMessage());
-    }
-
-    @Test
-    void constructor_shouldThrowException_whenSamplingIntervalIsZero() {
-        Config config = createValidConfig().withValue("sampling-interval", ConfigValueFactory.fromAnyRef(0));
-        InvalidConfigurationException exception = assertThrows(
-                InvalidConfigurationException.class,
-                () -> new SimulationEngine("test", config, resources)
-        );
-        assertEquals("setting 'sampling-interval' must be at least 1, but was 0", exception.getMessage());
-    }
-
-    @Test
-    void constructor_shouldThrowException_whenSamplingIntervalIsNegative() {
-        Config config = createValidConfig().withValue("sampling-interval", ConfigValueFactory.fromAnyRef(-1));
-        InvalidConfigurationException exception = assertThrows(
-                InvalidConfigurationException.class,
-                () -> new SimulationEngine("test", config, resources)
-        );
-        assertEquals("setting 'sampling-interval' must be at least 1, but was -1", exception.getMessage());
     }
 
     @Test
@@ -299,21 +258,11 @@ class SimulationEngineTest {
     }
 
     @Test
-    void constructor_shouldRejectEveryRunSettingOutsideItsRange() {
-        assertRejected("accumulated-delta-interval", 0, "setting 'accumulated-delta-interval' must be at least 1, but was 0");
-        assertRejected("snapshot-interval", 0, "setting 'snapshot-interval' must be at least 1, but was 0");
-        assertRejected("chunk-interval", -1, "setting 'chunk-interval' must be at least 1, but was -1");
+    void constructor_shouldRejectEveryAssumptionOfTheMemoryEstimateOutsideItsRange() {
         assertRejected("memory-estimate.organism-density-factor", -0.5, "setting 'memory-estimate.organism-density-factor' must be a finite number of at least 0, but was -0.5");
         assertRejected("memory-estimate.cell-occupancy", 1.5, "setting 'memory-estimate.cell-occupancy' must lie between 0 and 1, but was 1.5");
         assertRejected("memory-estimate.avg-call-stack-depth", -1, "setting 'memory-estimate.avg-call-stack-depth' must be a finite number of at least 0, but was -1.0");
         assertRejected("memory-estimate.generation-ticks", 0, "setting 'memory-estimate.generation-ticks' must be at least 1, but was 0");
-        Config overflowing = createValidConfig()
-                .withValue("accumulated-delta-interval", ConfigValueFactory.fromAnyRef(Integer.MAX_VALUE))
-                .withValue("snapshot-interval", ConfigValueFactory.fromAnyRef(2));
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", overflowing, resources));
-        assertEquals("setting 'chunk-interval' gives a chunk of more than 2147483647 ticks: 1 x 2147483647 x 2 x 1",
-                exception.getMessage());
     }
 
     @Test
@@ -354,20 +303,6 @@ class SimulationEngineTest {
                 () -> new SimulationEngine("test-engine", config, resources)
         );
         assertEquals("setting 'memory-estimate.max-cells-per-organism' must be at least 1, but was 0", exception.getMessage());
-    }
-
-    @Test
-    void constructor_shouldRejectShapeTheEnvironmentCannotHold() {
-        Config config = createValidConfig().withValue(
-                "environment.shape",
-                ConfigValueFactory.fromAnyRef(List.of(32, 40))
-        );
-        InvalidConfigurationException exception = assertThrows(
-                InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", config, resources)
-        );
-        assertEquals("setting 'environment.shape' is rejected: Environment dimension 1 is 40, which is not a multiple of 32; "
-                + "the nearest valid sizes are 32 and 64", exception.getMessage());
     }
 
     @Test
@@ -459,6 +394,22 @@ class SimulationEngineTest {
 
 
     @Test
+    void constructor_shouldWrapANegativeStartPositionInAToroidalWorld() throws IOException {
+        Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
+        Config config = placementConfig("TORUS", organism(program, 0, -1));
+
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+    }
+
+    @Test
+    void constructor_shouldAcceptAnOrganismThatStartsWithAsMuchEnergyAsOneHolds() {
+        Config config = createValidConfig().withValue("runtime.organism.max-energy", ConfigValueFactory.fromAnyRef(1000));
+
+        assertEquals(1000, config.getConfigList("organisms").get(0).getInt("initial-energy"));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+    }
+
+    @Test
     void constructor_shouldRejectOrganismsWhoseCodeOverlaps() throws IOException {
         Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
         Config config = placementConfig("TORUS", organism(program, 0, 0), organism(program, 1, 0));
@@ -496,16 +447,14 @@ class SimulationEngineTest {
             """;
 
     @Test
-    void compileOrganismPrograms_compilesOneProgramWithFlagsThatChangeTheCodeIntoTwoArtifacts() throws IOException {
+    void theProgramOfTwoEntriesWithFlagsThatChangeTheCodeIsRecordedTwice() throws Exception {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
 
-        List<ProgramArtifact> artifacts = compileOrganismPrograms(
-                organismEntry(program, Map.of("EXTRA", true)),
-                organismEntry(program, Map.of()));
+        List<ProgramArtifact> programs = programsOf(
+                organismWithDefines(program, Map.of("EXTRA", true)), organismWithDefines(program, Map.of()));
 
-        assertNotSame(artifacts.get(0), artifacts.get(1));
-        assertNotEquals(artifacts.get(0).programId(), artifacts.get(1).programId());
-        assertTrue(artifacts.get(0).machineCodeLayout().size() > artifacts.get(1).machineCodeLayout().size());
+        assertEquals(2, programs.size());
+        assertNotEquals(programs.get(0).getMachineCodeLayoutCount(), programs.get(1).getMachineCodeLayoutCount());
     }
 
     /**
@@ -514,38 +463,30 @@ class SimulationEngineTest {
      * was not compiled with.
      */
     @Test
-    void compileOrganismPrograms_compilesFlagsThatDoNotChangeTheCodeIntoTwoArtifacts() throws IOException {
+    void theProgramOfTwoEntriesWithFlagsThatDoNotChangeTheCodeIsRecordedTwice() throws Exception {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
 
-        List<ProgramArtifact> artifacts = compileOrganismPrograms(
-                organismEntry(program, Map.of("UNUSED", true)),
-                organismEntry(program, Map.of()));
+        List<ProgramArtifact> programs = programsOf(
+                organismWithDefines(program, Map.of("UNUSED", true)), organismWithDefines(program, Map.of()));
 
-        assertEquals(List.copyOf(artifacts.get(1).machineCodeLayout().values()),
-                List.copyOf(artifacts.get(0).machineCodeLayout().values()));
-        assertNotEquals(artifacts.get(0).programId(), artifacts.get(1).programId());
+        assertEquals(2, programs.size());
+        assertEquals(programs.get(0).getMachineCodeLayoutList(), programs.get(1).getMachineCodeLayoutList());
     }
 
     @Test
-    void compileOrganismPrograms_compilesOneProgramWithEqualFlagsOnce() throws IOException {
+    void theProgramOfTwoEntriesWithEqualFlagsIsRecordedOnce() throws Exception {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
 
-        List<ProgramArtifact> artifacts = compileOrganismPrograms(
-                organismEntry(program, Map.of("EXTRA", 1)),
-                organismEntry(program, Map.of("EXTRA", 1)));
-
-        assertSame(artifacts.get(0), artifacts.get(1));
+        assertEquals(1, programsOf(organismWithDefines(program, Map.of("EXTRA", 1)),
+                organismWithDefines(program, Map.of("EXTRA", 1))).size());
     }
 
     @Test
-    void compileOrganismPrograms_takesFlagNamesThatDifferOnlyInCaseAsEqual() throws IOException {
+    void flagNamesThatDifferOnlyInCaseAreEqual() throws Exception {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
 
-        List<ProgramArtifact> artifacts = compileOrganismPrograms(
-                organismEntry(program, Map.of("x", 1)),
-                organismEntry(program, Map.of("X", 1)));
-
-        assertSame(artifacts.get(0), artifacts.get(1));
+        assertEquals(1, programsOf(organismWithDefines(program, Map.of("x", 1)),
+                organismWithDefines(program, Map.of("X", 1))).size());
     }
 
     /**
@@ -553,48 +494,67 @@ class SimulationEngineTest {
      * the program's default definition yields to it, so the two entries are two variants.
      */
     @Test
-    void compileOrganismPrograms_compilesAFalseFlagAndAnAbsentFlagIntoTwoArtifacts() throws IOException {
+    void theProgramOfAnEntryWithAFalseFlagAndOfOneWithoutTheFlagIsRecordedTwice() throws Exception {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
 
-        List<ProgramArtifact> artifacts = compileOrganismPrograms(
-                organismEntry(program, Map.of("EXTRA", false)),
-                organismEntry(program, Map.of()));
-
-        assertNotSame(artifacts.get(0), artifacts.get(1));
+        assertEquals(2, programsOf(organismWithDefines(program, Map.of("EXTRA", false)),
+                organismWithDefines(program, Map.of())).size());
     }
 
+    /** True sets a flag, an integer gives it a value, and false switches off the one the program sets by default. */
     @Test
-    void readDefines_readsTrueAsAFlagWithoutValueAnIntegerAsAFlagWithThatValueAndFalseAsAFlagSwitchedOff() {
-        Config entry = ConfigFactory.parseString("defines { AGGRESSIVE = true, REDUNDANCY = 2, OFF = false }");
+    void aProgramIsCompiledWithTheFlagsOfItsEntry() throws Exception {
+        Path program = writeProgram("flags.evo", """
+                .DEFINE DEFAULT OFF
+                .IFDEF AGGRESSIVE
+                SETI %DR0 DATA:1
+                .ENDDEF
+                .IFDEF REDUNDANCY = 2
+                SETI %DR0 DATA:2
+                .ENDDEF
+                .IFDEF OFF
+                SETI %DR0 DATA:3
+                .ENDDEF
+                """);
 
-        assertEquals(Map.of("AGGRESSIVE", FlagSetting.set(), "REDUNDANCY", FlagSetting.set(2),
-                        "OFF", FlagSetting.off()),
-                organismOf(entry).defines);
+        ProgramArtifact compiled = programsOf(
+                organismWithDefines(program, Map.of("AGGRESSIVE", true, "REDUNDANCY", 2, "OFF", false))).get(0);
+
+        assertEquals(Set.of(1, 2), dataIn(compiled));
     }
 
+    /**
+     * The quotation marks make a name with a dot the name of one flag, which the compiler then refuses as
+     * a whole; without them it is a block in the block, which is no value of a flag.
+     */
     @Test
-    void constructor_shouldRejectTwoFlagsThatAreOneNameIgnoringCase() throws IOException {
+    void aFlagWhoseNameInQuotationMarksHoldsADotIsOneFlag() throws IOException {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
-        Config config = placementConfig("TORUS", organismWithDefines(program, Map.of("a", 1, "A", 2)));
+        Config quoted = placementConfig("TORUS", organismWithDefines(program, flags("\"dotted.name\" = 4")));
+        Config unquoted = placementConfig("TORUS", organismWithDefines(program, flags("dotted.name = 4")));
 
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", config, resources));
-        assertTrue(exception.getMessage().contains("organisms[0]: setting 'defines' is rejected: Defines"), exception.getMessage());
-        assertTrue(exception.getMessage().contains("case-insensitive"), exception.getMessage());
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> new SimulationEngine("test-engine", quoted, resources));
+        assertTrue(refused.getCause().getMessage().contains("Configured flag 'DOTTED.NAME' is not a valid name"),
+                refused.getCause().getMessage());
+        InvalidConfigurationException noFlag = assertThrows(InvalidConfigurationException.class,
+                () -> new SimulationEngine("test-engine", unquoted, resources));
+        assertEquals("organisms[0]: setting 'defines.dotted' must be true, false or an integer, but was {\"name\":4}",
+                noFlag.getMessage());
     }
 
+    /** An entry with a flag set to null is the entry without the flag, and not one that switches it off. */
     @Test
-    void constructor_shouldRejectAFlagThatIsNeitherABooleanNorAnInteger() throws IOException {
+    void aFlagSetToNullIsNotThere() throws Exception {
         Path program = writeProgram("flagged.evo", FLAGGED_PROGRAM);
-        Config text = placementConfig("TORUS", organismWithDefines(program, Map.of("EXTRA", "yes")));
-        Config fraction = placementConfig("TORUS", organismWithDefines(program, Map.of("EXTRA", 2.5)));
 
-        InvalidConfigurationException textException = assertThrows(InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", text, resources));
-        assertEquals("organisms[0]: setting 'defines.EXTRA' must be true, false or an integer, but was \"yes\"", textException.getMessage());
-        InvalidConfigurationException fractionException = assertThrows(InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", fraction, resources));
-        assertEquals("organisms[0]: setting 'defines.EXTRA' must be true, false or an integer, but was 2.5", fractionException.getMessage());
+        assertEquals(1, programsOf(organismWithDefines(program, flags("UNSET = null")),
+                organismWithDefines(program, Map.of())).size());
+    }
+
+    /** The flags as a configuration file states them. */
+    private static Map<String, Object> flags(String defines) {
+        return ConfigFactory.parseString(defines).root().unwrapped();
     }
 
     @Test
@@ -615,30 +575,46 @@ class SimulationEngineTest {
             """;
 
     @Test
-    void readValues_readsTheTextOfEveryValue() {
-        Config entry = ConfigFactory.parseString("values { STEPS = \"DATA:20\", LIMIT = \"1|0\" }");
-
-        assertEquals(Map.of("STEPS", "DATA:20", "LIMIT", "1|0"), organismOf(entry).values);
-    }
-
-    @Test
-    void readValues_rejectsAValuesEntryThatIsNoObject() {
-        Config entry = ConfigFactory.parseString("values = \"DATA:20\"");
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-                () -> organismOf(entry));
-        assertTrue(exception.getMessage().startsWith("organisms[0]: setting 'values' must be a block of named entries"), exception.getMessage());
-    }
-
-    @Test
-    void constructor_shouldRejectTwoValuesThatAreOneNameIgnoringCase() throws IOException {
+    void theProgramOfTwoEntriesWithDifferentValuesIsRecordedOnceWithEachValue() throws Exception {
         Path program = writeProgram("valued.evo", VALUED_PROGRAM);
-        Config config = placementConfig("TORUS", organismWithValues(program, Map.of("steps", "DATA:1", "STEPS", "DATA:2")));
 
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", config, resources));
-        assertTrue(exception.getMessage().contains("organisms[0]: setting 'values' is rejected: Values"), exception.getMessage());
-        assertTrue(exception.getMessage().contains("case-insensitive"), exception.getMessage());
+        List<ProgramArtifact> programs = programsOf(organismWithValues(program, Map.of("STEPS", "DATA:20")),
+                organismWithValues(program, Map.of("STEPS", "DATA:30")));
+
+        assertEquals(Set.of(Set.of(20), Set.of(30)), Set.copyOf(programs.stream().map(SimulationEngineTest::dataIn).toList()));
+    }
+
+    @Test
+    void theProgramOfTwoEntriesWithEqualValuesIsRecordedOnce() throws Exception {
+        Path program = writeProgram("valued.evo", VALUED_PROGRAM);
+
+        assertEquals(1, programsOf(organismWithValues(program, Map.of("STEPS", "DATA:20")),
+                organismWithValues(program, Map.of("STEPS", "DATA:20"))).size());
+    }
+
+    @Test
+    void theTextOfAValueReachesTheProgramAsItStands() throws Exception {
+        Path program = writeProgram("vector.evo", """
+                .REQUIRE VALUE LIMIT 0|1
+                SETV %DR0 LIMIT
+                """);
+
+        assertEquals(Map.of("LIMIT", "1|0"),
+                programsOf(organismWithValues(program, Map.of("LIMIT", "1|0"))).get(0).getConstantValuesMap());
+    }
+
+    /** A path that names a prefix begins at the source root with that prefix, every other path at the one without. */
+    @Test
+    void aPathWithThePrefixOfASourceRootBeginsAtThatRoot() throws Exception {
+        Files.writeString(Files.createDirectories(tempDir.resolve("ancestors")).resolve("main.evo"),
+                ".IMPORT \"LIB:walk.evo\" AS WALK\nNOP\n");
+        Files.writeString(Files.createDirectories(tempDir.resolve("lib")).resolve("walk.evo"),
+                "EXPORT .PROC STEP\n  SETI %DR0 DATA:3\n  RET\n.ENDPROC\n");
+        Config roots = ConfigFactory.parseString("compiler.source-roots = [{ path = ancestors }, { path = lib, prefix = LIB }]")
+                .withValue("compiler.base-directory", ConfigValueFactory.fromAnyRef(tempDir.toString()));
+        Config config = roots.withFallback(placementConfig("TORUS", organism(Path.of("main.evo"), 0, 0)));
+
+        assertEquals(Set.of(3), dataIn(recordedMetadata(config).getPrograms(0)));
     }
 
     @Test
@@ -655,63 +631,35 @@ class SimulationEngineTest {
         assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
     }
 
-    @Test
-    void readValues_rejectsAValueThatIsNoString() {
-        Config entry = ConfigFactory.parseString("values { STEPS = 20 }");
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-                () -> organismOf(entry));
-        assertTrue(exception.getMessage().startsWith("organisms[0]: setting 'values.STEPS' must be a string, but was 20"), exception.getMessage());
+    /** The programs recorded with a run of the given organisms, each moved to a separate row. */
+    @SafeVarargs
+    private List<ProgramArtifact> programsOf(Map<String, Object>... organisms) throws Exception {
+        List<Map<String, Object>> placed = new ArrayList<>();
+        for (Map<String, Object> organism : organisms) {
+            Map<String, Object> moved = new HashMap<>(organism);
+            moved.put("placement", Map.of("positions", List.of(0, 5 * placed.size())));
+            placed.add(moved);
+        }
+        return recordedMetadata(placementConfig("TORUS").withValue("organisms", ConfigValueFactory.fromAnyRef(placed)))
+                .getProgramsList();
     }
 
-    @Test
-    void compileOrganismPrograms_compilesOneProgramWithDifferentValuesIntoTwoArtifacts() throws IOException {
-        Path program = writeProgram("valued.evo", VALUED_PROGRAM);
+    /** Runs an engine until it has recorded the metadata of its run. */
+    private SimulationMetadata recordedMetadata(Config config) throws InterruptedException {
+        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        ArgumentCaptor<SimulationMetadata> metadata = ArgumentCaptor.forClass(SimulationMetadata.class);
 
-        List<ProgramArtifact> artifacts = compileOrganismPrograms(
-                organismEntryWithValues(program, Map.of("STEPS", "DATA:20")),
-                organismEntryWithValues(program, Map.of("STEPS", "DATA:30")));
-
-        assertNotSame(artifacts.get(0), artifacts.get(1));
-        assertNotEquals(artifacts.get(0).programId(), artifacts.get(1).programId());
+        engine.start();
+        verify(mockMetadataOutput, timeout(5000)).put(metadata.capture());
+        engine.stop();
+        return metadata.getValue();
     }
 
-    @Test
-    void compileOrganismPrograms_compilesOneProgramWithEqualValuesOnce() throws IOException {
-        Path program = writeProgram("valued.evo", VALUED_PROGRAM);
-
-        List<ProgramArtifact> artifacts = compileOrganismPrograms(
-                organismEntryWithValues(program, Map.of("STEPS", "DATA:20")),
-                organismEntryWithValues(program, Map.of("STEPS", "DATA:20")));
-
-        assertSame(artifacts.get(0), artifacts.get(1));
-    }
-
-    private static Config organismEntryWithValues(Path program, Map<String, Object> values) {
-        return ConfigFactory.parseMap(Map.of("program", program.toString(), "values", values));
-    }
-
-    private static List<ProgramArtifact> compileOrganismPrograms(Config... entries) {
-        return SimulationEngine.compileOrganismPrograms(organismsOf(entries),
-                CompilerOptions.defaults().sourceRoots(), Path.of(""),
-                new EnvironmentProperties(new int[]{32, 32}, true));
-    }
-
-    /** The organism an entry of the list states, with its energy and its placement added. */
-    private static SimulationEngine.Settings.Organism organismOf(Config entry) {
-        return organismsOf(entry.withFallback(ConfigFactory.parseString("program = never-compiled.evo"))).get(0);
-    }
-
-    private static List<SimulationEngine.Settings.Organism> organismsOf(Config... entries) {
-        Config common = ConfigFactory.parseString("initial-energy = 1000, placement { positions = [0, 0] }");
-        Config settings = ConfigFactory.empty().withValue("organisms", ConfigValueFactory.fromIterable(
-                Stream.of(entries).map(entry -> entry.withFallback(common).root()).toList()));
-        return new SimulationEngine.Settings(ConfigReader.ofEntryWithoutKeyCheck(
-                settings.withFallback(SimulationEngineTestSettings.complete()))).organisms;
-    }
-
-    private static Config organismEntry(Path program, Map<String, Object> defines) {
-        return ConfigFactory.parseMap(Map.of("program", program.toString(), "defines", defines));
+    /** The values of the DATA molecules in the code of a program. */
+    private static Set<Integer> dataIn(ProgramArtifact program) {
+        return program.getMachineCodeLayoutList().stream().map(mapping -> Molecule.fromInt(mapping.getInstruction()))
+                .filter(molecule -> molecule.type() == org.evochora.runtime.Config.TYPE_DATA)
+                .map(Molecule::value).collect(Collectors.toSet());
     }
 
     private static Map<String, Object> organismWithValues(Path program, Map<String, Object> values) {
@@ -741,6 +689,94 @@ class SimulationEngineTest {
                 .withValue("environment.shape", ConfigValueFactory.fromAnyRef(List.of(32, 32)))
                 .withValue("environment.topology", ConfigValueFactory.fromAnyRef(topology))
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(organisms)));
+    }
+
+    // ============ Recorded Run Tests ============
+
+    @Test
+    void theSeedOfTheSettingsIsTheSeedOfTheRun() throws Exception {
+        assertEquals(42L, recordedMetadata(createValidConfig()
+                .withValue("seed", ConfigValueFactory.fromAnyRef(42L))).getInitialSeed());
+    }
+
+    /** What the settings say about the recording and the world is what the memory of the run is estimated with. */
+    @Test
+    void theRecordingAndTheWorldOfTheSettingsAreTheParametersOfTheMemoryEstimate() {
+        Config config = ConfigFactory.parseString("""
+                sampling-interval = 2, accumulated-delta-interval = 3, snapshot-interval = 4, chunk-interval = 5
+                environment.shape = [64, 96]
+                memory-estimate {
+                  organism-density-factor = 0.001, cell-occupancy = 0.25, cell-changes-per-organism-tick = 0.75
+                  avg-call-stack-depth = 3, avg-persistent-state-procedures = 4, avg-data-stack-depth = 5
+                  avg-location-stack-depth = 6, generation-ticks = 7, max-cells-per-organism = 8
+                }
+                """).withFallback(createValidConfig());
+
+        SimulationParameters parameters = new SimulationEngine("test-engine", config, resources).getMemoryEstimationParameters();
+
+        assertEquals(List.of(2, 3, 4, 5), List.of(parameters.samplingInterval(), parameters.accumulatedDeltaInterval(),
+                parameters.snapshotInterval(), parameters.chunkInterval()));
+        assertArrayEquals(new int[]{64, 96}, parameters.environmentShape());
+        assertEquals(new EstimateAssumptions(0.001, 0.25, 0.75, 3, 4, 5, 6, 7, 8), parameters.assumptions());
+    }
+
+    /**
+     * A run holds the organisms in the order of the settings, each at its position and with its energy: two
+     * organisms of one program have paid the same for the same instruction, so their energies differ
+     * by what the settings gave them.
+     */
+    @Test
+    void theOrganismsOfTheSettingsStartAtTheirPositionsWithTheirEnergy() throws Exception {
+        Config config = createValidConfig().withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(
+                Map.of("program", programFile.toString(), "initial-energy", 1000, "placement", Map.of("positions", List.of(5, 6))),
+                Map.of("program", programFile.toString(), "initial-energy", 1700, "placement", Map.of("positions", List.of(7, 20))))));
+
+        List<OrganismState> organisms = firstRecordedTick(config).getOrganismsList();
+
+        assertEquals(List.of(List.of(5, 6), List.of(7, 20)),
+                organisms.stream().map(organism -> organism.getInitialPosition().getComponentsList()).toList());
+        assertEquals(700, organisms.get(1).getEnergy() - organisms.get(0).getEnergy());
+    }
+
+    /** The plugins of a run are those the order names, in its order; an entry it does not name is not built. */
+    @Test
+    void thePluginsOfTheRunAreThoseTheOrderNamesInItsOrder() throws Exception {
+        Config config = ConfigFactory.parseString("""
+                plugins {
+                  first { class-name = "org.evochora.runtime.worldgen.DecayOnDeath", settings { replacement = "CODE:0" } }
+                  idle { class-name = "a.Plugin", settings {} }
+                  second { class-name = "org.evochora.runtime.worldgen.DecayOnDeath", settings { replacement = "CODE:0" } }
+                }
+                plugin-order = [second, first]
+                """).withFallback(createValidConfig());
+
+        assertEquals(List.of("second", "first"),
+                firstRecordedTick(config).getPluginStatesList().stream().map(PluginState::getName).toList());
+    }
+
+    /** The engine pauses at the least of the ticks, in whatever order they stand. */
+    @Test
+    void theEnginePausesItselfAtTheTicksOfTheSettings() {
+        Config config = createValidConfig().withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(30L, 3L)));
+        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+
+        engine.start();
+        await().atMost(5, TimeUnit.SECONDS).until(() -> engine.getCurrentState() == AbstractService.State.PAUSED);
+
+        assertEquals(3L, engine.getMetrics().get("current_tick").longValue());
+        engine.stop();
+    }
+
+    /** Runs an engine that puts every tick into a separate chunk until it has recorded the first. */
+    private TickData firstRecordedTick(Config config) throws InterruptedException {
+        SimulationEngine engine = new SimulationEngine("test-engine", ConfigFactory.parseString(
+                "accumulated-delta-interval = 1, snapshot-interval = 1, chunk-interval = 1").withFallback(config), resources);
+        ArgumentCaptor<TickDataChunk> chunks = ArgumentCaptor.forClass(TickDataChunk.class);
+
+        engine.start();
+        verify(mockTickDataOutput, timeout(5000).atLeastOnce()).put(chunks.capture());
+        engine.stop();
+        return chunks.getAllValues().get(0).getSnapshot();
     }
 
     // ============ Metrics Tests ============

@@ -183,7 +183,7 @@ public class CommandLineInterface implements Callable<Integer> {
      * @param args the command line arguments in picocli syntax; an empty array prints the usage text
      * @return the exit code of the call
      */
-    public static int execute(final PrintWriter out, final PrintWriter err, final String... args) {
+    static int execute(final PrintWriter out, final PrintWriter err, final String... args) {
         final CommandLineInterface cli = new CommandLineInterface();
         final CommandLine root = cli.rootCommandLine(out, err);
         root.setStopAtUnmatched(true);

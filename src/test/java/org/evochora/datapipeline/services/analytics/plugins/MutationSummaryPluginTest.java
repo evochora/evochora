@@ -57,7 +57,7 @@ class MutationSummaryPluginTest {
     void schemaCarriesTheBirthTheEventAndWhereItWrote() {
         TableSchema schema = plugin.getSchema();
 
-        assertThat(schema.getColumnCount()).isEqualTo(12);
+        assertThat(schema.getColumns()).hasSize(12);
         List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);

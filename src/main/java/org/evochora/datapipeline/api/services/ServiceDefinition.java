@@ -51,13 +51,13 @@ public final class ServiceDefinition {
         private static final String BINDINGS = KEYS.add("resources");
 
         /** The class of the service. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings handed to the constructor of the service, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         /** The bindings of the service, as {@link ServiceDefinition#bindings()} returns them. */
-        final Map<String, String> bindings;
+        private final Map<String, String> bindings;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);

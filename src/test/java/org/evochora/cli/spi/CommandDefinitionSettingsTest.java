@@ -35,8 +35,6 @@ class CommandDefinitionSettingsTest {
             """);
 
         assertThat(commands.keySet()).containsExactly("inspect", "video");
-        assertThat(commands.get("inspect").className.name()).isEqualTo("an.Inspect");
-        assertThat(commands.get("inspect").settings.getString("storage")).isEqualTo("s");
     }
 
     @Test

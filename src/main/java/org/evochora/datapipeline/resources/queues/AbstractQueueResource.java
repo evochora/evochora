@@ -54,7 +54,7 @@ abstract class AbstractQueueResource<T> extends AbstractResource implements ICon
          * The seconds over which the throughput metric is averaged, where a binding names no window of
          * its own; at least 1.
          */
-        final int metricsWindowSeconds;
+        private final int metricsWindowSeconds;
 
         /**
          * Reads these settings from the block of an implementation.

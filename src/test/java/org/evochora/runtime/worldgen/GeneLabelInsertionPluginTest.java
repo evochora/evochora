@@ -160,7 +160,7 @@ class GeneLabelInsertionPluginTest {
     private MutationRecord insertBeforeLabel(long seed) {
         IRandomProvider rng = new SeededRandomProvider(seed);
         GeneLabelInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.insert(child, environment);
+        plugin.onBirth(child, environment);
         List<MutationRecord> records = child.getBirthMutations();
         return records == null ? null : records.get(0);
     }
@@ -243,7 +243,7 @@ class GeneLabelInsertionPluginTest {
         String settings = InsertionSettings.of(1.0, "label-ref = \"existing\"", "CALL");
         GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(42L), settings);
 
-        plugin.insert(child, environment);
+        plugin.onBirth(child, environment);
 
         // The chain LABEL A, CALL, LABELREF, JMPI, LABELREF starts at x=5; both references carry A'
         List<MutationRecord> records = child.getBirthMutations();
@@ -270,7 +270,7 @@ class GeneLabelInsertionPluginTest {
         String settings = InsertionSettings.of(1.0, "label-ref = \"existing\"", "JFER");
         GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(42L), settings);
 
-        plugin.insert(child, environment);
+        plugin.onBirth(child, environment);
 
         // The chain LABEL A, JFER, LABELREF, JMPI, LABELREF starts at x=5; both references carry A'
         List<MutationRecord> records = child.getBirthMutations();
@@ -460,7 +460,7 @@ class GeneLabelInsertionPluginTest {
         environment.setMolecule(new Molecule(Config.TYPE_CODE, 42), negId, new int[]{5, Y});
 
         GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(42L), setiSettings());
-        plugin.insert(negChild, environment);
+        plugin.onBirth(negChild, environment);
 
         List<MutationRecord> records = negChild.getBirthMutations();
         assertThat(records).hasSize(1);
@@ -499,7 +499,7 @@ class GeneLabelInsertionPluginTest {
             placeCode(16, Y);
             GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(seed), text);
 
-            plugin.insert(child, environment);
+            plugin.onBirth(child, environment);
 
             assertThat(environment.getMolecule(6, Y).value()).as("seed %d", seed).isEqualTo(setiId());
         }
@@ -522,7 +522,7 @@ class GeneLabelInsertionPluginTest {
             placeCode(16, Y);
             GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(seed), text);
 
-            plugin.insert(child, environment);
+            plugin.onBirth(child, environment);
 
             assertThat(child.getBirthMutations()).as("seed %d", seed).hasSize(1);
             int insertedOpcode = environment.getMolecule(6, Y).value();

@@ -1,9 +1,11 @@
 package org.evochora.node.processes.http;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
@@ -43,5 +45,14 @@ class HttpServerProcessResourceBindingTest {
             .isInstanceOf(ProcessStartException.class)
             .hasMessage("resource 'index-database' cannot be bound to org.example.NoInterface: "
                 + "the interface is not found");
+    }
+
+    @Test
+    void aBindingSetToNullIsNotMade() {
+        ServiceManager serviceManager = mock(ServiceManager.class);
+
+        assertThatCode(() -> new HttpServerProcess("http", Map.of("service-manager", serviceManager),
+                HttpSettings.with("resource-bindings { \"org.example.NoInterface\" = null }"))).doesNotThrowAnyException();
+        verifyNoInteractions(serviceManager);
     }
 }

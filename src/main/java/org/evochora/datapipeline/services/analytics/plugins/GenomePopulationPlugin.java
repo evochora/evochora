@@ -44,7 +44,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
         private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
@@ -52,16 +52,16 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
         private static final String MUTATION_SUMMARY_METRIC_ID = KEYS.add("mutation-summary-metric-id");
 
         /** The plugin analyzes one recorded tick in this many; at least 1. */
-        final int analysisInterval;
+        private final int analysisInterval;
 
         /** The metric holding the lineage the clade view reads alongside the counts. */
-        final String lineageMetricId;
+        private final String lineageMetricId;
 
         /** The metric holding the mutation events a band's founding mutation is named from. */
-        final String mutationSummaryMetricId;
+        private final String mutationSummaryMetricId;
 
         /** The settings every analytics plugin has. */
-        final AbstractAnalyticsPlugin.Settings base;
+        private final AbstractAnalyticsPlugin.Settings base;
 
         /**
          * Reads the settings from the block of the plugin.
@@ -71,7 +71,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
          *                                       its range, or the name of another metric is empty; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
             lineageMetricId = otherMetricId(reader, LINEAGE_METRIC_ID,
                 "the lineage this chart groups the population by");

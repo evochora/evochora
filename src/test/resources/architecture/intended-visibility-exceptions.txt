@@ -1,0 +1,5 @@
+# The places of the production code that are more visible than it needs them, on purpose, for
+# MinimalVisibilityRulesTest. A place belongs here only where a test cannot do without it; the maintainer
+# decides on every entry. One line for a place: the place as the message of the rule names it, " | ", the reason.
+
+Method org.evochora.cli.CommandLineInterface.execute(java.io.PrintWriter, java.io.PrintWriter, java.lang.String[]) | main ends the JVM, so no test can call the command line through it.

@@ -65,13 +65,13 @@ public final class ResourceDefinition {
         private static final String INIT = KEYS.add("init");
 
         /** The class of the resource. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings handed to the constructor of the resource, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         /** The initializer of the resource, where its entry declares one. */
-        final Optional<Initializer> initializer;
+        private final Optional<Initializer> initializer;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
@@ -135,17 +135,17 @@ public final class ResourceDefinition {
          * for example to set a system property that a driver reads when it is loaded. Its block holds
          * {@code class-name} and {@code settings} and no other key.
          */
-        static final class Initializer {
+        private static final class Initializer {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String CLASS_NAME = KEYS.add("class-name");
             private static final String SETTINGS = KEYS.add("settings");
 
             /** The class of the initializer, an {@link IResourceInitializer}. */
-            final ConfigReader.ClassName className;
+            private final ConfigReader.ClassName className;
 
             /** The settings handed to the initializer, as they stand. */
-            final Config settings;
+            private final Config settings;
 
             private Initializer(ConfigReader reader) {
                 className = reader.requiredClassName(CLASS_NAME);

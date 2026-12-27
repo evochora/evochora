@@ -78,7 +78,7 @@ public final class TableSchema {
      *
      * @return Column count
      */
-    public int getColumnCount() {
+    int getColumnCount() {
         return columns.size();
     }
     

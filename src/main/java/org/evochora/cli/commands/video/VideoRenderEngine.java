@@ -82,10 +82,10 @@ public class VideoRenderEngine {
      * @param wrongCall     creates the report of a wrong call from what is wrong with it, which the
      *                      engine throws; the subcommand that runs the engine supplies its own
      */
-    public VideoRenderEngine(VideoRenderOptions options, IVideoFrameRenderer frameRenderer,
-                             java.util.function.Supplier<IBatchStorageRead> storage,
-                             PrintWriter out, PrintWriter err,
-                             java.util.function.Function<String, RuntimeException> wrongCall) {
+    VideoRenderEngine(VideoRenderOptions options, IVideoFrameRenderer frameRenderer,
+                      java.util.function.Supplier<IBatchStorageRead> storage,
+                      PrintWriter out, PrintWriter err,
+                      java.util.function.Function<String, RuntimeException> wrongCall) {
         this.options = options;
         this.frameRenderer = frameRenderer;
         this.storage = storage;

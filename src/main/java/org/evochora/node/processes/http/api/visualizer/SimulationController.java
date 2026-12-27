@@ -50,7 +50,7 @@ public class SimulationController extends VisualizerBaseController {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String HTTP_CACHE = KEYS.add("http-cache");
@@ -59,7 +59,7 @@ public class SimulationController extends VisualizerBaseController {
         private static final String METADATA = HTTP_CACHE_KEYS.add("metadata");
 
         /** How the answers with the metadata of a run are cached. */
-        final CacheConfig metadataCache;
+        private final CacheConfig metadataCache;
 
         /**
          * Reads the settings of the controller.
@@ -68,7 +68,7 @@ public class SimulationController extends VisualizerBaseController {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or, in a
          *                                       nested block, unknown; the message names the setting
          */
-        Settings(final ConfigReader reader) {
+        private Settings(final ConfigReader reader) {
             final ConfigReader httpCache = reader.block(HTTP_CACHE, HTTP_CACHE_KEYS);
             metadataCache = CacheConfig.read(httpCache, METADATA);
         }

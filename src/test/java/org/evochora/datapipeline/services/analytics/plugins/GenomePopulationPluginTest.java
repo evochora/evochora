@@ -45,7 +45,7 @@ class GenomePopulationPluginTest {
     void schemaCarriesTheGenomeAndItsCarriers() {
         TableSchema schema = plugin.getSchema();
 
-        assertThat(schema.getColumnCount()).isEqualTo(3);
+        assertThat(schema.getColumns()).hasSize(3);
         assertThat(schema.getColumns().get(0).name()).isEqualTo("tick");
         assertThat(schema.getColumns().get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(schema.getColumns().get(1).name()).isEqualTo("genome_hash");

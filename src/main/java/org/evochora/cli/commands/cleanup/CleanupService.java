@@ -23,7 +23,7 @@ import com.typesafe.config.Config;
  * resources are built from their definitions, and only when their area is cleaned; each removes a
  * run itself ({@link IRunCleanup}).
  */
-public class CleanupService {
+class CleanupService {
 
     /** The area of the output the storage belongs to. */
     private static final String STORAGE_AREA = "Storage";
@@ -40,7 +40,7 @@ public class CleanupService {
      * @param kept number of items kept
      * @param deleted number of items deleted/to delete
      */
-    public record AreaStats(int kept, int deleted) {}
+    record AreaStats(int kept, int deleted) {}
 
     /**
      * Result of a cleanup operation with per-area statistics.
@@ -51,7 +51,7 @@ public class CleanupService {
      * @param analytics statistics of each analytics resource, by its name, in the order of the
      *                  configuration (null if not processed; empty where none is configured)
      */
-    public record CleanupResult(
+    record CleanupResult(
         AreaStats storage,
         AreaStats database,
         AreaStats topics,
@@ -74,8 +74,8 @@ public class CleanupService {
      * @param database the block of the database whose runs are listed and deleted, with
      *                 {@code jdbcUrl}, {@code username} and {@code password}
      */
-    public CleanupService(Config resources, List<ResourceDefinition> definitions, ResourceDefinition storage,
-                          String storageOrigin, String dataDirectory, Config database) {
+    CleanupService(Config resources, List<ResourceDefinition> definitions, ResourceDefinition storage,
+                   String storageOrigin, String dataDirectory, Config database) {
         this.storage = storage;
         this.storageOrigin = storageOrigin;
         this.databaseCleaner = new DatabaseCleaner(database, resources);
@@ -100,7 +100,7 @@ public class CleanupService {
      * @throws ResourceBuildException if an analytics resource cannot be built; the message names it
      * @throws Exception if cleanup fails
      */
-    public CleanupResult cleanup(
+    CleanupResult cleanup(
             String pattern,
             boolean keepMode,
             boolean doStorage,
@@ -221,7 +221,7 @@ public class CleanupService {
      *
      * @return result indicating success or failure with explanation
      */
-    public CompactionResult compactDatabase() {
+    CompactionResult compactDatabase() {
         return databaseCleaner.compact();
     }
 }

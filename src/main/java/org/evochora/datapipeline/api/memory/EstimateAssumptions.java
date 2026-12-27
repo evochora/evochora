@@ -63,7 +63,7 @@ public record EstimateAssumptions(
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String ORGANISM_DENSITY_FACTOR = KEYS.add("organism-density-factor");
@@ -77,7 +77,7 @@ public record EstimateAssumptions(
         private static final String MAX_CELLS_PER_ORGANISM = KEYS.add("max-cells-per-organism");
 
         /** The assumptions the settings state. */
-        final EstimateAssumptions assumptions;
+        private final EstimateAssumptions assumptions;
 
         /**
          * Reads the settings.
@@ -87,7 +87,7 @@ public record EstimateAssumptions(
          *                                       range {@link EstimateAssumptions} describes; the message
          *                                       names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             assumptions = new EstimateAssumptions(
                 requiredAmount(reader, ORGANISM_DENSITY_FACTOR),
                 requiredShare(reader, CELL_OCCUPANCY),

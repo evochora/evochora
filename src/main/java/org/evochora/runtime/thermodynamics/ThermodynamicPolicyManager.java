@@ -40,17 +40,17 @@ public class ThermodynamicPolicyManager {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String DEFAULT = KEYS.add("default");
         private static final String OVERRIDES = KEYS.add("overrides");
 
         /** The policy of every instruction no override applies to. */
-        final ThermodynamicPolicyDefinition defaultPolicy;
+        private final ThermodynamicPolicyDefinition defaultPolicy;
 
         /** The policies of single instructions and of families of them. */
-        final Overrides overrides;
+        private final Overrides overrides;
 
         /**
          * Reads the settings. The policies are not built, so their own settings are not checked here.
@@ -61,7 +61,7 @@ public class ThermodynamicPolicyManager {
          *         that is not there, or one twice or that another override names as well; or if it names a
          *         family that is not there. The message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             String owner = ownerOf(DEFAULT);
             defaultPolicy = definition(owner,
                 ConfigReader.named(owner, reader.freeBlock(DEFAULT), ThermodynamicPolicyDefinition.Settings.KEYS));
@@ -78,17 +78,17 @@ public class ThermodynamicPolicyManager {
         }
 
         /** The policies of single instructions and of families of them: the block {@code overrides}. */
-        static final class Overrides {
+        private static final class Overrides {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String INSTRUCTIONS = KEYS.add("instructions");
             private static final String FAMILIES = KEYS.add("families");
 
             /** The policies of single instructions; no instruction stands in two of them; unmodifiable. */
-            final List<InstructionOverride> instructions;
+            private final List<InstructionOverride> instructions;
 
             /** The policies by the class of the instructions they apply to; unmodifiable. */
-            final Map<Class<? extends Instruction>, ThermodynamicPolicyDefinition> families;
+            private final Map<Class<? extends Instruction>, ThermodynamicPolicyDefinition> families;
 
             private Overrides(ConfigReader reader) {
                 instructions = readInstructions(reader);
@@ -141,16 +141,16 @@ public class ThermodynamicPolicyManager {
         }
 
         /** The policy of some instructions: an entry of the block {@code instructions}. */
-        static final class InstructionOverride {
+        private static final class InstructionOverride {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(ThermodynamicPolicyDefinition.Settings.KEYS);
             private static final String INSTRUCTIONS = KEYS.add("instructions");
 
             /** The names of the instructions, in upper case, at least one; unmodifiable. */
-            final Set<String> instructions;
+            private final Set<String> instructions;
 
             /** The policy of these instructions. */
-            final ThermodynamicPolicyDefinition policy;
+            private final ThermodynamicPolicyDefinition policy;
 
             private InstructionOverride(ConfigReader reader, String owner, Set<String> known) {
                 Set<String> names = new TreeSet<>();

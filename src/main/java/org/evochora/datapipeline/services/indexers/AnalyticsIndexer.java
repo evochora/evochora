@@ -89,16 +89,16 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractBatchIndexer.Settings.KEYS);
         private static final String PLUGINS = KEYS.add("plugins");
 
         /** The definitions of the plugins the indexer runs, in the alphabetical order of their names; may be empty. */
-        final List<AnalyticsPluginDefinition> plugins;
+        private final List<AnalyticsPluginDefinition> plugins;
 
         /** The settings every batch indexer has. */
-        final AbstractBatchIndexer.Settings base;
+        private final AbstractBatchIndexer.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -109,7 +109,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
          *                                       or holds an unknown one or one of the wrong type; the
          *                                       message names the setting, or the plugin and the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             plugins = AnalyticsPluginDefinition.Settings.readAll(reader, PLUGINS).entrySet().stream()
                 .map(entry -> new AnalyticsPluginDefinition(entry.getKey(), entry.getValue())).toList();
             base = new AbstractBatchIndexer.Settings(reader);

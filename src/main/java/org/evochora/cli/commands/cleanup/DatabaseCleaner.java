@@ -52,7 +52,7 @@ public class DatabaseCleaner {
      *                  directory of the chunks is the one the resource {@code index-database}
      *                  names, if it names one
      */
-    public DatabaseCleaner(Config database, Config resources) {
+    DatabaseCleaner(Config database, Config resources) {
         this.jdbcUrl = database.getString("jdbcUrl");
         this.username = database.getString("username");
         this.password = database.getString("password");

@@ -19,6 +19,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
@@ -28,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -362,5 +367,45 @@ public class InMemoryBlockingQueueTest {
         return thread.getState() == Thread.State.TIMED_WAITING
                 && java.util.Arrays.stream(thread.getStackTrace()).anyMatch(frame ->
                         frame.getClassName().equals(Thread.class.getName()) && frame.getMethodName().startsWith("sleep"));
+    }
+
+    private static InMemoryBlockingQueue<String> queueWith(String settings) {
+        return new InMemoryBlockingQueue<>("test-queue", ConfigFactory.parseString(settings).withFallback(ConfigFactory.parseString("""
+            capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0
+            disable-timestamps = false, estimated-bytes-per-item = 0
+            """)));
+    }
+
+    /** The throughput is an average over the window: the same two elements count for less in a longer one. */
+    @ParameterizedTest
+    @ValueSource(ints = {1000, 4000})
+    void theThroughputIsAveragedOverTheMetricsWindow(int windowSeconds) {
+        InMemoryBlockingQueue<String> measured = queueWith("metrics-window-seconds = " + windowSeconds);
+
+        measured.offerAll(List.of("a", "b"));
+
+        assertEquals(2.0 / windowSeconds, measured.getMetrics().get("throughput_per_sec").doubleValue());
+    }
+
+    @Test
+    void aQueueWithoutTimestampsMeasuresNoThroughput() {
+        InMemoryBlockingQueue<String> unmeasured = queueWith("disable-timestamps = true");
+
+        unmeasured.offerAll(List.of("a", "b"));
+
+        assertEquals(0.0, unmeasured.getMetrics().get("throughput_per_sec").doubleValue());
+    }
+
+    /** An element counts with the bytes the settings give it, and as a chunk of the run where they give none. */
+    @Test
+    void theMemoryEstimateCountsTheBytesOfAnItemTheSettingsGive() {
+        SimulationParameters parameters = new SimulationParameters(new int[]{64, 64}, 1, 5, 10, 1,
+            new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+        long wrapper = 32;
+
+        assertEquals(10 * (1000 + wrapper), queueWith("estimated-bytes-per-item = 1000")
+            .estimateWorstCaseMemory(parameters).get(0).estimatedBytes());
+        assertEquals(10 * (parameters.estimateBytesPerChunk() + wrapper), queueWith("estimated-bytes-per-item = 0")
+            .estimateWorstCaseMemory(parameters).get(0).estimatedBytes());
     }
 }

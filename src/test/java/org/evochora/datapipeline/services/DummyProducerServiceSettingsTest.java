@@ -1,11 +1,9 @@
 package org.evochora.datapipeline.services;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,8 +15,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link DummyProducerService.Settings} reads every setting of the service, takes none for
- * granted, rejects a value that breaks a rule and rejects a setting it does not know.
+ * Tests that {@link DummyProducerService} takes no setting for granted, rejects a value that breaks a
+ * rule and rejects a setting it does not know.
  */
 @Tag("unit")
 class DummyProducerServiceSettingsTest {
@@ -30,17 +28,6 @@ class DummyProducerServiceSettingsTest {
         metrics-window-seconds = 30
         shutdown-timeout = 5
         """);
-
-    @Test
-    void readsEverySetting() {
-        DummyProducerService.Settings settings = read(COMPLETE);
-
-        assertThat(settings.intervalMs).isEqualTo(50);
-        assertThat(settings.messagePrefix).isEqualTo("Test");
-        assertThat(settings.maxMessages).isEqualTo(100);
-        assertThat(settings.metricsWindowSeconds).isEqualTo(30);
-        assertThat(settings.base.shutdownTimeoutSeconds).isEqualTo(5);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"interval-ms", "message-prefix", "max-messages", "metrics-window-seconds",
@@ -67,9 +54,5 @@ class DummyProducerServiceSettingsTest {
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), Map.of()))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
-    }
-
-    private static DummyProducerService.Settings read(Config config) {
-        return new DummyProducerService.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

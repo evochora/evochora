@@ -64,7 +64,7 @@ public class HttpServerProcess extends AbstractProcess {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String NETWORK = KEYS.add("network");
@@ -86,34 +86,34 @@ public class HttpServerProcess extends AbstractProcess {
         private static final int GREATEST_PORT = 65535;
 
         /** The address the server listens on. */
-        final String host;
+        private final String host;
 
         /** The port the server listens on; with 0 the server takes any free one. */
-        final int port;
+        private final int port;
 
         /** The threads the server keeps when it has nothing to do. */
-        final int minThreads;
+        private final int minThreads;
 
         /** The threads the server has at most; no fewer than {@link #minThreads}. */
-        final int maxThreads;
+        private final int maxThreads;
 
         /**
          * The milliseconds after which a thread beyond {@link #minThreads} that has nothing to do ends;
          * with 0 or less no such thread ends.
          */
-        final int idleTimeoutMs;
+        private final int idleTimeoutMs;
 
         /** The names of the resources by the name of the interface a controller asks for each with. */
-        final Map<String, String> resourceBindings;
+        private final Map<String, String> resourceBindings;
 
         /**
          * The directories of the class path files are served from, by the path they are served under,
          * in the alphabetical order of the paths; no path but the root ends with a slash.
          */
-        final Map<String, String> staticFiles;
+        private final Map<String, String> staticFiles;
 
         /** The controllers in the alphabetical order of their names. */
-        final List<ControllerDefinition> controllers;
+        private final List<ControllerDefinition> controllers;
 
         /**
          * Reads the settings of the server.
@@ -129,7 +129,7 @@ public class HttpServerProcess extends AbstractProcess {
          *                                       slash at the end are the same. The message names the
          *                                       setting, and the controller where there is one
          */
-        Settings(final ConfigReader reader) {
+        private Settings(final ConfigReader reader) {
             final ConfigReader network = reader.block(NETWORK, NETWORK_KEYS);
             final ConfigReader threadPool = network.block(THREAD_POOL, THREAD_POOL_KEYS);
             host = network.requiredString(HOST);
@@ -225,7 +225,7 @@ public class HttpServerProcess extends AbstractProcess {
      *                               controller and the setting
      */
     public HttpServerProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
-        super(processName, dependencies, settings);
+        super(processName, dependencies);
         this.serverSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
         this.controllerDependencies = dependenciesOfTheControllers(getDependency("service-manager", ServiceManager.class));
         LOGGER.debug("HttpServerProcess '{}' initialized with ServiceManager dependency.", processName);

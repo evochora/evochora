@@ -39,15 +39,10 @@ class ProcessDefinitionSettingsTest {
             """);
 
         assertThat(processes.keySet()).containsExactly("broker", "http");
-        ProcessDefinition.Settings broker = processes.get("broker");
-        assertThat(broker.className.name()).isEqualTo("a.Broker");
-        assertThat(broker.settings.getInt("port")).isEqualTo(1);
-        assertThat(broker.requires).isEmpty();
-        ProcessDefinition.Settings http = processes.get("http");
-        assertThat(http.settings.getString("host")).isEqualTo("localhost");
-        assertThat(http.requires.keySet()).as("a name set to null is not required")
-            .containsExactly("a.name", "service-manager");
-        assertThat(http.requires).isEqualTo(Map.of("a.name", "broker", "service-manager", "pipeline"));
+        assertThat(new ProcessDefinition("broker", processes.get("broker")).requires()).isEmpty();
+        Map<String, String> requires = new ProcessDefinition("http", processes.get("http")).requires();
+        assertThat(requires.keySet()).as("a name set to null is not required").containsExactly("a.name", "service-manager");
+        assertThat(requires).isEqualTo(Map.of("a.name", "broker", "service-manager", "pipeline"));
     }
 
     @Test

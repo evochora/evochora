@@ -29,14 +29,14 @@ import org.evochora.util.ConfigReader;
  * <strong>Example:</strong>
  * <pre>{@code
  * public class MyMetricsPlugin extends AbstractAnalyticsPlugin {
- *     static final class Settings {
+ *     private static final class Settings {
  *         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
  *         private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
  *
- *         final int analysisInterval;
- *         final AbstractAnalyticsPlugin.Settings base;
+ *         private final int analysisInterval;
+ *         private final AbstractAnalyticsPlugin.Settings base;
  *
- *         Settings(ConfigReader reader) {
+ *         private Settings(ConfigReader reader) {
  *             analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
  *             base = new AbstractAnalyticsPlugin.Settings(reader);
  *         }
@@ -92,7 +92,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
          * The upper bound of the points a card of the plugin draws; without one the cards have no upper
          * bound.
          */
-        final Optional<Integer> maxDataPoints;
+        private final Optional<Integer> maxDataPoints;
 
         /**
          * Reads these settings from the block of an implementation.
@@ -120,7 +120,7 @@ public abstract class AbstractAnalyticsPlugin implements IAnalyticsPlugin {
     protected final String metricId;
 
     /** The analysis interval: the plugin analyzes one recorded tick in this many. */
-    protected final int analysisInterval;
+    private final int analysisInterval;
 
     /**
      * The upper bound of the points a card of this plugin draws; empty where the cards have no upper

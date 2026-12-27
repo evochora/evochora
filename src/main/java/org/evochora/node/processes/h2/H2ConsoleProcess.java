@@ -73,7 +73,7 @@ public class H2ConsoleProcess extends AbstractProcess {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String NETWORK = KEYS.add("network");
@@ -92,28 +92,28 @@ public class H2ConsoleProcess extends AbstractProcess {
         private static final String REACHABLE_FROM_NETWORK = DATABASE_KEYS.add("reachable-from-network");
 
         /** The port the console listens on. */
-        final int port;
+        private final int port;
 
         /** Whether the console lets other computers connect. */
-        final boolean allowOthers;
+        private final boolean allowOthers;
 
         /** Whether the console is served over {@code https}. */
-        final boolean useSsl;
+        private final boolean useSsl;
 
         /** Whether H2 writes its trace output for the console. */
-        final boolean trace;
+        private final boolean trace;
 
         /** The JDBC URL of the database the console is meant for. */
-        final String jdbcUrl;
+        private final String jdbcUrl;
 
         /** The user that logs in to the database. */
-        final String username;
+        private final String username;
 
         /** The password of that user; may be empty. */
-        final String password;
+        private final String password;
 
         /** Whether the database may be reached from other computers. */
-        final boolean reachableFromNetwork;
+        private final boolean reachableFromNetwork;
 
         /**
          * Reads the settings of the console.
@@ -122,7 +122,7 @@ public class H2ConsoleProcess extends AbstractProcess {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or, in a
          *                                       nested block, unknown; the message names the setting
          */
-        Settings(final ConfigReader reader) {
+        private Settings(final ConfigReader reader) {
             final ConfigReader network = reader.block(NETWORK, NETWORK_KEYS);
             final ConfigReader database = reader.block(DATABASE, DATABASE_KEYS);
             port = network.requiredInt(PORT);
@@ -152,7 +152,7 @@ public class H2ConsoleProcess extends AbstractProcess {
      *                                       the message names the setting
      */
     public H2ConsoleProcess(final String processName, final Map<String, Object> dependencies, final Config settings) {
-        super(processName, dependencies, settings);
+        super(processName, dependencies);
         this.consoleSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
     }
 

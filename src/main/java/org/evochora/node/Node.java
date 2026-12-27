@@ -50,7 +50,7 @@ public final class Node {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String STARTUP_SEQUENCE = KEYS.add("startup-sequence");
@@ -60,7 +60,7 @@ public final class Node {
          * The definitions of the processes the node starts, in this order, each process once; may be
          * empty.
          */
-        final List<ProcessDefinition> startupSequence;
+        private final List<ProcessDefinition> startupSequence;
 
         /**
          * Reads the settings of the node.
@@ -74,7 +74,7 @@ public final class Node {
          *                                       before it; the message names the setting, and the
          *                                       process where there is one
          */
-        Settings(final ConfigReader reader) {
+        private Settings(final ConfigReader reader) {
             final List<String> sequence = reader.requiredStringList(STARTUP_SEQUENCE);
             final Set<String> named = new HashSet<>();
             for (final String name : sequence) {

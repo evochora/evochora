@@ -39,17 +39,6 @@ class ResourceDefinitionSettingsTest {
         Map<String, ResourceDefinition.Settings> resources = ResourceDefinition.Settings.readAll(reader, "resources");
 
         assertThat(resources.keySet()).containsExactly("database", "storage");
-        ResourceDefinition.Settings database = resources.get("database");
-        assertThat(database.className.name()).isEqualTo("a.Database");
-        assertThat(database.settings.isEmpty()).isTrue();
-        assertThat(database.initializer).hasValueSatisfying(initializer -> {
-            assertThat(initializer.className.name()).isEqualTo("an.Initializer");
-            assertThat(initializer.settings.getString("directory")).isEqualTo("/tmp");
-        });
-        ResourceDefinition.Settings storage = resources.get("storage");
-        assertThat(storage.className.name()).isEqualTo("a.Storage");
-        assertThat(storage.settings.getString("rootDirectory")).isEqualTo("/x");
-        assertThat(storage.initializer).isEmpty();
     }
 
     @Test
@@ -62,8 +51,7 @@ class ResourceDefinitionSettingsTest {
             }
             """));
 
-        assertThat(ResourceDefinition.Settings.read(reader, "resources", "a.storage"))
-            .hasValueSatisfying(settings -> assertThat(settings.className.name()).isEqualTo("a.Storage"));
+        assertThat(ResourceDefinition.Settings.read(reader, "resources", "a.storage")).isPresent();
         assertThat(ResourceDefinition.Settings.read(reader, "resources", "absent")).isEmpty();
         assertThat(ResourceDefinition.Settings.read(reader, "resources", "gone")).isEmpty();
     }

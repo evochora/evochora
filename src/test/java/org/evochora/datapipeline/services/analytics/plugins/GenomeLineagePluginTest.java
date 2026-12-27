@@ -48,7 +48,7 @@ class GenomeLineagePluginTest {
     void schemaCarriesTheEdgeAndWhenItFirstAppeared() {
         TableSchema schema = plugin.getSchema();
 
-        assertThat(schema.getColumnCount()).isEqualTo(4);
+        assertThat(schema.getColumns()).hasSize(4);
         assertThat(schema.getColumns().get(0).name()).isEqualTo("tick");
         assertThat(schema.getColumns().get(1).name()).isEqualTo("genome_hash");
         assertThat(schema.getColumns().get(2).name()).isEqualTo("parent_genome_hash");

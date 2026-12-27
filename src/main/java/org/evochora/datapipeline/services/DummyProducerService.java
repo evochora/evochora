@@ -26,7 +26,7 @@ public class DummyProducerService extends AbstractService {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String INTERVAL_MS = KEYS.add("interval-ms");
@@ -35,19 +35,19 @@ public class DummyProducerService extends AbstractService {
         private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
 
         /** The milliseconds between two messages. */
-        final long intervalMs;
+        private final long intervalMs;
 
         /** What the content of every message begins with. */
-        final String messagePrefix;
+        private final String messagePrefix;
 
         /** The messages after which the service stops; -1 for no limit. */
-        final long maxMessages;
+        private final long maxMessages;
 
         /** The seconds over which the throughput metric is averaged; at least 1. */
-        final int metricsWindowSeconds;
+        private final int metricsWindowSeconds;
 
         /** The settings every service has. */
-        final AbstractService.Settings base;
+        private final AbstractService.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -56,7 +56,7 @@ public class DummyProducerService extends AbstractService {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             intervalMs = reader.requiredLong(INTERVAL_MS);
             messagePrefix = reader.requiredString(MESSAGE_PREFIX);
             maxMessages = reader.requiredLong(MAX_MESSAGES);

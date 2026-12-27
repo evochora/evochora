@@ -38,7 +38,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS =
             new ConfigReader.Keys(AbstractQueueResource.Settings.KEYS);
@@ -48,25 +48,25 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
         private static final String ESTIMATED_BYTES_PER_ITEM = KEYS.add("estimated-bytes-per-item");
 
         /** The number of elements the queue holds before a producer has to wait. */
-        final int capacity;
+        private final int capacity;
 
         /**
          * The milliseconds a consumer waits for further elements after the first one of a batch, when
          * no other element waits; 0 for no wait.
          */
-        final int coalescingDelayMs;
+        private final int coalescingDelayMs;
 
         /** Whether the queue leaves its throughput uncounted. */
-        final boolean disableTimestamps;
+        private final boolean disableTimestamps;
 
         /**
          * The bytes of one element the memory estimate assumes; 0 takes the size of a chunk as the
          * simulation's parameters give it.
          */
-        final long estimatedBytesPerItem;
+        private final long estimatedBytesPerItem;
 
         /** The settings every queue resource has. */
-        final AbstractQueueResource.Settings base;
+        private final AbstractQueueResource.Settings base;
 
         /**
          * Reads the settings from the block of the resource.
@@ -75,7 +75,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             capacity = reader.requiredInt(CAPACITY, 1);
             coalescingDelayMs = reader.requiredInt(COALESCING_DELAY_MS, 0);
             disableTimestamps = reader.requiredBoolean(DISABLE_TIMESTAMPS);

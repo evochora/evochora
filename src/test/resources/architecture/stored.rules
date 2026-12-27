@@ -1,0 +1,3 @@
+#
+#Sun Dec 27 19:51:16 WET 2026
+classes\ should\ be\ no\ more\ visible,\ with\ their\ members,\ than\ the\ production\ code\ needs,\ because\ a\ visibility\ that\ only\ a\ test\ needs,\ or\ nobody,\ is\ a\ promise\ the\ production\ code\ does\ not\ make=known-visibility-violations.txt

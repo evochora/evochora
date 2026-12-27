@@ -152,7 +152,7 @@ public class GeneInstructionInsertionPlugin implements IBirthHandler {
      * @param child The newborn organism.
      * @param env The simulation environment.
      */
-    void insert(Organism child, Environment env) {
+    private void insert(Organism child, Environment env) {
         int childId = child.getId();
         if (env.countCellsOwnedBy(childId) == 0) {
             LOG.debug("tick={} Organism {} instruction insertion: no owned cells", child.getBirthTick(), childId);

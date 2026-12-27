@@ -25,7 +25,7 @@ public class DummyReaderService extends AbstractService {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String RUN_ID_PREFIX = KEYS.add("run-id-prefix");
@@ -34,19 +34,19 @@ public class DummyReaderService extends AbstractService {
         private static final String MAX_FILES = KEYS.add("max-files");
 
         /** The run read is the one named by this prefix followed by {@code _run}. */
-        final String runIdPrefix;
+        private final String runIdPrefix;
 
         /** The milliseconds between two polling cycles. */
-        final int intervalMs;
+        private final int intervalMs;
 
         /** Whether the order of the chunks in a batch is checked. */
-        final boolean validateData;
+        private final boolean validateData;
 
         /** The files after which the service stops; -1 for no limit. */
-        final int maxFiles;
+        private final int maxFiles;
 
         /** The settings every service has. */
-        final AbstractService.Settings base;
+        private final AbstractService.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -55,7 +55,7 @@ public class DummyReaderService extends AbstractService {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             runIdPrefix = reader.requiredString(RUN_ID_PREFIX);
             intervalMs = reader.requiredInt(INTERVAL_MS);
             validateData = reader.requiredBoolean(VALIDATE_DATA);

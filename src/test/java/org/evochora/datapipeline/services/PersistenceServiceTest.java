@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,13 +47,10 @@ import org.evochora.datapipeline.api.services.IService.State;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -135,69 +133,6 @@ class PersistenceServiceTest {
     }
 
     @Test
-    void testConstructorWithInvalidMaxBatchSize() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("max-batch-size", 0)).withFallback(config);
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
-            new PersistenceService("test-persistence", invalidConfig, resources);
-        });
-
-        assertEquals("setting 'max-batch-size' must be at least 1, but was 0", exception.getMessage());
-    }
-
-    @Test
-    void testConstructorWithInvalidBatchTimeout() {
-        Config invalidConfig = ConfigFactory.parseMap(Map.of("batch-timeout-seconds", -1)).withFallback(config);
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
-            new PersistenceService("test-persistence", invalidConfig, resources);
-        });
-
-        assertEquals("setting 'batch-timeout-seconds' must be at least 1, but was -1", exception.getMessage());
-    }
-
-    @Test
-    void testConstructorWithoutMaxBatchSize() {
-        Config incomplete = config.withoutPath("max-batch-size");
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-            () -> new PersistenceService("test-persistence", incomplete, resources));
-
-        assertEquals("setting 'max-batch-size' is missing", exception.getMessage());
-    }
-
-    @Test
-    void testConstructorWithoutBatchTimeout() {
-        Config incomplete = config.withoutPath("batch-timeout-seconds");
-
-        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-            () -> new PersistenceService("test-persistence", incomplete, resources));
-
-        assertEquals("setting 'batch-timeout-seconds' is missing",
-            exception.getMessage());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"retry-backoff-ms", "max-retry-backoff-ms"})
-    void testConstructorNeedsBothSettingsOfTheWaitAndRejectsAValueBelowOne(String setting) {
-        assertThatThrownBy(() -> new PersistenceService("test-persistence", config.withoutPath(setting), resources))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting '" + setting + "' is missing");
-        assertThatThrownBy(() -> new PersistenceService("test-persistence", waiting(setting, 0), resources))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting '" + setting + "' must be at least 1, but was 0");
-    }
-
-    @Test
-    void testConstructorRejectsALongestWaitBelowTheFirst() {
-        Config invalid = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 99)).withFallback(config);
-
-        assertThatThrownBy(() -> new PersistenceService("test-persistence", invalid, resources))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100");
-    }
-
-    @Test
     void testConstructorWithMissingInputResource() {
         resources.remove("input");
 
@@ -274,6 +209,18 @@ class PersistenceServiceTest {
         // Verify error was recorded
         assertEquals(1, service.getErrors().size());
         assertEquals("BATCH_WRITE_FAILED", service.getErrors().get(0).errorType());
+    }
+
+    @Test
+    void theServiceAsksForAsManyChunksAndWaitsAsLongAsItsSettingsSay() throws Exception {
+        when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
+            .thenThrow(new InterruptedException("test-induced end of the service"));
+        service = new PersistenceService("test-persistence",
+            ConfigFactory.parseString("max-batch-size = 7, batch-timeout-seconds = 3").withFallback(config), resources);
+
+        service.start();
+
+        verify(mockInputQueue, timeout(5000)).receiveBatch(7, 3, TimeUnit.SECONDS);
     }
 
     @Test

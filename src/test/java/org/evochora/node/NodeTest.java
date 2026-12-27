@@ -251,7 +251,7 @@ class NodeTest {
     /** A process whose constructor asks for a dependency it is not handed. */
     public static class DependencyMissingProcess extends AbstractProcess {
         public DependencyMissingProcess(String processName, Map<String, Object> dependencies, Config config) {
-            super(processName, dependencies, config);
+            super(processName, dependencies);
             getDependency("absent", String.class);
         }
 
@@ -519,7 +519,7 @@ class NodeTest {
         private static final String SIZE = KEYS.add("size");
 
         public SettingsReadingProcess(String processName, Map<String, Object> dependencies, Config config) {
-            super(processName, dependencies, config);
+            super(processName, dependencies);
             ConfigReader.ofEntry(config, KEYS).requiredInt(SIZE);
         }
 

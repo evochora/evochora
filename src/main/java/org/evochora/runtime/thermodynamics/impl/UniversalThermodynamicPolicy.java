@@ -73,7 +73,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String BASE_ENERGY = KEYS.add("base-energy");
@@ -82,16 +82,16 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
         private static final String WRITE_RULES = KEYS.add("write-rules");
 
         /** The energy every execution costs, whatever it did. */
-        final int baseEnergy;
+        private final int baseEnergy;
 
         /** The entropy every execution adds, whatever it did. */
-        final int baseEntropy;
+        private final int baseEntropy;
 
         /** The rules for the molecules an instruction takes out of a cell; without it they are free. */
-        final Optional<ReadRules> readRules;
+        private final Optional<ReadRules> readRules;
 
         /** The rules for the molecules an instruction stores in a cell; without it they are free. */
-        final Optional<Map<Integer, TypeRule>> writeRules;
+        private final Optional<Map<Integer, TypeRule>> writeRules;
 
         /**
          * Reads the settings.
@@ -103,7 +103,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
          *         entropy, or if a key that has to name a molecule type or a molecule value names none or means
          *         the same as another key of its block; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             baseEnergy = reader.requiredInt(BASE_ENERGY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
             baseEntropy = reader.requiredInt(BASE_ENTROPY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
             readRules = reader.optional(READ_RULES, key -> new ReadRules(reader.block(key, ReadRules.KEYS)));
@@ -111,7 +111,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
         }
 
         /** The rules for the molecules taken out of a cell, by the owner of the cell: the block {@code read-rules}. */
-        static final class ReadRules {
+        private static final class ReadRules {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String OWN = KEYS.add("own");
@@ -122,7 +122,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
              * The rules by the molecule type for each ownership class that has some, as {@link
              * TypeRule#readAll} returns them; unmodifiable.
              */
-            final Map<Ownership, Map<Integer, TypeRule>> byOwnership;
+            private final Map<Ownership, Map<Integer, TypeRule>> byOwnership;
 
             private ReadRules(ConfigReader reader) {
                 Map<Ownership, Map<Integer, TypeRule>> rules = new EnumMap<>(Ownership.class);
@@ -139,19 +139,19 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
         }
 
         /** The rule for the molecules of one type, with the rules for single values. */
-        static final class TypeRule {
+        private static final class TypeRule {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(Rule.KEYS);
             private static final String VALUES = KEYS.add("values");
 
             /** The rule for every value that {@link #values} does not hold. */
-            final Rule rule;
+            private final Rule rule;
 
             /**
              * The rules for single values, by the value; without it the rule of the type holds for every value;
              * unmodifiable.
              */
-            final Optional<Map<Integer, Rule>> values;
+            private final Optional<Map<Integer, Rule>> values;
 
             private TypeRule(ConfigReader reader, String owner) {
                 rule = new Rule(reader);
@@ -221,7 +221,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
          * What one molecule costs, for a molecule type as for a single value: fixed amounts and shares of the
          * molecule's value in thousandths, which add up. At least one of the two entropies is there.
          */
-        static final class Rule {
+        private static final class Rule {
 
             private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
             private static final String ENERGY = KEYS.add("energy");
@@ -230,16 +230,16 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
             private static final String ENTROPY_PERMILLE = KEYS.add("entropy-permille");
 
             /** The fixed energy; without it the molecule costs no fixed energy. */
-            final Optional<Integer> energy;
+            private final Optional<Integer> energy;
 
             /** The energy in thousandths of the value; without it the energy does not depend on the value. */
-            final Optional<Integer> energyPerMille;
+            private final Optional<Integer> energyPerMille;
 
             /** The fixed entropy; without it the molecule adds no fixed entropy. */
-            final Optional<Integer> entropy;
+            private final Optional<Integer> entropy;
 
             /** The entropy in thousandths of the value; without it the entropy does not depend on the value. */
-            final Optional<Integer> entropyPerMille;
+            private final Optional<Integer> entropyPerMille;
 
             private Rule(ConfigReader reader) {
                 energy = reader.optional(ENERGY, reader::requiredInt);
@@ -266,7 +266,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
         final int entropyFixed;
         final int entropyPerMille;
 
-        Rule(Settings.Rule settings) {
+        private Rule(Settings.Rule settings) {
             // Both fixed and permille can be specified simultaneously - they will be added
             this.energyFixed = settings.energy.orElse(0);
             this.energyPerMille = settings.energyPerMille.orElse(0);
@@ -296,7 +296,7 @@ public class UniversalThermodynamicPolicy implements IThermodynamicPolicy {
         final Rule defaultRule;
         final Int2ObjectOpenHashMap<Rule> valueOverrides;  // null if not configured
 
-        TypeRule(Rule defaultRule, Int2ObjectOpenHashMap<Rule> valueOverrides) {
+        private TypeRule(Rule defaultRule, Int2ObjectOpenHashMap<Rule> valueOverrides) {
             this.defaultRule = defaultRule;
             this.valueOverrides = valueOverrides;
         }

@@ -85,7 +85,7 @@ final class WeightedOpcodes {
          * @param opcodeId the opcode ID
          * @return its weight, zero for an opcode that is not registered
          */
-        double weightOf(int opcodeId) {
+        private double weightOf(int opcodeId) {
             return weightByOpcode.get(opcodeId);
         }
 

@@ -1,10 +1,8 @@
 package org.evochora.node.processes.h2;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import org.junit.jupiter.api.Tag;
@@ -16,11 +14,9 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * The settings of the H2 console and the H2 TCP server, as {@link H2ConsoleProcess.Settings} and
- * {@link H2TcpServerProcess.Settings} read them: every setting is required, a key a process does not know is
- * rejected, and the TCP server takes only the URL of an H2 database file. A process whose settings
- * have a fault is not built; the exception names the setting. The URL is what both tell a client to
- * connect with.
+ * The settings of the {@link H2ConsoleProcess} and the {@link H2TcpServerProcess}: every setting is
+ * required, a key a process does not know is rejected, and the TCP server takes only the URL of an H2
+ * database file. A process whose settings have a fault is not built; the exception names the setting.
  */
 @Tag("unit")
 class H2ProcessSettingsTest {
@@ -46,31 +42,6 @@ class H2ProcessSettingsTest {
           reachable-from-network = true
         }
         """);
-
-    @Test
-    void theConsoleReadsEverySetting() {
-        H2ConsoleProcess.Settings settings = new H2ConsoleProcess.Settings(ConfigReader.ofEntryWithoutKeyCheck(CONSOLE));
-
-        assertThat(settings.port).isEqualTo(8082);
-        assertThat(settings.allowOthers).isTrue();
-        assertThat(settings.useSsl).isTrue();
-        assertThat(settings.trace).isTrue();
-        assertThat(settings.jdbcUrl).isEqualTo("jdbc:h2:/data/indexdb;MODE=PostgreSQL");
-        assertThat(settings.username).isEqualTo("sa");
-        assertThat(settings.password).isEmpty();
-        assertThat(settings.reachableFromNetwork).isTrue();
-    }
-
-    @Test
-    void theTcpServerReadsEverySettingAndThePathOfTheDatabaseFile() {
-        H2TcpServerProcess.Settings settings =
-            new H2TcpServerProcess.Settings(ConfigReader.ofEntryWithoutKeyCheck(TCP_SERVER));
-
-        assertThat(settings.tcpPort).isEqualTo(9092);
-        assertThat(settings.tcpAllowOthers).isTrue();
-        assertThat(settings.databasePath).isEqualTo("/data/indexdb");
-        assertThat(settings.reachableFromNetwork).isTrue();
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"network", "network.port", "allow-others", "use-ssl", "trace", "database",

@@ -371,6 +371,18 @@ class FileSystemStorageResourceTest {
         }
     }
 
+    /** The rate is an average over the window: the same write counts for less in a longer one. */
+    @ParameterizedTest
+    @ValueSource(ints = {1000, 4000})
+    void testMetricsWindow_TheRateOfTheWritesIsAveragedOverIt(int windowSeconds) throws IOException {
+        FileSystemStorageResource measured = new FileSystemStorageResource("test-storage", ConfigFactory.parseString(
+            "metrics-window-seconds = " + windowSeconds).withFallback(FileSystemStorageConfigs.settings(tempDir.toAbsolutePath())));
+
+        measured.writeMetadata(createMetadata("measured-run"));
+
+        assertEquals(1.0 / windowSeconds, measured.getMetrics().get("writes_per_sec").doubleValue());
+    }
+
     /** Asks the storage for a writer, as a service that writes to it does when it is built. */
     private static void requestWriter(FileSystemStorageResource resource) {
         resource.getWrappedResource(new ResourceContext(

@@ -34,7 +34,7 @@ public class CompressionCodecFactory {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String ENABLED = KEYS.add("enabled");
@@ -45,7 +45,7 @@ public class CompressionCodecFactory {
          * The level zstd compresses with; empty where nothing is compressed, because {@code enabled} is
          * false or the codec is {@code none}.
          */
-        final OptionalInt zstdLevel;
+        private final OptionalInt zstdLevel;
 
         /**
          * Reads the settings; {@code codec} and {@code level} only where {@code enabled} is true.
@@ -57,7 +57,7 @@ public class CompressionCodecFactory {
          *                                       its level is not one a codec has; the message names the
          *                                       setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             zstdLevel = reader.requiredBoolean(ENABLED) ? readZstdLevel(reader) : OptionalInt.empty();
         }
 

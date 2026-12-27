@@ -70,7 +70,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * The settings of an {@link ArtemisTopicResource}, read from its {@code settings} block. Every
      * setting is required; the shipped values stand in {@code reference.conf}.
      */
-    static final class Settings {
+    private static final class Settings {
 
         /** The greatest page size: a consumer group reads two pages back, and Artemis counts that in an int. */
         private static final int MAX_PAGE_SIZE_BYTES = Integer.MAX_VALUE / 2;
@@ -93,49 +93,49 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
          * Where the topic's broker is: {@code vm://<serverId>} for a broker in this process,
          * {@code tcp://<host>:<port>} for the broker of another node.
          */
-        final String brokerUrl;
+        private final String brokerUrl;
 
         /** The user the resource logs in to the broker as. */
-        final String username;
+        private final String username;
 
         /** That user's password. */
-        final String password;
+        private final String password;
 
         /** The name of the topic in the broker, to which the run's id is added. */
-        final String topicName;
+        private final String topicName;
 
         /**
          * The seconds after which a message that was delivered and not acknowledged is delivered again;
          * 0 for never.
          */
-        final int claimTimeoutSeconds;
+        private final int claimTimeoutSeconds;
 
         /** The bytes of messages a consumer fetches ahead of its work; 0 for none. */
-        final int consumerWindowSize;
+        private final int consumerWindowSize;
 
         /** The milliseconds before a message that was not acknowledged is delivered again; at least 0. */
-        final long redeliveryDelayMs;
+        private final long redeliveryDelayMs;
 
         /** The factor the delay grows by with every further delivery; at least 1. */
-        final double redeliveryMultiplier;
+        private final double redeliveryMultiplier;
 
         /** The milliseconds the delay grows to at most; not below {@code redeliveryDelayMs}. */
-        final long maxRedeliveryDelayMs;
+        private final long maxRedeliveryDelayMs;
 
         /**
          * The bytes of messages the topic holds in memory before it pages to disk; at least 1, since
          * without a limit its memory would not be bounded.
          */
-        final long maxSizeBytes;
+        private final long maxSizeBytes;
 
         /**
          * The bytes of one page file; at least 1, not above {@code maxSizeBytes}, and at most
          * {@value #MAX_PAGE_SIZE_BYTES}.
          */
-        final int pageSizeBytes;
+        private final int pageSizeBytes;
 
         /** The settings every topic resource has. */
-        final AbstractTopicResource.Settings base;
+        private final AbstractTopicResource.Settings base;
 
         /**
          * Reads the settings from the block of the resource.
@@ -146,7 +146,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
          *                                       the first, or the page size is greater than the memory
          *                                       limit; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             brokerUrl = reader.requiredString(BROKER_URL);
             username = reader.requiredString(USERNAME);
             password = reader.requiredString(PASSWORD);

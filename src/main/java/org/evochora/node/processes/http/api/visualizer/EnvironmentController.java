@@ -93,7 +93,7 @@ public class EnvironmentController extends VisualizerBaseController {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String HTTP_CACHE = KEYS.add("http-cache");
@@ -107,13 +107,13 @@ public class EnvironmentController extends VisualizerBaseController {
         private static final String TICKS = HTTP_CACHE_KEYS.add("ticks");
 
         /** How the cells of a tick and the body of an organism are cached. */
-        final CacheConfig environmentCache;
+        private final CacheConfig environmentCache;
 
         /** How the recorded ticks of a run are cached. */
-        final CacheConfig ticksCache;
+        private final CacheConfig ticksCache;
 
         /** The seconds without a request after which the cached chunk is dropped. */
-        final int chunkCacheExpireAfterAccess;
+        private final int chunkCacheExpireAfterAccess;
 
         /**
          * Reads the settings of the controller.
@@ -122,7 +122,7 @@ public class EnvironmentController extends VisualizerBaseController {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, negative, of the wrong type or, in a
          *                                       nested block, unknown; the message names the setting
          */
-        Settings(final ConfigReader reader) {
+        private Settings(final ConfigReader reader) {
             final ConfigReader httpCache = reader.block(HTTP_CACHE, HTTP_CACHE_KEYS);
             environmentCache = CacheConfig.read(httpCache, ENVIRONMENT);
             ticksCache = CacheConfig.read(httpCache, TICKS);

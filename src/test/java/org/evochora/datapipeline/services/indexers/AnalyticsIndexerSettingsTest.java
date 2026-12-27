@@ -1,12 +1,17 @@
 package org.evochora.datapipeline.services.indexers;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
-import org.evochora.util.ConfigReader;
+import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
+import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,8 +23,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link AnalyticsIndexer.Settings} reads every setting of the service, takes none for
- * granted but the run to index, rejects a value that breaks a rule and rejects a setting it does not know.
+ * Tests that {@link AnalyticsIndexer} takes no setting for granted but the run to index, rejects a
+ * value that breaks a rule and rejects a setting it does not know.
  */
 @Tag("unit")
 class AnalyticsIndexerSettingsTest {
@@ -41,30 +46,22 @@ class AnalyticsIndexerSettingsTest {
         """);
 
     @Test
-    void readsEverySetting() {
-        AnalyticsIndexer.Settings settings = read(COMPLETE);
-
-        assertThat(settings.base.metadataPollIntervalMs).isEqualTo(100);
-        assertThat(settings.base.metadataMaxPollDurationMs).isEqualTo(5000);
-        assertThat(settings.base.insertBatchSize).isEqualTo(3);
-        assertThat(settings.base.flushTimeoutMs).isEqualTo(2000);
-        assertThat(settings.base.maxRetries).isEqualTo(4);
-        assertThat(settings.base.base.runId).hasValue("20260101-run");
-        assertThat(settings.base.base.pollIntervalMs).isEqualTo(1000);
-        assertThat(settings.base.base.maxPollDurationMs).isEqualTo(300000);
-        assertThat(settings.plugins).extracting(AnalyticsPluginDefinition::name).containsExactly("age_distribution", "births");
-    }
-
-    @Test
     void aFaultInTheEntryOfAPluginNamesThePluginAndTheSetting() {
-        assertThatThrownBy(() -> read(COMPLETE.withoutPath("plugins.births.settings")))
+        assertThatThrownBy(() -> new AnalyticsIndexer<>("test", COMPLETE.withoutPath("plugins.births.settings"), Map.of()))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("analytics plugin 'births': setting 'settings' is missing");
     }
 
     @Test
     void anIndexerMayRunNoPlugin() {
-        assertThat(read(ConfigFactory.parseString("plugins {}").withFallback(COMPLETE.withoutPath("plugins"))).plugins).isEmpty();
+        Map<String, List<IResource>> resources = Map.of("storage", List.of(mock(IResourceBatchStorageRead.class)),
+            "topic", List.of(mock(IResourceTopicReader.class)),
+            "metadata", List.of(mock(IResourceSchemaAwareMetadataReader.class)),
+            "analytics-output", List.of(mock(IAnalyticsDataWriter.class)));
+
+        assertThatCode(() -> new AnalyticsIndexer<>("test",
+            ConfigFactory.parseString("plugins {}").withFallback(COMPLETE.withoutPath("plugins")), resources))
+            .doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -75,11 +72,6 @@ class AnalyticsIndexerSettingsTest {
         assertThatThrownBy(() -> new AnalyticsIndexer<>("test", COMPLETE.withoutPath(setting), Map.of()))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
-    }
-
-    @Test
-    void theRunToIndexMayBeLeftOut() {
-        assertThat(read(COMPLETE.withoutPath("run-id")).base.base.runId).isEmpty();
     }
 
     @Test
@@ -98,9 +90,5 @@ class AnalyticsIndexerSettingsTest {
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), Map.of()))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
-    }
-
-    private static AnalyticsIndexer.Settings read(Config config) {
-        return new AnalyticsIndexer.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

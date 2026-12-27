@@ -142,26 +142,26 @@ abstract class AbstractBatchStorageResource extends AbstractResource
          * The codec a file is compressed with when it is written; the codec that leaves the bytes as
          * they are where compression is switched off.
          */
-        final ICompressionCodec compression;
+        private final ICompressionCodec compression;
 
         /** The ticks per folder on each level below a run, outermost first. */
-        final FolderLevels folderLevels;
+        private final FolderLevels folderLevels;
 
         /**
          * The seconds over which the throughput and latency metrics are averaged, where a binding names
          * no window of its own; at least 1.
          */
-        final int metricsWindowSeconds;
+        private final int metricsWindowSeconds;
 
         /**
          * The milliseconds an entry found without content is waited for before it counts as abandoned,
          * and the milliseconds for which the entry of a name that is gone or without content when it is
          * read back is entered again; at least 1.
          */
-        final int nameEntryTimeoutMs;
+        private final int nameEntryTimeoutMs;
 
         /** Whether a binding for writing creates the storage where the root directory does not hold one. */
-        final boolean createIfMissing;
+        private final boolean createIfMissing;
 
         /**
          * Reads these settings from the block of an implementation.

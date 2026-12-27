@@ -38,7 +38,7 @@ public class TopicCleaner {
      * @param dataDirectory the directory whose folder {@code topic} holds the data of the topic
      *                      broker
      */
-    public TopicCleaner(String dataDirectory) {
+    TopicCleaner(String dataDirectory) {
         this.dataDirectory = dataDirectory + "/topic";
     }
 

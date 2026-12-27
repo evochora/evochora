@@ -28,17 +28,17 @@ public class FixedCostPolicy implements IThermodynamicPolicy {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String ENERGY = KEYS.add("energy");
         private static final String ENTROPY = KEYS.add("entropy");
 
         /** The energy an instruction costs; negative for a gain. */
-        final int energy;
+        private final int energy;
 
         /** The entropy an instruction adds; negative where it takes some away. */
-        final int entropy;
+        private final int entropy;
 
         /**
          * Reads the settings.
@@ -48,7 +48,7 @@ public class FixedCostPolicy implements IThermodynamicPolicy {
          *         if a setting is missing, of the wrong type or outside the range of a molecule's value; the
          *         message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             energy = reader.requiredInt(ENERGY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
             entropy = reader.requiredInt(ENTROPY, ValueBounds.MIN_VALUE, ValueBounds.MAX_VALUE);
         }

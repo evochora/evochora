@@ -64,7 +64,7 @@ public class EmbeddedBrokerProcess extends AbstractProcess {
      */
     public EmbeddedBrokerProcess(final String processName, final Map<String, Object> dependencies,
                                  final Config settings) {
-        super(processName, dependencies, settings);
+        super(processName, dependencies);
         this.broker = EmbeddedBrokerRegistry.readSettings(settings);
     }
 

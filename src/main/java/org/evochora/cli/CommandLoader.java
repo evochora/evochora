@@ -40,7 +40,7 @@ final class CommandLoader {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String COMMANDS = KEYS.add("commands");
@@ -51,7 +51,7 @@ final class CommandLoader {
          * lists them: those {@code help-order} names, in its order, then the others in alphabetical
          * order; may be empty.
          */
-        final Map<String, CommandDefinition> commands;
+        private final Map<String, CommandDefinition> commands;
 
         /**
          * Reads the settings of the command line.
@@ -64,7 +64,7 @@ final class CommandLoader {
          *                                       one twice; the message names the setting, or the
          *                                       command and the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             Map<String, CommandDefinition.Settings> entries = CommandDefinition.Settings.readAll(reader, COMMANDS);
             Map<String, CommandDefinition> ordered = new LinkedHashMap<>();
             reader.requiredEntryOrder(HELP_ORDER, COMMANDS, entries.keySet()).forEach(name ->

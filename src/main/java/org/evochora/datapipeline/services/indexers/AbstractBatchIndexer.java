@@ -88,7 +88,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     protected static final class Settings {
 
         /** The keys of these settings, with which the keys of an implementation begin. */
-        public static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractIndexer.Settings.KEYS);
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractIndexer.Settings.KEYS);
         private static final String METADATA_POLL_INTERVAL_MS = KEYS.add("metadata-poll-interval-ms");
         private static final String METADATA_MAX_POLL_DURATION_MS = KEYS.add("metadata-max-poll-duration-ms");
         private static final String INSERT_BATCH_SIZE = KEYS.add("insert-batch-size");
@@ -102,19 +102,19 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         final int metadataMaxPollDurationMs;
 
         /** The chunks after which the indexer commits; at least 1. */
-        final int insertBatchSize;
+        private final int insertBatchSize;
 
         /** The milliseconds after which an uncommitted chunk is committed; at least 1. */
-        final long flushTimeoutMs;
+        private final long flushTimeoutMs;
 
         /**
          * How often a batch may fail before it is moved to the dead letter queue, where 0 moves it at
          * its first failure; at least 0. It has an effect only with a dead letter queue.
          */
-        final int maxRetries;
+        private final int maxRetries;
 
         /** The settings every indexer has. */
-        final AbstractIndexer.Settings base;
+        private final AbstractIndexer.Settings base;
 
         /**
          * Reads these settings from the block of an implementation.
@@ -123,7 +123,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        public Settings(ConfigReader reader) {
+        Settings(ConfigReader reader) {
             metadataPollIntervalMs = reader.requiredInt(METADATA_POLL_INTERVAL_MS);
             metadataMaxPollDurationMs = reader.requiredInt(METADATA_MAX_POLL_DURATION_MS);
             insertBatchSize = reader.requiredInt(INSERT_BATCH_SIZE, 1);
@@ -276,7 +276,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * @param settings the settings every batch indexer has
      * @return component configuration (may be null if no components requested)
      */
-    protected final BatchIndexerComponents createComponents(Settings settings) {
+    private BatchIndexerComponents createComponents(Settings settings) {
         Set<ComponentType> required = getRequiredComponents();
         Set<ComponentType> optional = getOptionalComponents();
 
@@ -1115,7 +1115,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         }
 
         private static class PendingBatch<ACK> {
-            final String messageId;
+            private final String messageId;
             final TopicMessage<?, ACK> message;
             int chunksProcessed;
             int chunksCommitted;

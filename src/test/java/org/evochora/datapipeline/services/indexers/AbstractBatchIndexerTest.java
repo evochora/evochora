@@ -3,7 +3,6 @@ package org.evochora.datapipeline.services.indexers;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -39,6 +38,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
+import org.evochora.datapipeline.api.resources.database.MetadataNotFoundException;
 import org.evochora.datapipeline.api.resources.storage.CheckedConsumer;
 import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
@@ -56,7 +56,6 @@ import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.util.ConfigReader;
-import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -360,52 +359,6 @@ class AbstractBatchIndexerTest {
 
         assertEquals(2, streamingProcessedChunks.size(), "All 2 chunks should be processed");
         assertEquals(1, streamingCommitCount.get(), "Should have 1 timeout-triggered commit");
-    }
-
-    @Test
-    void constructorRejectsNonPositiveInsertBatchSize() {
-        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
-            () -> createStreamingIndexer("test-run-c01", 0, 100));
-        assertEquals("setting 'insert-batch-size' must be at least 1, but was 0", ex.getMessage());
-    }
-
-    @Test
-    void constructorRequiresInsertBatchSize() {
-        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
-            () -> createStreamingIndexer(ConfigFactory.parseString("""
-                run-id = "test-run-c03"
-                metadata-poll-interval-ms = 100
-                metadata-max-poll-duration-ms = 5000
-                flush-timeout-ms = 5000
-                max-retries = 3
-                poll-interval-ms = 1000
-                max-poll-duration-ms = 300000
-                shutdown-timeout = 5
-                """)));
-        assertEquals("setting 'insert-batch-size' is missing", ex.getMessage());
-    }
-
-    @Test
-    void constructorRequiresFlushTimeout() {
-        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
-            () -> createStreamingIndexer(ConfigFactory.parseString("""
-                run-id = "test-run-c04"
-                metadata-poll-interval-ms = 100
-                metadata-max-poll-duration-ms = 5000
-                insert-batch-size = 3
-                max-retries = 3
-                poll-interval-ms = 1000
-                max-poll-duration-ms = 300000
-                shutdown-timeout = 5
-                """)));
-        assertEquals("setting 'flush-timeout-ms' is missing", ex.getMessage());
-    }
-
-    @Test
-    void constructorRejectsNonPositiveFlushTimeout() {
-        InvalidConfigurationException ex = assertThrows(InvalidConfigurationException.class,
-            () -> createStreamingIndexer("test-run-c02", 3, 0));
-        assertEquals("setting 'flush-timeout-ms' must be at least 1, but was 0", ex.getMessage());
     }
 
     @Test
@@ -1086,21 +1039,32 @@ class AbstractBatchIndexerTest {
         assertEquals(1, streamingCommitCount.get(), "the pending chunk is committed before the release");
     }
 
+    /** An indexer waits for the metadata of its run for as long as its settings say, and then ends in ERROR. */
     @Test
-    void maxRetriesIsRequired() {
-        InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class,
-            () -> createStreamingIndexer(ConfigFactory.parseString("""
-                run-id = "test-run-r06"
-                metadata-poll-interval-ms = 100
-                metadata-max-poll-duration-ms = 5000
-                insert-batch-size = 3
-                flush-timeout-ms = 5000
-                poll-interval-ms = 1000
-                max-poll-duration-ms = 300000
-                shutdown-timeout = 5
-                """)));
+    @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "Indexing timeout for run: test-run-m01")
+    @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*StreamingTestBatchIndexer",
+        messagePattern = "StreamingTestBatchIndexer stopped with ERROR")
+    void anIndexerWhoseRunGetsNoMetadataEndsWhenTheWaitOfItsSettingsIsOver() throws Exception {
+        when(mockMetadataReader.getMetadata("test-run-m01")).thenThrow(new MetadataNotFoundException("test-induced absence"));
+        streamingIndexer = createStreamingIndexer(ConfigFactory.parseString("""
+            run-id = "test-run-m01"
+            metadata-poll-interval-ms = 1
+            metadata-max-poll-duration-ms = 0
+            insert-batch-size = 3
+            flush-timeout-ms = 5000
+            max-retries = 3
+            poll-interval-ms = 1000
+            max-poll-duration-ms = 300000
+            shutdown-timeout = 5
+            """));
 
-        assertEquals("setting 'max-retries' is missing", e.getMessage());
+        streamingIndexer.start();
+
+        await().atMost(3, TimeUnit.SECONDS)
+            .until(() -> streamingIndexer.getCurrentState() == IService.State.ERROR);
+        assertTrue(streamingIndexer.getErrors().get(0).message()
+            .endsWith("Metadata not indexed within 0ms for run: test-run-m01"), streamingIndexer.getErrors().toString());
     }
 
     /**

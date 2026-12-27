@@ -47,7 +47,7 @@ class GenomeDiversityPluginTest {
         TableSchema schema = plugin.getSchema();
 
         assertThat(schema).isNotNull();
-        assertThat(schema.getColumnCount()).isEqualTo(5);
+        assertThat(schema.getColumns()).hasSize(5);
 
         List<TableSchema.Column> columns = schema.getColumns();
         assertThat(columns.get(0).name()).isEqualTo("tick");

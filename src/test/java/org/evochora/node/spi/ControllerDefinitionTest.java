@@ -114,7 +114,7 @@ class ControllerDefinitionTest {
 
     @Test
     void aFaultOfTheSettingsTheConstructorReadsIsAKnownCauseThatDoesNotNameTheController() {
-        InvalidConfigurationException fault = new InvalidConfigurationException("setting 'size' is missing");
+        InvalidConfigurationException fault = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.empty()).invalid("size", "is missing");
 
         assertThatThrownBy(() -> buildFailingWith(fault))
             .isInstanceOfSatisfying(ProcessStartException.class, e -> assertThat(e.namesEntry()).isFalse())

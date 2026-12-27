@@ -1,6 +1,7 @@
 package org.evochora.node.processes.http.api.visualizer;
 
 import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
@@ -11,6 +12,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.typesafe.config.ConfigFactory;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +24,7 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.database.OrganismNotFoundException;
 import org.evochora.datapipeline.api.resources.database.dto.LineageMutations;
+import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.runtime.Config;
@@ -34,16 +37,18 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-
 import io.javalin.Javalin;
+import io.restassured.response.Response;
 import org.evochora.node.processes.http.JavalinFactory;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for the lineage mutations route of {@link OrganismController}.
  * <p>
  * The reader is mocked so that the chain and the world are fixed by the test; what is exercised is
- * the route itself, the placement of a recorded cell on the displayed body and the shape of the
- * JSON the visualizer reads.
+ * the route itself, the placement of a recorded cell on the displayed body, the shape of the JSON the
+ * visualizer reads and the caching the settings give the answer.
  */
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
@@ -57,6 +62,7 @@ class OrganismControllerMutationsTest {
     private Javalin app;
     private int port;
     private IDatabaseReader reader;
+    private ControllerDependencies dependencies;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -67,8 +73,16 @@ class OrganismControllerMutationsTest {
                 .setResolvedConfigJson(TestMetadataHelper.createResolvedConfigJson(100, 100))
                 .build());
 
-        ControllerDependencies dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, provider));
-        OrganismController controller = new OrganismController(dependencies, VisualizerSettings.ORGANISMS);
+        dependencies = new ControllerDependencies(Map.of(IDatabaseReaderProvider.class, provider));
+        serve(VisualizerSettings.ORGANISMS);
+    }
+
+    /** Starts a server with a controller configured as given, replacing a running one. */
+    private void serve(com.typesafe.config.Config settings) {
+        if (app != null) {
+            app.stop();
+        }
+        OrganismController controller = new OrganismController(dependencies, settings);
         app = JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/visualizer/api/organisms")).start(0);
         port = app.port();
     }
@@ -146,6 +160,28 @@ class OrganismControllerMutationsTest {
             .get("/visualizer/api/organisms/0/9/mutations")
         .then()
             .statusCode(404);
+    }
+
+    /** Each endpoint is cached as its own block says, and the others stay as theirs say. */
+    @ParameterizedTest
+    @ValueSource(strings = {"organisms", "organism-details", "organism-mutations", "ticks"})
+    void everyEndpointHasItsOwnCaching(String cached) throws Exception {
+        when(reader.readLineageMutations(7)).thenReturn(List.of(
+                new LineageMutations(7, 1, 300L, null, 90L, new int[]{2, 3}, StoredMutationEvents.getDefaultInstance())));
+        when(reader.getOrganismTickRange()).thenReturn(new TickRange(0, 10));
+        when(reader.readOrganismDetails(1, 7)).thenThrow(new OrganismNotFoundException("No state of 7 at tick 1"));
+        serve(ConfigFactory.parseString("http-cache." + cached + " { enabled = true, max-age = 7, use-etag = true }")
+                .withFallback(VisualizerSettings.ORGANISMS));
+        Map<String, String> paths = Map.of("organisms", "/1", "organism-details", "/1/7",
+                "organism-mutations", "/1/7/mutations", "ticks", "/ticks");
+
+        paths.forEach((endpoint, path) -> {
+            Response response = given().port(port).queryParam("runId", RUN_ID).get("/visualizer/api/organisms" + path);
+
+            assertThat(response.header("Cache-Control")).as(endpoint).isEqualTo(endpoint.equals(cached)
+                    ? "public, max-age=7, must-revalidate" : "no-cache, no-store, must-revalidate");
+            assertThat(response.header("ETag") != null).as("%s carries an ETag", endpoint).isEqualTo(endpoint.equals(cached));
+        });
     }
 
     private static StoredMutationEvent labelRewrite(int mask) {

@@ -29,7 +29,7 @@ public class DummyWriterService extends AbstractService {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String INTERVAL_MS = KEYS.add("interval-ms");
@@ -39,22 +39,22 @@ public class DummyWriterService extends AbstractService {
         private static final String RUN_ID_PREFIX = KEYS.add("run-id-prefix");
 
         /** The milliseconds between two write cycles. */
-        final int intervalMs;
+        private final int intervalMs;
 
         /** The chunks written per cycle. */
-        final int chunksPerWrite;
+        private final int chunksPerWrite;
 
         /** The ticks one chunk holds. */
-        final int ticksPerChunk;
+        private final int ticksPerChunk;
 
         /** The write cycles after which the service stops; -1 for no limit. */
-        final int maxWrites;
+        private final int maxWrites;
 
         /** The run written is the one named by this prefix followed by {@code _run}. */
-        final String runIdPrefix;
+        private final String runIdPrefix;
 
         /** The settings every service has. */
-        final AbstractService.Settings base;
+        private final AbstractService.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -63,7 +63,7 @@ public class DummyWriterService extends AbstractService {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             intervalMs = reader.requiredInt(INTERVAL_MS);
             chunksPerWrite = reader.requiredInt(CHUNKS_PER_WRITE);
             ticksPerChunk = reader.requiredInt(TICKS_PER_CHUNK);

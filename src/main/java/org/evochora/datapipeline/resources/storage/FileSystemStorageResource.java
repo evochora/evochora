@@ -53,17 +53,17 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * The settings of a {@link FileSystemStorageResource}, read from its {@code settings} block. Every
      * setting is required; the shipped values stand in {@code reference.conf}.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS =
             new ConfigReader.Keys(AbstractBatchStorageResource.Settings.KEYS);
         private static final String ROOT_DIRECTORY = KEYS.add("root-directory");
 
         /** The absolute directory below which the storage keeps its files. */
-        final File rootDirectory;
+        private final File rootDirectory;
 
         /** The settings every batch storage resource has. */
-        final AbstractBatchStorageResource.Settings base;
+        private final AbstractBatchStorageResource.Settings base;
 
         /**
          * Reads the settings from the block of the resource.
@@ -75,7 +75,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
          *                                       AbstractBatchStorageResource.Settings} describes; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             rootDirectory = readRootDirectory(reader);
             base = new AbstractBatchStorageResource.Settings(reader);
         }

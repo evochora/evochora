@@ -44,7 +44,8 @@ class HttpServerProcessStaticEntryRedirectTest {
             port = socket.getLocalPort();
         }
         final Config settings = HttpSettings.with("network.port = " + port + "\n"
-            + "static-files { \"/app\" = \"org/evochora/node/processes/http/static-entry\" }");
+            + "static-files { \"/app\" = \"org/evochora/node/processes/http/static-entry\", "
+            + "\"/pages/\" = \"org/evochora/node/processes/http/static-entry\", \"/gone\" = null }");
         process = new HttpServerProcess("http-test",
             Map.of("service-manager", mock(ServiceManager.class)), settings);
         process.start();
@@ -109,5 +110,22 @@ class HttpServerProcessStaticEntryRedirectTest {
 
         assertThat(response.statusCode()).isNotEqualTo(302);
         assertThat(response.headers().firstValue("Location")).isEmpty();
+    }
+
+    /** A path of {@code static-files} that ends with a slash is the path without it. */
+    @Test
+    void redirectsTheEntryPathOfFilesWhosePathIsConfiguredWithASlashAtTheEnd() throws Exception {
+        final HttpResponse<String> entry = send("GET", "/pages");
+
+        assertThat(entry.statusCode()).isEqualTo(302);
+        assertThat(entry.headers().firstValue("Location")).hasValue("/pages/");
+        assertThat(send("GET", "/pages/app.js").body()).isEqualToNormalizingNewlines("APP FILE\n");
+    }
+
+    /** An entry of {@code static-files} set to {@code null} is not there. */
+    @Test
+    void servesNothingUnderAPathSetToNull() throws Exception {
+        assertThat(send("GET", "/gone").statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/gone/app.js").statusCode()).isEqualTo(404);
     }
 }

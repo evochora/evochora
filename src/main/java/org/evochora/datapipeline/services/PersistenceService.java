@@ -62,7 +62,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String MAX_BATCH_SIZE = KEYS.add("max-batch-size");
@@ -71,19 +71,19 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         private static final String MAX_RETRY_BACKOFF_MS = KEYS.add("max-retry-backoff-ms");
 
         /** The chunks of a batch at most; at least 1. */
-        final int maxBatchSize;
+        private final int maxBatchSize;
 
         /** The seconds the service waits for a batch to fill; at least 1. */
-        final int batchTimeoutSeconds;
+        private final int batchTimeoutSeconds;
 
         /** The milliseconds the service waits after the first failed batch; at least 1. */
-        final int retryBackoffMs;
+        private final int retryBackoffMs;
 
         /** The milliseconds the wait grows to at most; not below {@code retryBackoffMs}. */
-        final int maxRetryBackoffMs;
+        private final int maxRetryBackoffMs;
 
         /** The settings every service has. */
-        final AbstractService.Settings base;
+        private final AbstractService.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -93,7 +93,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
          *                                       its range, or the longest wait after a failure is
          *                                       smaller than the first; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             maxBatchSize = reader.requiredInt(MAX_BATCH_SIZE, 1);
             batchTimeoutSeconds = reader.requiredInt(BATCH_TIMEOUT_SECONDS, 1);
             retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 1);

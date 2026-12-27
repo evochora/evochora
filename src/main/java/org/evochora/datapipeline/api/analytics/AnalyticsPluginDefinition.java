@@ -54,13 +54,13 @@ public final class AnalyticsPluginDefinition {
         private static final String CARD = KEYS.add("card");
 
         /** The class of the plugin. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings handed to the constructor of the plugin, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         /** The block {@code card}, as {@link AnalyticsPluginDefinition#card()} returns it. */
-        final Optional<Config> card;
+        private final Optional<Config> card;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
@@ -115,15 +115,6 @@ public final class AnalyticsPluginDefinition {
     public AnalyticsPluginDefinition(String name, Settings settings) {
         this.name = name;
         this.settings = settings;
-    }
-
-    /**
-     * Returns the name of the plugin.
-     *
-     * @return the name, the key of the plugin in the block of analytics plugins and its metric id
-     */
-    public String name() {
-        return name;
     }
 
     /**

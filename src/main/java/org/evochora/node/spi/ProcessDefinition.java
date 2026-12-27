@@ -51,13 +51,13 @@ public final class ProcessDefinition {
         private static final String REQUIRE = KEYS.add("require");
 
         /** The class of the process. */
-        final ConfigReader.ClassName className;
+        private final ConfigReader.ClassName className;
 
         /** The settings handed to the constructor of the process, as they stand. */
-        final Config settings;
+        private final Config settings;
 
         /** The processes it requires, as {@link ProcessDefinition#requires()} returns them. */
-        final Map<String, String> requires;
+        private final Map<String, String> requires;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);

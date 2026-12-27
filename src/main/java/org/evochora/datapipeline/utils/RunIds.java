@@ -101,7 +101,7 @@ public final class RunIds {
      * @param name The text
      * @return Whether it is a valid name; false for null
      */
-    public static boolean isValidName(String name) {
+    private static boolean isValidName(String name) {
         return name != null && NAME.matcher(name).matches();
     }
 

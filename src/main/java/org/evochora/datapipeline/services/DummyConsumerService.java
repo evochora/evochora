@@ -42,7 +42,7 @@ public class DummyConsumerService<T> extends AbstractService {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String PROCESSING_DELAY_MS = KEYS.add("processing-delay-ms");
@@ -52,22 +52,22 @@ public class DummyConsumerService<T> extends AbstractService {
         private static final String MAX_RETRIES = KEYS.add("max-retries");
 
         /** The milliseconds the service waits for every message, as if it were working on it. */
-        final long processingDelayMs;
+        private final long processingDelayMs;
 
         /** Whether every received message is logged at DEBUG. */
-        final boolean logReceivedMessages;
+        private final boolean logReceivedMessages;
 
         /** The messages after which the service stops; -1 for no limit. */
-        final long maxMessages;
+        private final long maxMessages;
 
         /** The seconds over which the throughput metric is averaged; at least 1. */
-        final int metricsWindowSeconds;
+        private final int metricsWindowSeconds;
 
         /** The attempts at a message after which it is given up. */
-        final int maxRetries;
+        private final int maxRetries;
 
         /** The settings every service has. */
-        final AbstractService.Settings base;
+        private final AbstractService.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -76,7 +76,7 @@ public class DummyConsumerService<T> extends AbstractService {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             processingDelayMs = reader.requiredLong(PROCESSING_DELAY_MS);
             logReceivedMessages = reader.requiredBoolean(LOG_RECEIVED_MESSAGES);
             maxMessages = reader.requiredLong(MAX_MESSAGES);
@@ -211,9 +211,11 @@ public class DummyConsumerService<T> extends AbstractService {
                 processMessage(message);
                 messageCounter++;
 
-                // Clean up retry tracking for successfully processed message
-                retryTracker.remove(messageId);
                 batch.commit();
+
+                // The attempts are forgotten only once the commit has succeeded: a message whose commit
+                // fails is delivered again and has to reach the dead letter queue like any other failure
+                retryTracker.remove(messageId);
 
                 // Mark as processed AFTER successful commit.
                 // This ensures failed messages are fully retried on redelivery.

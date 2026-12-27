@@ -33,16 +33,16 @@ public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
         private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
 
         /** The plugin analyzes one recorded tick in this many; at least 1. */
-        final int analysisInterval;
+        private final int analysisInterval;
 
         /** The settings every analytics plugin has. */
-        final AbstractAnalyticsPlugin.Settings base;
+        private final AbstractAnalyticsPlugin.Settings base;
 
         /**
          * Reads the settings from the block of the plugin.
@@ -51,7 +51,7 @@ public class AgeDistributionPlugin extends AbstractAnalyticsPlugin {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
             base = new AbstractAnalyticsPlugin.Settings(reader);
         }

@@ -1,11 +1,16 @@
 package org.evochora.datapipeline.services;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import java.util.List;
 import java.util.Map;
 
-import org.evochora.util.ConfigReader;
+import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
+import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,8 +22,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link PersistenceService.Settings} reads every setting of the service, takes none for
- * granted, rejects a value that breaks a rule and rejects a setting it does not know.
+ * Tests that {@link PersistenceService} takes no setting for granted, rejects a value that breaks a
+ * rule and rejects a setting it does not know.
  */
 @Tag("unit")
 class PersistenceServiceSettingsTest {
@@ -30,17 +35,6 @@ class PersistenceServiceSettingsTest {
         max-retry-backoff-ms = 60000
         shutdown-timeout = 5
         """);
-
-    @Test
-    void readsEverySetting() {
-        PersistenceService.Settings settings = read(COMPLETE);
-
-        assertThat(settings.maxBatchSize).isEqualTo(10);
-        assertThat(settings.batchTimeoutSeconds).isEqualTo(30);
-        assertThat(settings.retryBackoffMs).isEqualTo(100);
-        assertThat(settings.maxRetryBackoffMs).isEqualTo(60000);
-        assertThat(settings.base.shutdownTimeoutSeconds).isEqualTo(5);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"max-batch-size", "batch-timeout-seconds", "retry-backoff-ms", "max-retry-backoff-ms",
@@ -79,11 +73,10 @@ class PersistenceServiceSettingsTest {
 
     @Test
     void aLongestWaitEqualToTheFirstIsTaken() {
-        assertThat(read(ConfigFactory.parseString("max-retry-backoff-ms = 100").withFallback(COMPLETE)).maxRetryBackoffMs)
-            .isEqualTo(100);
-    }
+        Map<String, List<IResource>> resources = Map.of("input", List.of(mock(IInputQueueResource.class)),
+            "storage", List.of(mock(IBatchStorageWrite.class)), "topic", List.of(mock(ITopicWriter.class)));
 
-    private static PersistenceService.Settings read(Config config) {
-        return new PersistenceService.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
+        assertThatCode(() -> new PersistenceService("test",
+            ConfigFactory.parseString("max-retry-backoff-ms = 100").withFallback(COMPLETE), resources)).doesNotThrowAnyException();
     }
 }

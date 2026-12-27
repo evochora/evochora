@@ -377,6 +377,7 @@ class SimulationMetadataIntegrationTest {
                   ]
                   metadata {
                     experiment = "test-run"
+                    version = "1"
                   }
                 }
               }

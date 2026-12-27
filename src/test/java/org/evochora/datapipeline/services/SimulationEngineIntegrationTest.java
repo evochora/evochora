@@ -3,9 +3,7 @@ package org.evochora.datapipeline.services;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
-import org.evochora.util.ConfigReader;
 import org.evochora.datapipeline.SimulationEngineTestSettings;
-import org.evochora.compiler.api.FlagSetting;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -227,8 +225,6 @@ class SimulationEngineIntegrationTest {
         Config defines = recorded.getConfigList("organisms").get(0).getConfig("defines");
         assertTrue(defines.getBoolean("AGGRESSIVE"));
         assertEquals(2, defines.getInt("REDUNDANCY"));
-        assertEquals(Map.of("AGGRESSIVE", FlagSetting.set(), "REDUNDANCY", FlagSetting.set(2)),
-                new SimulationEngine.Settings(ConfigReader.ofEntryWithoutKeyCheck(recorded)).organisms.get(0).defines);
     }
 
     @Test

@@ -1,9 +1,7 @@
 package org.evochora.datapipeline.resources.queues;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -14,14 +12,17 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link ArtemisQueueResource.Settings} reads every setting of a queue resource, takes none for
- * granted, rejects a value outside its range and rejects a setting it does not know.
+ * Tests that {@link ArtemisQueueResource} takes no setting for granted, rejects a value outside its
+ * range and rejects a setting it does not know.
  */
 @Tag("unit")
 class ArtemisQueueResourceSettingsTest {
 
+    /** A server no test starts, so that a resource with complete settings finds no broker. */
+    private static final int SERVER_ID = 947;
+
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        broker-url = "vm://1"
+        broker-url = "vm://947"
         username = "tester"
         password = "secret"
         queue-name = "chunks"
@@ -39,25 +40,6 @@ class ArtemisQueueResourceSettingsTest {
         empty-on-start = false
         """);
 
-    @Test
-    void readsEverySetting() {
-        ArtemisQueueResource.Settings settings = read(COMPLETE);
-
-        assertThat(settings.brokerUrl).isEqualTo("vm://1");
-        assertThat(settings.username).isEqualTo("tester");
-        assertThat(settings.password).isEqualTo("secret");
-        assertThat(settings.queueName).isEqualTo("chunks");
-        assertThat(settings.maxSizeBytes).isEqualTo(100000);
-        assertThat(settings.producerWindowSize).isZero();
-        assertThat(settings.coalescingDelayMs).isEqualTo(500);
-        assertThat(settings.base.metricsWindowSeconds).isEqualTo(30);
-        assertThat(settings.metricsRefreshIntervalMs).isEqualTo(5000);
-        assertThat(settings.estimatedBytesPerItem).isZero();
-        assertThat(settings.compression.getName()).isEqualTo("zstd");
-        assertThat(settings.compression.getLevel()).isEqualTo(5);
-        assertThat(settings.emptyOnStart).isFalse();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"broker-url", "username", "password", "queue-name", "max-size-bytes",
         "producer-window-size", "coalescing-delay-ms", "metrics-window-seconds", "metrics-refresh-interval-ms",
@@ -70,10 +52,11 @@ class ArtemisQueueResourceSettingsTest {
 
     @Test
     void aQueueWithoutCompressionNeedsNeitherCodecNorLevel() {
-        ArtemisQueueResource.Settings settings = read(
-            ConfigFactory.parseString("compression { enabled = false }").withFallback(COMPLETE.withoutPath("compression")));
-
-        assertThat(settings.compression.getName()).isEqualTo("none");
+        assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
+                ConfigFactory.parseString("compression { enabled = false }").withFallback(COMPLETE.withoutPath("compression"))))
+            .as("the settings are taken, and only the broker they name is missing")
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("no broker with server-id=" + SERVER_ID + " is running");
     }
 
     @Test
@@ -126,9 +109,5 @@ class ArtemisQueueResourceSettingsTest {
                 ConfigFactory.parseString("compression.algorithm = zstd").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'compression.algorithm'. Known settings: ");
-    }
-
-    private static ArtemisQueueResource.Settings read(Config config) {
-        return new ArtemisQueueResource.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

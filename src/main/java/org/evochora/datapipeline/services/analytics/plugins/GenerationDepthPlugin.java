@@ -39,7 +39,7 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
         private static final String ANALYSIS_INTERVAL = KEYS.add("analysis-interval");
@@ -47,16 +47,16 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
         private static final String LINEAGE_METRIC_ID = KEYS.add("lineage-metric-id");
 
         /** The plugin analyzes one recorded tick in this many; at least 1. */
-        final int analysisInterval;
+        private final int analysisInterval;
 
         /** The metric holding the living genomes and their carriers per recording. */
-        final String populationMetricId;
+        private final String populationMetricId;
 
         /** The metric holding the edges from each genome to the genome of its parent. */
-        final String lineageMetricId;
+        private final String lineageMetricId;
 
         /** The settings every analytics plugin has. */
-        final AbstractAnalyticsPlugin.Settings base;
+        private final AbstractAnalyticsPlugin.Settings base;
 
         /**
          * Reads the settings from the block of the plugin.
@@ -66,7 +66,7 @@ public class GenerationDepthPlugin extends AbstractAnalyticsPlugin {
          *                                       its range, or the name of another metric is empty; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             analysisInterval = reader.requiredInt(ANALYSIS_INTERVAL, 1);
             populationMetricId = otherMetricId(reader, POPULATION_METRIC_ID,
                 "the living genomes the genome depth is averaged over");

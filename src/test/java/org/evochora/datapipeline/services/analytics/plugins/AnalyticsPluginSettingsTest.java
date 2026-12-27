@@ -8,10 +8,8 @@ import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -121,6 +119,13 @@ class AnalyticsPluginSettingsTest {
 
     @ParameterizedTest
     @MethodSource("plugins")
+    void anUpperBoundOfThePointsThatIsNoIntegerIsRejected(Plugin plugin) {
+        assertRejected(plugin, ConfigFactory.parseString("max-data-points = many").withFallback(plugin.complete()),
+            "setting 'max-data-points' must be an integer, but was \"many\"");
+    }
+
+    @ParameterizedTest
+    @MethodSource("plugins")
     void anUnknownSettingIsNamedWithTheKnownOnes(Plugin plugin) {
         assertRejected(plugin, plugin.complete().withFallback(ConfigFactory.parseString("samplingInterval = 1")),
             "unknown setting 'samplingInterval'. Known settings: " + plugin.known());
@@ -148,39 +153,6 @@ class AnalyticsPluginSettingsTest {
         assertThatThrownBy(() -> plugin.build(ConfigFactory.parseString(key + " = \" \"").withFallback(plugin.complete())))
             .isExactlyInstanceOf(InvalidConfigurationException.class)
             .hasMessageMatching("setting '" + key + "' names the metric holding .+ and cannot be empty");
-    }
-
-    @Test
-    void theSettingsHoldTheAnalysisIntervalAndTheNamesOfTheOtherMetrics() {
-        assertThat(new AgeDistributionPlugin.Settings(reader(AgeDistributionPlugin.class)).analysisInterval).isEqualTo(3);
-        assertThat(new EnvironmentCompositionPlugin.Settings(reader(EnvironmentCompositionPlugin.class)).analysisInterval).isEqualTo(3);
-        assertThat(new GenomeDiversityPlugin.Settings(reader(GenomeDiversityPlugin.class)).analysisInterval).isEqualTo(3);
-        assertThat(new InstructionFailuresPlugin.Settings(reader(InstructionFailuresPlugin.class)).analysisInterval).isEqualTo(3);
-        assertThat(new PopulationMetricsPlugin.Settings(reader(PopulationMetricsPlugin.class)).analysisInterval).isEqualTo(3);
-
-        GenerationDepthPlugin.Settings depth = new GenerationDepthPlugin.Settings(reader(GenerationDepthPlugin.class));
-        assertThat(depth.analysisInterval).isEqualTo(3);
-        assertThat(depth.populationMetricId).isEqualTo("the population-metric-id");
-        assertThat(depth.lineageMetricId).isEqualTo("the lineage-metric-id");
-
-        GenomePopulationPlugin.Settings population = new GenomePopulationPlugin.Settings(reader(GenomePopulationPlugin.class));
-        assertThat(population.analysisInterval).isEqualTo(3);
-        assertThat(population.lineageMetricId).isEqualTo("the lineage-metric-id");
-        assertThat(population.mutationSummaryMetricId).isEqualTo("the mutation-summary-metric-id");
-
-        InstructionUsagePlugin.Settings usage = new InstructionUsagePlugin.Settings(reader(InstructionUsagePlugin.class));
-        assertThat(usage.analysisInterval).isEqualTo(3);
-        assertThat(usage.failuresMetricId).isEqualTo("the failures-metric-id");
-
-        assertThat(new DeathsPlugin.Settings(reader(DeathsPlugin.class)).birthsMetricId).isEqualTo("the births-metric-id");
-        assertThat(new VariationSourcesPlugin.Settings(reader(VariationSourcesPlugin.class)).birthsMetricId)
-            .isEqualTo("the births-metric-id");
-    }
-
-    /** The reader of a block with every setting of a plugin. */
-    private static ConfigReader reader(Class<? extends IAnalyticsPlugin> type) {
-        Plugin plugin = PLUGINS.stream().filter(candidate -> candidate.type() == type).findFirst().orElseThrow();
-        return ConfigReader.ofEntryWithoutKeyCheck(plugin.complete());
     }
 
     private static void assertRejected(Plugin plugin, Config settings, String message) {

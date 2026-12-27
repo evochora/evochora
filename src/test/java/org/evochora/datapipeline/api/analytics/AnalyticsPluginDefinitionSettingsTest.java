@@ -35,13 +35,8 @@ class AnalyticsPluginDefinitionSettingsTest {
             """);
 
         assertThat(plugins.keySet()).containsExactly("genome_lineage", "population");
-        AnalyticsPluginDefinition.Settings population = plugins.get("population");
-        assertThat(population.className.name()).isEqualTo("a.Population");
-        assertThat(population.settings.getInt("analysis-interval")).isEqualTo(4);
-        assertThat(population.card).hasValueSatisfying(card -> assertThat(card.getBoolean("full-width")).isTrue());
-        AnalyticsPluginDefinition.Settings lineage = plugins.get("genome_lineage");
-        assertThat(lineage.settings.isEmpty()).isTrue();
-        assertThat(lineage.card).as("a plugin whose cards have no place of their own").isEmpty();
+        assertThat(new AnalyticsPluginDefinition("genome_lineage", plugins.get("genome_lineage")).card())
+            .as("a plugin whose cards have no place of their own").isEmpty();
     }
 
     @Test

@@ -33,16 +33,16 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractIndexer.Settings.KEYS);
         private static final String TOPIC_POLL_TIMEOUT_MS = KEYS.add("topic-poll-timeout-ms");
 
         /** The milliseconds the indexer waits for the metadata notification before it fails. */
-        final int topicPollTimeoutMs;
+        private final int topicPollTimeoutMs;
 
         /** The settings every indexer has. */
-        final AbstractIndexer.Settings base;
+        private final AbstractIndexer.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -51,7 +51,7 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             topicPollTimeoutMs = reader.requiredInt(TOPIC_POLL_TIMEOUT_MS);
             base = new AbstractIndexer.Settings(reader);
         }

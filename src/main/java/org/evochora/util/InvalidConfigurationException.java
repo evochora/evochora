@@ -23,7 +23,7 @@ public final class InvalidConfigurationException extends RuntimeException {
      *
      * @param message what is wrong, as one line that names the setting and its place
      */
-    public InvalidConfigurationException(String message) {
+    InvalidConfigurationException(String message) {
         super(message);
     }
 

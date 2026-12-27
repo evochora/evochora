@@ -65,7 +65,7 @@ public class OrganismController extends VisualizerBaseController {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String HTTP_CACHE = KEYS.add("http-cache");
@@ -82,22 +82,22 @@ public class OrganismController extends VisualizerBaseController {
         private static final String TICKS = HTTP_CACHE_KEYS.add("ticks");
 
         /** How the organisms of a tick are cached. */
-        final CacheConfig organismsCache;
+        private final CacheConfig organismsCache;
 
         /** How the details of an organism are cached. */
-        final CacheConfig organismDetailsCache;
+        private final CacheConfig organismDetailsCache;
 
         /** How the mutations of a lineage are cached. */
-        final CacheConfig organismMutationsCache;
+        private final CacheConfig organismMutationsCache;
 
         /** How the first and last tick with organisms are cached. */
-        final CacheConfig ticksCache;
+        private final CacheConfig ticksCache;
 
         /** How many roots of a run keep their organism-to-line array. */
-        final int attributionArrays;
+        private final int attributionArrays;
 
         /** After how many minutes without a request the ancestry of a run may be dropped. */
-        final int keepIdleMinutes;
+        private final int keepIdleMinutes;
 
         /**
          * Reads the settings of the controller.
@@ -106,7 +106,7 @@ public class OrganismController extends VisualizerBaseController {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, negative, of the wrong type or, in a
          *                                       nested block, unknown; the message names the setting
          */
-        Settings(final ConfigReader reader) {
+        private Settings(final ConfigReader reader) {
             final ConfigReader httpCache = reader.block(HTTP_CACHE, HTTP_CACHE_KEYS);
             organismsCache = CacheConfig.read(httpCache, ORGANISMS);
             organismDetailsCache = CacheConfig.read(httpCache, ORGANISM_DETAILS);

@@ -100,7 +100,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      * The settings of an {@link ArtemisQueueResource}, read from its {@code settings} block. Every
      * setting is required; the shipped values stand in {@code reference.conf}.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS =
             new ConfigReader.Keys(AbstractQueueResource.Settings.KEYS);
@@ -120,55 +120,55 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
          * Where the queue's broker is: {@code vm://<serverId>} for a broker in this process,
          * {@code tcp://<host>:<port>} for the broker of another node.
          */
-        final String brokerUrl;
+        private final String brokerUrl;
 
         /** The user the resource logs in to the broker as. */
-        final String username;
+        private final String username;
 
         /** That user's password. */
-        final String password;
+        private final String password;
 
         /** The name of the queue in the broker. */
-        final String queueName;
+        private final String queueName;
 
         /** The bytes of messages the queue holds before the broker makes producers wait. */
-        final long maxSizeBytes;
+        private final long maxSizeBytes;
 
         /**
          * The bytes a producer may send before it asks the broker for further credit; 0 leaves the size
          * to Artemis.
          */
-        final int producerWindowSize;
+        private final int producerWindowSize;
 
         /**
          * The milliseconds a consumer waits for further messages after the first one of a batch, when
          * no other message waits; 0 for no wait.
          */
-        final int coalescingDelayMs;
+        private final int coalescingDelayMs;
 
         /**
          * The milliseconds between two requests in which the resource asks its broker how many bytes
          * and messages the queue holds.
          */
-        final int metricsRefreshIntervalMs;
+        private final int metricsRefreshIntervalMs;
 
         /**
          * The bytes of one message the memory estimate assumes; 0 takes the size of a chunk as the
          * simulation's parameters give it.
          */
-        final long estimatedBytesPerItem;
+        private final long estimatedBytesPerItem;
 
         /**
          * The codec a message is compressed with before it is sent; the codec that leaves the bytes as
          * they are where compression is switched off.
          */
-        final ICompressionCodec compression;
+        private final ICompressionCodec compression;
 
         /** Whether the queue is emptied when the node starts that this resource belongs to. */
-        final boolean emptyOnStart;
+        private final boolean emptyOnStart;
 
         /** The settings every queue resource has. */
-        final AbstractQueueResource.Settings base;
+        private final AbstractQueueResource.Settings base;
 
         /**
          * Reads the settings from the block of the resource.
@@ -177,7 +177,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             brokerUrl = reader.requiredString(BROKER_URL);
             username = reader.requiredString(USERNAME);
             password = reader.requiredString(PASSWORD);

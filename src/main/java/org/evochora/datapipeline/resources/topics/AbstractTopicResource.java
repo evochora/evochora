@@ -76,7 +76,7 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
          * The seconds over which the throughput metrics are averaged, where a binding names no window
          * of its own; at least 1.
          */
-        final int metricsWindowSeconds;
+        private final int metricsWindowSeconds;
 
         /**
          * Reads these settings from the block of an implementation.

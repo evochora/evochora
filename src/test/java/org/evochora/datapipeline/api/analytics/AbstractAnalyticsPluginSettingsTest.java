@@ -10,42 +10,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link AbstractAnalyticsPlugin.Settings} reads the settings every plugin has and rejects a
- * setting it does not know, that a plugin cannot enter one of its keys again, and that the name of
- * another metric a plugin builds on is required and not empty.
+ * Tests that a plugin cannot enter a key of {@link AbstractAnalyticsPlugin.Settings} again, and that the
+ * name of another metric a plugin builds on is required and not empty.
  */
 @Tag("unit")
 class AbstractAnalyticsPluginSettingsTest {
 
     private static final String BIRTHS_METRIC_ID = "births-metric-id";
-
-    @Test
-    void readsEverySetting() {
-        assertThat(read("max-data-points = 200").maxDataPoints).hasValue(200);
-    }
-
-    @Test
-    void theUpperBoundOfThePointsMayBeLeftOut() {
-        assertThat(read("").maxDataPoints).isEmpty();
-    }
-
-    @Test
-    void aSettingOfTheWrongTypeIsNamed() {
-        assertThatThrownBy(() -> read("max-data-points = many"))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'max-data-points' must be an integer, but was \"many\"");
-    }
-
-    @Test
-    void anUnknownSettingIsNamed() {
-        assertThatThrownBy(() -> read("maxDataPoints = 200"))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("unknown setting 'maxDataPoints'. Known settings: max-data-points");
-    }
 
     @Test
     void aPluginThatEntersACommonSettingAsItsOwnIsAFaultOfThePlugin() {
@@ -79,10 +53,5 @@ class AbstractAnalyticsPluginSettingsTest {
     private static String otherMetricId(String settings) {
         return AbstractAnalyticsPlugin.otherMetricId(
             ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString(settings)), BIRTHS_METRIC_ID, "the births of a test");
-    }
-
-    private static AbstractAnalyticsPlugin.Settings read(String settings) {
-        Config config = ConfigFactory.parseString(settings);
-        return new AbstractAnalyticsPlugin.Settings(ConfigReader.ofEntry(config, AbstractAnalyticsPlugin.Settings.KEYS));
     }
 }

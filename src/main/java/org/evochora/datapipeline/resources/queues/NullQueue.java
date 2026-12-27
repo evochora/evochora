@@ -32,13 +32,13 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS =
             new ConfigReader.Keys(AbstractQueueResource.Settings.KEYS);
 
         /** The settings every queue resource has. */
-        final AbstractQueueResource.Settings base;
+        private final AbstractQueueResource.Settings base;
 
         /**
          * Reads the settings from the block of the resource.
@@ -47,7 +47,7 @@ public class NullQueue<T> extends AbstractQueueResource<T> implements IInputQueu
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             base = new AbstractQueueResource.Settings(reader);
         }
     }

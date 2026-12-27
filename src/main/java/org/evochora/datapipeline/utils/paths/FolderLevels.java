@@ -35,13 +35,13 @@ public final class FolderLevels {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String LEVELS = KEYS.add("levels");
 
         /** The ticks per folder on each level, outermost first; unmodifiable. */
-        final List<Long> levels;
+        private final List<Long> levels;
 
         /**
          * Reads the settings.
@@ -53,7 +53,7 @@ public final class FolderLevels {
          *                                       {@value FolderLevels#FOLDERS_PER_LEVEL} folders; the
          *                                       message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             levels = List.copyOf(reader.requiredLongList(LEVELS));
             faultOf(levels).ifPresent(fault -> {
                 throw reader.invalid(LEVELS, fault);

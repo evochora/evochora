@@ -105,7 +105,7 @@ public class ServiceManager implements IMonitorable {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String STARTUP = KEYS.add("startup");
@@ -118,22 +118,22 @@ public class ServiceManager implements IMonitorable {
         private static final String EXCLUDED_RESOURCES = STARTUP_KEYS.add("excluded-resources");
 
         /** Whether the service manager starts the services of the startup sequence when it is built. */
-        final boolean autoStart;
+        private final boolean autoStart;
 
         /** The services to start, in this order, each an entry of the services named once; may be empty. */
-        final List<String> startupSequence;
+        private final List<String> startupSequence;
 
         /** The resources that are defined and not built, each an entry of the resources; may be empty. */
-        final Set<String> excludedResources;
+        private final Set<String> excludedResources;
 
         /**
          * The definitions of the resources, the excluded ones included, in the alphabetical order of
          * their names; may be empty.
          */
-        final List<ResourceDefinition> resources;
+        private final List<ResourceDefinition> resources;
 
         /** The definitions of the services, in the alphabetical order of their names; may be empty. */
-        final List<ServiceDefinition> services;
+        private final List<ServiceDefinition> services;
 
         /**
          * Reads the settings of the service manager.
@@ -148,7 +148,7 @@ public class ServiceManager implements IMonitorable {
          *                                       message names the setting, and the entry where there is
          *                                       one
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             ConfigReader startup = reader.block(STARTUP, STARTUP_KEYS);
             autoStart = startup.requiredBoolean(AUTO_START);
             startupSequence = startup.requiredStringList(SEQUENCE);

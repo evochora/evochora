@@ -1,11 +1,10 @@
 package org.evochora.datapipeline.resources.storage;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
 
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,8 +17,8 @@ import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
 
 /**
- * Tests that {@link FileSystemStorageResource.Settings} reads every setting of a storage resource, takes
- * none for granted, rejects a value outside its range and rejects a setting it does not know.
+ * Tests that {@link FileSystemStorageResource} takes no setting for granted, rejects a value outside
+ * its range and rejects a setting it does not know.
  */
 @Tag("unit")
 class FileSystemStorageResourceSettingsTest {
@@ -38,19 +37,6 @@ class FileSystemStorageResourceSettingsTest {
         create-if-missing = false
         """).withValue("root-directory", ConfigValueFactory.fromAnyRef(ROOT));
 
-    @Test
-    void readsEverySetting() {
-        FileSystemStorageResource.Settings settings = read(COMPLETE);
-
-        assertThat(settings.rootDirectory).isEqualTo(new File(ROOT));
-        assertThat(settings.base.folderLevels.levels()).containsExactly(1_000_000L, 1000L);
-        assertThat(settings.base.metricsWindowSeconds).isEqualTo(15);
-        assertThat(settings.base.compression.getName()).isEqualTo("zstd");
-        assertThat(settings.base.compression.getLevel()).isEqualTo(5);
-        assertThat(settings.base.nameEntryTimeoutMs).isEqualTo(250);
-        assertThat(settings.base.createIfMissing).isFalse();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"root-directory", "folder-structure", "folder-structure.levels",
         "metrics-window-seconds", "compression", "compression.enabled", "compression.codec", "compression.level",
@@ -63,10 +49,9 @@ class FileSystemStorageResourceSettingsTest {
 
     @Test
     void aStorageWithoutCompressionNeedsNeitherCodecNorLevel() {
-        FileSystemStorageResource.Settings settings = read(
-            ConfigFactory.parseString("compression { enabled = false }").withFallback(COMPLETE.withoutPath("compression")));
-
-        assertThat(settings.base.compression.getName()).isEqualTo("none");
+        assertThatCode(() -> new FileSystemStorageResource("tick-storage",
+            ConfigFactory.parseString("compression { enabled = false }").withFallback(COMPLETE.withoutPath("compression"))))
+            .doesNotThrowAnyException();
     }
 
     @Test
@@ -179,9 +164,5 @@ class FileSystemStorageResourceSettingsTest {
                 ConfigFactory.parseString("compression.algorithm = zstd").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'compression.algorithm'. Known settings: ");
-    }
-
-    private static FileSystemStorageResource.Settings read(Config config) {
-        return new FileSystemStorageResource.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

@@ -74,7 +74,7 @@ class VariationSourcesPluginTest {
         TableSchema schema = plugin.getSchema();
 
         List<TableSchema.Column> columns = schema.getColumns();
-        assertThat(schema.getColumnCount()).isEqualTo(COUNT_COLUMNS.size() + 1);
+        assertThat(schema.getColumns()).hasSize(COUNT_COLUMNS.size() + 1);
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(columns.subList(1, columns.size()))

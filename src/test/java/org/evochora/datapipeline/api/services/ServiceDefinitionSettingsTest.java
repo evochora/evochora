@@ -39,14 +39,12 @@ class ServiceDefinitionSettingsTest {
             """);
 
         assertThat(services.keySet()).containsExactly("engine", "writer");
-        ServiceDefinition.Settings engine = services.get("engine");
-        assertThat(engine.className.name()).isEqualTo("an.Engine");
-        assertThat(engine.settings.getInt("interval")).isEqualTo(5);
-        assertThat(engine.bindings.keySet()).as("a binding set to null is not bound")
+        Map<String, String> bindings = new ServiceDefinition("engine", services.get("engine")).bindings();
+        assertThat(bindings.keySet()).as("a binding set to null is not bound")
             .containsExactly("a.port", "input", "output");
-        assertThat(engine.bindings).isEqualTo(
+        assertThat(bindings).isEqualTo(
             Map.of("a.port", "other", "input", "commands", "output", "queue-out:ticks?window=5"));
-        assertThat(services.get("writer").bindings).isEmpty();
+        assertThat(new ServiceDefinition("writer", services.get("writer")).bindings()).isEmpty();
     }
 
     @Test

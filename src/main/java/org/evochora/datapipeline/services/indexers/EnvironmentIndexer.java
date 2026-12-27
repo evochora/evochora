@@ -65,12 +65,12 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractBatchIndexer.Settings.KEYS);
 
         /** The settings every batch indexer has. */
-        final AbstractBatchIndexer.Settings base;
+        private final AbstractBatchIndexer.Settings base;
 
         /**
          * Reads the settings from the block of the service.
@@ -79,7 +79,7 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
          * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
          *                                       its range; the message names the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             base = new AbstractBatchIndexer.Settings(reader);
         }
     }

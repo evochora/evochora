@@ -8,6 +8,8 @@ import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.services.IService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.concurrent.TimeUnit;
@@ -97,5 +99,20 @@ public class DummyProducerServiceTest {
         await().atMost(5, TimeUnit.SECONDS)
             .until(() -> service.getCurrentState() == IService.State.STOPPED);
         verify(mockOutputQueue, times(2)).put(any(DummyMessage.class));
+    }
+
+    /** The throughput is an average over the window: the same two messages count for less in a longer one. */
+    @ParameterizedTest
+    @ValueSource(ints = {1000, 4000})
+    void theThroughputIsAveragedOverTheMetricsWindow(int windowSeconds) {
+        Config config = ConfigFactory.parseString("max-messages=2, interval-ms=1, message-prefix=\"Message\", "
+            + "shutdown-timeout=5, metrics-window-seconds=" + windowSeconds);
+        DummyProducerService service = new DummyProducerService("test-producer", config, resources);
+
+        service.start();
+        await().atMost(5, TimeUnit.SECONDS)
+            .until(() -> service.getCurrentState() == IService.State.STOPPED);
+
+        assertEquals(2.0 / windowSeconds, service.getMetrics().get("throughput_per_sec").doubleValue());
     }
 }

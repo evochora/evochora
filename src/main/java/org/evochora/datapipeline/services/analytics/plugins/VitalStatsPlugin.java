@@ -58,12 +58,12 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
-    static final class Settings {
+    private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractAnalyticsPlugin.Settings.KEYS);
 
         /** The settings every analytics plugin has. */
-        final AbstractAnalyticsPlugin.Settings base;
+        private final AbstractAnalyticsPlugin.Settings base;
 
         /**
          * Reads the settings from the block of the plugin.
@@ -72,7 +72,7 @@ public class VitalStatsPlugin extends AbstractAnalyticsPlugin {
          * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type; the message names
          *                                       the setting
          */
-        Settings(ConfigReader reader) {
+        private Settings(ConfigReader reader) {
             base = new AbstractAnalyticsPlugin.Settings(reader);
         }
     }

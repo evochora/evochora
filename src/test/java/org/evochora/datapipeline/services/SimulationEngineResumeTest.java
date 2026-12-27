@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
@@ -167,6 +168,15 @@ class SimulationEngineResumeTest {
         SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
 
         assertThat(engine.getCurrentState()).isEqualTo(AbstractService.State.STOPPED);
+    }
+
+    /** A fork may be asked for a single tick: the window ends with the tick it begins with. */
+    @Test
+    void forkMode_WindowOfOneTick_IsAccepted() throws IOException {
+        setupValidCheckpoint(1000);
+
+        assertThatCode(() -> new SimulationEngine("test-engine", createForkSettings(TEST_RUN_ID, 1050, 1050, 100), resources))
+            .doesNotThrowAnyException();
     }
 
     @Test

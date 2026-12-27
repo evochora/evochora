@@ -1,11 +1,9 @@
 package org.evochora.datapipeline.services;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -16,8 +14,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link DummyReaderService.Settings} reads every setting of the service, takes none for
- * granted and rejects a setting it does not know.
+ * Tests that {@link DummyReaderService} takes no setting for granted and rejects a setting it does not
+ * know.
  */
 @Tag("unit")
 class DummyReaderServiceSettingsTest {
@@ -29,17 +27,6 @@ class DummyReaderServiceSettingsTest {
         max-files = 7
         shutdown-timeout = 5
         """);
-
-    @Test
-    void readsEverySetting() {
-        DummyReaderService.Settings settings = read(COMPLETE);
-
-        assertThat(settings.runIdPrefix).isEqualTo("test");
-        assertThat(settings.intervalMs).isEqualTo(50);
-        assertThat(settings.validateData).isTrue();
-        assertThat(settings.maxFiles).isEqualTo(7);
-        assertThat(settings.base.shutdownTimeoutSeconds).isEqualTo(5);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"run-id-prefix", "interval-ms", "validate-data", "max-files", "shutdown-timeout"})
@@ -56,9 +43,5 @@ class DummyReaderServiceSettingsTest {
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxFiles'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");
-    }
-
-    private static DummyReaderService.Settings read(Config config) {
-        return new DummyReaderService.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }

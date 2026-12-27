@@ -15,6 +15,7 @@ described here and is the authority for it; this file says which form belongs wh
 - **A Block Has One Owner**: every block of the configuration belongs to exactly one class, and only that class reads it. A class reads its block once, when it is built, through a settings class; afterwards it works with the values and never with a `Config`
 - **A Foreign Block Is Handed On**: a block that lies inside a class's block and belongs to someone else is held unread, as a `Config` taken with `ConfigReader.freeBlock`, and handed to its owner. The settings of an entry are the standard case: whoever reads the entry holds its `settings` block unread, and the class that is built from the entry reads it
 - **A Block Inside the Block of Another Class**: where a class works with a helper that has a block of its own inside the class's block, the settings class of the enclosing block takes the reader of that block with `ConfigReader.block` and builds the helper's `Settings` with it; the helper is given its finished `Settings`. The reader then names a setting by its whole path, `setting 'network.enabled'`, and a message never carries more than the names of the objects around it. `ThermodynamicPolicyManager` builds the `Settings` of a `ThermodynamicPolicyDefinition` this way
+- **A Block Without Settings Has No Settings Class**: a class whose block holds no setting declares no `Settings`. It builds the reader with no keys, `ConfigReader.ofEntry(settings, new ConfigReader.Keys())`, so that any key in the block is rejected: `OpenApiController`, `PipelineController`
 - **A Class Without a Block Reads Nothing**: a helper that works for another class and has no block of its own takes values as parameters. It gets a settings class only when a block is its own
 
 ## Which form of settings class
@@ -27,7 +28,7 @@ described here and is the authority for it; this file says which form belongs wh
 | An entry names the class that is to be built from it, with `class-name` | A definition, see below | `ServiceDefinition`, `ControllerDefinition` |
 
 - **A Nested Block Is a Nested Type**: a block inside the block of a settings class is read by a type nested in that settings class and named after the block, with keys of its own and the reader `ConfigReader.block` gives. `Runtime` and `Environment` in the settings of `SimulationEngine`, `Network` and `JournalRetention` in `EmbeddedBrokerSettings`
-- **Not Public**: a settings class belongs to the component around it or beside it. Only the `Settings` of a definition is public, because every class whose block holds such entries reads them through it
+- **As Narrow as the Production Code Needs**: a nested `Settings`, its constructor and its fields are private. They are wider only where another class of the production code uses them: the `Settings` of a definition is public, because every class whose block holds such entries reads them through it; the `Settings` of a base class is visible to the classes derived from it; the `Settings` of a helper is visible to the settings class that builds it. A test is no reason for a visibility: it builds the class the way the program does
 - **Keys**: a settings class declares each key it knows once, as `KEYS.add("the-key")`, and reads it by that constant. The reader rejects a key that is not among them
 
 ## Definitions

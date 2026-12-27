@@ -255,6 +255,16 @@ class HttpServerProcessControllerLifecycleTest {
             .message().doesNotContain("\n");
     }
 
+    /** The root is the one path that keeps the slash it ends with, by which the server tells its entry page. */
+    @Test
+    void theRootOfTheStaticFilesKeepsItsSlash() throws IOException {
+        final HttpServerProcess process = processWith("static-files { \"/\" = \"web/missing\" }");
+
+        assertThatThrownBy(process::start)
+            .isExactlyInstanceOf(ProcessStartException.class)
+            .hasMessageStartingWith("static files '/': ");
+    }
+
     /** A process that offers a service manager with an analytics store, in place of the pipeline. */
     public static final class ServiceManagerStub extends AbstractProcess implements IServiceProvider {
         /**
@@ -265,7 +275,7 @@ class HttpServerProcessControllerLifecycleTest {
          * @param settings Not used
          */
         public ServiceManagerStub(final String name, final Map<String, Object> dependencies, final Config settings) {
-            super(name, dependencies, settings);
+            super(name, dependencies);
         }
 
         @Override

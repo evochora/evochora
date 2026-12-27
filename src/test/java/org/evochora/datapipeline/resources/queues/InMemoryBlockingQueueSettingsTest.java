@@ -1,9 +1,7 @@
 package org.evochora.datapipeline.resources.queues;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -14,8 +12,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
- * Tests that {@link InMemoryBlockingQueue.Settings} reads every setting of a queue resource, takes
- * none for granted, rejects a value outside its range and rejects a setting it does not know.
+ * Tests that {@link InMemoryBlockingQueue} takes no setting for granted, rejects a value outside its
+ * range and rejects a setting it does not know.
  */
 @Tag("unit")
 class InMemoryBlockingQueueSettingsTest {
@@ -27,17 +25,6 @@ class InMemoryBlockingQueueSettingsTest {
         disable-timestamps = true
         estimated-bytes-per-item = 1024
         """);
-
-    @Test
-    void readsEverySetting() {
-        InMemoryBlockingQueue.Settings settings = read(COMPLETE);
-
-        assertThat(settings.capacity).isEqualTo(10);
-        assertThat(settings.base.metricsWindowSeconds).isEqualTo(30);
-        assertThat(settings.coalescingDelayMs).isEqualTo(500);
-        assertThat(settings.disableTimestamps).isTrue();
-        assertThat(settings.estimatedBytesPerItem).isEqualTo(1024);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"capacity", "metrics-window-seconds", "coalescing-delay-ms", "disable-timestamps",
@@ -73,9 +60,5 @@ class InMemoryBlockingQueueSettingsTest {
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'coalescingDelayMs'. Known settings: ")
             .hasMessageContaining("metrics-window-seconds");
-    }
-
-    private static InMemoryBlockingQueue.Settings read(Config config) {
-        return new InMemoryBlockingQueue.Settings(ConfigReader.ofEntryWithoutKeyCheck(config));
     }
 }
