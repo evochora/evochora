@@ -12,7 +12,10 @@ import java.util.stream.Stream;
 
 import org.evochora.cli.config.ConfigLoader;
 import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
+import org.evochora.datapipeline.TestMetadataHelper;
+import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
+import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.util.ConfigReader;
 import org.junit.jupiter.api.AfterEach;
@@ -78,7 +81,14 @@ class AnalyticsChartTypesTest {
 
     private static ManifestEntry manifestOf(AnalyticsPluginDefinition definition) {
         IAnalyticsPlugin plugin = definition.build();
-        plugin.initialize(null);
+        SimulationMetadata metadata = SimulationMetadata.newBuilder()
+            .setSimulationRunId("test-run")
+            .setResolvedConfigJson(TestMetadataHelper.createResolvedConfigJson(64, 64))
+            .build();
+        plugin.initialize(new IAnalyticsContext() {
+            @Override public SimulationMetadata getMetadata() { return metadata; }
+            @Override public String getRunId() { return "test-run"; }
+        });
         return plugin.getManifestEntry();
     }
 

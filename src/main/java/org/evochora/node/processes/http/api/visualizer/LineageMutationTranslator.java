@@ -48,7 +48,7 @@ final class LineageMutationTranslator {
      *              first and the oldest ancestor last, as the reader returns them
      * @param world The world the run took place in, which the offsets are resolved against
      * @return The events of the whole chain, ordered by the generation they arose in and, within
-     *         one birth, by the order the plugins reported them
+     *         one birth, by the order the plugins ran in
      * @throws IllegalStateException if a stored event does not describe the world of the run
      */
     static List<MutationEventView> translate(final List<LineageMutations> chain,
@@ -133,8 +133,7 @@ final class LineageMutationTranslator {
             entry.parentGenomeHash() != null ? String.valueOf(entry.parentGenomeHash()) : null,
             entry.birthTick(),
             index,
-            event.getPluginClass(),
-            event.getKind(),
+            event.getPlugin(),
             dv,
             params,
             cells);

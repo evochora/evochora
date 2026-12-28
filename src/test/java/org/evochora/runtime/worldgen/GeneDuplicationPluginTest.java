@@ -149,7 +149,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Verify that some non-empty molecules were copied to an empty stretch
         // (either y=2 x=0..6 or y=4 x=0..14)
@@ -178,7 +178,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Empty row should remain empty
         for (int x = 0; x <= 14; x++) {
@@ -202,7 +202,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 5); // min-nop-size = 5
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // The two empty cells should still be empty
         assertThat(environment.getMolecule(7, 4).isEmpty()).isTrue();
@@ -216,7 +216,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 0.0, 3); // rate=0
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Empty row should remain empty
         for (int x = 0; x <= 14; x++) {
@@ -233,7 +233,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(123L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // All non-empty cells should have child as owner
         for (int y = 0; y < 20; y++) {
@@ -263,7 +263,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 2);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Count non-empty cells copied to y=4
         int copiedCount = 0;
@@ -293,7 +293,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         for (int x = 6; x <= 26; x++) {
             assertThat(environment.getMolecule(x, 4).isEmpty())
@@ -327,7 +327,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // External space on y=4 must remain empty
         for (int x = 4; x <= 28; x++) {
@@ -373,7 +373,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(negChild, environment);
+        TestBirth.run(plugin::onBirth, negChild, environment);
 
         // External space on y=4 must remain empty
         for (int x = 0; x < 5; x++) {
@@ -415,7 +415,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(environment.getMolecule(0, 4).type()).as("the label opens the copy").isEqualTo(Config.TYPE_LABEL);
         assertThat(environment.getMolecule(1, 4).toInt())
@@ -439,7 +439,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(environment.getMolecule(1, 4).toInt())
                 .as("the occupied cell that is no code leaves an empty one")
@@ -462,13 +462,11 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         List<MutationRecord> records = child.getBirthMutations();
         assertThat(records).hasSize(1);
         MutationRecord record = records.get(0);
-        assertThat(record.pluginClass()).isEqualTo(GeneDuplicationPlugin.class.getName());
-        assertThat(record.kind()).isEqualTo("duplication");
         assertThat(record.cells()).containsExactly(
                 flatIndex(0, 4), flatIndex(1, 4), flatIndex(2, 4), flatIndex(3, 4));
         assertThat(record.oldValues()).containsExactly(0, 0, 0, 0);
@@ -495,7 +493,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(child.getBirthMutations()).isNull();
     }
@@ -512,7 +510,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 5);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(child.getBirthMutations()).isNull();
     }
@@ -621,7 +619,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 4);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertBlockAt(0, 4);
         List<MutationRecord> records = child.getBirthMutations();
@@ -641,7 +639,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 4);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertBlockAt(0, 4);
         List<MutationRecord> records = child.getBirthMutations();
@@ -659,7 +657,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(3L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 4);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertBlockAt(0, 4);
         assertThat(environment.getMolecule(4, 4).isEmpty())
@@ -683,7 +681,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 3);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         for (int x = 0; x < 3; x++) {
             assertThat(environment.getMolecule(x, 4).isEmpty())
@@ -702,7 +700,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(43L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 4);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertBlockAt(0, 4);
         assertBlockAt(4, 4);
@@ -740,7 +738,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(2L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 4);
-        plugin.onBirth(negChild, environment);
+        TestBirth.run(plugin::onBirth, negChild, environment);
 
         assertThat(environment.getMolecule(7, 4).toInt()).isEqualTo(label().toInt());
         assertThat(environment.getMolecule(6, 4).toInt()).isEqualTo(opcode(JMPI_OPCODE).toInt());
@@ -779,7 +777,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(4L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 4);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertBlockAt(0, 4);
         for (int x = 4; x < 8; x++) {
@@ -803,7 +801,7 @@ class GeneDuplicationPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDuplicationPlugin plugin = duplication(rng, 1.0, 4);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertBlockAt(0, 4);
         for (int x = 4; x < 8; x++) {
@@ -852,7 +850,7 @@ class GeneDuplicationPluginTest {
             placeRisingBlock(id, 2, 2);
             placeTargetRow(id, 4, 6);
 
-            duplication(new SeededRandomProvider(seed), 1.0, 4).onBirth(child, environment);
+            TestBirth.run(duplication(new SeededRandomProvider(seed), 1.0, 4)::onBirth, child, environment);
 
             List<MutationRecord> records = child.getBirthMutations();
             assertThat(records).as("seed=%d", seed).hasSize(1);
@@ -873,7 +871,7 @@ class GeneDuplicationPluginTest {
         placeOpenRisingBlock(child.getId(), 14, 2);
         placeTargetRow(child.getId(), 4, 6);
 
-        duplication(new SeededRandomProvider(3L), 1.0, 4).onBirth(child, environment);
+        TestBirth.run(duplication(new SeededRandomProvider(3L), 1.0, 4)::onBirth, child, environment);
 
         assertOpenBlockAt(0, 4);
         assertClosingJumpAt(4, 4);
@@ -901,7 +899,7 @@ class GeneDuplicationPluginTest {
             placeRisingBlock(id, 16, 2);
             placeTargetRow(id, 4, 8);
 
-            duplication(new SeededRandomProvider(seed), 1.0, 4).onBirth(child, environment);
+            TestBirth.run(duplication(new SeededRandomProvider(seed), 1.0, 4)::onBirth, child, environment);
 
             List<MutationRecord> records = child.getBirthMutations();
             assertThat(records).as("seed=%d", seed).hasSize(1);
@@ -929,7 +927,7 @@ class GeneDuplicationPluginTest {
             placeOpenRisingBlock(id, 18, 2);
             placeTargetRow(id, 4, 9);
 
-            duplication(new SeededRandomProvider(seed), 1.0, 4).onBirth(child, environment);
+            TestBirth.run(duplication(new SeededRandomProvider(seed), 1.0, 4)::onBirth, child, environment);
 
             List<MutationRecord> records = child.getBirthMutations();
             if (records == null || records.get(0).params()[0] != flatIndex(10, 2)) {
@@ -953,7 +951,7 @@ class GeneDuplicationPluginTest {
         placeOpenRisingBlock(child.getId(), 14, 2);
         placeTargetRow(child.getId(), 4, 4);
 
-        duplication(new SeededRandomProvider(3L), 1.0, 4).onBirth(child, environment);
+        TestBirth.run(duplication(new SeededRandomProvider(3L), 1.0, 4)::onBirth, child, environment);
 
         for (int x = 0; x < 4; x++) {
             assertThat(environment.getMolecule(x, 4).isEmpty())
@@ -968,7 +966,7 @@ class GeneDuplicationPluginTest {
         placeOpenRisingBlock(child.getId(), 10, 2);
         placeTargetRow(child.getId(), 4, 8);
 
-        duplication(new SeededRandomProvider(42L), 1.0, 4).onBirth(child, environment);
+        TestBirth.run(duplication(new SeededRandomProvider(42L), 1.0, 4)::onBirth, child, environment);
 
         assertOpenBlockAt(0, 4);
         for (int x = 4; x < 8; x++) {
@@ -994,7 +992,7 @@ class GeneDuplicationPluginTest {
             place(id, x, 4, new Molecule(Config.TYPE_STRUCTURE, 1));
         }
 
-        duplication(new SeededRandomProvider(3L), 1.0, 4).onBirth(child, environment);
+        TestBirth.run(duplication(new SeededRandomProvider(3L), 1.0, 4)::onBirth, child, environment);
 
         assertOpenBlockAt(27, 4);
         assertThat(environment.getMolecule(31, 4).toInt()).isEqualTo(opcode(JMPI_OPCODE).toInt());
@@ -1028,7 +1026,7 @@ class GeneDuplicationPluginTest {
             place(id, 12, 4, new Molecule(Config.TYPE_STRUCTURE, 1));
             placeTargetRow(id, 6, 8);
 
-            duplication(new SeededRandomProvider(seed), 1.0, 4).onBirth(child, environment);
+            TestBirth.run(duplication(new SeededRandomProvider(seed), 1.0, 4)::onBirth, child, environment);
 
             for (int x = 4; x < 12; x++) {
                 assertThat(environment.getMolecule(x, 4).isEmpty())
@@ -1061,7 +1059,7 @@ class GeneDuplicationPluginTest {
             placeTargetRow(id, 4, 8);
             placeTargetRow(id, 6, 8);
 
-            duplication(new SeededRandomProvider(seed), 1.0, 4).onBirth(child, environment);
+            TestBirth.run(duplication(new SeededRandomProvider(seed), 1.0, 4)::onBirth, child, environment);
 
             for (int x = 0; x < 8; x++) {
                 assertThat(environment.getMolecule(x, 4).isEmpty())
@@ -1090,7 +1088,7 @@ class GeneDuplicationPluginTest {
         placeRisingBlock(id, 10, 2);
         placeTargetRow(id, 6, 4);
 
-        duplication(new SeededRandomProvider(42L), 1.0, 4).onBirth(child, environment);
+        TestBirth.run(duplication(new SeededRandomProvider(42L), 1.0, 4)::onBirth, child, environment);
 
         assertBlockAt(0, 6);
     }

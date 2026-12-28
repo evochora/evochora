@@ -5,6 +5,7 @@ import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
+import org.evochora.datapipeline.api.contracts.SimulationPlugin;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
@@ -12,6 +13,7 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue;
 import org.evochora.runtime.isa.Instruction;
+import org.evochora.runtime.spi.IBirthHandler;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -134,6 +136,15 @@ class SimulationEngineBirthMutationsTest {
             engine.stop();
         }
 
+        try (StreamingBatch<SimulationMetadata> batch = metadataQueue.receiveBatch(1, 100, TimeUnit.MILLISECONDS)) {
+            assertThat(batch).singleElement().satisfies(metadata ->
+                assertThat(metadata.getPluginsList()).as("the plugins of the run with their interfaces")
+                    .containsExactly(SimulationPlugin.newBuilder().setName("recording")
+                        .addInterfaces(IBirthHandler.class.getSimpleName()).build()));
+            batch.commit();
+        }
+        assertThat(engine.getMemoryEstimationParameters().birthHandlers()).isEqualTo(1);
+
         // Every recording of the run, with the chunk it was sent in, in tick order.
         List<Recording> recordings = new ArrayList<>();
         int chunkIndex = 0;
@@ -165,7 +176,7 @@ class SimulationEngineBirthMutationsTest {
         assertThat(first.child().getBirthMutationsList())
                 .as("the first recording of the child carries what the birth handler reported")
                 .hasSize(1);
-        assertThat(first.child().getBirthMutations(0).getKind()).isEqualTo(RecordingBirthHandlerTestPlugin.KIND);
+        assertThat(first.child().getBirthMutations(0).getPlugin()).as("the name of the plugin's entry").isEqualTo("recording");
 
         List<Recording> later = childRecordings.subList(1, childRecordings.size());
         assertThat(later.stream().filter(recording -> recording.chunkIndex() == first.chunkIndex()).count())

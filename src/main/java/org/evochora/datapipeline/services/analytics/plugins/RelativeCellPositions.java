@@ -56,7 +56,7 @@ final class RelativeCellPositions {
     /**
      * Writes a cell's position relative to the organism's own origin into the given array.
      *
-     * @param flatIndex the cell's absolute flat index, as the reporting plugin held it
+     * @param flatIndex the cell's absolute flat index
      * @param org the organism the event belongs to, for its initial position
      * @param target receives one offset per dimension; must have {@link #dimensions()} entries
      * @throws IllegalStateException if the organism states an origin that does not fit this world
@@ -81,7 +81,7 @@ final class RelativeCellPositions {
     /**
      * Renders a cell's position relative to the organism's own origin as a JSON list.
      *
-     * @param flatIndex the cell's absolute flat index, as the reporting plugin held it
+     * @param flatIndex the cell's absolute flat index
      * @param org the organism the event belongs to, for its initial position
      * @return the offset per dimension, for example {@code [13,4]}
      * @throws IllegalStateException if the organism states an origin that does not fit this world

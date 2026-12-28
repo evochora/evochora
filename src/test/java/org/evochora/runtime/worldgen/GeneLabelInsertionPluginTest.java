@@ -160,7 +160,7 @@ class GeneLabelInsertionPluginTest {
     private MutationRecord insertBeforeLabel(long seed) {
         IRandomProvider rng = new SeededRandomProvider(seed);
         GeneLabelInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
         List<MutationRecord> records = child.getBirthMutations();
         return records == null ? null : records.get(0);
     }
@@ -173,8 +173,6 @@ class GeneLabelInsertionPluginTest {
      */
     private int assertInsertedBeforeLabel(MutationRecord record, int startX, int labelX, int copiedValue) {
         assertThat(record).isNotNull();
-        assertThat(record.pluginClass()).isEqualTo(GeneLabelInsertionPlugin.class.getName());
-        assertThat(record.kind()).isEqualTo("label-insertion");
         assertThat(record.params()).hasSize(2);
         assertThat(record.params()[0]).isEqualTo(copiedValue);
         int renamed = (int) record.params()[1];
@@ -243,7 +241,7 @@ class GeneLabelInsertionPluginTest {
         String settings = InsertionSettings.of(1.0, "label-ref = \"existing\"", "CALL");
         GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(42L), settings);
 
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // The chain LABEL A, CALL, LABELREF, JMPI, LABELREF starts at x=5; both references carry A'
         List<MutationRecord> records = child.getBirthMutations();
@@ -270,7 +268,7 @@ class GeneLabelInsertionPluginTest {
         String settings = InsertionSettings.of(1.0, "label-ref = \"existing\"", "JFER");
         GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(42L), settings);
 
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // The chain LABEL A, JFER, LABELREF, JMPI, LABELREF starts at x=5; both references carry A'
         List<MutationRecord> records = child.getBirthMutations();
@@ -460,7 +458,7 @@ class GeneLabelInsertionPluginTest {
         environment.setMolecule(new Molecule(Config.TYPE_CODE, 42), negId, new int[]{5, Y});
 
         GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(42L), setiSettings());
-        plugin.onBirth(negChild, environment);
+        TestBirth.run(plugin::onBirth, negChild, environment);
 
         List<MutationRecord> records = negChild.getBirthMutations();
         assertThat(records).hasSize(1);
@@ -499,7 +497,7 @@ class GeneLabelInsertionPluginTest {
             placeCode(16, Y);
             GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(seed), text);
 
-            plugin.onBirth(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             assertThat(environment.getMolecule(6, Y).value()).as("seed %d", seed).isEqualTo(setiId());
         }
@@ -522,7 +520,7 @@ class GeneLabelInsertionPluginTest {
             placeCode(16, Y);
             GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(seed), text);
 
-            plugin.onBirth(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             assertThat(child.getBirthMutations()).as("seed %d", seed).hasSize(1);
             int insertedOpcode = environment.getMolecule(6, Y).value();
@@ -549,8 +547,9 @@ class GeneLabelInsertionPluginTest {
         placeJump(3, Y, LABEL_HASH_A);
         placeCode(15, Y);
 
-        insertion(new SeededRandomProvider(42L), InsertionSettings.of(0.0, "register { range = [0, 7] }", "ADDR"))
-                .onBirth(child, environment);
+        GeneLabelInsertionPlugin plugin = insertion(new SeededRandomProvider(42L),
+                InsertionSettings.of(0.0, "register { range = [0, 7] }", "ADDR"));
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(child.getBirthMutations()).isNull();
         assertEmpty(5, 15);

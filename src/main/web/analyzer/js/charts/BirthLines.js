@@ -53,7 +53,8 @@ const COLUMNS = {
  * @property {Float64Array} parentBirthTick - When the parent of each newborn was born
  * @property {Float64Array} organismId - The newborn
  * @property {Float64Array} parentId - The organism it was replicated from
- * @property {Float64Array} variation - The index of the class the birth was sorted into
+ * @property {Float64Array} variation - The index of the class the birth was sorted into, -1 for a
+ *           class the config does not name
  */
 
 /**
@@ -117,10 +118,10 @@ export function readBirths(companion, config) {
 }
 
 /**
- * Resolves class names to the indices the `variation` column holds.
+ * Resolves class names to the numbers the `variation` column of the companion holds.
  *
- * The manifest states the classes in the order they are numbered in, so that the browser keeps no
- * second list of them that could drift from the one the run was written with.
+ * The births table names the class of a birth, and the query of the companion turns the name into
+ * its position in the classes the manifest states, so that the browser keeps no list of them.
  *
  * @param {Object} config - Visualization config, carrying the classes under `variationClasses`
  * @param {Array<string>} names - The classes the caller needs

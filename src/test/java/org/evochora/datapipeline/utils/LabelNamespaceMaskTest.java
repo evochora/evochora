@@ -29,8 +29,7 @@ class LabelNamespaceMaskTest {
     private static StoredMutationEvents birthWithMutation(int labelMask) {
         return StoredMutationEvents.newBuilder()
                 .addEvents(StoredMutationEvent.newBuilder()
-                        .setPluginClass("org.evochora.runtime.worldgen.GeneSubstitutionPlugin")
-                        .setKind("substitution")
+                        .setPlugin("substitution")
                         .addParams(0xFFFFFL))
                 .setLabelMask(labelMask)
                 .build();

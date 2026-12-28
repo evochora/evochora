@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
@@ -57,8 +58,8 @@ class MutationSummaryPluginTest {
     void schemaCarriesTheBirthTheEventAndWhereItWrote() {
         TableSchema schema = plugin.getSchema();
 
-        assertThat(schema.getColumns()).hasSize(12);
-        List<TableSchema.Column> columns = schema.getColumns();
+        assertThat(SchemaColumn.of(schema)).hasSize(11);
+        List<SchemaColumn> columns = SchemaColumn.of(schema);
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(columns.get(1).name()).isEqualTo("birth_tick");
@@ -70,24 +71,22 @@ class MutationSummaryPluginTest {
         assertThat(columns.get(4).name()).isEqualTo("parent_genome_hash");
         assertThat(columns.get(5).name()).isEqualTo("event_index");
         assertThat(columns.get(5).type()).isEqualTo(ColumnType.INTEGER);
-        assertThat(columns.get(6).name()).isEqualTo("plugin_class");
+        assertThat(columns.get(6).name()).isEqualTo("plugin");
         assertThat(columns.get(6).type()).isEqualTo(ColumnType.VARCHAR);
-        assertThat(columns.get(7).name()).isEqualTo("kind");
-        assertThat(columns.get(8).name()).isEqualTo("cell_count");
-        assertThat(columns.get(8).type()).isEqualTo(ColumnType.INTEGER);
-        assertThat(columns.get(9).name()).isEqualTo("position");
+        assertThat(columns.get(7).name()).isEqualTo("cell_count");
+        assertThat(columns.get(7).type()).isEqualTo(ColumnType.INTEGER);
+        assertThat(columns.get(8).name()).isEqualTo("position");
+        assertThat(columns.get(8).type()).isEqualTo(ColumnType.VARCHAR);
+        assertThat(columns.get(9).name()).isEqualTo("dv");
         assertThat(columns.get(9).type()).isEqualTo(ColumnType.VARCHAR);
-        assertThat(columns.get(10).name()).isEqualTo("dv");
+        assertThat(columns.get(10).name()).isEqualTo("params");
         assertThat(columns.get(10).type()).isEqualTo(ColumnType.VARCHAR);
-        assertThat(columns.get(11).name()).isEqualTo("params");
-        assertThat(columns.get(11).type()).isEqualTo(ColumnType.VARCHAR);
     }
 
     @Test
     void oneRowPerEventWhateverItWrote() {
         MutationEvent duplication = MutationEvent.newBuilder()
-            .setPluginClass("org.example.Duplication")
-            .setKind("duplication")
+            .setPlugin("duplication")
             .addCells(flat(13, 4)).addOldValues(0).addNewValues(11)
             .addCells(flat(14, 4)).addOldValues(0).addNewValues(12)
             .addCells(flat(15, 4)).addOldValues(0).addNewValues(13)
@@ -109,12 +108,11 @@ class MutationSummaryPluginTest {
         assertThat(row[1]).isEqualTo(990L);
         assertThat(row[2]).isEqualTo(7);
         assertThat(row[5]).as("the event's ordinal within this birth").isEqualTo(0);
-        assertThat(row[6]).isEqualTo("org.example.Duplication");
-        assertThat(row[7]).isEqualTo("duplication");
-        assertThat(row[8]).isEqualTo(3);
-        assertThat(row[9]).isEqualTo("[13,4]");
-        assertThat(row[10]).isEqualTo("[1,0]");
-        assertThat(row[11]).isEqualTo("[64]");
+        assertThat(row[6]).isEqualTo("duplication");
+        assertThat(row[7]).isEqualTo(3);
+        assertThat(row[8]).isEqualTo("[13,4]");
+        assertThat(row[9]).isEqualTo("[1,0]");
+        assertThat(row[10]).isEqualTo("[64]");
     }
 
     @Test
@@ -150,8 +148,7 @@ class MutationSummaryPluginTest {
     void thePositionIsTheSmallestOfTheEventsCells() {
         // Written in the order the plugin walked them, which is not the order they sort in
         MutationEvent walked = MutationEvent.newBuilder()
-            .setPluginClass("org.example.Duplication")
-            .setKind("duplication")
+            .setPlugin("duplication")
             .addCells(flat(15, 4)).addOldValues(0).addNewValues(11)
             .addCells(flat(13, 4)).addOldValues(0).addNewValues(12)
             .addCells(flat(14, 4)).addOldValues(0).addNewValues(13)
@@ -161,15 +158,14 @@ class MutationSummaryPluginTest {
             .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(walked).build())
             .build();
 
-        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[13,4]");
+        assertThat(rowsOf(tick).get(0)[8]).isEqualTo("[13,4]");
     }
 
     @Test
     void thePositionsAreComparedComponentByComponent() {
         // The second component decides only where the first is equal
         MutationEvent event = MutationEvent.newBuilder()
-            .setPluginClass("org.example.Duplication")
-            .setKind("duplication")
+            .setPlugin("duplication")
             .addCells(flat(13, 9)).addOldValues(0).addNewValues(11)
             .addCells(flat(12, 20)).addOldValues(0).addNewValues(12)
             .addCells(flat(12, 8)).addOldValues(0).addNewValues(13)
@@ -179,7 +175,7 @@ class MutationSummaryPluginTest {
             .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(event).build())
             .build();
 
-        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[12,8]");
+        assertThat(rowsOf(tick).get(0)[8]).isEqualTo("[12,8]");
     }
 
     @Test
@@ -191,7 +187,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[13,4]");
+        assertThat(rowsOf(tick).get(0)[8]).isEqualTo("[13,4]");
     }
 
     @Test
@@ -204,29 +200,7 @@ class MutationSummaryPluginTest {
                 .build())
             .build();
 
-        assertThat(rowsOf(tick).get(0)[9]).isEqualTo("[-3,0]");
-    }
-
-    @Test
-    void anEventWithoutCellsKeepsItsRowAndNamesNoPlace() {
-        MutationEvent probe = MutationEvent.newBuilder()
-            .setPluginClass("org.example.Probe")
-            .setKind("probe")
-            .addParams(0x2AL)
-            .addDv(1).addDv(0)
-            .build();
-        TickData tick = TickData.newBuilder()
-            .setTickNumber(1000)
-            .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(probe).build())
-            .build();
-
-        List<Object[]> rows = rowsOf(tick);
-
-        assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)[7]).isEqualTo("probe");
-        assertThat(rows.get(0)[8]).isEqualTo(0);
-        assertThat(rows.get(0)[9]).isEqualTo("[]");
-        assertThat(rows.get(0)[11]).isEqualTo("[42]");
+        assertThat(rowsOf(tick).get(0)[8]).isEqualTo("[-3,0]");
     }
 
     @Test
@@ -250,8 +224,8 @@ class MutationSummaryPluginTest {
 
         Object[] row = rowsOf(tick).get(0);
 
-        assertThat(row[10]).isEqualTo("[1,0]");
-        assertThat(row[11]).isEqualTo("[]");
+        assertThat(row[9]).isEqualTo("[1,0]");
+        assertThat(row[10]).isEqualTo("[]");
     }
 
     @Test
@@ -306,7 +280,7 @@ class MutationSummaryPluginTest {
     @Test
     void theRowsOfARecordingAreBoundedByTheOrganismLimitAndHeldByTheIndexer() {
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 10, 50, 50,
-                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         // The indexer counts the rows it holds from this bound; the plugin keeps nothing of its own
         assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(1000L);
@@ -323,8 +297,7 @@ class MutationSummaryPluginTest {
 
     private static MutationEvent substitution(int cell) {
         return MutationEvent.newBuilder()
-            .setPluginClass("org.example.Substitution")
-            .setKind("substitution")
+            .setPlugin("substitution")
             .addCells(cell).addOldValues(100).addNewValues(200)
             .addDv(1).addDv(0)
             .build();
@@ -353,7 +326,7 @@ class MutationSummaryPluginTest {
     @Test
     void aGenerationIsBoundedByOneEventOnEveryOrganism() {
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(50L);
     }
 

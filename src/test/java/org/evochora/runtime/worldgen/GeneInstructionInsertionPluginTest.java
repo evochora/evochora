@@ -152,7 +152,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // At least one cell in the empty stretch should now be non-empty
         boolean foundNonEmpty = false;
@@ -166,16 +166,17 @@ class GeneInstructionInsertionPluginTest {
     }
 
     /**
-     * An inserted NOP is the empty cell, and the empty cell has no owner: the insertion takes
-     * place, and the cells of the empty stretch stay empty and unowned.
+     * An inserted NOP is the empty cell, and the empty cell has no owner: the insertion changes
+     * nothing, so the cells of the empty stretch stay empty and unowned and no record is left.
      */
     @Test
-    void anInsertedNopLeavesTheCellUnowned() {
+    void anInsertedNopChangesNothingAndLeavesNoRecord() {
         createScanLine(LEFT, RIGHT, Y);
 
-        insertion(new SeededRandomProvider(42L), InsertionSettings.of(1.0, "", "NOP")).onBirth(child, environment);
+        GeneInstructionInsertionPlugin plugin = insertion(new SeededRandomProvider(42L), InsertionSettings.of(1.0, "", "NOP"));
+        TestBirth.run(plugin::onBirth, child, environment);
 
-        assertThat(child.getBirthMutations()).as("the insertion's record").isNotEmpty();
+        assertThat(child.getBirthMutations()).isNull();
         for (int x = LEFT + 1; x < RIGHT; x++) {
             assertThat(environment.getMolecule(x, Y).isEmpty()).as("cell %d", x).isTrue();
             assertThat(environment.getOwnerId(x, Y)).as("owner of cell %d", x).isZero();
@@ -189,7 +190,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Find the inserted chain: a CODE molecule followed by REGISTER and DATA
         int chainStart = -1;
@@ -218,7 +219,7 @@ class GeneInstructionInsertionPluginTest {
 
             IRandomProvider rng = new SeededRandomProvider(seed);
             GeneInstructionInsertionPlugin plugin = insertion(rng, addrSettings());
-            plugin.onBirth(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             // Find REGISTER molecules
             for (int x = LEFT + 1; x < RIGHT; x++) {
@@ -241,7 +242,7 @@ class GeneInstructionInsertionPluginTest {
 
             IRandomProvider rng = new SeededRandomProvider(seed);
             GeneInstructionInsertionPlugin plugin = insertion(rng, settings);
-            plugin.onBirth(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             for (int x = LEFT + 1; x < RIGHT; x++) {
                 Molecule mol = environment.getMolecule(x, Y);
@@ -265,7 +266,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, settings);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Find the LABELREF molecule
         boolean foundLabelRef = false;
@@ -289,7 +290,7 @@ class GeneInstructionInsertionPluginTest {
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
         // Should not throw
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Everything should still be CODE:42
         for (int x = 0; x < 25; x++) {
@@ -303,7 +304,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, InsertionSettings.of(0.0, SETI_ARGS, "SETI"));
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // empty stretch should remain empty
         for (int x = LEFT + 1; x < RIGHT; x++) {
@@ -325,7 +326,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, settings);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Find the CODE molecule (opcode), then read the 2 DATA molecules after it (2D environment)
         int chainStart = -1;
@@ -368,7 +369,7 @@ class GeneInstructionInsertionPluginTest {
 
             IRandomProvider rng = new SeededRandomProvider(seed);
             GeneInstructionInsertionPlugin plugin = insertion(rng, settings);
-            plugin.onBirth(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             for (int x = LEFT + 1; x < RIGHT; x++) {
                 Molecule mol = environment.getMolecule(x, Y);
@@ -388,7 +389,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, addrSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Count non-empty cells in the empty stretch
         int nonEmpty = 0;
@@ -425,7 +426,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, settings);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // A LABELREF should be placed with a random hash
         boolean foundLabelRef = false;
@@ -457,7 +458,7 @@ class GeneInstructionInsertionPluginTest {
 
             IRandomProvider rng = new SeededRandomProvider(seed);
             GeneInstructionInsertionPlugin plugin = insertion(rng, settings);
-            plugin.onBirth(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             for (int x = LEFT + 1; x < RIGHT; x++) {
                 Molecule mol = environment.getMolecule(x, Y);
@@ -487,7 +488,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // External space must remain empty
         for (int x = 6; x <= 24; x++) {
@@ -521,7 +522,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         for (int x = 4; x <= 26; x++) {
             assertThat(environment.getMolecule(x, Y).isEmpty())
@@ -557,7 +558,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(negChild, environment);
+        TestBirth.run(plugin::onBirth, negChild, environment);
 
         // Boundaries must be preserved
         assertThat(environment.getMolecule(10, Y).value())
@@ -601,13 +602,11 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         List<MutationRecord> records = child.getBirthMutations();
         assertThat(records).hasSize(1);
         MutationRecord record = records.get(0);
-        assertThat(record.pluginClass()).isEqualTo(GeneInstructionInsertionPlugin.class.getName());
-        assertThat(record.kind()).isEqualTo("instruction-insertion");
         assertThat(record.cells()).containsExactly(
                 flatIndex(LEFT + 1, Y), flatIndex(LEFT + 2, Y), flatIndex(LEFT + 3, Y));
         assertThat(record.oldValues()).containsExactly(0, 0, 0);
@@ -627,7 +626,7 @@ class GeneInstructionInsertionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneInstructionInsertionPlugin plugin = insertion(rng, setiSettings());
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(child.getBirthMutations()).isNull();
     }
@@ -647,8 +646,9 @@ class GeneInstructionInsertionPluginTest {
     void anInstructionWithoutOneOfItsArgumentsIsNotPlaced() {
         createScanLine(LEFT, RIGHT, Y);
 
-        insertion(new SeededRandomProvider(42L), InsertionSettings.of(1.0, "register { range = [0, 7] }", "SETI"))
-                .onBirth(child, environment);
+        GeneInstructionInsertionPlugin plugin = insertion(new SeededRandomProvider(42L),
+                InsertionSettings.of(1.0, "register { range = [0, 7] }", "SETI"));
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(child.getBirthMutations()).isNull();
         for (int x = LEFT + 1; x < RIGHT; x++) {

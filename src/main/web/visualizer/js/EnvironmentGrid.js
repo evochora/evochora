@@ -1809,8 +1809,8 @@ export class EnvironmentGrid {
             opcodeName(mark.beforeTypeName, mark.beforeValue));
         const after = formatTooltipMolecule(mark.afterTypeName, mark.afterValue,
             opcodeName(mark.afterTypeName, mark.afterValue));
-        // The kind is a name the reporting plugin chose and reaches the page as data
-        const kind = String(mark.kind ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+        // The name of the plugin comes from the configuration of the run and reaches the page as data
+        const plugin = String(mark.plugin ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
         // G0 is the selected organism's own birth, G-n a birth n generations back; the distance
         // is left out while it is not known
         const back = this._markGenerationsBackOf ? this._markGenerationsBackOf(mark.originOrganismId) : null;
@@ -1818,7 +1818,7 @@ export class EnvironmentGrid {
         // The genome the mutation arose in is written in the colour its mark is drawn in
         const color = `#${this.markColor(mark).toString(16).padStart(6, '0')}`;
         const genome = ValueFormatter.formatGenomeHash(mark.genomeHash);
-        return `<span class="tooltip-mutation">${kind} ${before}\u2192${after} <span style="color:${color}">${genome}</span>${generation}</span>`;
+        return `<span class="tooltip-mutation">${plugin} ${before}\u2192${after} <span style="color:${color}">${genome}</span>${generation}</span>`;
     }
 
     /**

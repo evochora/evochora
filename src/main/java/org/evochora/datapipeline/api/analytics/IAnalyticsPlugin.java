@@ -68,8 +68,38 @@ public interface IAnalyticsPlugin extends IMemoryEstimatable {
      * {@link #extractRows(TickData)} in both column count and type order.
      *
      * @return The schema of the table
+     * @throws IllegalStateException if the plugin {@linkplain #needsRunForSchema() needs the run} for
+     *         its schema and has not been initialized with one
      */
     TableSchema getSchema();
+
+    /**
+     * Indicates whether the schema of this plugin depends on the run, so that {@link #getSchema()}
+     * can answer only after {@link #initialize(IAnalyticsContext)}.
+     * <p>
+     * {@link AnalyticsPluginDefinition#build()} asks for the schema of every other plugin when it
+     * builds it, so that a plugin without one is found at the start. The schema of a plugin that
+     * returns {@code true} is checked once it has been initialized. Such a plugin overrides
+     * {@link #columnTypes(SimulationParameters)} as well.
+     *
+     * @return {@code true} if the schema depends on the run, {@code false} otherwise
+     */
+    default boolean needsRunForSchema() {
+        return false;
+    }
+
+    /**
+     * Returns the types of the values of one row for a simulation of the given parameters.
+     * <p>
+     * It is for the indexer's estimate of the rows it holds, which is made before the plugin has
+     * been initialized. The default takes the types from {@link #getSchema()}.
+     *
+     * @param params Parameters of the simulation
+     * @return The type of each column, in the order of the columns
+     */
+    default List<ColumnType> columnTypes(SimulationParameters params) {
+        return getSchema().getColumns().stream().map(TableSchema.Column::type).toList();
+    }
     
     /**
      * Extracts row data from a single tick.

@@ -22,6 +22,7 @@ import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IBirthHandler;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
 import org.evochora.runtime.spi.SimulationPluginDefinition;
@@ -230,7 +231,7 @@ final class ResumeNeutralityHarness {
         MutationTestWorld world = new MutationTestWorld(LARGE_BODY_ROWS, LARGE_BODY_WORLD_SIDE, 0L);
         for (Simulation.NamedPlugin named : sim.getPlugins()) {
             if (named.plugin() instanceof IBirthHandler handler) {
-                handler.onBirth(world.child, world.env);
+                handler.onBirth(world.child, world.env, new MutationWriter(world.env));
             }
         }
     }

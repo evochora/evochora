@@ -112,8 +112,8 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
         .column("parent_genome_hash", ColumnType.BIGINT,
             "Hash of the parent's genome at this birth, 0 for a parent without a genome. Empty for "
             + "an ancestor.")
-        .column("variation", ColumnType.INTEGER,
-            "How the newborn's genome came about, as a number. " + BirthVariation.numberedClasses()
+        .column("variation", ColumnType.VARCHAR,
+            "How the newborn's genome came about. " + BirthVariation.describeClasses()
             + " Empty for an ancestor.")
         .column("label_mask", ColumnType.INTEGER,
             "The mask the labels and label references of the newborn were XORed with at its birth, "
@@ -123,6 +123,9 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
 
     /** Tells the recorded tick before the one at hand; null until a run has been supplied. */
     private PreviousRecordedTick previousRecordedTick;
+
+    /** The classes the births of the run are sorted into; null until a run has been supplied. */
+    private List<String> variationClasses;
 
     /**
      * Creates the plugin.
@@ -143,13 +146,14 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
      * {@inheritDoc}
      * <p>
      * Reads the run's recording interval, which is the window a newborn's birth tick has to fall
-     * into.
+     * into, and the classes its births are sorted into.
      */
     @Override
     public void initialize(IAnalyticsContext context) {
         super.initialize(context);
         if (context != null) {
             this.previousRecordedTick = new PreviousRecordedTick(context.getMetadata());
+            this.variationClasses = BirthVariation.classesOf(context.getMetadata());
         }
     }
 
@@ -248,19 +252,20 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
      * column by column and over all its ticks. The entry therefore names no query of its own: there
      * is nothing of this table for the card to read twice.
      * <p>
-     * The companion carries the five columns the derivation reads and leaves the genome hashes
-     * where they are: a hash uses all 64 bits, which a JavaScript number cannot hold, and a query
-     * that sorts a result carrying one fails in the browser's DuckDB. A derivation that needs a
-     * hash asks for it as text, the way the lineage table hands its hashes over. The rows arrive
-     * in no particular order, since the derivation reads them as a set and not as a sequence.
-     * The founders' rows are left out: the card is about replications, and a founder was not
-     * replicated.
      * The columns named under {@code y} and {@code y2} are the ones the derivation produces, not
      * columns of this table; {@code variationClasses} lets the browser resolve a class name to the
-     * index the {@code variation} column holds, so that the order of the classes is stated once.
+     * number {@link BirthVariation#birthsQuery} gives it, so that the order of the classes is stated
+     * once.
+     *
+     * @throws IllegalStateException if the plugin was initialized without an analytics context,
+     *         since the classes of the run would then be unknown
      */
     @Override
     public ManifestEntry getManifestEntry() {
+        if (variationClasses == null) {
+            throw new IllegalStateException("Metric '" + metricId + "': the classes of the births are "
+                + "unknown because the plugin was initialized without an analytics context.");
+        }
         ManifestEntry entry = new ManifestEntry();
         entry.id = metricId;
         entry.name = "Generation Time";
@@ -268,15 +273,13 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
             + "Right axis: the share of newborns that found such a line.";
 
         entry.companions = List.of(new ManifestEntry.Companion(metricId,
-            "SELECT birth_tick, parent_birth_tick, organism_id, parent_id, variation FROM {table} "
-                + "WHERE parent_id IS NOT NULL",
-            false, true));
+            BirthVariation.birthsQuery(variationClasses), false, true));
 
         entry.visualization = VisualizationHint.chart("band-chart", "tick")
             .with("derived", "generation-time")
             .with("tooYoung", "tooYoung")
             .with("birthsMetric", metricId)
-            .with("variationClasses", BirthVariation.CLASSES)
+            .with("variationClasses", variationClasses)
             .with("y", List.of("p10", "p25", "p50", "p75", "p90"))
             .with("yFormat", "integer")
             .with("yLabel", "Ticks")

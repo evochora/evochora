@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -32,7 +33,7 @@ class InstructionUsagePluginTest {
     @Test
     void testSchema_IsCreatedDynamically() {
         // We know from Instruction.java that there are at least these families
-        assertThat(plugin.getSchema().getColumns().stream().map(c -> c.name()))
+        assertThat(SchemaColumn.of(plugin.getSchema()).stream().map(c -> c.name()))
             .contains("tick", "arithmetic", "controlflow", "data", "failure_count");
     }
 
@@ -63,7 +64,7 @@ class InstructionUsagePluginTest {
 
         Object[] row = rows.get(0);
 
-        List<String> columnNames = plugin.getSchema().getColumns().stream().map(c -> c.name()).collect(Collectors.toList());
+        List<String> columnNames = SchemaColumn.of(plugin.getSchema()).stream().map(c -> c.name()).collect(Collectors.toList());
         int tickIndex = columnNames.indexOf("tick");
         int arithIndex = columnNames.indexOf("arithmetic");
         int cfIndex = columnNames.indexOf("controlflow");

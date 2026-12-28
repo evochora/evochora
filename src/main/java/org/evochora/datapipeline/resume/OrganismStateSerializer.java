@@ -198,8 +198,7 @@ public final class OrganismStateSerializer {
      */
     private MutationEvent convertMutationRecord(MutationRecord record) {
         mutationEventBuilder.clear();
-        mutationEventBuilder.setPluginClass(record.pluginClass());
-        mutationEventBuilder.setKind(record.kind());
+        mutationEventBuilder.setPlugin(record.plugin());
         for (int cell : record.cells()) {
             mutationEventBuilder.addCells(cell);
         }

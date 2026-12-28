@@ -102,7 +102,7 @@ class InstructionFailuresPluginTest {
     void everyRecordedTickHoldsAtMostOneFailurePerOrganism() {
         // A run recording every tick: ten recorded ticks in ten ticks, each with at most 50 failures
         assertThat(plugin.maxRowsIn(new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES), 10))
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0), 10))
             .isEqualTo(10L * 50);
     }
 

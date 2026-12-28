@@ -80,9 +80,9 @@ function formatLabel(key) {
  * columns.
  *
  * @param {Object} config - Visualization config
- * @returns {Array<{name: string, base: string, median: string, keys: Array<string>}>} Per group
- *          its name for the legend, the colour of its bands, the colour of its median line, and
- *          its percentile columns in ascending order
+ * @returns {Array<{name: string, label: string, base: string, median: string,
+ *          keys: Array<string>}>} Per group its name, its label for the legend, the colour of its
+ *          bands, the colour of its median line, and its percentile columns in ascending order
  */
 function bandGroups(config) {
     if (Array.isArray(config.groups) && config.groups.length > 0) {
@@ -93,6 +93,8 @@ function bandGroups(config) {
                 || (config.groups.length > 1 ? COLORS[index % COLORS.length] : BAND_BASE);
             return {
                 name: group.name || '',
+                // A label is shown as the metric gives it, a name is made readable
+                label: group.label || formatLabel(group.name || ''),
                 base: color,
                 // The line and the bands around it are one quantity, so they are one colour
                 median: color,
@@ -100,7 +102,7 @@ function bandGroups(config) {
             };
         });
     }
-    return [{ name: '', base: BAND_BASE, median: BAND_BASE, keys: config.y || [] }];
+    return [{ name: '', label: '', base: BAND_BASE, median: BAND_BASE, keys: config.y || [] }];
 }
 
 /**
@@ -114,16 +116,16 @@ function bandGroups(config) {
  * @returns {string} The label of that column
  */
 /**
- * What a group of bands is called: its own name, or the name of the card where a chart draws only
- * one quantity and the group carries no name of its own.
+ * What a group of bands is called: its own label, or the name of the card where a chart draws only
+ * one quantity and the group carries none.
  *
  * @param {Object} group - The band group
  * @param {Object} config - Visualization config, carrying the card's name
  * @returns {string} The name of the quantity the group draws
  */
 function quantityOf(group, config) {
-    if (group.name) {
-        return formatLabel(group.name);
+    if (group.label) {
+        return group.label;
     }
     return config.metricName || config.yLabel || 'Value';
 }
@@ -291,14 +293,14 @@ function highestOf(data, groups) {
  * or, where they carry no names, the name of the card. The columns are never used: a list of
  * percentile names is not the name of a quantity.
  *
- * @param {Array<{name: string, keys: Array<string>}>} groups - The band groups
+ * @param {Array<{label: string, keys: Array<string>}>} groups - The band groups
  * @param {Object} config - Visualization config, carrying the card's name
  * @returns {string} The title of the axis
  */
 function axisTitleOf(groups, config) {
-    const named = groups.map(group => group.name).filter(Boolean);
+    const named = groups.map(group => group.label).filter(Boolean);
     if (named.length > 0) {
-        return named.map(formatLabel).join(', ');
+        return named.join(', ');
     }
     // The quantity the card draws, never the list of its columns: an axis called
     // "P10, P25, P50, P75, P90" names five columns and no quantity at all
@@ -308,15 +310,15 @@ function axisTitleOf(groups, config) {
 /**
  * Puts a group's name in front of what one of its datasets is called.
  *
- * @param {string} name - The group's name, empty where the chart draws a single group
+ * @param {string} label - What the group is called, empty where the chart draws a single group
  * @param {string} text - What the dataset is called within its group
  * @returns {string} The label of the dataset
  */
-function groupLabel(name, text) {
-    if (!name) {
+function groupLabel(label, text) {
+    if (!label) {
         return text;
     }
-    return text ? `${formatLabel(name)} ${text}` : formatLabel(name);
+    return text ? `${label} ${text}` : label;
 }
 
 /**
@@ -389,7 +391,7 @@ export function render(canvas, data, config) {
             for (let i = 0; i < bandCount; i++) {
                 const lower = group.keys[i];
                 const upper = group.keys[group.keys.length - 1 - i];
-                const label = groupLabel(group.name,
+                const label = groupLabel(group.label,
                     percentileLabel(group.name, lower) + '-' + percentileLabel(group.name, upper));
                 addBandDatasets(datasets, data, lower, upper, label,
                     bandColor(group.base, i, bandCount), place);
@@ -473,7 +475,10 @@ export function render(canvas, data, config) {
                             usePointStyle: true,
                             // A group is one entry: its bands belong to its line and are hidden
                             // and shown with it, since a percentile on its own says nothing
-                            filter: item => !item.text.startsWith('_') && !/-/.test(item.text)
+                            filter: (item, chartData) => {
+                                const dataset = chartData.datasets[item.datasetIndex];
+                                return dataset.bandGroup === undefined || dataset.isMedian === true;
+                            }
                         },
                         onClick: (event, item, legend) => {
                             const chart = legend.chart;

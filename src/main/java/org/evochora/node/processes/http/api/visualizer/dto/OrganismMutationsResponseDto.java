@@ -26,8 +26,7 @@ public record OrganismMutationsResponseDto(
      * One mutation as it was recorded at one birth of the lineage.
      * <p>
      * The origin fields name that birth: the same event appears once, however many descendants
-     * carry its cells. An event without cells changed no molecule and is
-     * reported with an empty cell list rather than left out, so a consumer sees that it happened.
+     * carry its cells.
      *
      * @param originOrganismId The organism that received the mutation at its birth
      * @param originGeneration Its generation, zero for an organism placed at the start of the run
@@ -40,11 +39,10 @@ public record OrganismMutationsResponseDto(
      *                               other answer holds once no organism carries the genome any more
      * @param originBirthTick The tick that birth happened at
      * @param eventIndex Ordinal of the event within that birth, in the order the plugins ran
-     * @param pluginClass Fully qualified class name of the plugin that reported the event
-     * @param kind Short name the plugin chose for what it did, for example {@code substitution}
+     * @param plugin Name of the plugin that made the mutation, for example {@code substitution}
      * @param dv The newborn's direction vector while the plugin ran
-     * @param params Numbers whose meaning the reporting plugin documents
-     * @param cells The cells the event wrote, on the displayed body; empty when it wrote none
+     * @param params Numbers whose meaning the plugin documents
+     * @param cells The cells the event wrote, on the displayed body
      */
     public record MutationEventView(
         int originOrganismId,
@@ -53,8 +51,7 @@ public record OrganismMutationsResponseDto(
         String originParentGenomeHash,
         long originBirthTick,
         int eventIndex,
-        String pluginClass,
-        String kind,
+        String plugin,
         int[] dv,
         long[] params,
         List<MutationCellView> cells

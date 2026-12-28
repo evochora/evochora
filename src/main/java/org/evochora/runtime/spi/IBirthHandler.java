@@ -13,9 +13,9 @@ import org.evochora.runtime.model.Organism;
  * the final hash reflecting all modifications.
  * </p>
  * <p>
- * Unlike {@link IDeathHandler}, birth handlers receive full environment access
- * rather than a restricted context, because they may need to scan the newborn's
- * entire owned cell set.
+ * A birth handler reads the environment and writes to it through the
+ * {@link MutationWriter} it is handed, which notes every cell it changes. The
+ * simulation keeps the changes as the newborn's mutation, under the name of the plugin.
  * </p>
  * <p>
  * <b>Thread Safety:</b> Birth handlers run in the sequential post-Execute phase,
@@ -26,6 +26,7 @@ import org.evochora.runtime.model.Organism;
  * {@code (IRandomProvider rng, com.typesafe.config.Config settings)}
  * </p>
  *
+ * @see MutationWriter
  * @see IDeathHandler
  * @see ITickPlugin
  */
@@ -36,7 +37,8 @@ public non-sealed interface IBirthHandler extends ISimulationPlugin {
      * genome hash computation.
      *
      * @param child The newly born organism.
-     * @param environment The simulation environment (full read/write access).
+     * @param environment The simulation environment, for reading.
+     * @param writer What the handler writes to the environment with, valid during this call.
      */
-    void onBirth(Organism child, Environment environment);
+    void onBirth(Organism child, Environment environment, MutationWriter writer);
 }

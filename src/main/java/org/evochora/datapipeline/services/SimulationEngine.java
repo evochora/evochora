@@ -30,6 +30,7 @@ import org.evochora.datapipeline.api.contracts.LinearAddressToCoord;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.PlacedMoleculeMapping;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
+import org.evochora.datapipeline.api.contracts.SimulationPlugin;
 import org.evochora.datapipeline.api.contracts.SourceInfo;
 import org.evochora.datapipeline.api.contracts.SourceMapEntry;
 import org.evochora.datapipeline.api.contracts.PluginState;
@@ -59,6 +60,8 @@ import org.evochora.runtime.Simulation;
 import org.evochora.runtime.internal.services.SeededRandomProvider;
 import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
 import org.evochora.runtime.spi.SimulationPluginDefinition;
+import org.evochora.runtime.spi.ISimulationPlugin;
+import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.GenomeHasher;
@@ -763,7 +766,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             this.simulation.getEnvironment().getShape(),
             this.samplingInterval, this.accumulatedDeltaInterval,
             this.snapshotInterval, this.chunkInterval,
-            state.assumptions(), ObjectLayout.ofRunningJvm()
+            state.assumptions(), ObjectLayout.ofRunningJvm(),
+            (int) this.simulation.getPlugins().stream()
+                .filter(plugin -> plugin.plugin() instanceof IBirthHandler).count()
         );
         this.estimateAssumptionCheck = new EstimateAssumptionCheck(this.simulationParameters, log);
 
@@ -1315,6 +1320,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *   <li>buildRevision - the sources this build was made from</li>
      *   <li>buildVersion - the release this build was made for, empty for any other build</li>
      *   <li>fork - the parent and window, when this run is a fork</li>
+     *   <li>plugins - the plugins the simulation holds, each with its interfaces</li>
      *   <li>resolvedConfigJson - all other configuration</li>
      * </ul>
      */
@@ -1328,6 +1334,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         if (this.forkOrigin != null) {
             builder.setFork(this.forkOrigin);
         }
+        simulation.getPlugins().forEach(plugin -> builder.addPlugins(convertPlugin(plugin)));
 
         // Add compiled programs (cannot be derived from config)
         programArtifactsById.values().forEach(artifact ->
@@ -1336,6 +1343,19 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         // Store complete config - all other values are read from here during resume
         builder.setResolvedConfigJson(recordedConfig.root().render(ConfigRenderOptions.concise()));
 
+        return builder.build();
+    }
+
+    /**
+     * Describes a plugin with those of the interfaces {@link ISimulationPlugin} permits that it has.
+     */
+    private static SimulationPlugin convertPlugin(Simulation.NamedPlugin plugin) {
+        SimulationPlugin.Builder builder = SimulationPlugin.newBuilder().setName(plugin.name());
+        for (Class<?> permitted : ISimulationPlugin.class.getPermittedSubclasses()) {
+            if (permitted.isInstance(plugin.plugin())) {
+                builder.addInterfaces(permitted.getSimpleName());
+            }
+        }
         return builder.build();
     }
 

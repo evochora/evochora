@@ -52,7 +52,7 @@ class EstimateAssumptionCheckTest {
      */
     private final SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 2, 2, 1,
             new EstimateAssumptions(0.001, 0.01, 0.5, 1, 1, 1, 1, 10_000, 20_000),
-            ObjectLayout.COMPRESSED_REFERENCES);
+            ObjectLayout.COMPRESSED_REFERENCES, 0);
     private final EstimateAssumptionCheck check = new EstimateAssumptionCheck(params, log);
 
     @Test
@@ -150,7 +150,7 @@ class EstimateAssumptionCheckTest {
         // A world with room for ten organisms and one entry of each kind planned per organism
         SimulationParameters roomForTen = new SimulationParameters(new int[] {32, 32}, 1, 2, 2, 1,
                 new EstimateAssumptions(0.0098, 0.01, 0.5, 1, 1, 1, 1, 10_000, 20_000),
-                ObjectLayout.COMPRESSED_REFERENCES);
+                ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertEquals(10, roomForTen.maxOrganisms());
         EstimateAssumptionCheck checkOfTen = new EstimateAssumptionCheck(roomForTen, log);
         environment.setMolecule(Molecule.fromInt(1), new int[] {0, 0});

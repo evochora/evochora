@@ -104,7 +104,7 @@ class ServiceManagerMemoryEstimateTest {
         @Override
         public SimulationParameters getMemoryEstimationParameters() {
             return new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.ofRunningJvm());
+                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.ofRunningJvm(), 0);
         }
     }
 

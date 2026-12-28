@@ -80,6 +80,18 @@ class AnalyticsPluginDefinitionTest {
         }
     }
 
+    /** A plugin that has no schema and says that it knows its schema only with a run. */
+    public static class PluginWithoutSchemaThatNeedsTheRun extends PluginWithoutSchema {
+        public PluginWithoutSchemaThatNeedsTheRun(String metricId, Config settings) {
+            super(metricId, settings);
+        }
+
+        @Override
+        public boolean needsRunForSchema() {
+            return true;
+        }
+    }
+
     private static AnalyticsPluginDefinition definition(String className, String settings) {
         ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("""
             plugins.births { class-name = "%s", settings { %s }, card { full-width = true } }
@@ -159,5 +171,14 @@ class AnalyticsPluginDefinitionTest {
         assertThatThrownBy(() -> definition(PluginWithoutSchema.class.getName(), "").build())
             .isExactlyInstanceOf(IllegalStateException.class)
             .hasMessage("The analytics plugin class " + PluginWithoutSchema.class.getName() + " returns no schema");
+    }
+
+    @Test
+    void thePluginThatNeedsTheRunForItsSchemaIsAskedForItOnlyWhenItsTableIsDescribed() {
+        IAnalyticsPlugin plugin = definition(PluginWithoutSchemaThatNeedsTheRun.class.getName(), "").build();
+
+        assertThatThrownBy(() -> TableDescription.of(plugin))
+            .isExactlyInstanceOf(IllegalStateException.class)
+            .hasMessage("The analytics plugin class " + PluginWithoutSchemaThatNeedsTheRun.class.getName() + " returns no schema");
     }
 }

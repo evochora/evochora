@@ -611,23 +611,23 @@ public class OrganismTest {
      */
     @Test
     @Tag("unit")
-    void birthMutationsAreAbsentUntilAPluginReportsOne() {
+    void birthMutationsAreAbsentUntilOneIsRecorded() {
         Organism org = Organism.create(sim, new int[]{10, 10}, 100);
 
         assertThat(org.getBirthMutations()).isNull();
     }
 
     /**
-     * Records are read back in the order the plugins reported them, and clearing returns the
+     * Records are read back in the order they were added, and clearing returns the
      * organism to the state of one no plugin touched.
      */
     @Test
     @Tag("unit")
     void birthMutationsAreRecordedReadAndCleared() {
         Organism org = Organism.create(sim, new int[]{10, 10}, 100);
-        MutationRecord first = new MutationRecord("org.example.First", "substitution",
+        MutationRecord first = new MutationRecord("substitution",
                 new int[]{7}, new int[]{1}, new int[]{2}, new long[0], new int[]{1, 0});
-        MutationRecord second = new MutationRecord("org.example.Second", "duplication",
+        MutationRecord second = new MutationRecord("duplication",
                 new int[]{8, 9}, new int[]{0, 0}, new int[]{3, 4}, new long[]{5L}, new int[]{1, 0});
 
         org.recordBirthMutation(first);
@@ -667,7 +667,7 @@ public class OrganismTest {
     @Tag("unit")
     void theRecordsHandedOutCannotBeAddedTo() {
         Organism org = Organism.create(sim, new int[]{10, 10}, 100);
-        MutationRecord record = new MutationRecord("org.example.First", "substitution",
+        MutationRecord record = new MutationRecord("substitution",
                 new int[]{7}, new int[]{1}, new int[]{2}, new long[0], new int[]{1, 0});
         org.recordBirthMutation(record);
 

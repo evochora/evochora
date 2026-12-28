@@ -27,7 +27,7 @@ class SimulationParametersTest {
     @Test
     void theWorldItsOccupiedCellsAndItsOrganismsDeriveFromTheAssumptions() {
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.1, 0.25, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.1, 0.25, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         assertEquals(10_000, params.totalCells());
         assertEquals(2_500, params.occupiedCells());
@@ -39,14 +39,14 @@ class SimulationParametersTest {
     @Test
     void aWorldTooSmallForOneOrganismStillHoldsOne() {
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertEquals(1, params.maxOrganisms());
     }
 
     @Test
     void theOrganismsBornInASpanAreOnePopulationForEveryGenerationItCovers() {
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 1, 1, 1,
-                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 100, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 100, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         assertEquals(1000, params.maxOrganismsBornIn(1), "a span shorter than a generation holds one population");
         assertEquals(1000, params.maxOrganismsBornIn(100));
@@ -67,9 +67,9 @@ class SimulationParametersTest {
     void aRecordedOrganismOfTheShippedAncestorIsPricedAtOrSomewhatAboveItsMeasuredSize() {
         EstimateAssumptions ancestor = new EstimateAssumptions(0.0001, 0.5, 0.1, 1.3, 5.8, 0.8, 0, 10_000, 20_000);
         long compressed = new SimulationParameters(new int[] {64, 64}, 1, 1, 1, 1,
-                ancestor, ObjectLayout.COMPRESSED_REFERENCES).organismBytes();
+                ancestor, ObjectLayout.COMPRESSED_REFERENCES, 0).organismBytes();
         long uncompressed = new SimulationParameters(new int[] {64, 64}, 1, 1, 1, 1,
-                ancestor, ObjectLayout.UNCOMPRESSED_REFERENCES).organismBytes();
+                ancestor, ObjectLayout.UNCOMPRESSED_REFERENCES, 0).organismBytes();
 
         assertEquals(16_050, compressed);
         assertEquals(18_711, uncompressed);
@@ -81,7 +81,7 @@ class SimulationParametersTest {
     void theSerializedSizeOfARecordedOrganismBoundsItsWidestWireFormat() {
         EstimateAssumptions assumptions = new EstimateAssumptions(0.0001, 0.5, 0.1, 3, 4, 5, 6, 10_000, 20_000);
         SimulationParameters params = new SimulationParameters(new int[] {64, 64}, 1, 1, 1, 1,
-                assumptions, ObjectLayout.COMPRESSED_REFERENCES);
+                assumptions, ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         OrganismState fixedPart = widestFixedPart().build();
         assertTrue(fixedPart.getSerializedSize() + 4 <= SimulationParameters.SERIALIZED_ORGANISM_STATE,
@@ -216,8 +216,8 @@ class SimulationParametersTest {
     @Test
     void anOrganismWithoutCompressedReferencesIsLarger() {
         EstimateAssumptions assumptions = new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000);
-        assertTrue(new SimulationParameters(new int[] {64, 64}, 1, 1, 1, 1, assumptions, ObjectLayout.UNCOMPRESSED_REFERENCES).organismBytes()
-                > new SimulationParameters(new int[] {64, 64}, 1, 1, 1, 1, assumptions, ObjectLayout.COMPRESSED_REFERENCES).organismBytes());
+        assertTrue(new SimulationParameters(new int[] {64, 64}, 1, 1, 1, 1, assumptions, ObjectLayout.UNCOMPRESSED_REFERENCES, 0).organismBytes()
+                > new SimulationParameters(new int[] {64, 64}, 1, 1, 1, 1, assumptions, ObjectLayout.COMPRESSED_REFERENCES, 0).organismBytes());
     }
 
     // ========================================================================
@@ -228,7 +228,7 @@ class SimulationParametersTest {
     void anIncrementalDeltaCarriesTheChangesOfTheOrganismsBetweenTwoSamplesAtMostTheOccupiedCells() {
         // 1000 organisms, 0.1 changes per organism and tick, 10 ticks between samples
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 10, 5, 10, 1,
-                new EstimateAssumptions(0.1, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.1, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertEquals(1_000, params.changedCellsPerIncrementalDelta());
         assertEquals(3_000, params.changedCellsPerAccumulatedDelta(3));
         assertEquals(5_000, params.changedCellsPerAccumulatedDelta(6), "capped at the occupied cells");
@@ -244,7 +244,7 @@ class SimulationParametersTest {
         for (int[] intervals : new int[][] {{1, 5, 10, 1}, {3, 4, 5, 3}, {100, 1, 2, 1}, {7, 3, 50, 2}}) {
             SimulationParameters params = new SimulationParameters(new int[] {128, 64}, intervals[0], intervals[1],
                     intervals[2], intervals[3],
-                    new EstimateAssumptions(0.01, 0.3, 0.7, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                    new EstimateAssumptions(0.01, 0.3, 0.7, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
             long cells = 0;
             for (int sample = 1; sample < params.samplesPerChunk(); sample++) {
@@ -265,7 +265,7 @@ class SimulationParametersTest {
     @Test
     void theSamplingIntervalSetsTheTicksOfAChunkNotItsSamples() {
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 10000, 5, 5, 1,
-                new EstimateAssumptions(0.1, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.1, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertEquals(25, params.samplesPerChunk());
         assertEquals(250_000, params.simulationTicksPerChunk());
     }
@@ -273,7 +273,7 @@ class SimulationParametersTest {
     @Test
     void aSerializedChunkIsSmallerThanTheChunkOnTheHeap() {
         SimulationParameters params = new SimulationParameters(new int[] {1024, 1024}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertTrue(params.estimateSerializedBytesPerChunk() < params.estimateBytesPerChunk());
         assertTrue(params.estimateSerializedBytesPerTick() < params.estimateBytesPerTick());
     }
@@ -283,7 +283,7 @@ class SimulationParametersTest {
         // A world of two billion cells and a chunk of two billion samples: the bytes of one chunk
         // exceed a long, and every chunk estimate must say so rather than return a wrapped number
         SimulationParameters params = new SimulationParameters(new int[] {32768, 65504}, 1, 1, 1, Integer.MAX_VALUE,
-                new EstimateAssumptions(0.001, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.001, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertThrows(ArithmeticException.class, params::estimateBytesPerChunk);
         assertThrows(ArithmeticException.class, params::estimateSerializedBytesPerChunk);
     }
@@ -298,31 +298,31 @@ class SimulationParametersTest {
         EstimateAssumptions assumptions = new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000);
         ObjectLayout layout = ObjectLayout.COMPRESSED_REFERENCES;
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[0], 1, 1, 1, 1, assumptions, layout), "empty shape");
+                new SimulationParameters(new int[0], 1, 1, 1, 1, assumptions, layout, 0), "empty shape");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[] {100, 0}, 1, 1, 1, 1, assumptions, layout), "zero dimension");
+                new SimulationParameters(new int[] {100, 0}, 1, 1, 1, 1, assumptions, layout, 0), "zero dimension");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[] {65536, 65536, 65536, 65536}, 1, 1, 1, 1, assumptions, layout),
+                new SimulationParameters(new int[] {65536, 65536, 65536, 65536}, 1, 1, 1, 1, assumptions, layout, 0),
                 "a cell product that overflows long is rejected instead of wrapping to zero");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(new int[] {65536, 65536}, 1, 1, 1, 1, assumptions, layout),
+                new SimulationParameters(new int[] {65536, 65536}, 1, 1, 1, 1, assumptions, layout, 0),
                 "more cells than an environment can index are rejected, so no estimate can overflow");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 0, 1, 1, 1, assumptions, layout), "samplingInterval 0");
+                new SimulationParameters(shape, 0, 1, 1, 1, assumptions, layout, 0), "samplingInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 1, 0, 1, 1, assumptions, layout), "accumulatedDeltaInterval 0");
+                new SimulationParameters(shape, 1, 0, 1, 1, assumptions, layout, 0), "accumulatedDeltaInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 1, 1, 0, 1, assumptions, layout), "snapshotInterval 0");
+                new SimulationParameters(shape, 1, 1, 0, 1, assumptions, layout, 0), "snapshotInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 1, 1, 1, 0, assumptions, layout), "chunkInterval 0");
+                new SimulationParameters(shape, 1, 1, 1, 0, assumptions, layout, 0), "chunkInterval 0");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 1, Integer.MAX_VALUE, 2, 1, assumptions, layout),
+                new SimulationParameters(shape, 1, Integer.MAX_VALUE, 2, 1, assumptions, layout, 0),
                 "intervals whose product overflows the ticks per chunk");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 1, 1, 1, 1, null, layout), "no assumptions");
+                new SimulationParameters(shape, 1, 1, 1, 1, null, layout, 0), "no assumptions");
         assertThrows(IllegalArgumentException.class, () ->
-                new SimulationParameters(shape, 1, 1, 1, 1, assumptions, null), "no layout");
-        assertDoesNotThrow(() -> new SimulationParameters(shape, 1, 1, 1, 1, assumptions, layout));
+                new SimulationParameters(shape, 1, 1, 1, 1, assumptions, null, 0), "no layout");
+        assertDoesNotThrow(() -> new SimulationParameters(shape, 1, 1, 1, 1, assumptions, layout, 0));
     }
 
     @Test

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
@@ -60,10 +61,10 @@ class DeathsPluginTest {
     void schemaCarriesTheOrganismItsDeathTickAndTheCause() {
         TableSchema schema = plugin.getSchema();
 
-        List<TableSchema.Column> columns = schema.getColumns();
-        assertThat(columns).extracting(TableSchema.Column::name)
+        List<SchemaColumn> columns = SchemaColumn.of(schema);
+        assertThat(columns).extracting(SchemaColumn::name)
             .containsExactly("tick", "organism_id", "death_tick", "cause");
-        assertThat(columns).extracting(TableSchema.Column::type)
+        assertThat(columns).extracting(SchemaColumn::type)
             .containsExactly(ColumnType.BIGINT, ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.INTEGER);
         assertThat(columns.get(3).description())
             .contains("0 (energy)").contains("1 (entropy)");
@@ -225,7 +226,7 @@ class DeathsPluginTest {
     void everyOrganismOfAGenerationCanHaveDied() {
         // Within one generation at most every organism comes into being once, over two at most twice
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         long generation = params.estimatedGenerationTicks();
         assertThat(plugin.maxRowsIn(params, generation)).isEqualTo(50L);
         assertThat(plugin.maxRowsIn(params, generation + 1)).isEqualTo(2 * 50L);

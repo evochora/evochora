@@ -137,16 +137,35 @@ public final class AnalyticsPluginDefinition {
      *                                       message names the plugin and the setting
      * @throws IllegalStateException if the class has no constructor {@code (String, Config)}, if the
      *                               constructor throws an {@link Error} or a checked exception, which is
-     *                               the cause, or if the plugin has no schema
+     *                               the cause, or if the plugin has no schema; one that
+     *                               {@linkplain IAnalyticsPlugin#needsRunForSchema() needs the run} for it
+     *                               is not asked
      */
     public IAnalyticsPlugin build() {
         log.debug("Instantiating analytics plugin '{}' with class '{}'", name, settings.className.name());
         Class<? extends IAnalyticsPlugin> type = settings.className.load(IAnalyticsPlugin.class);
         IAnalyticsPlugin plugin = construct(type);
-        if (plugin.getSchema() == null) {
-            throw new IllegalStateException("The analytics plugin class " + type.getName() + " returns no schema");
+        if (!plugin.needsRunForSchema()) {
+            schemaOf(plugin);
         }
         return plugin;
+    }
+
+    /**
+     * Returns the schema of a plugin and refuses a plugin that has none.
+     *
+     * @param plugin the plugin, initialized if it {@linkplain IAnalyticsPlugin#needsRunForSchema() needs
+     *               the run} for its schema
+     * @return the schema
+     * @throws IllegalStateException if the plugin returns no schema
+     */
+    static TableSchema schemaOf(IAnalyticsPlugin plugin) {
+        TableSchema schema = plugin.getSchema();
+        if (schema == null) {
+            throw new IllegalStateException("The analytics plugin class " + plugin.getClass().getName()
+                + " returns no schema");
+        }
+        return schema;
     }
 
     /** Calls the constructor a plugin has. */

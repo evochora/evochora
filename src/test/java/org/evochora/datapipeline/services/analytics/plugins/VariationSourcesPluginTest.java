@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.Aggregation;
@@ -17,7 +19,11 @@ import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
+import org.evochora.datapipeline.api.contracts.SimulationPlugin;
 import org.evochora.datapipeline.api.contracts.TickData;
+import org.evochora.datapipeline.api.memory.EstimateAssumptions;
+import org.evochora.datapipeline.api.memory.ObjectLayout;
+import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -40,26 +46,15 @@ class VariationSourcesPluginTest {
     private static final long RECORDING = 1000L;
     private static final long PARENT_GENOME = 0x5678L;
 
-    /** The count columns a row carries after the tick, in the order they are expected in. */
-    private static final List<String> COUNT_COLUMNS = List.of(
-        "unchanged",
-        "bodiless",
-        "no_event",
-        "duplication",
-        "deletion",
-        "instruction_insertion",
-        "label_insertion",
-        "substitution",
-        "multiple",
-        "other");
+    /** The birth handlers of the run: two entries of one class and one from outside Evochora. */
+    private static final List<String> BIRTH_HANDLERS = List.of("mild-substitution", "transposition", "harsh-substitution");
 
-    /** The kinds a mutation plugin of this project reports, which the second card holds apart. */
-    private static final List<String> MUTATION_KINDS = List.of(
-        "duplication",
-        "deletion",
-        "instruction_insertion",
-        "label_insertion",
-        "substitution");
+    /** The classes of the births only one birth handler changed. */
+    private static final List<String> PLUGIN_CLASSES = BIRTH_HANDLERS.stream().map(name -> "plugin_" + name).toList();
+
+    /** The count columns a row carries after the tick, in the order they are expected in. */
+    private static final List<String> COUNT_COLUMNS = Stream.concat(
+        Stream.of("unchanged", "bodiless", "no_event", "multiple"), PLUGIN_CLASSES.stream()).toList();
 
     private VariationSourcesPlugin plugin;
 
@@ -73,15 +68,15 @@ class VariationSourcesPluginTest {
     void schemaCarriesTheRecordingAndOneCountPerSource() {
         TableSchema schema = plugin.getSchema();
 
-        List<TableSchema.Column> columns = schema.getColumns();
-        assertThat(schema.getColumns()).hasSize(COUNT_COLUMNS.size() + 1);
+        List<SchemaColumn> columns = SchemaColumn.of(schema);
+        assertThat(SchemaColumn.of(schema)).hasSize(COUNT_COLUMNS.size() + 1);
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(columns.subList(1, columns.size()))
-            .extracting(TableSchema.Column::name)
+            .extracting(SchemaColumn::name)
             .containsExactlyElementsOf(COUNT_COLUMNS);
         assertThat(columns.subList(1, columns.size()))
-            .extracting(TableSchema.Column::type)
+            .extracting(SchemaColumn::type)
             .containsOnly(ColumnType.INTEGER);
     }
 
@@ -89,11 +84,11 @@ class VariationSourcesPluginTest {
     void theCountsAreSummedOverATickRangeAndTheTickIsSampled() {
         // Births happen between two recordings, so a row that stands for a tick range has to add
         // the recordings of the range; the tick names the row and is taken from its first row
-        List<TableSchema.Column> columns = plugin.getSchema().getColumns();
+        List<SchemaColumn> columns = SchemaColumn.of(plugin.getSchema());
 
         assertThat(columns.get(0).aggregation()).isEqualTo(Aggregation.SAMPLE);
         assertThat(columns.subList(1, columns.size()))
-            .extracting(TableSchema.Column::aggregation)
+            .extracting(SchemaColumn::aggregation)
             .containsOnly(Aggregation.SUM);
     }
 
@@ -132,66 +127,26 @@ class VariationSourcesPluginTest {
     }
 
     @Test
-    void aBirthWithOneEventCountsUnderThatKind() {
+    void aBirthOnePluginChangedCountsUnderThatPlugin() {
         assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("substitution", 1))))
-            .containsExactly(Map.entry("substitution", 1));
+                .addBirthMutations(mutationBy("mild-substitution"))))
+            .containsExactly(Map.entry("plugin_mild-substitution", 1));
     }
 
     @Test
-    void aKindSpelledWithADashHasItsColumnSpelledWithAnUnderscore() {
+    void twoMutationsByOnePluginAreStillThatPlugin() {
         assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("label-insertion", 4))))
-            .containsExactly(Map.entry("label_insertion", 1));
+                .addBirthMutations(mutationBy("harsh-substitution"))
+                .addBirthMutations(mutationBy("harsh-substitution"))))
+            .containsExactly(Map.entry("plugin_harsh-substitution", 1));
     }
 
     @Test
-    void twoEventsOfOneKindAreStillThatKind() {
+    void aBirthTwoPluginsChangedCountsUnderMultipleEvenIfTheyAreOfOneClass() {
         assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("duplication", 17))
-                .addBirthMutations(event("duplication", 9))))
-            .containsExactly(Map.entry("duplication", 1));
-    }
-
-    @Test
-    void aBirthWithTwoKindsCountsUnderMultiple() {
-        assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("duplication", 17))
-                .addBirthMutations(event("substitution", 1))))
+                .addBirthMutations(mutationBy("harsh-substitution"))
+                .addBirthMutations(mutationBy("mild-substitution"))))
             .containsExactly(Map.entry("multiple", 1));
-    }
-
-    @Test
-    void aKindWithoutAColumnOfItsOwnCountsUnderOther() {
-        // A mutation plugin from outside this project reports a kind these columns do not name,
-        // and a band of its own is what keeps it from vanishing into one of them
-        assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("transposition", 3))))
-            .containsExactly(Map.entry("other", 1));
-    }
-
-    @Test
-    void anEventWithoutCellsIsNoSourceOfItsOwn() {
-        // An event that changed no molecule explains no change of the genome, so a birth carrying
-        // only it stands where its genome puts it - here beside the copy channel
-        assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("probe", 0))))
-            .containsExactly(Map.entry("no_event", 1));
-    }
-
-    @Test
-    void anEventWithoutCellsLeavesAnUnchangedGenomeUnchanged() {
-        assertThat(birthsOf(newborn(7).setGenomeHash(PARENT_GENOME)
-                .addBirthMutations(event("probe", 0))))
-            .containsExactly(Map.entry("unchanged", 1));
-    }
-
-    @Test
-    void anEventWithoutCellsIsNoSecondKind() {
-        assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("duplication", 17))
-                .addBirthMutations(event("probe", 0))))
-            .containsExactly(Map.entry("duplication", 1));
     }
 
     @Test
@@ -201,10 +156,10 @@ class VariationSourcesPluginTest {
             .addOrganisms(newborn(7).setGenomeHash(PARENT_GENOME))
             .addOrganisms(newborn(8).setGenomeHash(PARENT_GENOME))
             .addOrganisms(newborn(9).setGenomeHash(0x1234L)
-                .addBirthMutations(event("substitution", 1)))
+                .addBirthMutations(mutationBy("mild-substitution")))
             .addOrganisms(newborn(10).setGenomeHash(0x9999L)
-                .addBirthMutations(event("deletion", 2))
-                .addBirthMutations(event("instruction-insertion", 5)))
+                .addBirthMutations(mutationBy("transposition"))
+                .addBirthMutations(mutationBy("harsh-substitution")))
             .build();
 
         List<Object[]> rows = rowsOf(tick);
@@ -212,8 +167,8 @@ class VariationSourcesPluginTest {
         assertThat(rows).hasSize(1);
         assertThat(countsOf(rows.get(0))).containsExactly(
             Map.entry("unchanged", 2),
-            Map.entry("substitution", 1),
-            Map.entry("multiple", 1));
+            Map.entry("multiple", 1),
+            Map.entry("plugin_mild-substitution", 1));
     }
 
     @Test
@@ -244,10 +199,10 @@ class VariationSourcesPluginTest {
     @Test
     void aNewbornThatDiedBeforeTheRecordingStillCounts() {
         assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("substitution", 1))
+                .addBirthMutations(mutationBy("mild-substitution"))
                 .setIsDead(true)
                 .setDeathTick(RECORDING - 2)))
-            .containsExactly(Map.entry("substitution", 1));
+            .containsExactly(Map.entry("plugin_mild-substitution", 1));
     }
 
     @Test
@@ -307,7 +262,7 @@ class VariationSourcesPluginTest {
         // A bar covers one window of the stretch the card draws, so that choosing a coarser
         // resolution widens the bars rather than shortening the stretch
         for (String column : COUNT_COLUMNS) {
-            assertThat(entry.generatedQuery).contains("SUM(rows." + column + ")");
+            assertThat(entry.generatedQuery).contains("SUM(rows.\"" + column + "\")");
         }
         assertThat(entry.generatedQuery)
             .contains("{buckets}").contains("{interval}").contains("{from}").contains("{to}")
@@ -324,11 +279,11 @@ class VariationSourcesPluginTest {
         try (java.sql.Connection connection = java.sql.DriverManager.getConnection("jdbc:duckdb:");
              java.sql.Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE sources (tick BIGINT, " + COUNT_COLUMNS.stream()
-                .map(column -> column + " BIGINT").collect(java.util.stream.Collectors.joining(", "))
+                .map(column -> "\"" + column + "\" BIGINT").collect(java.util.stream.Collectors.joining(", "))
                 + ")");
             for (long tick = 260_000; tick <= 27_790_000; tick += 10_000) {
                 statement.execute("INSERT INTO sources VALUES (" + tick + ", "
-                    + "1, 0, 0, 0, 0, 0, 0, 0, 0, 0)");
+                    + "1, 0, 0, 0, 0, 0, 0)");
             }
             for (int windows : new int[] {85, 64, 42, 21, 10, 2, 1}) {
                 try (java.sql.ResultSet rows = statement.executeQuery(
@@ -354,12 +309,12 @@ class VariationSourcesPluginTest {
         try (java.sql.Connection connection = java.sql.DriverManager.getConnection("jdbc:duckdb:");
              java.sql.Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE sources (tick BIGINT, " + COUNT_COLUMNS.stream()
-                .map(column -> column + " BIGINT").collect(java.util.stream.Collectors.joining(", "))
+                .map(column -> "\"" + column + "\" BIGINT").collect(java.util.stream.Collectors.joining(", "))
                 + ")");
             // Rows that end halfway through the stretch, one before it and one past it
             for (long tick : new long[] {0, 1000, 3000, 5000, 20000}) {
                 statement.execute("INSERT INTO sources VALUES (" + tick
-                    + ", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)");
+                    + ", 1, 0, 0, 0, 0, 0, 0)");
             }
             try (java.sql.ResultSet rows = statement.executeQuery(
                     "SELECT MIN(tick) AS first_window, MAX(tick) AS last_window, "
@@ -413,12 +368,13 @@ class VariationSourcesPluginTest {
             .containsEntry("ratioScale", true)
             // The value is held against the births no plugin touched, which is one by definition
             .containsEntry("reference", 1);
-        // One band per kind: the range the value could as well be, with the value in the middle
-        assertThat(bandsOf(success).keySet()).containsExactlyElementsOf(MUTATION_KINDS);
-        for (String kind : MUTATION_KINDS) {
-            assertThat(bandsOf(success).get(kind))
-                .isEqualTo(List.of(kind + "_low", kind, kind + "_high"));
+        // One band per birth handler: the range the value could as well be, with the value in the middle
+        assertThat(bandsOf(success).keySet()).containsExactlyElementsOf(PLUGIN_CLASSES);
+        for (String name : PLUGIN_CLASSES) {
+            assertThat(bandsOf(success).get(name))
+                .isEqualTo(List.of(name + "_low", name, name + "_high"));
         }
+        assertThat(groupsOf(success)).extracting(group -> group.get("label")).containsExactlyElementsOf(BIRTH_HANDLERS);
         assertThat(success.companions).singleElement().satisfies(companion -> {
             assertThat(companion.tableId()).isEqualTo("births");
             assertThat(companion.columnar()).isTrue();
@@ -466,26 +422,66 @@ class VariationSourcesPluginTest {
     }
 
     @Test
-    void theStackedBarsNameTheirColoursAndTheBandsLeaveThemToTheChart() {
-        List<ManifestEntry> entries = plugin.getManifestEntries();
-
-        // The stacked bars colour every class, since a class has to keep its colour across the
-        // levels whatever is in the window; the card of bands takes the chart's palette by
-        // position, as every other card of the analyzer does
-        assertThat(colorsOf(entries.get(0))).containsOnlyKeys(COUNT_COLUMNS);
-        assertThat(groupsOf(entries.get(1))).allSatisfy(group ->
-            assertThat(group).doesNotContainKey("color"));
+    void aPluginsSeriesIsLabelledWithTheNameOfThePlugin() {
+        assertThat(plugin.getManifestEntry().visualization.config).containsEntry("labels", Map.of(
+            "plugin_mild-substitution", "mild-substitution",
+            "plugin_transposition", "transposition",
+            "plugin_harsh-substitution", "harsh-substitution"));
     }
 
     @Test
-    void theClassesKeepTheColoursOfTheChartsPalette() {
-        // The palette the stacked bar chart hands out by series position, written down so that both
-        // cards can name the same colour for the same kind
-        Map<String, String> colors = colorsOf(plugin.getManifestEntry());
+    void theClassesTakeTheColoursOfThePaletteInTheirOrderAndAPluginHasTheSameOnBothCards() {
+        List<ManifestEntry> entries = plugin.getManifestEntries();
 
+        Map<String, String> colors = colorsOf(entries.get(0));
+        assertThat(colors.keySet()).containsExactlyElementsOf(COUNT_COLUMNS);
         assertThat(colors.values()).containsExactly(
-            "#4a9eff", "#a0e0a0", "#ffb366", "#dda0dd", "#87ceeb",
-            "#ffd700", "#ff6b6b", "#98d8c8", "#f08080", "#c79ecf");
+            "#4a9eff", "#a0e0a0", "#ffb366", "#dda0dd", "#87ceeb", "#ffd700", "#ff6b6b");
+        assertThat(groupsOf(entries.get(1))).allSatisfy(group ->
+            assertThat(group.get("color")).isEqualTo(colors.get(group.get("name"))));
+    }
+
+    @Test
+    void aRunWithMoreClassesThanColoursBeginsThePaletteAnew() {
+        List<String> seven = List.of("a", "b", "c", "d", "e", "f", "g");
+        plugin.initialize(context(seven));
+
+        Map<String, String> colors = colorsOf(plugin.getManifestEntry());
+        assertThat(colors.get("plugin_f")).isEqualTo("#c79ecf");
+        assertThat(colors.get("plugin_g")).isEqualTo("#4a9eff");
+    }
+
+    @Test
+    void aRunWithoutBirthHandlersHasTheClassesEveryRunHasAndNoBand() {
+        plugin.initialize(context(List.of()));
+
+        assertThat(plugin.getSchema().summedColumnNames()).containsExactly("unchanged", "bodiless", "no_event", "multiple");
+        assertThat(groupsOf(mutationSuccess(plugin))).isEmpty();
+    }
+
+    @Test
+    void aBirthChangedByAPluginTheMetadataDoNotListIsRefused() {
+        TickData tick = recordingOf(newborn(7).setGenomeHash(0x1234L).addBirthMutations(mutationBy("unlisted")));
+
+        assertThatThrownBy(() -> plugin.extractRows(tick))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Metric 'variation_sources': organism 7, reported at tick 1000, was changed by the plugin "
+                + "'unlisted', which the metadata of the run do not list as a birth handler.");
+    }
+
+    @Test
+    void theSchemaNeedsTheRunAndTheTypesOfItsColumnsOnlyTheNumberOfBirthHandlers() {
+        VariationSourcesPlugin uninitialized = new VariationSourcesPlugin("variation_sources", ConfigFactory.parseString("births-metric-id = births"));
+
+        assertThat(uninitialized.needsRunForSchema()).isTrue();
+        assertThatThrownBy(uninitialized::getSchema)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("schema is unavailable");
+        SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
+            new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES,
+            BIRTH_HANDLERS.size());
+        assertThat(uninitialized.columnTypes(params)).containsExactlyElementsOf(
+            SchemaColumn.of(plugin.getSchema()).stream().map(SchemaColumn::type).toList());
     }
 
     /**
@@ -570,24 +566,25 @@ class VariationSourcesPluginTest {
     }
 
     /**
-     * An event of the given kind over the given number of cells, whose values are what the plugin
-     * that reported it wrote; only the kind and whether there are cells matter here.
+     * A mutation the plugin of the given name made; only the name matters here.
      */
-    private static MutationEvent event(String kind, int cellCount) {
-        MutationEvent.Builder builder = MutationEvent.newBuilder()
-            .setPluginClass("org.example." + kind)
-            .setKind(kind);
-        for (int i = 0; i < cellCount; i++) {
-            builder.addCells(i).addOldValues(0).addNewValues(i + 1);
-        }
-        return builder.build();
+    private static MutationEvent mutationBy(String plugin) {
+        return MutationEvent.newBuilder().setPlugin(plugin).addCells(0).addOldValues(0).addNewValues(1).build();
     }
 
-    private IAnalyticsContext context() {
+    private static IAnalyticsContext context() {
+        return context(BIRTH_HANDLERS);
+    }
+
+    /** A run with a plugin that is no birth handler and with birth handlers of the given names. */
+    private static IAnalyticsContext context(List<String> birthHandlers) {
         SimulationMetadata metadata = SimulationMetadata.newBuilder()
             .setSimulationRunId("test-run")
             .setResolvedConfigJson(TestMetadataHelper.createResolvedConfigJson(
                 WIDTH, HEIGHT, true, RECORDING_INTERVAL))
+            .addPlugins(SimulationPlugin.newBuilder().setName("solar-energy").addInterfaces("ITickPlugin"))
+            .addAllPlugins(birthHandlers.stream().map(name ->
+                SimulationPlugin.newBuilder().setName(name).addInterfaces("IBirthHandler").build()).toList())
             .build();
         return new IAnalyticsContext() {
             @Override public SimulationMetadata getMetadata() { return metadata; }

@@ -9,10 +9,10 @@ import java.util.Map;
 import java.util.Set;
 
 import org.evochora.datapipeline.api.analytics.AnalyticsPluginDefinition;
+import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
 import org.evochora.datapipeline.api.analytics.TableDescription;
-import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -566,7 +566,8 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      * The rows of every table are held until a commit, which covers {@code insert-batch-size}
      * chunks and so {@code insert-batch-size} times the simulation ticks of a chunk. Each plugin
      * states the most rows it returns for that span ({@link IAnalyticsPlugin#maxRowsIn}); the
-     * estimate adds up those bounds, each row at the heap its schema's columns take.
+     * estimate adds up those bounds, each row at the heap the types of its
+     * columns take ({@link IAnalyticsPlugin#columnTypes}).
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
@@ -587,7 +588,7 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
         long commitTicks = (long) insertBatchSize * params.simulationTicksPerChunk();
         long heldRowBytes = 0;
         for (IAnalyticsPlugin plugin : plugins) {
-            heldRowBytes += plugin.maxRowsIn(params, commitTicks) * estimateRowBytes(plugin.getSchema());
+            heldRowBytes += plugin.maxRowsIn(params, commitTicks) * estimateRowBytes(plugin.columnTypes(params));
         }
         estimates.add(new MemoryEstimate(
             serviceName + " (rows)",
@@ -618,13 +619,13 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
     /**
      * Estimates the heap one held row takes: its object array and its boxed values.
      *
-     * @param schema The schema of the row's table
+     * @param columnTypes The types of the row's columns
      * @return Estimated bytes per row
      */
-    private static long estimateRowBytes(TableSchema schema) {
+    private static long estimateRowBytes(List<ColumnType> columnTypes) {
         long bytes = ROW_ARRAY_BYTES;
-        for (TableSchema.Column col : schema.getColumns()) {
-            bytes += switch (col.type()) {
+        for (ColumnType type : columnTypes) {
+            bytes += switch (type) {
                 case VARCHAR -> TEXT_VALUE_BYTES;
                 case BIGINT, INTEGER, DOUBLE, BOOLEAN -> BOXED_VALUE_BYTES;
             };

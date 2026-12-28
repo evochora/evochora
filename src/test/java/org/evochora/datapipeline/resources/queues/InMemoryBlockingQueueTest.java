@@ -400,7 +400,7 @@ public class InMemoryBlockingQueueTest {
     @Test
     void theMemoryEstimateCountsTheBytesOfAnItemTheSettingsGive() {
         SimulationParameters parameters = new SimulationParameters(new int[]{64, 64}, 1, 5, 10, 1,
-            new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+            new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         long wrapper = 32;
 
         assertEquals(10 * (1000 + wrapper), queueWith("estimated-bytes-per-item = 1000")

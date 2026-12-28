@@ -10,6 +10,7 @@ import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,17 +79,16 @@ import org.slf4j.LoggerFactory;
  * built on those scan lines; reusable coordinate buffers and direct bit extraction from packed
  * molecule ints minimize GC pressure. The only per-call allocations are the copies of the newborn's
  * direction vector and initial position, the visitors of the scan lines' owned-cell visits, when a
- * copy is applied the {@link MutationRecord} handed to the newborn, what one {@link GenomeFrame}
+ * copy is applied the {@link MutationRecord} of the newborn, what one {@link GenomeFrame}
  * build costs, and, only where a copy is closed, the two {@link Molecule} records of the jump. The
  * frame is built for every newborn that carries a label, before it is known whether an empty
  * stretch qualifies, because which ones qualify is read from it. The owned-cell iteration is O(n) where n
  * is typically 1000-3000, running at most a few times per tick.
  * <p>
- * <strong>What it records:</strong> an applied duplication reports itself on the newborn as a
- * {@link MutationRecord} of kind {@code "duplication"}. Its cells are the target cells that
- * received a non-empty molecule, in the order the copy loop wrote them; the old value is what
- * stood at the target cell before the write, the new value the copied molecule; the two cells of
- * a closing jump follow the copied ones. Its one parameter
+ * <strong>What it records:</strong> an applied duplication leaves a {@link MutationRecord} at the
+ * newborn. Its cells are the target cells that received a non-empty molecule, in the order the copy
+ * loop wrote them; the old value is what stood at the target cell before the write, the new value the
+ * copied molecule; the two cells of a closing jump follow the copied ones. Its one parameter
  * is the flat index of the first source cell, which is the chosen label, because the source of a
  * copy cannot be recovered from the copied values alone. A call that finds no label, no empty stretch
  * that is long enough and away from execution, or none that holds the first block writes nothing
@@ -102,9 +102,6 @@ import org.slf4j.LoggerFactory;
 public class GeneDuplicationPlugin implements IBirthHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(GeneDuplicationPlugin.class);
-
-    /** The kind this plugin reports its writes under. */
-    private static final String MUTATION_KIND = "duplication";
 
     /** Cells a closing jump takes: its opcode and its label reference. */
     private static final int CLOSING_JUMP_LENGTH = 2;
@@ -160,9 +157,6 @@ public class GeneDuplicationPlugin implements IBirthHandler {
     /** Length of the largest empty stretch per scan line, or 0 if none was found. */
     private int[] bestStretchLength = new int[0];
 
-    /** Collects the record of a copy; reused so that a birth allocates only the record itself. */
-    private final MutationRecord.Builder recordBuilder = new MutationRecord.Builder();
-
     /**
      * The newborn's genome in the machine's reading frame, built once per duplication and kept so
      * that a build reuses the buffers of the one before.
@@ -197,11 +191,11 @@ public class GeneDuplicationPlugin implements IBirthHandler {
 
     /** {@inheritDoc} */
     @Override
-    public void onBirth(Organism child, Environment environment) {
+    public void onBirth(Organism child, Environment environment, MutationWriter writer) {
         if (random.nextDouble() >= duplicationRate) {
             return;
         }
-        duplicate(child, environment);
+        duplicate(child, environment, writer);
     }
 
     /**
@@ -213,8 +207,9 @@ public class GeneDuplicationPlugin implements IBirthHandler {
      *
      * @param child The newborn organism.
      * @param env The simulation environment.
+     * @param writer What the genome is written with.
      */
-    private void duplicate(Organism child, Environment env) {
+    private void duplicate(Organism child, Environment env, MutationWriter writer) {
         int childId = child.getId();
         if (env.countCellsOwnedBy(childId) == 0) {
             LOG.debug("tick={} Organism {} selected for duplication but has no owned cells", child.getBirthTick(), childId);
@@ -324,18 +319,13 @@ public class GeneDuplicationPlugin implements IBirthHandler {
         }
 
         // The source walk starts at the chosen label, which the copy cannot recover from its values
-        recordBuilder.start(getClass().getName(), MUTATION_KIND, dv)
-                .param(env.properties.toFlatIndex(sourcePos));
+        writer.addParam(env.properties.toFlatIndex(sourcePos));
 
         for (int i = 0; i < copyLength; i++) {
             int srcMoleculeInt = carriedByACopy(env, sourcePos) ? env.getMoleculeIntAt(sourcePos) : 0;
             Molecule molecule = Molecule.fromInt(srcMoleculeInt);
             int ownerId = (srcMoleculeInt == 0) ? 0 : childId;
-            if (srcMoleculeInt != 0) {
-                recordBuilder.cell(env.properties.toFlatIndex(targetPos),
-                        env.getMoleculeIntAt(targetPos), molecule.toInt());
-            }
-            env.setMolecule(molecule, ownerId, targetPos);
+            writer.setMoleculeAt(targetPos, molecule, ownerId);
 
             // In-place advancement along DV
             sourcePos[dvDim] = env.properties.stepAlongAxis(sourcePos[dvDim], dvDim, dvStep);
@@ -343,10 +333,8 @@ public class GeneDuplicationPlugin implements IBirthHandler {
         }
 
         if (closed) {
-            writeClosingJump(env, childId, dvStep, dvDim);
+            writeClosingJump(env, writer, childId, dvStep, dvDim);
         }
-
-        child.recordBirthMutation(recordBuilder.build());
 
         if (LOG.isDebugEnabled()) {
             env.properties.flatIndexToCoordinates(scanLines.sampleFlatIndex(labelLine), sourcePos);
@@ -403,39 +391,38 @@ public class GeneDuplicationPlugin implements IBirthHandler {
     }
 
     /**
-     * Writes the jump that closes a cut-back copy, to the value of the label the copy was cut at,
-     * and appends its two cells to {@link #recordBuilder}.
+     * Writes the jump that closes a cut-back copy, to the value of the label the copy was cut at.
      * <p>
      * Writes at the cell the target buffer stands on, which after the copy loop is the first cell
      * behind the copy.
      *
      * @param env The simulation environment.
+     * @param writer What the genome is written with.
      * @param childId The child organism's ID.
      * @param dvStep The step along the DV dimension, {@code +1} or {@code -1}.
      * @param dvDim The DV dimension index.
      */
-    private void writeClosingJump(Environment env, int childId, int dvStep, int dvDim) {
-        writeBehindCopy(env, childId, new Molecule(Config.TYPE_CODE, jumpOpcodeId & Config.VALUE_MASK),
+    private void writeClosingJump(Environment env, MutationWriter writer, int childId, int dvStep, int dvDim) {
+        writeBehindCopy(env, writer, childId, new Molecule(Config.TYPE_CODE, jumpOpcodeId & Config.VALUE_MASK),
                 dvStep, dvDim);
-        writeBehindCopy(env, childId, new Molecule(Config.TYPE_LABELREF, cutLabelValue),
+        writeBehindCopy(env, writer, childId, new Molecule(Config.TYPE_LABELREF, cutLabelValue),
                 dvStep, dvDim);
     }
 
     /**
-     * Writes one molecule at the cell the target buffer stands on, appends it to
-     * {@link #recordBuilder} and moves the target buffer one cell along the direction vector.
+     * Writes one molecule at the cell the target buffer stands on and moves the target buffer one
+     * cell along the direction vector.
      *
      * @param env The simulation environment.
+     * @param writer What the genome is written with.
      * @param childId The child organism's ID.
      * @param molecule The molecule to write.
      * @param dvStep The step along the DV dimension, {@code +1} or {@code -1}.
      * @param dvDim The DV dimension index.
      */
-    private void writeBehindCopy(Environment env, int childId, Molecule molecule,
+    private void writeBehindCopy(Environment env, MutationWriter writer, int childId, Molecule molecule,
                                  int dvStep, int dvDim) {
-        recordBuilder.cell(env.properties.toFlatIndex(targetPos),
-                env.getMoleculeIntAt(targetPos), molecule.toInt());
-        env.setMolecule(molecule, childId, targetPos);
+        writer.setMoleculeAt(targetPos, molecule, childId);
         targetPos[dvDim] = env.properties.stepAlongAxis(targetPos[dvDim], dvDim, dvStep);
     }
 

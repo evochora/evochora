@@ -301,7 +301,7 @@ message OrganismState {
   // Source: Organism.getParentGenomeHash(), written only when Organism.getParentId() is set
   optional int64 parent_genome_hash = 38;
 
-  // What the mutation plugins did to this organism at its birth, in the order they reported it.
+  // What the mutation plugins did to this organism at its birth, in the order they ran in.
   // Source: Organism.getBirthMutations()
   //
   // Present only in the first recording after the organism's birth. An organism no plugin
@@ -316,41 +316,37 @@ message OrganismState {
   int32 birth_label_mask = 40;
 }
 
-// One mutation a plugin applied to a newborn organism, as the plugin held it while writing.
+// One mutation a plugin applied to a newborn organism, noted while it wrote.
 //
-// The cells are absolute flat indices in the row-major numbering of the world, exactly as the
-// plugin held them: the runtime converts nothing for its consumers. A consumer that wants a
+// The cells are absolute flat indices in the row-major numbering of the world: the runtime converts
+// nothing for its consumers. A consumer that wants a
 // position relative to the organism converts the index with the world shape from the run metadata
 // and the organism's initial_position.
 message MutationEvent {
-  // Fully qualified class name of the plugin that reported this event
-  // Example: "org.evochora.runtime.worldgen.GeneSubstitutionPlugin"
-  string plugin_class = 1;
+  // Name of the plugin that made the mutation, the name of its entry in the configuration of the run
+  // Example: "substitution"
+  string plugin = 1;
 
-  // Short name the plugin chose for what it did, for example "substitution".
-  // Chosen by the plugin; nothing in the runtime interprets it.
-  string kind = 2;
-
-  // Absolute flat indices of the cells the plugin wrote or cleared, in the order it wrote them,
-  // which for the plugins that walk a scan line is their walk along dv.
-  // An event without cells changed no molecule.
-  repeated int32 cells = 3 [packed = true];
+  // Absolute flat indices of the cells whose molecule or owner the plugin changed, in the order it
+  // wrote them, which for the plugins that walk a scan line is their walk along dv. At least one.
+  repeated int32 cells = 2 [packed = true];
 
   // The packed molecule at each cell before the write, parallel to cells.
   // Same encoding as CellDataColumns.molecule_data.
-  repeated int32 old_values = 4 [packed = true];
+  repeated int32 old_values = 3 [packed = true];
 
-  // The packed molecule at each cell after the write, parallel to cells.
+  // The packed molecule at each cell after the write, parallel to cells. Equal to the one before
+  // where only the owner of the cell changed.
   // Same encoding as CellDataColumns.molecule_data.
-  repeated int32 new_values = 5 [packed = true];
+  repeated int32 new_values = 4 [packed = true];
 
-  // Numbers whose meaning the reporting plugin documents. They keep what the written cells do not
+  // Numbers whose meaning the plugin documents. They keep what the written cells do not
   // carry, such as where a copied block was read from.
-  repeated int64 params = 6 [packed = true];
+  repeated int64 params = 5 [packed = true];
 
   // The newborn's direction vector while the plugin ran, one component per world dimension.
   // Signed and small, hence sint32.
-  repeated sint32 dv = 7 [packed = true];
+  repeated sint32 dv = 6 [packed = true];
 }
 
 // One mutation as the organism table holds it, with the cells placed relative to the organism.
@@ -359,32 +355,30 @@ message MutationEvent {
 // an ancestor received sits at the same offset from every descendant's origin, so an offset is
 // what lets the events of a whole lineage be laid over one displayed body.
 message StoredMutationEvent {
-  // Fully qualified class name of the plugin that reported this event
-  // Example: "org.evochora.runtime.worldgen.GeneSubstitutionPlugin"
-  string plugin_class = 1;
+  // Name of the plugin that made the mutation, the name of its entry in the configuration of the run
+  // Example: "substitution"
+  string plugin = 1;
 
-  // Short name the plugin chose for what it did, for example "substitution".
-  string kind = 2;
-
-  // The touched cells relative to the organism's initial_position: dimensions components per
+  // The changed cells relative to the organism's initial_position: dimensions components per
   // cell, cell after cell, in the order the plugin wrote them. Each component is the offset
   // along the shortest way around the world, the rule the genome hash places its molecules by,
   // so a position here is comparable with the positions the hash was built from.
-  repeated sint32 relative_coordinates = 3 [packed = true];
+  repeated sint32 relative_coordinates = 2 [packed = true];
 
   // The packed molecule at each cell before the write, one per cell.
   // Same encoding as CellDataColumns.molecule_data.
-  repeated int32 old_values = 4 [packed = true];
+  repeated int32 old_values = 3 [packed = true];
 
-  // The packed molecule at each cell after the write, one per cell.
+  // The packed molecule at each cell after the write, one per cell. Equal to the one before where
+  // only the owner of the cell changed.
   // Same encoding as CellDataColumns.molecule_data.
-  repeated int32 new_values = 5 [packed = true];
+  repeated int32 new_values = 4 [packed = true];
 
-  // Numbers whose meaning the reporting plugin documents.
-  repeated int64 params = 6 [packed = true];
+  // Numbers whose meaning the plugin documents.
+  repeated int64 params = 5 [packed = true];
 
   // The newborn's direction vector while the plugin ran, one component per world dimension.
-  repeated sint32 dv = 7 [packed = true];
+  repeated sint32 dv = 6 [packed = true];
 }
 
 // Every mutation one organism received at its birth and the label mask of that birth, as stored in
@@ -394,7 +388,7 @@ message StoredMutationEvents {
   // cell. Carried here so that the message can be read without the run's metadata.
   int32 dimensions = 1;
 
-  // The events in the order the plugins reported them.
+  // The events in the order the plugins ran in.
   repeated StoredMutationEvent events = 2;
 
   // The mask the labels and label references of the organism were XORed with after these events.

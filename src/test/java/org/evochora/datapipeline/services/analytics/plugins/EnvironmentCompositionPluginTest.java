@@ -7,8 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
-import org.evochora.datapipeline.api.analytics.TableSchema;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.delta.ICellStateSource;
 import org.evochora.runtime.Config;
@@ -68,8 +68,8 @@ class EnvironmentCompositionPluginTest {
      */
     @Test
     void columnNamesFollowTheRegistrationOrder() {
-        List<String> columns = plugin.getSchema().getColumns().stream()
-                .map(TableSchema.Column::name)
+        List<String> columns = SchemaColumn.of(plugin.getSchema()).stream()
+                .map(SchemaColumn::name)
                 .toList();
 
         assertThat(columns).containsExactly(
@@ -86,7 +86,7 @@ class EnvironmentCompositionPluginTest {
     @Test
     void schemaRowAndChartFollowTheRegistryCount() {
         int expectedColumns = MoleculeTypeRegistry.typeCount() + 3; // tick, unknown and empty
-        assertThat(plugin.getSchema().getColumns()).hasSize(expectedColumns);
+        assertThat(SchemaColumn.of(plugin.getSchema())).hasSize(expectedColumns);
 
         Object[] row = rowsOf(tick(1L), new FixedCellState(100)).get(0);
         assertThat(row).hasSize(expectedColumns);

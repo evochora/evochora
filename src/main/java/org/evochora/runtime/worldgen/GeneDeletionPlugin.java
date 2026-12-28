@@ -11,6 +11,7 @@ import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,10 +74,9 @@ import java.util.Random;
  * applied, the {@link MutationRecord}; the debug output allocates nothing while debug logging is
  * off.
  * <p>
- * <strong>What it records:</strong> an applied deletion reports itself on the newborn as a
- * {@link MutationRecord} of kind {@code "deletion"}. Its cells are the label cell and every cleared
- * cell, in the order they are cleared; the old value is the removed molecule, the new value the
- * empty cell. Its one parameter is how often the chosen label's hash occurs among the entry points
+ * <strong>What it records:</strong> an applied deletion leaves a {@link MutationRecord} at the
+ * newborn. Its cells are the label cell and every cleared cell, in the order they are cleared; the
+ * old value is the removed molecule, the new value the empty cell. Its one parameter is how often the chosen label's hash occurs among the entry points
  * of the genome, the weight that made the deletion choose this label and the one thing the child
  * no longer shows, because the label is gone. A call that finds no candidate label deletes nothing
  * and records nothing.
@@ -90,9 +90,6 @@ import java.util.Random;
 public class GeneDeletionPlugin implements IBirthHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(GeneDeletionPlugin.class);
-
-    /** The kind this plugin reports its deletions under. */
-    private static final String MUTATION_KIND = "deletion";
 
     /** What a cleared cell holds. */
     private static final Molecule EMPTY_CELL = new Molecule(Config.TYPE_CODE, 0);
@@ -143,9 +140,6 @@ public class GeneDeletionPlugin implements IBirthHandler {
     private final IntArrayList labelHashes = new IntArrayList();
     private final Int2IntOpenHashMap hashCounts = new Int2IntOpenHashMap();
 
-    /** Collects the record of a deletion; reused so that a birth allocates only the record itself. */
-    private final MutationRecord.Builder recordBuilder = new MutationRecord.Builder();
-
     /** The reading frame of the newborn, rebuilt for every deletion. */
     private final GenomeFrame frame = new GenomeFrame();
 
@@ -180,11 +174,11 @@ public class GeneDeletionPlugin implements IBirthHandler {
 
     /** {@inheritDoc} */
     @Override
-    public void onBirth(Organism child, Environment environment) {
+    public void onBirth(Organism child, Environment environment, MutationWriter writer) {
         if (random.nextDouble() >= deletionRate) {
             return;
         }
-        delete(child, environment);
+        delete(child, environment, writer);
     }
 
     /**
@@ -198,8 +192,9 @@ public class GeneDeletionPlugin implements IBirthHandler {
      *
      * @param child The newborn organism.
      * @param env The simulation environment.
+     * @param writer What the genome is written with.
      */
-    void delete(Organism child, Environment env) {
+    private void delete(Organism child, Environment env, MutationWriter writer) {
         int childId = child.getId();
         if (env.countCellsOwnedBy(childId) == 0) {
             if (LOG.isDebugEnabled()) {
@@ -284,8 +279,7 @@ public class GeneDeletionPlugin implements IBirthHandler {
 
         // How often the chosen hash occurs is what made this label the one deleted, and it is
         // unreadable in the child afterwards, because the label is gone
-        recordBuilder.start(getClass().getName(), MUTATION_KIND, dv)
-                .param(hashCounts.get(labelHashes.getInt(selectedIdx)));
+        writer.addParam(hashCounts.get(labelHashes.getInt(selectedIdx)));
 
         env.properties.flatIndexToCoordinates(selectedFlatIndex, walkCoord);
         int deletedCount = 0;
@@ -299,12 +293,9 @@ public class GeneDeletionPlugin implements IBirthHandler {
             if (moleculeInt == 0 || env.getOwnerId(walkCoord) != childId) {
                 continue;
             }
-            recordBuilder.cell(env.properties.toFlatIndex(walkCoord), moleculeInt, 0);
-            env.setMolecule(EMPTY_CELL, 0, walkCoord);
+            writer.setMoleculeAt(walkCoord, EMPTY_CELL, 0);
             deletedCount++;
         }
-
-        child.recordBirthMutation(recordBuilder.build());
 
         if (LOG.isDebugEnabled()) {
             int[] labelPos = env.properties.flatIndexToCoordinates(selectedFlatIndex);

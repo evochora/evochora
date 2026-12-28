@@ -7,7 +7,10 @@ import java.util.List;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
+import org.evochora.datapipeline.TestMetadataHelper;
+import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
 import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
+import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,6 +63,20 @@ class AnalyticsPluginSettingsTest {
             return constructor.apply("a_metric", settings);
         }
 
+        /** Builds the plugin and hands it a run, which some need for their cards. */
+        IAnalyticsPlugin buildForARun(Config settings) {
+            IAnalyticsPlugin plugin = build(settings);
+            SimulationMetadata metadata = SimulationMetadata.newBuilder()
+                .setSimulationRunId("test-run")
+                .setResolvedConfigJson(TestMetadataHelper.createResolvedConfigJson(64, 64))
+                .build();
+            plugin.initialize(new IAnalyticsContext() {
+                @Override public SimulationMetadata getMetadata() { return metadata; }
+                @Override public String getRunId() { return "test-run"; }
+            });
+            return plugin;
+        }
+
         @Override
         public String toString() {
             return type.getSimpleName();
@@ -103,7 +120,7 @@ class AnalyticsPluginSettingsTest {
     @ParameterizedTest
     @MethodSource("plugins")
     void aPluginTakesItsMetricIdItsIntervalAndTheUpperBoundOfItsPoints(Plugin plugin) {
-        IAnalyticsPlugin built = plugin.build(plugin.complete());
+        IAnalyticsPlugin built = plugin.buildForARun(plugin.complete());
 
         assertThat(built.getMetricId()).isEqualTo("a_metric");
         assertThat(built.getAnalysisInterval()).isEqualTo(plugin.hasInterval() ? 3 : 1);
@@ -113,7 +130,7 @@ class AnalyticsPluginSettingsTest {
     @ParameterizedTest
     @MethodSource("plugins")
     void theUpperBoundOfThePointsMayBeLeftOut(Plugin plugin) {
-        assertThat(plugin.build(plugin.complete().withoutPath(MAX_POINTS)).getManifestEntries())
+        assertThat(plugin.buildForARun(plugin.complete().withoutPath(MAX_POINTS)).getManifestEntries())
             .allSatisfy(card -> assertThat(card.maxDataPoints).isNull());
     }
 

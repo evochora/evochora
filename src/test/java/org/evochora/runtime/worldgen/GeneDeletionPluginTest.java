@@ -179,7 +179,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 0.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         for (int x = 2; x <= 6; x++) {
             assertThat(isEmpty(x, 5)).as("Cell (%d,5) should be cleared", x).isTrue();
@@ -198,7 +198,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         for (int x = 2; x <= 5; x++) {
             assertThat(isEmpty(x, 5)).as("Cell (%d,5) should be cleared", x).isTrue();
@@ -215,7 +215,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(isEmpty(2, 5)).isTrue();
         assertThat(isEmpty(3, 5)).isTrue();
@@ -233,7 +233,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Code should remain untouched
         assertThat(environment.getMolecule(2, 5).type()).isEqualTo(Config.TYPE_CODE);
@@ -249,7 +249,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 0.0, 2.0, EVERY_LABEL);
-        plugin.onBirth(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Everything should remain
         assertThat(environment.getMolecule(2, 5).type()).isEqualTo(Config.TYPE_LABEL);
@@ -276,7 +276,7 @@ class GeneDeletionPluginTest {
 
             IRandomProvider rng = new SeededRandomProvider(seed);
             GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-            plugin.delete(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             // Check which label was deleted
             if (environment.getMolecule(0, 2).isEmpty()
@@ -303,7 +303,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Structure should be preserved (deletion stops before it)
         assertThat(environment.getMolecule(5, 5).type()).isEqualTo(Config.TYPE_STRUCTURE);
@@ -319,7 +319,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // All deleted cells should have owner=0
         for (int x = 2; x <= 5; x++) {
@@ -340,7 +340,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // All owned molecules between label and structure should be deleted
         assertThat(environment.getMolecule(2, 5).isEmpty()).isTrue();
@@ -360,7 +360,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // Energy molecule should be deleted too
         assertThat(environment.getMolecule(4, 5).isEmpty()).isTrue();
@@ -376,7 +376,7 @@ class GeneDeletionPluginTest {
         placeData(9, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         for (int x = 2; x <= 5; x++) {
             assertThat(isEmpty(x, 5)).as("Cell (%d,5) should be cleared", x).isTrue();
@@ -392,7 +392,7 @@ class GeneDeletionPluginTest {
         placeStructure(9, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         for (int x = 2; x <= 4; x++) {
             assertThat(isEmpty(x, 5)).as("Cell (%d,5) should be cleared", x).isTrue();
@@ -415,7 +415,7 @@ class GeneDeletionPluginTest {
             placeLabel(0, 7, PAIR_HASH);
             placeCode(1, 7);
             IRandomProvider rng = new SeededRandomProvider(seed);
-            deletion(rng, 1.0, 2.0, 2).delete(child, environment);
+            TestBirth.run(deletion(rng, 1.0, 2.0, 2)::onBirth, child, environment);
 
             assertThat(environment.getMolecule(3, 5).type())
                     .as("seed %d: the label code runs into stays", seed).isEqualTo(Config.TYPE_LABEL);
@@ -433,7 +433,7 @@ class GeneDeletionPluginTest {
             placeCode(7, 5);
 
             IRandomProvider rng = new SeededRandomProvider(seed);
-            deletion(rng, 1.0, 0.0, EVERY_LABEL).delete(child, environment);
+            TestBirth.run(deletion(rng, 1.0, 0.0, EVERY_LABEL)::onBirth, child, environment);
 
             labelBehindTheJumpTaken = isEmpty(6, 5);
         }
@@ -451,7 +451,7 @@ class GeneDeletionPluginTest {
             placeCode(10, 5);
 
             IRandomProvider rng = new SeededRandomProvider(seed);
-            deletion(rng, 1.0, 0.0, EVERY_LABEL).delete(child, environment);
+            TestBirth.run(deletion(rng, 1.0, 0.0, EVERY_LABEL)::onBirth, child, environment);
 
             assertThat(environment.getMolecule(9, 5).type())
                     .as("seed %d: the conditional can skip the jump into the label", seed)
@@ -467,7 +467,7 @@ class GeneDeletionPluginTest {
         placeCode(5, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         assertThat(environment.getMolecule(4, 5).type()).isEqualTo(Config.TYPE_LABEL);
         assertThat(child.getBirthMutations()).isNull();
@@ -481,7 +481,7 @@ class GeneDeletionPluginTest {
         placeCode(5, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         assertThat(environment.getMolecule(4, 5).type()).isEqualTo(Config.TYPE_LABEL);
         assertThat(child.getBirthMutations()).isNull();
@@ -496,7 +496,7 @@ class GeneDeletionPluginTest {
         placeCode(6, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         assertThat(environment.getMolecule(2, 5).type()).isEqualTo(Config.TYPE_LABEL);
         assertThat(child.getBirthMutations()).isNull();
@@ -513,7 +513,7 @@ class GeneDeletionPluginTest {
         placeCode(1, 7);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, 2).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, 2)::onBirth, child, environment);
 
         assertThat(environment.getMolecule(4, 5).type()).isEqualTo(Config.TYPE_LABEL);
         assertThat(environment.getMolecule(0, 7).type()).isEqualTo(Config.TYPE_LABEL);
@@ -529,7 +529,7 @@ class GeneDeletionPluginTest {
         placeCode(6, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         assertThat(isEmpty(2, 5)).isTrue();
         assertThat(isEmpty(3, 5)).isTrue();
@@ -551,7 +551,7 @@ class GeneDeletionPluginTest {
         }
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         assertThat(isEmpty(2, 5)).isTrue();
         assertThat(isEmpty(3, 5)).isTrue();
@@ -580,7 +580,7 @@ class GeneDeletionPluginTest {
         placeData(10, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         for (int x = 17; x <= 20; x++) {
             assertThat(isEmpty(x, 5)).as("Cell (%d,5) should be cleared", x).isTrue();
@@ -598,7 +598,7 @@ class GeneDeletionPluginTest {
         placeData(4, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         assertThat(isEmpty(30, 5)).isTrue();
         assertThat(isEmpty(31, 5)).isTrue();
@@ -615,7 +615,7 @@ class GeneDeletionPluginTest {
         placeCode(5, 5);
 
         IRandomProvider rng = new SeededRandomProvider(42L);
-        deletion(rng, 1.0, 2.0, EVERY_LABEL).delete(child, environment);
+        TestBirth.run(deletion(rng, 1.0, 2.0, EVERY_LABEL)::onBirth, child, environment);
 
         assertThat(isEmpty(2, 5)).isTrue();
         assertThat(isEmpty(3, 5)).isTrue();
@@ -645,13 +645,11 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         List<MutationRecord> records = child.getBirthMutations();
         assertThat(records).hasSize(1);
         MutationRecord record = records.get(0);
-        assertThat(record.pluginClass()).isEqualTo(GeneDeletionPlugin.class.getName());
-        assertThat(record.kind()).isEqualTo("deletion");
         assertThat(record.cells()).containsExactly(
                 flatIndex(2, 5), flatIndex(3, 5), flatIndex(4, 5), flatIndex(5, 5));
         assertThat(record.oldValues()).containsExactly(labelInt, codeInt, dataInt, codeInt);
@@ -675,7 +673,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         List<MutationRecord> records = child.getBirthMutations();
         assertThat(records).hasSize(1);
@@ -690,7 +688,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(child.getBirthMutations()).isNull();
     }
@@ -741,7 +739,7 @@ class GeneDeletionPluginTest {
 
             IRandomProvider rng = new SeededRandomProvider(seed);
             GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, 2);
-            plugin.delete(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             assertThat(aUniqueLabelIsGone())
                     .as("seed %d: a label the body carries once is no candidate", seed).isFalse();
@@ -764,7 +762,7 @@ class GeneDeletionPluginTest {
 
             IRandomProvider rng = new SeededRandomProvider(seed);
             GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, EVERY_LABEL);
-            plugin.delete(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             uniqueBlockTaken |= aUniqueLabelIsGone();
         }
@@ -784,7 +782,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, 2);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         for (int y = 2; y <= 6; y += 2) {
             assertThat(environment.getMolecule(0, y).type()).isEqualTo(Config.TYPE_LABEL);
@@ -802,7 +800,7 @@ class GeneDeletionPluginTest {
 
         IRandomProvider rng = new SeededRandomProvider(42L);
         GeneDeletionPlugin plugin = deletion(rng, 1.0, 2.0, 3);
-        plugin.delete(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         for (int y = 8; y <= 10; y += 2) {
             assertThat(environment.getMolecule(0, y).type()).isEqualTo(Config.TYPE_LABEL);

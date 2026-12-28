@@ -158,8 +158,7 @@ class OrganismIndexerTest {
             .setOrganismId(3)
             .setInitialPosition(Vector.newBuilder().addComponents(2).addComponents(3).build())
             .addBirthMutations(MutationEvent.newBuilder()
-                .setPluginClass("org.evochora.runtime.worldgen.GeneDuplicationPlugin")
-                .setKind("duplication")
+                .setPlugin("duplication")
                 .addCells(5 * 50 + 7)
                 .addCells(98 * 50 + 48)
                 .addOldValues(0).addOldValues(0)
@@ -175,9 +174,7 @@ class OrganismIndexerTest {
         assertThat(stored.getLabelMask()).isEqualTo(0x80050);
         assertThat(stored.getEventsCount()).isEqualTo(1);
         StoredMutationEvent event = stored.getEvents(0);
-        assertThat(event.getPluginClass())
-            .isEqualTo("org.evochora.runtime.worldgen.GeneDuplicationPlugin");
-        assertThat(event.getKind()).isEqualTo("duplication");
+        assertThat(event.getPlugin()).isEqualTo("duplication");
         // (5,7) lies three columns and four rows past the origin; (98,48) lies four columns and
         // five rows before it, across the wrap
         assertThat(event.getRelativeCoordinatesList()).containsExactly(3, 4, -4, -5);
@@ -188,33 +185,13 @@ class OrganismIndexerTest {
     }
 
     @Test
-    void storedMutationEvents_keepAnEventThatChangedNoCell() {
-        // An event without cells carries no position and must survive the conversion all the same
-        EnvironmentProperties props = new EnvironmentProperties(new int[]{100, 50}, true);
-        OrganismState org = OrganismState.newBuilder()
-            .setOrganismId(3)
-            .setInitialPosition(Vector.newBuilder().addComponents(2).addComponents(3).build())
-            .addBirthMutations(MutationEvent.newBuilder()
-                .setPluginClass("org.example.Probe")
-                .setKind("probe")
-                .addParams(0x2A))
-            .build();
-
-        StoredMutationEvents stored = OrganismIndexer.storedMutationEvents(props, org);
-
-        assertThat(stored.getEventsCount()).isEqualTo(1);
-        assertThat(stored.getEvents(0).getRelativeCoordinatesList()).isEmpty();
-        assertThat(stored.getEvents(0).getParamsList()).containsExactly(0x2AL);
-    }
-
-    @Test
     void storedMutationEvents_refuseAnOriginOfTheWrongLength() {
         // Reading fewer components would give offsets that look plausible and point somewhere else
         EnvironmentProperties props = new EnvironmentProperties(new int[]{100, 50}, true);
         OrganismState org = OrganismState.newBuilder()
             .setOrganismId(3)
             .setInitialPosition(Vector.newBuilder().addComponents(2).build())
-            .addBirthMutations(MutationEvent.newBuilder().setKind("substitution").addCells(0)
+            .addBirthMutations(MutationEvent.newBuilder().setPlugin("substitution").addCells(0)
                 .addOldValues(1).addNewValues(2))
             .build();
 
@@ -273,7 +250,7 @@ class OrganismIndexerTest {
     private static SimulationParameters estimateParameters(double organismDensityFactor) {
         return new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
             new EstimateAssumptions(organismDensityFactor, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000),
-            ObjectLayout.COMPRESSED_REFERENCES);
+            ObjectLayout.COMPRESSED_REFERENCES, 0);
     }
 
     private static MemoryEstimate batchBufferEstimate(OrganismIndexer<?> indexer, SimulationParameters params) {

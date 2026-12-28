@@ -97,8 +97,7 @@ class OrganismControllerMutationsTest {
         StoredMutationEvents parentEvents = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
                 .addEvents(StoredMutationEvent.newBuilder()
-                        .setPluginClass("org.evochora.runtime.worldgen.GeneSubstitutionPlugin")
-                        .setKind("substitution")
+                        .setPlugin("substitution")
                         .addRelativeCoordinates(-5).addRelativeCoordinates(0)
                         .addOldValues(new Molecule(Config.TYPE_CODE, 3).toInt())
                         .addNewValues(new Molecule(Config.TYPE_LABELREF, RECORDED_LABEL_VALUE).toInt())
@@ -107,7 +106,8 @@ class OrganismControllerMutationsTest {
                 .build();
         StoredMutationEvents childEvents = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
-                .addEvents(StoredMutationEvent.newBuilder().setPluginClass("org.example.Probe").setKind("probe"))
+                .addEvents(StoredMutationEvent.newBuilder().setPlugin("harsh-substitution")
+                        .addRelativeCoordinates(1).addRelativeCoordinates(0).addOldValues(0).addNewValues(1))
                 .setLabelMask(MASK_CHILD)
                 .build();
 
@@ -130,8 +130,7 @@ class OrganismControllerMutationsTest {
             .body("events[0].originGenomeHash", equalTo("200"))
             .body("events[0].originParentGenomeHash", nullValue())
             .body("events[0].originBirthTick", equalTo(40))
-            .body("events[0].pluginClass", equalTo("org.evochora.runtime.worldgen.GeneSubstitutionPlugin"))
-            .body("events[0].kind", equalTo("substitution"))
+            .body("events[0].plugin", equalTo("substitution"))
             .body("events[0].dv", contains(0, 1))
             .body("events[0].params", empty())
             // The displayed organism starts at (2, 3), so the offset of -5 wraps around the world
@@ -142,8 +141,8 @@ class OrganismControllerMutationsTest {
             // Both births masked the label after the substitution wrote it
             .body("events[0].cells[0].after.moleculeValue",
                 equalTo(RECORDED_LABEL_VALUE ^ MASK_PARENT ^ MASK_CHILD))
-            .body("events[1].kind", equalTo("probe"))
-            .body("events[1].cells", empty())
+            .body("events[1].plugin", equalTo("harsh-substitution"))
+            .body("events[1].cells[0].coordinates", contains(3, 3))
             .body("events[1].originParentGenomeHash", equalTo("200"));
     }
 

@@ -69,7 +69,7 @@ public final class TableSchema {
      *
      * @return Immutable list of columns
      */
-    public List<Column> getColumns() {
+    List<Column> getColumns() {
         return columns;
     }
     
@@ -141,7 +141,7 @@ public final class TableSchema {
      * @param aggregation How the column carries into a row that stands for a tick range
      * @param description What a value of the column says, with its unit where it has one
      */
-    public record Column(String name, ColumnType type, Aggregation aggregation, String description) {
+    record Column(String name, ColumnType type, Aggregation aggregation, String description) {
         /**
          * Creates a new column definition.
          *
@@ -152,7 +152,7 @@ public final class TableSchema {
          * @throws IllegalArgumentException if name or description is null/empty, type or
          *         aggregation is null, or a summed column has a type whose values cannot be added
          */
-        public Column {
+        Column {
             if (name == null || name.isBlank()) {
                 throw new IllegalArgumentException("Column name must not be null or empty");
             }

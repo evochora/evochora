@@ -54,7 +54,7 @@ class LineageMutationTranslatorTest {
         assertThat(events).hasSize(1);
         MutationEventView substitution = events.get(0);
         assertThat(substitution.originOrganismId()).isEqualTo(1);
-        assertThat(substitution.kind()).isEqualTo("substitution");
+        assertThat(substitution.plugin()).isEqualTo("substitution");
         assertThat(substitution.cells()).hasSize(1);
         assertThat(substitution.cells().get(0).after().moleculeValue())
                 .isEqualTo(0x1234 ^ MASK_GENERATION_1 ^ MASK_GENERATION_2 ^ MASK_GENERATION_3);
@@ -151,16 +151,17 @@ class LineageMutationTranslatorTest {
     }
 
     @Test
-    void placesACellOnTheDisplayedBodyAndReportsAnEventWithoutCells() {
-        StoredMutationEvents withoutCells = StoredMutationEvents.newBuilder()
+    void placesACellOnTheDisplayedBodyAndNamesTheBirthAndThePlugin() {
+        StoredMutationEvents ofTheChild = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
                 .addEvents(StoredMutationEvent.newBuilder()
-                        .setPluginClass("org.example.Probe").setKind("probe").addParams(42))
+                        .setPlugin("harsh-substitution").addParams(42)
+                        .addRelativeCoordinates(1).addRelativeCoordinates(0).addOldValues(0).addNewValues(1))
                 .build();
 
         List<MutationEventView> events = LineageMutationTranslator.translate(
                 List.of(
-                    entry(2, 2, withoutCells),
+                    entry(2, 2, ofTheChild),
                     entry(1, 1, StoredMutationEvents.newBuilder()
                         .setDimensions(2)
                         .addEvents(substitution(RECORDED_LABEL, -5, 0))
@@ -169,8 +170,8 @@ class LineageMutationTranslatorTest {
 
         // The displayed organism starts at (2, 3), so an offset of -5 wraps around the world
         assertThat(events.get(0).cells().get(0).coordinates()).containsExactly(97, 3);
-        assertThat(events.get(1).kind()).isEqualTo("probe");
-        assertThat(events.get(1).cells()).isEmpty();
+        assertThat(events.get(1).plugin()).isEqualTo("harsh-substitution");
+        assertThat(events.get(1).cells().get(0).coordinates()).containsExactly(3, 3);
         assertThat(events.get(1).params()).containsExactly(42);
         // Every event names the genome it arose in and that genome's parent
         assertThat(events.get(0).originGenomeHash()).isEqualTo("10");
@@ -191,8 +192,7 @@ class LineageMutationTranslatorTest {
     @Test
     void refusesAnEventWhoseCellsDoNotAddUp() {
         StoredMutationEvent twoValuesOneCoordinate = StoredMutationEvent.newBuilder()
-                .setPluginClass("org.evochora.runtime.worldgen.GeneSubstitutionPlugin")
-                .setKind("substitution")
+                .setPlugin("substitution")
                 .addRelativeCoordinates(-5)
                 .addOldValues(0).addOldValues(0)
                 .addNewValues(RECORDED_LABEL).addNewValues(RECORDED_LABEL)
@@ -226,8 +226,7 @@ class LineageMutationTranslatorTest {
 
     private static StoredMutationEvent substitution(int oldValue, int newValue, int offsetX, int offsetY) {
         return StoredMutationEvent.newBuilder()
-                .setPluginClass("org.evochora.runtime.worldgen.GeneSubstitutionPlugin")
-                .setKind("substitution")
+                .setPlugin("substitution")
                 .addRelativeCoordinates(offsetX)
                 .addRelativeCoordinates(offsetY)
                 .addOldValues(oldValue)

@@ -20,7 +20,7 @@ import org.evochora.util.ConfigReader;
 import com.typesafe.config.Config;
 
 /**
- * Records what the mutation plugins did to each newborn, one row per changed molecule.
+ * Records what the mutation plugins did to each newborn, one row per changed cell.
  * <p>
  * <strong>What it is for.</strong> Without it, what a mutation did has to be reconstructed by
  * diffing a child's body against its parent's, which needs both bodies recorded and produces
@@ -37,8 +37,6 @@ import com.typesafe.config.Config;
  * first recording after its birth and drops them afterwards. A plugin that skips that recording
  * does not see the events later - it never sees them. The plugin therefore reads every recorded
  * tick and has no setting {@code analysis-interval}.
- * <p>
- * An event without cells changed no molecule and therefore produces no row.
  */
 public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
 
@@ -70,8 +68,8 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
     private static final int MOLECULES_PER_NEWBORN = 17;
 
     private static final TableSchema SCHEMA = TableSchema.builder(
-            "What the mutation plugins wrote into each newborn, molecule by molecule. One row per "
-            + "molecule a mutation changed; a mutation that changed no molecule has no row.")
+            "What the mutation plugins wrote into each newborn, cell by cell. One row per cell a "
+            + "mutation changed.")
         .column("tick", ColumnType.BIGINT,
             "The recorded tick that reported the mutation, the first one after the birth.")
         .column("birth_tick", ColumnType.BIGINT, "Tick at which the newborn was born.")
@@ -82,16 +80,18 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
         .column("parent_genome_hash", ColumnType.BIGINT, "Hash of the parent's genome at this birth.")
         .column("event_index", ColumnType.INTEGER,
             "Number of the mutation among the mutations of this birth, counted from 0 in the order "
-            + "the plugins reported them. Rows with the same organism_id and event_index are the "
-            + "molecules of one mutation.")
-        .column("plugin_class", ColumnType.VARCHAR, "Class name of the mutation plugin that wrote the molecule.")
-        .column("kind", ColumnType.VARCHAR, "What that plugin calls the mutation, such as duplication.")
+            + "the plugins ran in. Rows with the same organism_id and event_index are the cells of "
+            + "one mutation.")
+        .column("plugin", ColumnType.VARCHAR,
+            "The mutation plugin that wrote the cell, by its name in the configuration of the run.")
         .column("position", ColumnType.VARCHAR,
-            "Where the molecule sits, as its offset from the origin of the newborn, written as a "
+            "Where the cell lies, as its offset from the origin of the newborn, written as a "
             + "JSON list such as [13,4].")
         .column("old_value", ColumnType.INTEGER,
             "The molecule before the write, as the one number that holds its type and its value.")
-        .column("new_value", ColumnType.INTEGER, "The molecule after the write, in the same form.")
+        .column("new_value", ColumnType.INTEGER,
+            "The molecule after the write, in the same form. Equal to old_value where only the owner "
+            + "of the cell changed.")
         .kind(TableKind.EVENTS)
         .build();
 
@@ -139,8 +139,8 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      * <p>
-     * Writes one row per molecule the mutation plugins changed at a birth reported in this
-     * recording. Returns no row when the recording carries no event with cells, which for a run
+     * Writes one row per cell the mutation plugins changed at a birth reported in this
+     * recording. Returns no row when the recording carries no mutation, which for a run
      * past its early growth is the common case.
      *
      * @throws IllegalStateException if the plugin was initialized without an analytics context,
@@ -164,8 +164,7 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
                         org.getGenomeHash(),
                         org.hasParentGenomeHash() ? org.getParentGenomeHash() : null,
                         eventIndex,
-                        event.getPluginClass(),
-                        event.getKind(),
+                        event.getPlugin(),
                         relativePosition(event.getCells(i), org),
                         event.getOldValues(i),
                         event.getNewValues(i)
@@ -180,7 +179,7 @@ public class MutationEventsPlugin extends AbstractAnalyticsPlugin {
     /**
      * Renders a cell's position relative to the organism's own origin as a JSON list.
      *
-     * @param flatIndex the cell's absolute flat index, as the reporting plugin held it
+     * @param flatIndex the cell's absolute flat index
      * @param org the organism the event belongs to, for its initial position
      * @return the offset per dimension, for example {@code [13,4]}
      * @throws IllegalStateException if the plugin has no world to convert the index in, or the

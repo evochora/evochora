@@ -361,8 +361,7 @@ class H2DatabaseOrganismReaderTest {
         StoredMutationEvents founderEvents = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
                 .addEvents(StoredMutationEvent.newBuilder()
-                        .setPluginClass("org.evochora.runtime.worldgen.GeneSubstitutionPlugin")
-                        .setKind("substitution")
+                        .setPlugin("substitution")
                         .addRelativeCoordinates(1).addRelativeCoordinates(2)
                         .addOldValues(11).addNewValues(12))
                 .build();

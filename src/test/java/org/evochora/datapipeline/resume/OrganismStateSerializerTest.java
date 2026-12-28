@@ -45,9 +45,9 @@ class OrganismStateSerializerTest {
     void theRecordsOfAnOrganismAreCopiedFieldForField() {
         Organism org = Organism.create(sim, new int[]{10, 10}, 100);
         sim.addOrganism(org);
-        org.recordBirthMutation(new MutationRecord("org.example.Substitution", "substitution",
+        org.recordBirthMutation(new MutationRecord("substitution",
                 new int[]{4711}, new int[]{100}, new int[]{200}, new long[0], new int[]{1, 0}));
-        org.recordBirthMutation(new MutationRecord("org.example.Duplication", "duplication",
+        org.recordBirthMutation(new MutationRecord("duplication",
                 new int[]{30, 29}, new int[]{0, 0}, new int[]{11, 12}, new long[]{64L},
                 new int[]{-1, 0}));
         org.recordBirthLabelMask(0x80050);
@@ -58,8 +58,7 @@ class OrganismStateSerializerTest {
         assertThat(state.getBirthMutationsCount()).isEqualTo(2);
 
         MutationEvent first = state.getBirthMutations(0);
-        assertThat(first.getPluginClass()).isEqualTo("org.example.Substitution");
-        assertThat(first.getKind()).isEqualTo("substitution");
+        assertThat(first.getPlugin()).isEqualTo("substitution");
         assertThat(first.getCellsList()).containsExactly(4711);
         assertThat(first.getOldValuesList()).containsExactly(100);
         assertThat(first.getNewValuesList()).containsExactly(200);
@@ -67,7 +66,7 @@ class OrganismStateSerializerTest {
         assertThat(first.getDvList()).containsExactly(1, 0);
 
         MutationEvent second = state.getBirthMutations(1);
-        assertThat(second.getKind()).isEqualTo("duplication");
+        assertThat(second.getPlugin()).isEqualTo("duplication");
         // In the order the plugin wrote them, which is its walk along dv
         assertThat(second.getCellsList()).containsExactly(30, 29);
         assertThat(second.getNewValuesList()).containsExactly(11, 12);
@@ -114,7 +113,7 @@ class OrganismStateSerializerTest {
         // The serializer reuses its builders across organisms
         Organism withRecord = Organism.create(sim, new int[]{10, 10}, 100);
         sim.addOrganism(withRecord);
-        withRecord.recordBirthMutation(new MutationRecord("org.example.Substitution", "substitution",
+        withRecord.recordBirthMutation(new MutationRecord("substitution",
                 new int[]{4711}, new int[]{100}, new int[]{200}, new long[0], new int[]{1, 0}));
         withRecord.recordBirthLabelMask(0x80050);
         Organism withoutRecord = Organism.create(sim, new int[]{20, 20}, 100);

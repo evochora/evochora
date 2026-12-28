@@ -359,7 +359,7 @@ class AnalyticsIndexerEndToEndTest {
     @Test
     void theRowsHeldUntilACommitGrowWithTheRowsPerRecordedTickAndTheChunksPerCommit() {
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         String genomes = """
             population {
                 class-name = "org.evochora.datapipeline.services.analytics.plugins.GenomePopulationPlugin"
@@ -403,7 +403,7 @@ class AnalyticsIndexerEndToEndTest {
     /** The parameters of a world of 100 × 100 cells and 1000 organisms that replace themselves in the given ticks. */
     private static SimulationParameters withGenerationTicks(long generationTicks) {
         return new SimulationParameters(new int[] {100, 100}, 1, 5, 10, 1,
-            new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, generationTicks, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+            new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, generationTicks, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
     }
 
     private static long heldRows(AnalyticsIndexer<?> indexer, SimulationParameters params) {

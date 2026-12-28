@@ -31,8 +31,6 @@ const PACKED_TYPE_CODE = 0;
  * event index. That comparison depends on the events alone, never on what the cell holds, which is
  * why it is settled here and once.
  *
- * An event without cells changed no molecule and produces no mark.
- *
  * @param {Array<object>} events The events of the lineage as the mutations endpoint reports them.
  * @param {object} options Options.
  * @param {function(number): (string|null)} options.resolveTypeName Maps a packed molecule type to the
@@ -111,7 +109,7 @@ function toMark(event, cell, coordinates, resolveTypeName) {
     return {
         x: coordinates[0],
         y: coordinates[1],
-        kind: event.kind,
+        plugin: event.plugin,
         generation: event.originGeneration ?? 0,
         eventIndex: event.eventIndex ?? 0,
         originOrganismId: event.originOrganismId,

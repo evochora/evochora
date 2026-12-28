@@ -80,7 +80,7 @@ public class Organism {
     private long deathTick = -1L; // Tick when organism died (-1 if alive)
     private int generation = 0; // Replications between a founding organism and this one
     private long parentGenomeHash = 0L; // Genome of the parent at this organism's birth
-    /** What the mutation plugins did to this organism at its birth; null until one reports. */
+    /** What the mutation plugins did to this organism at its birth; null if none changed it. */
     private List<MutationRecord> birthMutations = null;
     /** The mask this organism's label addresses were XORed with at its birth; 0 if none was rewritten. */
     private int birthLabelMask = 0;
@@ -1797,12 +1797,10 @@ public class Organism {
      * <p>
      * This is observation data on the individual, like {@link #getDeathTick()} and
      * {@link #getParentGenomeHash()}: it belongs to this organism and is read out with its state.
-     * The runtime interprets nothing in a record — it neither knows the kinds nor which plugin
-     * wrote which cell — so a plugin is responsible for choosing a kind name that no other plugin
-     * uses.
+     * The runtime reads nothing in a record.
      * <p>
      * The list is created on the first record, so an organism no plugin touched carries no list at
-     * all. Records stay in the order the plugins reported them.
+     * all. Records stay in the order the plugins ran in.
      *
      * @param record what one plugin did, never null
      * @throws NullPointerException if the record is null
@@ -1816,7 +1814,7 @@ public class Organism {
     }
 
     /**
-     * What the mutation plugins did to this organism at its birth, in the order they reported it.
+     * What the mutation plugins did to this organism at its birth, in the order they ran in.
      * <p>
      * The records are held only until they have been recorded; {@link #clearBirthRecords()}
      * removes them again. A {@code null} answer therefore means either that no plugin touched this

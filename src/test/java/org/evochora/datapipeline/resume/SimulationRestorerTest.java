@@ -1297,8 +1297,7 @@ class SimulationRestorerTest {
         SimulationMetadata metadata = createMinimalMetadata();
         OrganismState orgState = createOrganismState(1, 500).toBuilder()
             .addBirthMutations(MutationEvent.newBuilder()
-                .setPluginClass("org.example.Substitution")
-                .setKind("substitution")
+                .setPlugin("substitution")
                 .addCells(4711).addOldValues(100).addNewValues(200)
                 .addDv(1).addDv(0))
             .setBirthLabelMask(0x80050)

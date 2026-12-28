@@ -21,6 +21,7 @@ import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.model.ValueBounds;
 import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -84,13 +85,12 @@ import org.slf4j.LoggerFactory;
  * The only per-call allocations are the visitor lambdas of its own pass and of building the scan
  * lines, the copies of the newborn's initial position and direction vector the scan lines are built
  * from and, when a molecule actually changes, one {@link Molecule} record per written cell and the
- * {@link MutationRecord} handed to the newborn.
+ * {@link MutationRecord} of the newborn.
  * <p>
- * <strong>What it records:</strong> a write reports itself on the newborn as a
- * {@link MutationRecord} of kind {@code "substitution"} naming the changed cells, the molecule
- * before and after at each of them, and two parameters. The first is the slot code of the selected
- * cell: 0 for a cell in neither kind of operand slot, 1 for a scalar immediate slot and 2 for a
- * vector slot. The second is the action code, which names what was done: 0 for a value
+ * <strong>What it records:</strong> a write leaves a {@link MutationRecord} at the newborn, naming
+ * the changed cells, the molecule before and after at each of them, and two parameters. The first is
+ * the slot code of the selected cell: 0 for a cell in neither kind of operand slot, 1 for a scalar
+ * immediate slot and 2 for a vector slot. The second is the action code, which names what was done: 0 for a value
  * perturbation, 1, 2 and 3 for an opcode flip of the operation, family and variant mode, 4 for a
  * register step, 5 for a register swap, 6 for a LABEL bit flip and 7 for a LABELREF bit flip.
  * Every action but the swap names one cell; the swap names two, the selected cell first. A call
@@ -112,9 +112,6 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
     /** A label hash is a bit pattern over the whole value field of a cell. */
     private static final int LABEL_HASH_BITS = Config.VALUE_BITS;
     private static final int LABEL_HASH_MAX = Config.VALUE_MASK;
-
-    /** The kind this plugin reports its writes under. */
-    private static final String MUTATION_KIND = "substitution";
 
     /** Slot code of a cell standing in neither a scalar nor a vector operand slot. */
     private static final int SLOT_CODE_NONE = 0;
@@ -346,7 +343,7 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
     private int chosenRawValue;
     /** Marker of the candidate cell. */
     private int chosenMarker;
-    /** Packed molecule of the candidate cell, kept for the record of what stood there before. */
+    /** Packed molecule of the candidate cell, which a register swap writes into the other cell. */
     private int chosenMoleculeInt;
     /** Sum of the weights seen so far during the weighted reservoir walk. */
     private double weightSum;
@@ -358,8 +355,6 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
     private int codeFlipAction;
     /** Coordinate of the cell a register swap exchanges with; sized like {@link #chosen}. */
     private int[] swapPartner;
-    /** Collects the record of a write; reused so that a birth allocates only the record itself. */
-    private final MutationRecord.Builder recordBuilder = new MutationRecord.Builder();
     /** The newborn's genome in the machine's reading frame; rebuilt for every substitution. */
     private final GenomeFrame frame = new GenomeFrame();
     /** The scan lines of the newborn's genome, which the reading frame is built on. */
@@ -397,11 +392,11 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
 
     /** {@inheritDoc} */
     @Override
-    public void onBirth(Organism child, Environment environment) {
+    public void onBirth(Organism child, Environment environment, MutationWriter writer) {
         if (random.nextDouble() >= substitutionRate) {
             return;
         }
-        substitute(child, environment);
+        substitute(child, environment, writer);
     }
 
     /**
@@ -415,8 +410,9 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
      *
      * @param child The newborn organism.
      * @param env The simulation environment.
+     * @param writer What the genome is written with.
      */
-    void substitute(Organism child, Environment env) {
+    private void substitute(Organism child, Environment env, MutationWriter writer) {
         int childId = child.getId();
         if (env.countCellsOwnedBy(childId) == 0) {
             LOG.debug("tick={} Organism {} gene substitution: no owned cells", child.getBirthTick(), childId);
@@ -475,9 +471,8 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
         int selectedRawValue = chosenRawValue;
 
         if (selectedType == Config.TYPE_REGISTER) {
-            int partnerFlatIndex = adjacentRegisterSlot(env, childId, child.getDv());
-            if (partnerFlatIndex >= 0) {
-                swapWithRegisterSlot(child, env, props, partnerFlatIndex);
+            if (findAdjacentRegisterSlot(env, childId, child.getDv())) {
+                swapWithRegisterSlot(child, env, writer);
                 return;
             }
         }
@@ -509,17 +504,9 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
 
         // A flip to NOP writes the empty cell, which has no owner
         Molecule written = new Molecule(selectedType, newValue, chosenMarker);
-        env.setMoleculeAt(chosen, written, written.isEmpty() ? 0 : childId);
-
-        // The one changed cell, as the flat index the environment persists cells by, the slot code
-        // it stood in and what was done to it. A call that decided to change nothing has already
-        // returned above, so every record here names a molecule that actually differs.
-        child.recordBirthMutation(recordBuilder
-                .start(getClass().getName(), MUTATION_KIND, child.getDv())
-                .cell(props.toFlatIndex(chosen), chosenMoleculeInt, written.toInt())
-                .param(chosenSlotCode)
-                .param(actionCode)
-                .build());
+        writer.setMoleculeAt(chosen, written, written.isEmpty() ? 0 : childId);
+        writer.addParam(chosenSlotCode);
+        writer.addParam(actionCode);
 
         if (LOG.isDebugEnabled()) {
             String typeName = MoleculeTypeRegistry.typeToName(selectedType);
@@ -545,22 +532,21 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
      * @param env The simulation environment, asked for the owner of a neighbour.
      * @param childId The newborn whose cells may be written.
      * @param dv The newborn's direction vector.
-     * @return The flat index of the neighbouring register slot, or {@code -1} when neither
-     *         neighbour stands in one that the newborn owns.
+     * @return {@code true} if one of the neighbours stands in a register slot that the newborn owns.
      */
-    private int adjacentRegisterSlot(Environment env, int childId, int[] dv) {
+    private boolean findAdjacentRegisterSlot(Environment env, int childId, int[] dv) {
         EnvironmentProperties props = env.getProperties();
         int forward = neighbourFlatIndex(props, dv, 1);
         if (forward >= 0 && frame.slot(forward) == GenomeFrame.Slot.REGISTER
                 && env.getOwnerIdAt(swapPartner) == childId) {
-            return forward;
+            return true;
         }
         int backward = neighbourFlatIndex(props, dv, -1);
         if (backward >= 0 && frame.slot(backward) == GenomeFrame.Slot.REGISTER
                 && env.getOwnerIdAt(swapPartner) == childId) {
-            return backward;
+            return true;
         }
-        return -1;
+        return false;
     }
 
     /**
@@ -588,7 +574,8 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
     }
 
     /**
-     * Exchanges the molecules of the selected cell and a neighbouring register operand slot.
+     * Exchanges the molecules of the selected cell and the register operand slot whose coordinate
+     * stands in {@link #swapPartner}.
      * <p>
      * Each molecule keeps its marker and moves to the other cell as it stands. Two cells holding
      * the same molecule would exchange nothing, so nothing is written and nothing is recorded; the
@@ -596,12 +583,9 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
      *
      * @param child The newborn organism.
      * @param env The simulation environment.
-     * @param props The properties the flat indices are computed with.
-     * @param partnerFlatIndex The flat index of the cell to swap with, whose coordinate stands in
-     *                         {@link #swapPartner}.
+     * @param writer What the genome is written with.
      */
-    private void swapWithRegisterSlot(Organism child, Environment env, EnvironmentProperties props,
-                                      int partnerFlatIndex) {
+    private void swapWithRegisterSlot(Organism child, Environment env, MutationWriter writer) {
         int partnerMoleculeInt = env.getMoleculeIntAt(swapPartner);
         if (partnerMoleculeInt == chosenMoleculeInt) {
             LOG.debug("tick={} Organism {} gene substitution: no-op (equal register molecules)",
@@ -609,16 +593,10 @@ public class GeneSubstitutionPlugin implements IBirthHandler {
             return;
         }
 
-        env.setMoleculeAt(chosen, Molecule.fromInt(partnerMoleculeInt));
-        env.setMoleculeAt(swapPartner, Molecule.fromInt(chosenMoleculeInt));
-
-        child.recordBirthMutation(recordBuilder
-                .start(getClass().getName(), MUTATION_KIND, child.getDv())
-                .cell(props.toFlatIndex(chosen), chosenMoleculeInt, partnerMoleculeInt)
-                .cell(partnerFlatIndex, partnerMoleculeInt, chosenMoleculeInt)
-                .param(chosenSlotCode)
-                .param(ACTION_REGISTER_SWAP)
-                .build());
+        writer.setMoleculeAt(chosen, Molecule.fromInt(partnerMoleculeInt), child.getId());
+        writer.setMoleculeAt(swapPartner, Molecule.fromInt(chosenMoleculeInt), child.getId());
+        writer.addParam(chosenSlotCode);
+        writer.addParam(ACTION_REGISTER_SWAP);
 
         if (LOG.isDebugEnabled()) {
             LOG.debug("tick={} Organism {} gene substitution: register swap {} <-> {}",

@@ -7,6 +7,7 @@ import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IBirthHandler;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,12 +36,12 @@ import java.util.Random;
  * into scan lines by {@link GenomeScanLines}, whose tables survive a birth. The only per-call
  * allocations are the copies of the newborn's direction vector and initial position, the visitors of the
  * scan lines' owned-cell visits, one {@link Molecule} record per cell of the instruction and, when it is
- * placed, the {@link MutationRecord} handed to the newborn.
+ * placed, the {@link MutationRecord} of the newborn.
  * <p>
- * <strong>What it records:</strong> a placed instruction reports itself on the newborn as a
- * {@link MutationRecord} of kind {@code "instruction-insertion"} without parameters, naming its cells in
- * placement order, with the empty cell as the old value and the placed molecule as the new one. A call
- * that finds no empty stretch long enough places nothing and records nothing.
+ * <strong>What it records:</strong> a placed instruction leaves a {@link MutationRecord} without
+ * parameters at the newborn, naming its cells in placement order, with the empty cell as the old value and
+ * the placed molecule as the new one. A NOP is the empty cell, so placing one changes nothing: a chain
+ * that holds nothing else leaves no record, nor does a call that finds no empty stretch long enough.
  * <p>
  * <strong>Thread Safety:</strong> Not thread-safe. Runs in the sequential post-Execute phase of
  * {@code Simulation.tick()}.
@@ -51,9 +52,6 @@ import java.util.Random;
 public class GeneInstructionInsertionPlugin implements IBirthHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(GeneInstructionInsertionPlugin.class);
-
-    /** The kind this plugin reports its insertions under. */
-    private static final String MUTATION_KIND = "instruction-insertion";
 
     /**
      * The settings of the plugin, read from the block {@code settings} of its entry. Every setting is
@@ -112,9 +110,6 @@ public class GeneInstructionInsertionPlugin implements IBirthHandler {
     /** The molecules of the insertion, in the order they are placed. */
     private final List<Molecule> chain = new ArrayList<>();
 
-    /** Collects the record of an insertion; reused so that a birth allocates only the record itself. */
-    private final MutationRecord.Builder recordBuilder = new MutationRecord.Builder();
-
     /**
      * Creates the plugin.
      *
@@ -135,11 +130,11 @@ public class GeneInstructionInsertionPlugin implements IBirthHandler {
 
     /** {@inheritDoc} */
     @Override
-    public void onBirth(Organism child, Environment environment) {
+    public void onBirth(Organism child, Environment environment, MutationWriter writer) {
         if (random.nextDouble() >= insertionRate) {
             return;
         }
-        insert(child, environment);
+        insert(child, environment, writer);
     }
 
     /**
@@ -151,8 +146,9 @@ public class GeneInstructionInsertionPlugin implements IBirthHandler {
      *
      * @param child The newborn organism.
      * @param env The simulation environment.
+     * @param writer What the genome is written with.
      */
-    private void insert(Organism child, Environment env) {
+    private void insert(Organism child, Environment env, MutationWriter writer) {
         int childId = child.getId();
         if (env.countCellsOwnedBy(childId) == 0) {
             LOG.debug("tick={} Organism {} instruction insertion: no owned cells", child.getBirthTick(), childId);
@@ -187,15 +183,11 @@ public class GeneInstructionInsertionPlugin implements IBirthHandler {
             return;
         }
 
-        recordBuilder.start(getClass().getName(), MUTATION_KIND, dv);
         site.firstCell(env, scanLines, chain.size(), coordBuffer);
         for (Molecule molecule : chain) {
-            recordBuilder.cell(env.properties.toFlatIndex(coordBuffer),
-                    env.getMoleculeIntAt(coordBuffer), molecule.toInt());
-            env.setMolecule(molecule, molecule.isEmpty() ? 0 : childId, coordBuffer); // an inserted NOP is the empty cell, which has no owner
+            writer.setMoleculeAt(coordBuffer, molecule, molecule.isEmpty() ? 0 : childId); // an inserted NOP is the empty cell, which has no owner
             coordBuffer[dvDim] = env.properties.stepAlongAxis(coordBuffer[dvDim], dvDim, scanLines.step());
         }
-        child.recordBirthMutation(recordBuilder.build());
         if (LOG.isDebugEnabled()) {
             site.firstCell(env, scanLines, chain.size(), coordBuffer);
             LOG.debug("tick={} Organism {} instruction insertion: placed {} molecules at {}",

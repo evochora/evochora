@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.within;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.Aggregation;
@@ -73,9 +74,9 @@ class PopulationMetricsPluginTest {
         TableSchema schema = plugin.getSchema();
 
         assertThat(schema).isNotNull();
-        assertThat(schema.getColumns()).hasSize(13);
+        assertThat(SchemaColumn.of(schema)).hasSize(13);
 
-        List<TableSchema.Column> columns = schema.getColumns();
+        List<SchemaColumn> columns = SchemaColumn.of(schema);
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
 
@@ -86,7 +87,7 @@ class PopulationMetricsPluginTest {
         assertThat(columns.get(2).type()).isEqualTo(ColumnType.INTEGER);
 
         assertThat(columns.subList(3, 13))
-            .extracting(TableSchema.Column::name)
+            .extracting(SchemaColumn::name)
             .containsExactly(
                 "energy_p10", "energy_p25", "energy_p50", "energy_p75", "energy_p90",
                 "entropy_p10", "entropy_p25", "entropy_p50", "entropy_p75", "entropy_p90");

@@ -2,13 +2,14 @@ package org.evochora.datapipeline.services;
 
 import com.typesafe.config.Config;
 import org.evochora.runtime.model.Environment;
-import org.evochora.runtime.model.MutationRecord;
+import org.evochora.runtime.model.Molecule;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.IRandomProvider;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.runtime.spi.IBirthHandler;
 
 /**
- * A birth handler that reports one mutation for every newborn, so that an engine test can watch
+ * A birth handler that changes one cell for every newborn, so that an engine test can watch
  * where the records go without a real mutation plugin having to fire.
  * <p>
  * The engine instantiates plugins by class name through the two-argument constructor every
@@ -16,17 +17,13 @@ import org.evochora.runtime.spi.IBirthHandler;
  */
 public final class RecordingBirthHandlerTestPlugin implements IBirthHandler {
 
-    /** The kind the reported record carries. */
-    public static final String KIND = "test-record";
-
     public RecordingBirthHandlerTestPlugin(IRandomProvider randomProvider, Config config) {
         // Stateless: neither argument is needed
     }
 
     @Override
-    public void onBirth(Organism child, Environment environment) {
-        child.recordBirthMutation(new MutationRecord(getClass().getName(), KIND,
-                new int[]{0}, new int[]{1}, new int[]{2}, new long[0], child.getDv()));
+    public void onBirth(Organism child, Environment environment, MutationWriter writer) {
+        writer.setMoleculeAt(new int[environment.getShape().length], new Molecule(org.evochora.runtime.Config.TYPE_DATA, 1), child.getId());
     }
 
     @Override

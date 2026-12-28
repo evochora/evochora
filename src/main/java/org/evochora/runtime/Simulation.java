@@ -25,6 +25,7 @@ import org.evochora.runtime.spi.InterceptionContext;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ISimulationPlugin;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.evochora.util.ConfigReader;
 
@@ -126,7 +127,7 @@ public class Simulation {
     private final List<ITickPlugin> tickPlugins = new ArrayList<>();
     private final List<IInstructionInterceptor> instructionInterceptors = new ArrayList<>();
     private final List<IDeathHandler> deathHandlers = new ArrayList<>();
-    private final List<IBirthHandler> birthHandlers = new ArrayList<>();
+    private final List<NamedBirthHandler> birthHandlers = new ArrayList<>();
 
     /** Moves every newborn into the label namespace the label matching strategy chooses for it. */
     private final LabelRewrite labelRewrite = new LabelRewrite();
@@ -141,6 +142,7 @@ public class Simulation {
      */
     private final ExecutionContext[] executionContexts;
     private final DeathContext deathContext = new DeathContext();  // Main thread only, reused across ticks
+    private final MutationWriter mutationWriter;  // Main thread only, reused across births
     private final TickWorkerPool workerPool;
     private final int effectiveParallelism;
     private int[] scalingOrganisms = {};
@@ -200,6 +202,7 @@ public class Simulation {
 
     private Simulation(Environment environment, ThermodynamicPolicyManager policyManager, Settings settings, int parallelism) {
         this.environment = environment;
+        this.mutationWriter = new MutationWriter(environment);
         this.policyManager = policyManager;
         this.maxEnergy = settings.maxEnergy;
         this.maxEntropy = settings.maxEntropy;
@@ -380,6 +383,10 @@ public class Simulation {
     public record NamedPlugin(String name, ISimulationPlugin plugin) {
     }
 
+    /** A birth handler with the name of its plugin, under which its mutations are recorded. */
+    private record NamedBirthHandler(String name, IBirthHandler handler) {
+    }
+
     /**
      * Adds a plugin to the simulation, which calls it at every point of a tick whose interface it
      * implements. At each point the plugins are called in the order they were added:
@@ -392,7 +399,8 @@ public class Simulation {
      *       before genome hash computation.</li>
      * </ul>
      *
-     * @param name the name of the plugin, by which a fault names it and its state is recorded
+     * @param name the name of the plugin, by which a fault names it and its state and its mutations are
+     *             recorded
      * @param plugin the plugin to add
      * @throws IllegalArgumentException if the simulation has a plugin of that name
      */
@@ -413,7 +421,7 @@ public class Simulation {
             deathHandlers.add(deathHandler);
         }
         if (plugin instanceof IBirthHandler birthHandler) {
-            birthHandlers.add(birthHandler);
+            birthHandlers.add(new NamedBirthHandler(name, birthHandler));
         }
     }
 
@@ -547,12 +555,13 @@ public class Simulation {
 
         // Post-Execute: birth handlers + genome hash for newborns
         for (Organism newborn : newOrganismsThisTick) {
-            for (IBirthHandler handler : birthHandlers) {
+            for (NamedBirthHandler named : birthHandlers) {
                 try {
-                    handler.onBirth(newborn, environment);
+                    named.handler().onBirth(newborn, environment, mutationWriter);
                 } catch (RuntimeException e) {
-                    throw faultInPlugin(handler, newborn, e);
+                    throw faultInPlugin(named.handler(), newborn, e);
                 }
+                mutationWriter.recordAt(named.name(), newborn);
             }
             // After the mutation operators, so that what they wrote moves into the newborn's label
             // namespace together with what it inherited. Wrapped like the work on an instruction,

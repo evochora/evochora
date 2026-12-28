@@ -154,8 +154,8 @@ class MutationHistoryIndependenceTest {
             MutationTestWorld permuted = new MutationTestWorld(ROWS, WORLD_SIDE, seed);
             List<String> before = ascending.cells();
 
-            operator.apply(new SeededRandomProvider(seed)).onBirth(ascending.child, ascending.env);
-            operator.apply(new SeededRandomProvider(seed)).onBirth(permuted.child, permuted.env);
+            TestBirth.run(operator.apply(new SeededRandomProvider(seed))::onBirth, ascending.child, ascending.env);
+            TestBirth.run(operator.apply(new SeededRandomProvider(seed))::onBirth, permuted.child, permuted.env);
 
             List<String> after = ascending.cells();
             if (!after.equals(before)) mutated++;
@@ -180,14 +180,14 @@ class MutationHistoryIndependenceTest {
             MutationTestWorld large = new MutationTestWorld(LARGE_ROWS, LARGE_WORLD_SIDE, 0L);
             List<String> before = fresh.cells();
 
-            operator.apply(new SeededRandomProvider(seed)).onBirth(fresh.child, fresh.env);
+            TestBirth.run(operator.apply(new SeededRandomProvider(seed))::onBirth, fresh.child, fresh.env);
 
             SeededRandomProvider rng = new SeededRandomProvider(seed);
             byte[] start = rng.saveState();
             IBirthHandler used = operator.apply(rng);
-            used.onBirth(large.child, large.env);
+            TestBirth.run(used::onBirth, large.child, large.env);
             rng.loadState(start);
-            used.onBirth(afterHistory.child, afterHistory.env);
+            TestBirth.run(used::onBirth, afterHistory.child, afterHistory.env);
 
             List<String> after = fresh.cells();
             if (!after.equals(before)) mutated++;

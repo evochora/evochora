@@ -33,6 +33,7 @@ import org.evochora.runtime.isa.RegisterBank;
  * @param chunkInterval Snapshots per chunk.
  * @param assumptions What the estimate assumes about organisms, occupancy and changes.
  * @param objectLayout The object layout the heap sizes of a recorded organism are taken from.
+ * @param birthHandlers The birth handlers among the plugins of the simulation.
  */
 public record SimulationParameters(
     int[] environmentShape,
@@ -41,7 +42,8 @@ public record SimulationParameters(
     int snapshotInterval,
     int chunkInterval,
     EstimateAssumptions assumptions,
-    ObjectLayout objectLayout
+    ObjectLayout objectLayout,
+    int birthHandlers
 ) {
 
     /**
@@ -59,6 +61,9 @@ public record SimulationParameters(
         }
         if (objectLayout == null) {
             throw new IllegalArgumentException("objectLayout must not be null");
+        }
+        if (birthHandlers < 0) {
+            throw new IllegalArgumentException("birthHandlers must be >= 0, got " + birthHandlers);
         }
         long product = 1L;
         for (int i = 0; i < environmentShape.length; i++) {

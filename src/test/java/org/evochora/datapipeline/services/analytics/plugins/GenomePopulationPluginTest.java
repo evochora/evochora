@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
@@ -45,13 +46,13 @@ class GenomePopulationPluginTest {
     void schemaCarriesTheGenomeAndItsCarriers() {
         TableSchema schema = plugin.getSchema();
 
-        assertThat(schema.getColumns()).hasSize(3);
-        assertThat(schema.getColumns().get(0).name()).isEqualTo("tick");
-        assertThat(schema.getColumns().get(0).type()).isEqualTo(ColumnType.BIGINT);
-        assertThat(schema.getColumns().get(1).name()).isEqualTo("genome_hash");
-        assertThat(schema.getColumns().get(1).type()).isEqualTo(ColumnType.BIGINT);
-        assertThat(schema.getColumns().get(2).name()).isEqualTo("count");
-        assertThat(schema.getColumns().get(2).type()).isEqualTo(ColumnType.INTEGER);
+        assertThat(SchemaColumn.of(schema)).hasSize(3);
+        assertThat(SchemaColumn.of(schema).get(0).name()).isEqualTo("tick");
+        assertThat(SchemaColumn.of(schema).get(0).type()).isEqualTo(ColumnType.BIGINT);
+        assertThat(SchemaColumn.of(schema).get(1).name()).isEqualTo("genome_hash");
+        assertThat(SchemaColumn.of(schema).get(1).type()).isEqualTo(ColumnType.BIGINT);
+        assertThat(SchemaColumn.of(schema).get(2).name()).isEqualTo("count");
+        assertThat(SchemaColumn.of(schema).get(2).type()).isEqualTo(ColumnType.INTEGER);
     }
 
     @Test
@@ -161,8 +162,7 @@ class GenomePopulationPluginTest {
             .contains("birth_tick")
             .contains("organism_id")
             .contains("event_index")
-            .contains("kind")
-            .doesNotContain("plugin_class")
+            .contains("plugin")
             .contains("cell_count")
             .contains("position");
     }
@@ -230,7 +230,7 @@ class GenomePopulationPluginTest {
     @Test
     void memoryIsBoundedByTheOrganismLimit() {
         SimulationParameters params = new SimulationParameters(new int[] {100, 100}, 1, 10, 50, 50,
-                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         List<MemoryEstimate> estimates = plugin.estimateWorstCaseMemory(params);
 
@@ -249,7 +249,7 @@ class GenomePopulationPluginTest {
     void everyRecordedTickHoldsAtMostOneGenomePerOrganism() {
         // A run recording every tick: ten recorded ticks in ten ticks, each with at most 50 genomes
         assertThat(plugin.maxRowsIn(new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES), 10))
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0), 10))
             .isEqualTo(10L * 50);
     }
 

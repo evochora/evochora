@@ -102,7 +102,6 @@ Constructor org.evochora.runtime.isa.instructions.StateInstruction.<init>(org.ev
 Constructor org.evochora.runtime.isa.instructions.VectorInstruction.<init>(org.evochora.runtime.model.Organism, int) is public, and no other class uses it
 Constructor org.evochora.runtime.model.ChangeTrackingDeque.<init>(java.util.Deque, java.lang.Runnable) is public, and no other class uses it
 Constructor org.evochora.runtime.model.Environment.<init>(org.evochora.runtime.model.EnvironmentProperties, org.evochora.runtime.spi.ILabelMatchingStrategy, int) is public, and no other class uses it
-Constructor org.evochora.runtime.model.MutationRecord.<init>(java.lang.String, java.lang.String, int[], int[], int[], long[], int[]) is public, and no other class uses it
 Constructor org.evochora.runtime.model.Organism$InvalidRestoreState.<init>(java.lang.String) is public, and no other class uses it
 Constructor org.evochora.runtime.model.Organism.<init>(int, int[], int, org.evochora.runtime.Simulation) is package-private, and no other class uses it
 Constructor org.evochora.runtime.model.OrganismRandom.<init>(int) is public, and no other package uses it
@@ -480,7 +479,6 @@ Method org.evochora.datapipeline.api.analytics.QuerySqlGenerator.withTable(java.
 Method org.evochora.datapipeline.api.analytics.TableSchema.getDescription() is public, and no other package uses it
 Method org.evochora.datapipeline.api.analytics.TableSchema.getKind() is public, and no other package uses it
 Method org.evochora.datapipeline.api.analytics.TableSchema.summedColumnIndexes() is public, and no other class uses it
-Method org.evochora.datapipeline.api.analytics.TableSchema.summedColumnNames() is public, and no other package uses it
 Method org.evochora.datapipeline.api.memory.MemoryEstimate.of(java.lang.String, long, org.evochora.datapipeline.api.memory.MemoryEstimate$Category) is public, and no other class uses it
 Method org.evochora.datapipeline.api.memory.ObjectLayout.callFrameBytes() is public, and no other package uses it
 Method org.evochora.datapipeline.api.memory.ObjectLayout.organismStateBytes() is public, and no other package uses it
@@ -736,9 +734,7 @@ Method org.evochora.runtime.spi.InterceptionContext.setOperand(int, org.evochora
 Method org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.calculateEnergy(int) is package-private, and no other class uses it
 Method org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$Rule.calculateEntropy(int) is package-private, and no other class uses it
 Method org.evochora.runtime.thermodynamics.impl.UniversalThermodynamicPolicy$TypeRule.resolve(int) is package-private, and no other class uses it
-Method org.evochora.runtime.worldgen.GeneDeletionPlugin.delete(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is package-private, and no other class uses it
 Method org.evochora.runtime.worldgen.GeneSubstitutionPlugin.flipBits(int, int) is package-private, and no other class uses it
-Method org.evochora.runtime.worldgen.GeneSubstitutionPlugin.substitute(org.evochora.runtime.model.Organism, org.evochora.runtime.model.Environment) is package-private, and no other class uses it
 Method org.evochora.runtime.worldgen.GenomeFrame.componentIndex(int) is package-private, and no other class uses it
 Method org.evochora.runtime.worldgen.GenomeScanLines.arcEnd(int) is package-private, and no other class uses it
 Method org.evochora.runtime.worldgen.GenomeScanLines.arcLength(int) is package-private, and no other class uses it

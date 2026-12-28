@@ -219,7 +219,7 @@ class SimulationEngineTest {
     void memoryEstimate_pricesTheOwnedCellVisitBuffersByTheAssumedLargestOrganism() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         MemoryEstimate tracking = engine.estimateWorstCaseMemory(params).stream()
                 .filter(e -> e.componentName().endsWith("(Environment tracking)"))
@@ -233,7 +233,7 @@ class SimulationEngineTest {
     void estimateWorstCaseMemory_declaresTheLabelIndexForFivePercentOfTheCells() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
         SimulationParameters params = new SimulationParameters(new int[] {2048, 1152}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         MemoryEstimate labelIndex = engine.estimateWorstCaseMemory(params).stream()
                 .filter(e -> e.componentName().endsWith("(Label index)"))
@@ -248,7 +248,7 @@ class SimulationEngineTest {
     void estimateWorstCaseMemory_declaresTheBirthMutationRecords() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
         MemoryEstimate records = engine.estimateWorstCaseMemory(params).stream()
                 .filter(e -> e.componentName().endsWith("(Birth mutation records)"))
@@ -291,7 +291,7 @@ class SimulationEngineTest {
     void memoryEstimate_failsInsteadOfWrappingForAnAbsurdlyLongChunk() {
         SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
         SimulationParameters absurd = new SimulationParameters(new int[] {32768, 65504}, 1, 1, 1, Integer.MAX_VALUE,
-                new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertThrows(ArithmeticException.class, () -> engine.estimateWorstCaseMemory(absurd));
     }
 

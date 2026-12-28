@@ -38,9 +38,6 @@ import com.typesafe.config.Config;
  * first recording after its birth and drops them afterwards. A plugin that skips that recording
  * does not see the events later - it never sees them. The plugin therefore reads every recorded
  * tick and has no setting {@code analysis-interval}.
- * <p>
- * An event without cells keeps its row with a cell count of zero, so that what a birth reported is
- * complete and a consumer decides for itself what counts as a cause.
  */
 public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
 
@@ -72,8 +69,7 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
     private static final int EVENTS_PER_NEWBORN = 1;
 
     private static final TableSchema SCHEMA = TableSchema.builder(
-            "What the mutation plugins did to each newborn. One row per mutation, also for one that "
-            + "changed no molecule.")
+            "What the mutation plugins did to each newborn. One row per mutation.")
         .column("tick", ColumnType.BIGINT,
             "The recorded tick that reported the mutation, the first one after the birth.")
         .column("birth_tick", ColumnType.BIGINT, "Tick at which the newborn was born.")
@@ -83,26 +79,20 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
         .column("parent_genome_hash", ColumnType.BIGINT, "Hash of the parent's genome at this birth.")
         .column("event_index", ColumnType.INTEGER,
             "Number of the mutation among the mutations of this birth, counted from 0 in the order "
-            + "the plugins reported them.")
-        .column("plugin_class", ColumnType.VARCHAR, "Class name of the mutation plugin that made the mutation.")
-        .column("kind", ColumnType.VARCHAR, "What that plugin calls the mutation, such as duplication.")
-        .column("cell_count", ColumnType.INTEGER, "Molecules the mutation wrote, 0 for one that wrote none.")
+            + "the plugins ran in.")
+        .column("plugin", ColumnType.VARCHAR,
+            "The mutation plugin that made the mutation, by its name in the configuration of the run.")
+        .column("cell_count", ColumnType.INTEGER, "Cells the mutation changed, at least 1.")
         .column("position", ColumnType.VARCHAR,
-            "Where the mutation wrote: the smallest offset of its molecules from the origin of the "
-            + "newborn, written as a JSON list such as [13,4], and [] for a mutation that wrote none.")
+            "Where the mutation wrote: the smallest offset of its cells from the origin of the "
+            + "newborn, written as a JSON list such as [13,4].")
         .column("dv", ColumnType.VARCHAR,
             "The direction vector of the newborn when the mutation was made, written as a JSON list.")
         .column("params", ColumnType.VARCHAR,
-            "The numbers the plugin gives for a mutation of this kind, written as a JSON list. "
-            + "What they mean is documented with the plugin.")
+            "Numbers the plugin gives for the mutation, written as a JSON list. "
+            + "What they mean is documented with the class of the plugin.")
         .kind(TableKind.EVENTS)
         .build();
-
-    /**
-     * The position an event without cells carries: it wrote nowhere, so it names no place. It is
-     * the empty JSON list, so that the column casts to a list in every row.
-     */
-    private static final String NO_POSITION = "[]";
 
     /**
      * Turns the flat index of a written cell into an offset from the newborn's origin. Derived once
@@ -156,7 +146,7 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      * <p>
-     * Writes one row per event the mutation plugins reported at a birth in this recording. Returns
+     * Writes one row per mutation of a birth reported in this recording. Returns
      * no row when the recording carries no event at all, which for a run past its early growth is
      * the common case.
      *
@@ -179,8 +169,7 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
                     org.getGenomeHash(),
                     org.hasParentGenomeHash() ? org.getParentGenomeHash() : null,
                     eventIndex,
-                    event.getPluginClass(),
-                    event.getKind(),
+                    event.getPlugin(),
                     event.getCellsCount(),
                     smallestPosition(event, org),
                     RelativeCellPositions.asJsonList(event.getDvList()),
@@ -198,17 +187,13 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
      * Smallest is meant component by component, in the order the components have: the offsets are
      * compared like words, so the one cell an event is named by follows from the positions alone.
      *
-     * @param event the event to place, with the cells as the reporting plugin held them
+     * @param event the event to place, with its cells as flat indices
      * @param org the organism the event belongs to, for its initial position
-     * @return the smallest offset per dimension, for example {@code [13,4]}, or an empty list for
-     *         an event that wrote no cell
+     * @return the smallest offset per dimension, for example {@code [13,4]}
      * @throws IllegalStateException if the plugin has no world to convert the indices in, or the
      *         organism states an origin that does not fit that world
      */
     private String smallestPosition(MutationEvent event, OrganismState org) {
-        if (event.getCellsCount() == 0) {
-            return NO_POSITION;
-        }
         if (positions == null) {
             throw new IllegalStateException("Metric '" + metricId + "': the world shape is "
                 + "unavailable because the plugin was initialized without an analytics context.");

@@ -1323,7 +1323,7 @@ class ArtemisQueueResourceTest {
         queue = newQueue("test-memory", baseConfig);
 
         SimulationParameters params = new SimulationParameters(new int[] {800, 600}, 1, 5, 10, 1,
-                new EstimateAssumptions(0.002, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(0.002, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         List<MemoryEstimate> estimates = queue.estimateWorstCaseMemory(params);
 
         assertThat(estimates).hasSize(1);

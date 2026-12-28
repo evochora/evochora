@@ -247,8 +247,7 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
         int[] cellCoordinate = new int[dimensions];
         for (MutationEvent event : org.getBirthMutationsList()) {
             StoredMutationEvent.Builder stored = StoredMutationEvent.newBuilder()
-                .setPluginClass(event.getPluginClass())
-                .setKind(event.getKind())
+                .setPlugin(event.getPlugin())
                 .addAllOldValues(event.getOldValuesList())
                 .addAllNewValues(event.getNewValuesList())
                 .addAllParams(event.getParamsList())

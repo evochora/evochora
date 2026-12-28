@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ColumnType;
@@ -57,8 +58,8 @@ class MutationEventsPluginTest {
     void schemaCarriesTheBirthTheEventAndTheMolecule() {
         TableSchema schema = plugin.getSchema();
 
-        assertThat(schema.getColumns()).hasSize(12);
-        List<TableSchema.Column> columns = schema.getColumns();
+        assertThat(SchemaColumn.of(schema)).hasSize(11);
+        List<SchemaColumn> columns = SchemaColumn.of(schema);
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
         assertThat(columns.get(1).name()).isEqualTo("birth_tick");
@@ -69,21 +70,19 @@ class MutationEventsPluginTest {
         assertThat(columns.get(4).name()).isEqualTo("genome_hash");
         assertThat(columns.get(5).name()).isEqualTo("parent_genome_hash");
         assertThat(columns.get(6).name()).isEqualTo("event_index");
-        assertThat(columns.get(7).name()).isEqualTo("plugin_class");
+        assertThat(columns.get(7).name()).isEqualTo("plugin");
         assertThat(columns.get(7).type()).isEqualTo(ColumnType.VARCHAR);
-        assertThat(columns.get(8).name()).isEqualTo("kind");
-        assertThat(columns.get(9).name()).isEqualTo("position");
-        assertThat(columns.get(9).type()).isEqualTo(ColumnType.VARCHAR);
-        assertThat(columns.get(10).name()).isEqualTo("old_value");
-        assertThat(columns.get(10).type()).isEqualTo(ColumnType.INTEGER);
-        assertThat(columns.get(11).name()).isEqualTo("new_value");
+        assertThat(columns.get(8).name()).isEqualTo("position");
+        assertThat(columns.get(8).type()).isEqualTo(ColumnType.VARCHAR);
+        assertThat(columns.get(9).name()).isEqualTo("old_value");
+        assertThat(columns.get(9).type()).isEqualTo(ColumnType.INTEGER);
+        assertThat(columns.get(10).name()).isEqualTo("new_value");
     }
 
     @Test
     void oneRowPerChangedMolecule() {
         MutationEvent event = MutationEvent.newBuilder()
-            .setPluginClass("org.example.Duplication")
-            .setKind("duplication")
+            .setPlugin("duplication")
             .addCells(flat(13, 4)).addOldValues(0).addNewValues(11)
             .addCells(flat(14, 4)).addOldValues(0).addNewValues(12)
             .addCells(flat(15, 4)).addOldValues(0).addNewValues(13)
@@ -102,12 +101,11 @@ class MutationEventsPluginTest {
         assertThat(rows.get(0)[1]).isEqualTo(990L);
         assertThat(rows.get(0)[2]).isEqualTo(7);
         assertThat(rows.get(0)[6]).as("the event's ordinal within this birth").isEqualTo(0);
-        assertThat(rows.get(0)[7]).isEqualTo("org.example.Duplication");
-        assertThat(rows.get(0)[8]).isEqualTo("duplication");
-        assertThat(rows.get(0)[10]).isEqualTo(0);
-        assertThat(rows.get(0)[11]).isEqualTo(11);
-        assertThat(rows.get(1)[11]).isEqualTo(12);
-        assertThat(rows.get(2)[11]).isEqualTo(13);
+        assertThat(rows.get(0)[7]).isEqualTo("duplication");
+        assertThat(rows.get(0)[9]).isEqualTo(0);
+        assertThat(rows.get(0)[10]).isEqualTo(11);
+        assertThat(rows.get(1)[10]).isEqualTo(12);
+        assertThat(rows.get(2)[10]).isEqualTo(13);
     }
 
     @Test
@@ -155,7 +153,7 @@ class MutationEventsPluginTest {
 
         Object[] row = rowsOf(tick).get(0);
 
-        assertThat(row[9]).isEqualTo("[13,4]");
+        assertThat(row[8]).isEqualTo("[13,4]");
     }
 
     @Test
@@ -170,7 +168,7 @@ class MutationEventsPluginTest {
 
         Object[] row = rowsOf(tick).get(0);
 
-        assertThat(row[9]).isEqualTo("[-3,0]");
+        assertThat(row[8]).isEqualTo("[-3,0]");
     }
 
     @Test
@@ -187,7 +185,7 @@ class MutationEventsPluginTest {
 
         Object[] row = rowsOf(tick).get(0);
 
-        assertThat(row[9]).isEqualTo("[61,0]");
+        assertThat(row[8]).isEqualTo("[61,0]");
     }
 
     @Test
@@ -205,43 +203,6 @@ class MutationEventsPluginTest {
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)[6]).isEqualTo(0);
         assertThat(rows.get(1)[6]).isEqualTo(1);
-    }
-
-    @Test
-    void anEventWithoutCellsProducesNoRow() {
-        MutationEvent probe = MutationEvent.newBuilder()
-            .setPluginClass("org.example.Probe")
-            .setKind("probe")
-            .addParams(0x2AL)
-            .addDv(1).addDv(0)
-            .build();
-        TickData tick = TickData.newBuilder()
-            .setTickNumber(1000)
-            .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(probe).build())
-            .build();
-
-        assertThat(rowsOf(tick)).isEmpty();
-    }
-
-    @Test
-    void anEventWithoutCellsStillCountsForTheOrdinalOfTheNext() {
-        MutationEvent probe = MutationEvent.newBuilder()
-            .setPluginClass("org.example.Probe")
-            .setKind("probe")
-            .addParams(0x2AL)
-            .build();
-        TickData tick = TickData.newBuilder()
-            .setTickNumber(1000)
-            .addOrganisms(newborn(7, 990, 0, 0).toBuilder()
-                .addBirthMutations(probe)
-                .addBirthMutations(substitution(flat(1, 0)))
-                .build())
-            .build();
-
-        List<Object[]> rows = rowsOf(tick);
-
-        assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)[6]).isEqualTo(1);
     }
 
     @Test
@@ -286,8 +247,7 @@ class MutationEventsPluginTest {
 
     private static MutationEvent substitution(int cell) {
         return MutationEvent.newBuilder()
-            .setPluginClass("org.example.Substitution")
-            .setKind("substitution")
+            .setPlugin("substitution")
             .addCells(cell).addOldValues(100).addNewValues(200)
             .addDv(1).addDv(0)
             .build();
@@ -316,7 +276,7 @@ class MutationEventsPluginTest {
     @Test
     void aGenerationIsBoundedByAMedianDuplicationOnEveryOrganism() {
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
-                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
+                new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(50L * 17);
     }
 

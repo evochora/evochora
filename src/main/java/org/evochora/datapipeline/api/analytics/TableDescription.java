@@ -48,9 +48,10 @@ public record TableDescription(String id, String description, TableKind kind, in
      * @param plugin A plugin that knows its sampling, which it does once it has been initialized
      *               with an analytics context
      * @return The description of its table
+     * @throws IllegalStateException if the plugin returns no schema
      */
     public static TableDescription of(IAnalyticsPlugin plugin) {
-        TableSchema schema = plugin.getSchema();
+        TableSchema schema = AnalyticsPluginDefinition.schemaOf(plugin);
         List<Column> columns = new ArrayList<>(schema.getColumnCount());
         for (TableSchema.Column column : schema.getColumns()) {
             columns.add(new Column(column.name(), column.type().getTypeName(),

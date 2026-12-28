@@ -366,8 +366,7 @@ public class OrganismController extends VisualizerBaseController {
      * Every event of the organism and of each of its ancestors is reported once, with the birth it
      * was recorded at as its origin. Cells carry absolute coordinates on the displayed body and
      * their molecules split into type and value; label values are moved into the displayed
-     * organism's namespace by {@link LineageMutationTranslator}. Events without cells are
-     * reported with an empty cell list.
+     * organism's namespace by {@link LineageMutationTranslator}.
      * <p>
      * Response format:
      * <pre>
@@ -377,8 +376,7 @@ public class OrganismController extends VisualizerBaseController {
      *     {
      *       "originOrganismId": 3, "originGeneration": 1, "originGenomeHash": "-4711",
      *       "originParentGenomeHash": "815", "originBirthTick": 120, "eventIndex": 0,
-     *       "pluginClass": "org.evochora.runtime.worldgen.GeneSubstitutionPlugin",
-     *       "kind": "substitution", "dv": [0, 1], "params": [],
+     *       "plugin": "substitution", "dv": [0, 1], "params": [],
      *       "cells": [
      *         {"coordinates": [12, 40],
      *          "before": {"moleculeType": 0, "moleculeValue": 5},

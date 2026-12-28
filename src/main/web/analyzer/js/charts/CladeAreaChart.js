@@ -299,7 +299,7 @@ function bornBefore(one, other) {
  * that one founding is described and not a mixture of two.
  *
  * @param {Array<Object>} summaryRows - Rows with genome_hash, birth_tick, organism_id, event_index,
- *        kind, cell_count, position
+ *        plugin, cell_count, position
  * @returns {Map<string, Array<Object>>} Genome to the events of its first carrier
  */
 function foundingEvents(summaryRows) {
@@ -331,20 +331,18 @@ function foundingEvents(summaryRows) {
 /**
  * Names the mutation a genome was founded by.
  *
- * Events that wrote no cell changed nothing and are no cause, so a genome with only such events
- * reads like one with no event at all: it arose from something other than a mutation plugin.
+ * A genome without an event arose from something other than a mutation plugin.
  *
  * @param {Array<Object>|undefined} events - The events of the genome's first carrier
- * @returns {string} What founded the genome, per event in the order the plugins reported them
+ * @returns {string} What founded the genome, per event in the order the plugins ran in
  */
 function causeOf(events) {
-    const withCells = (events || []).filter(event => Number(event.cell_count ?? 0) > 0);
-    if (withCells.length === 0) {
+    if (!events || events.length === 0) {
         return NO_EVENT;
     }
-    return withCells
+    return [...events]
         .sort((a, b) => Number(a.event_index ?? 0) - Number(b.event_index ?? 0))
-        .map(event => `${event.kind} ${Number(event.cell_count)} ${event.position}`)
+        .map(event => `${event.plugin} ${Number(event.cell_count)} ${event.position}`)
         .join(' + ');
 }
 

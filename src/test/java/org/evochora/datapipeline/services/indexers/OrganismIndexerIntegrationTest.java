@@ -139,8 +139,7 @@ class OrganismIndexerIntegrationTest {
                 .setSimulationRunId(runId)
                 .addOrganisms(organism.toBuilder()
                         .addBirthMutations(MutationEvent.newBuilder()
-                                .setPluginClass("org.evochora.runtime.worldgen.GeneSubstitutionPlugin")
-                                .setKind("substitution")
+                                .setPlugin("substitution")
                                 .addCells(2 * 10 + 3)
                                 .addOldValues(11)
                                 .addNewValues(12)
@@ -200,7 +199,7 @@ class OrganismIndexerIntegrationTest {
                 StoredMutationEvents stored = StoredMutationEvents.parseFrom(rs.getBytes(1));
                 assertThat(stored.getDimensions()).isEqualTo(2);
                 assertThat(stored.getEventsCount()).isEqualTo(1);
-                assertThat(stored.getEvents(0).getKind()).isEqualTo("substitution");
+                assertThat(stored.getEvents(0).getPlugin()).isEqualTo("substitution");
                 assertThat(stored.getEvents(0).getRelativeCoordinatesList()).containsExactly(2, 3);
                 assertThat(stored.getEvents(0).getNewValuesList()).containsExactly(12);
                 assertThat(stored.getLabelMask()).isZero();

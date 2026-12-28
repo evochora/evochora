@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import java.util.List;
 
+import org.evochora.datapipeline.api.analytics.SchemaColumn;
 import org.evochora.datapipeline.api.analytics.SchemaRows;
 import org.evochora.datapipeline.api.analytics.ColumnType;
 import org.evochora.datapipeline.api.analytics.IAnalyticsContext;
@@ -47,9 +48,9 @@ class GenomeDiversityPluginTest {
         TableSchema schema = plugin.getSchema();
 
         assertThat(schema).isNotNull();
-        assertThat(schema.getColumns()).hasSize(5);
+        assertThat(SchemaColumn.of(schema)).hasSize(5);
 
-        List<TableSchema.Column> columns = schema.getColumns();
+        List<SchemaColumn> columns = SchemaColumn.of(schema);
         assertThat(columns.get(0).name()).isEqualTo("tick");
         assertThat(columns.get(0).type()).isEqualTo(ColumnType.BIGINT);
 

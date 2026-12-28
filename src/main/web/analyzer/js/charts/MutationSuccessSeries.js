@@ -3,20 +3,20 @@ import * as BirthLines from './BirthLines.js';
 /**
  * Mutation Success Series
  *
- * Derives what a mutation was worth: how often a birth that received a given kind founds a line
+ * Derives what a mutation was worth: how often a birth that a given plugin changed founds a line
  * that goes on, held against the births no mutation plugin touched.
  *
  * Those untouched births are the control group - the classes `unchanged` and `no_event` together,
  * a genome the copier handed on as it was or changed by itself. They are what the run does without
- * a plugin, so the card draws them as a straight 1 and every kind as its odds divided by theirs. A
- * kind that stays far below 1 is a cliff: the mutation is made and the lines it makes end.
+ * a plugin, so the card draws them as a straight 1 and every plugin as its odds divided by theirs. A
+ * plugin that stays far below 1 is a cliff: its mutations are made and the lines they make end.
  *
- * Each of the five kinds a mutation plugin of this project reports forms its own group. Births
- * without a body are left out, since nothing was handed over; births of two kinds at once and
- * births from a plugin outside this project have no group here, because what would be measured is
- * not one mutation.
+ * The visualization config names under `groups` the classes held against them, one for each plugin
+ * of the run that acts on newborns. Births without a body are left out, since nothing was handed
+ * over; births changed by two plugins at once have no group, because what would be measured is not
+ * one mutation.
  *
- * The windows are as wide as the rarest kind needs: a point stands on a few hundred births or it
+ * The windows are as wide as the rarest class needs: a point stands on a few hundred births or it
  * stands on nothing.
  *
  * It reads the births table whose metric id the visualization config names under `birthsMetric`,
@@ -25,10 +25,10 @@ import * as BirthLines from './BirthLines.js';
  * @module MutationSuccessSeries
  */
 
-/** The series the kinds are measured against, constant 1. */
+/** The series the groups are measured against, constant 1. */
 const CONTROL_SERIES = 'no_plugin_mutation';
 
-/** What the keys beside a kind's own carry: the ends of the range around its value. */
+/** What the keys beside a group's own carry: the ends of the range around its value. */
 const LOW_SUFFIX = '_low';
 const HIGH_SUFFIX = '_high';
 
@@ -41,10 +41,6 @@ const SPREAD_TAIL = 0.025;
 /** The classes that form the control group: no mutation plugin touched these births. */
 const CONTROL_CLASSES = ['unchanged', 'no_event'];
 
-/** The kinds held apart, in the order the card draws them. */
-const KINDS = ['duplication', 'deletion', 'instruction_insertion', 'label_insertion',
-    'substitution'];
-
 /** How many windows the card is cut into where it is given no number of points. */
 const DEFAULT_WINDOWS = 40;
 
@@ -53,19 +49,19 @@ const DEFAULT_WINDOWS = 40;
  *
  * @param {Object<string, number>} classes - The index of every class the card names
  * @param {number} classCount - How many classes there are
+ * @param {Array<string>} names - The classes held against the control group, in the card's order
  * @returns {Int32Array} Per class the index of its group, -1 for a class the card leaves out
  */
-function groupsByClass(classes, classCount) {
+function groupsByClass(classes, classCount, names) {
     const groups = new Int32Array(classCount).fill(-1);
     for (const name of CONTROL_CLASSES) {
         groups[classes[name]] = 0;
     }
-    KINDS.forEach((name, kind) => {
-        groups[classes[name]] = kind + 1;
+    names.forEach((name, index) => {
+        groups[classes[name]] = index + 1;
     });
     return groups;
 }
-
 
 /**
  * How far the drawn value could be off, as the factor between it and each end of its range.
@@ -73,11 +69,11 @@ function groupsByClass(classes, classCount) {
  * Both sides of the ratio are shares of births that founded a line, and a share is the less certain
  * the fewer births it rests on. The uncertainty of the ratio follows from both, taken on the
  * logarithm where the two add, and comes back as the factor the value is divided and multiplied by.
- * A window whose kind founded no line at all has no such factor - a zero cannot be multiplied into
+ * A window whose group founded no line at all has no such factor - a zero cannot be multiplied into
  * a range - and gets its range from {@link ceilingWithoutSuccess} instead.
  *
- * @param {number} rate - Share of the kind's births that founded a line
- * @param {number} births - The kind's births in the window, each parent counted once
+ * @param {number} rate - Share of the group's births that founded a line
+ * @param {number} births - The group's births in the window, each parent counted once
  * @param {number} controlRate - The same share among the births no plugin touched
  * @param {number} controlBirths - Those births, counted the same way
  * @returns {number|null} The factor to the lower end, or null where there is none
@@ -91,7 +87,7 @@ function spread(rate, births, controlRate, controlBirths) {
 }
 
 /**
- * How high the value could still stand where a kind founded no line at all in a window.
+ * How high the value could still stand where a group founded no line at all in a window.
  *
  * A share of zero is an observation, not a certainty: it rests on the births of that window, and a
  * few of them leave almost everything open while many of them leave little. The ceiling is the
@@ -104,7 +100,7 @@ function spread(rate, births, controlRate, controlBirths) {
  * wide side: the two ends are taken at the same share of the outcomes, which together cut off a
  * little more than the range of a window that founded lines.
  *
- * @param {number} births - The kind's births in the window, each parent counted once
+ * @param {number} births - The group's births in the window, each parent counted once
  * @param {number} controlRate - Share of the births no plugin touched that founded a line
  * @param {number} controlBirths - Those births, counted the same way
  * @returns {number|null} The upper end of the range, or null where there is nothing to hold it
@@ -126,6 +122,7 @@ function ceilingWithoutSuccess(births, controlRate, controlBirths) {
  *
  * @param {BirthLines.BirthTable} table - The births
  * @param {Int32Array} groups - Per class the index of its group, -1 where the card leaves it out
+ * @param {number} groupCount - How many groups there are, the control group included
  * @param {Set<number>} succeeded - The organisms that founded a line
  * @param {number} from - The first tick the card shows
  * @param {number} to - The first tick beyond what it shows
@@ -133,10 +130,9 @@ function ceilingWithoutSuccess(births, controlRate, controlBirths) {
  * @param {number} windows - How many windows the run is cut into
  * @returns {{births: Float64Array, founded: Float64Array}} The weighted counts, group by group and
  *          window by window, each parent counted once per group and window; the control group
- *          comes first, the kinds follow
+ *          comes first
  */
-function countByWindow(table, groups, succeeded, from, to, width, windows) {
-    const groupCount = KINDS.length + 1;
+function countByWindow(table, groups, groupCount, succeeded, from, to, width, windows) {
     const counted = birth => table.birthTick[birth] >= from && table.birthTick[birth] < to
         && groups[table.variation[birth]] >= 0;
     const cellOf = birth => groups[table.variation[birth]] * windows
@@ -170,19 +166,20 @@ function countByWindow(table, groups, succeeded, from, to, width, windows) {
 /**
  * Derives the rows of the mutation success card from the births table.
  *
- * Each window is drawn at its middle tick. A kind whose window carries too few weighted births is
- * left out of it, and so is every kind of a window whose control group founded no line at all:
+ * Each window is drawn at its middle tick. A group whose window carries too few weighted births is
+ * left out of it, and so is every group of a window whose control group founded no line at all:
  * there is then nothing to be measured against.
  *
  * @param {Object<string, Object<string, ArrayLike<*>>>|null} companion - The companions' columns
- * @param {Object} config - Visualization config naming the births metric and the classes
+ * @param {Object} config - Visualization config naming the births metric, the classes and the groups
  * @param {{from: number, to: number}|null} window - The ticks the card shows, or null for all
  * @param {number} points - How many windows to cut the shown ticks into
  * @returns {Array<Object>} One row per window, or an empty list where there is nothing to draw
  */
 export function derive(companion, config, window, points) {
     const table = BirthLines.readBirths(companion, config);
-    const classes = BirthLines.classIndices(config, [...CONTROL_CLASSES, ...KINDS, 'bodiless']);
+    const names = config.groups.map(group => group.name);
+    const classes = BirthLines.classIndices(config, [...CONTROL_CLASSES, ...names, 'bodiless']);
     if (!table || !classes) {
         return [];
     }
@@ -208,8 +205,8 @@ export function derive(companion, config, window, points) {
     const windows = Math.max(2, Math.round(points || DEFAULT_WINDOWS));
     const classCount = config.variationClasses.length;
     const width = (to - from) / windows;
-    const counts = countByWindow(table, groupsByClass(classes, classCount), succeeded, from,
-        Math.min(to, censorFrom), width, windows);
+    const counts = countByWindow(table, groupsByClass(classes, classCount, names), names.length + 1,
+        succeeded, from, Math.min(to, censorFrom), width, windows);
 
     const rows = [];
     for (let index = 0; index < windows; index++) {
@@ -218,7 +215,7 @@ export function derive(companion, config, window, points) {
         const row = { tick, tooYoung: tick >= censorFrom };
         row[CONTROL_SERIES] = 1;
         if (tick >= censorFrom) {
-            KINDS.forEach(name => {
+            names.forEach(name => {
                 row[name] = null;
                 row[name + LOW_SUFFIX] = null;
                 row[name + HIGH_SUFFIX] = null;
@@ -230,17 +227,17 @@ export function derive(companion, config, window, points) {
         const controlFounded = counts.founded[index];
         const controlOdds = controlFounded > 0 ? controlFounded / controlBirths : null;
         const controlRate = controlOdds;
-        // Every kind the window holds gets its value and the range it could as well be. The range
-        // is what makes a fine window readable: where two kinds overlap, this window says nothing
+        // Every group the window holds gets its value and the range it could as well be. The range
+        // is what makes a fine window readable: where two groups overlap, this window says nothing
         // about their difference
-        KINDS.forEach((name, kind) => {
-            const cell = (kind + 1) * windows + index;
+        names.forEach((name, group) => {
+            const cell = (group + 1) * windows + index;
             const births = counts.births[cell];
             const value = controlOdds !== null && births > 0
                 ? (counts.founded[cell] / births) / controlOdds : null;
             const range = value === null ? null
                 : spread(counts.founded[cell] / births, births, controlRate, controlBirths);
-            // A kind that founded no line in its window stands at zero, and the births it stands on
+            // A group that founded no line in its window stands at zero, and the births it stands on
             // say how far above zero the truth could still be. Without that ceiling the point would
             // be drawn bare, which reads as a number beyond doubt
             const ceiling = value === 0

@@ -18,6 +18,7 @@ import org.evochora.runtime.spi.IDeathHandler;
 import org.evochora.runtime.spi.IInstructionInterceptor;
 import org.evochora.runtime.spi.IRandomProvider;
 import org.evochora.runtime.spi.ITickPlugin;
+import org.evochora.runtime.spi.MutationWriter;
 import org.evochora.runtime.spi.InterceptionContext;
 import org.evochora.runtime.thermodynamics.ThermodynamicPolicyManager;
 import org.evochora.test.utils.EnvironmentTestUtils;
@@ -216,7 +217,7 @@ class SimulationFaultTest {
         }
 
         @Override
-        public void onBirth(Organism child, Environment environment) {
+        public void onBirth(Organism child, Environment environment, MutationWriter writer) {
             calledAs(IBirthHandler.class);
         }
 

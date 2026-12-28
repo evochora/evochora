@@ -38,7 +38,7 @@ message SimulationMetadata {
   // Contains ALL config values needed to understand/resume the simulation:
   //   - environment.shape, environment.topology
   //   - organisms[] (initial placements)
-  //   - plugins[] (plugin classes and settings)
+  //   - plugins (class and settings of each plugin, by its name) and plugin-order (which of them run)
   //   - runtime.organism (max-energy, max-entropy, max-skips, error-penalty, genome-exclude)
   //   - runtime.thermodynamics (energy/entropy policies)
   //   - runtime.label-matching (fuzzy jump strategy)
@@ -62,6 +62,20 @@ message SimulationMetadata {
   // release tag. Empty for a run written by any other build; such a run names its build by
   // build_revision alone.
   string build_version = 8;
+
+  // The plugins of the simulation, in the order they act in.
+  // Which interfaces a plugin has is known only to a process that has its class.
+  repeated SimulationPlugin plugins = 9;
+}
+
+// One plugin of the simulation.
+message SimulationPlugin {
+  // Name of its entry in the configuration of the run
+  string name = 1;
+
+  // The plugin interfaces it has, by their simple class names
+  // Example: "IBirthHandler"
+  repeated string interfaces = 2;
 }
 
 // Where a forked run comes from: the parent run and the window it was asked to record.

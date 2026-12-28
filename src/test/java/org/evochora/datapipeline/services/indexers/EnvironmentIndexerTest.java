@@ -215,7 +215,7 @@ class EnvironmentIndexerTest {
     private static SimulationParameters estimateParameters() {
         return new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
             new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000),
-            ObjectLayout.COMPRESSED_REFERENCES);
+            ObjectLayout.COMPRESSED_REFERENCES, 0);
     }
 
     /**

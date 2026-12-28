@@ -175,7 +175,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
      * <p>
      * A band also says what started it. Every genome has its founding mutation in the events of
      * its first carrier, so the chart reads the mutation summary next to the lineage and names
-     * kind, number of cells and position on the band. A band whose genome has no event with cells
+     * plugin, number of cells and position on the band. A band whose genome has no mutation there
      * arose from something other than a mutation plugin, which the chart says instead of leaving
      * the question open.
      * <p>
@@ -213,7 +213,7 @@ public class GenomePopulationPlugin extends AbstractAnalyticsPlugin {
                     + "FROM {table}"),
             new ManifestEntry.Companion(mutationSummaryMetricId,
                 "SELECT genome_hash::VARCHAR AS genome_hash, birth_tick, organism_id, "
-                    + "event_index, kind, cell_count, position FROM {table}"));
+                    + "event_index, plugin, cell_count, position FROM {table}"));
 
         entry.visualization = VisualizationHint.chart("clade-area-chart", "tick")
             .with("groupBy", "genome_hash")

@@ -219,7 +219,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeCode(5, 5, ADDR_OPCODE);
             GeneSubstitutionPlugin plugin = codeOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             Molecule mol = environment.getMolecule(5, 5);
             int newValue = mol.value();
@@ -257,7 +257,7 @@ class GeneSubstitutionPluginTest {
         for (int seed = 0; seed < 50; seed++) {
             setUp();
             placeCode(5, 5, gtr);
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config).substitute(child, environment);
+            TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed %d", seed).isIn(gtr, ltr);
@@ -287,7 +287,7 @@ class GeneSubstitutionPluginTest {
                 """);
         placeCode(5, 5, gtr);
 
-        new GeneSubstitutionPlugin(new SeededRandomProvider(3), config).substitute(child, environment);
+        TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(3), config)::onBirth, child, environment);
 
         assertThat(environment.getMolecule(5, 5).value()).isEqualTo(gtr);
         assertThat(child.getBirthMutations()).isNullOrEmpty();
@@ -310,7 +310,7 @@ class GeneSubstitutionPluginTest {
                 """);
         placeCode(5, 5, Instruction.getInstructionIdByName("WAIT"));
 
-        new GeneSubstitutionPlugin(new SeededRandomProvider(1), config).substitute(child, environment);
+        TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(1), config)::onBirth, child, environment);
 
         assertThat(environment.getMolecule(5, 5).isEmpty()).as("the flipped cell").isTrue();
         assertThat(environment.getOwnerId(5, 5)).as("owner of the flipped cell").isZero();
@@ -328,7 +328,7 @@ class GeneSubstitutionPluginTest {
                     1.0, 0.0, 0.0, 0.0, 0.0,
                     1.0, 0.0, 0.0,  // only operation flip
                     0.5, 1, 1);
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             if (newValue != ADDR_OPCODE) {
@@ -355,7 +355,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeCode(5, 5, ADDR_OPCODE);
             GeneSubstitutionPlugin plugin = familyFlipOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             if (newValue != ADDR_OPCODE) {
@@ -491,7 +491,7 @@ class GeneSubstitutionPluginTest {
         for (int seed = 0; seed < 200; seed++) {
             setUp();
             placeCode(5, 5, opcodeId);
-            familyFlipOnlyPlugin(new SeededRandomProvider(seed)).substitute(child, environment);
+            TestBirth.run(familyFlipOnlyPlugin(new SeededRandomProvider(seed))::onBirth, child, environment);
             reached.add(environment.getMolecule(5, 5).value());
         }
         return reached;
@@ -513,7 +513,7 @@ class GeneSubstitutionPluginTest {
                     1.0, 0.0, 0.0, 0.0, 0.0,
                     0.0, 0.0, 1.0,  // only variant flip
                     0.5, 1, 1);
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             if (newValue != ADDR_OPCODE) {
@@ -546,7 +546,7 @@ class GeneSubstitutionPluginTest {
                     1.0, 0.0, 0.0, 0.0, 0.0,
                     1.0, 0.0, 0.0,  // only operation flip
                     0.5, 1, 1);
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             reached.add(environment.getMolecule(5, 5).value());
         }
@@ -560,7 +560,7 @@ class GeneSubstitutionPluginTest {
     void codeSkipsWhenNoAlternatives() {
         placeCode(5, 5, NOP_OPCODE);
         GeneSubstitutionPlugin plugin = codeOnlyPlugin(new SeededRandomProvider(42));
-        plugin.substitute(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         // NOP value is 0, which is also empty — so the plugin should skip it entirely
         // because moleculeInt == 0 is skipped in reservoir sampling.
@@ -576,7 +576,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, 3); // DR3
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed).isBetween(0, Config.NUM_DATA_REGISTERS - 1);
@@ -589,7 +589,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, RegisterBank.PDR.base + 3); // PDR3
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed)
@@ -603,7 +603,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, RegisterBank.FDR.base + 3); // FDR3
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed)
@@ -617,7 +617,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, RegisterBank.LR.base + 1); // LR1
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed)
@@ -631,7 +631,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, RegisterBank.PLR.base + 1); // PLR1
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed)
@@ -645,7 +645,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, RegisterBank.FLR.base + 1); // FLR1
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed)
@@ -659,7 +659,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, RegisterBank.SDR.base + 3); // SDR3
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed)
@@ -673,7 +673,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, RegisterBank.SLR.base + 1); // SLR1
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed)
@@ -691,7 +691,7 @@ class GeneSubstitutionPluginTest {
                 // Place at lower boundary
                 placeRegister(5, 5, bank.base);
                 GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-                plugin.substitute(child, environment);
+                TestBirth.run(plugin::onBirth, child, environment);
                 int newLow = environment.getMolecule(5, 5).value();
                 assertThat(newLow).as("%s lower boundary, seed=%d", bank.name(), seed)
                         .isBetween(bank.base, bank.base + 1);
@@ -700,7 +700,7 @@ class GeneSubstitutionPluginTest {
                 // Place at upper boundary
                 placeRegister(5, 5, bank.base + bank.count - 1);
                 plugin = registerOnlyPlugin(new SeededRandomProvider(seed + 1000));
-                plugin.substitute(child, environment);
+                TestBirth.run(plugin::onBirth, child, environment);
                 int newHigh = environment.getMolecule(5, 5).value();
                 assertThat(newHigh).as("%s upper boundary, seed=%d", bank.name(), seed)
                         .isBetween(bank.base + bank.count - 2, bank.base + bank.count - 1);
@@ -716,7 +716,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, 0); // DR0 — can only go to 0 or 1
             GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
             int newLow = environment.getMolecule(5, 5).value();
             assertThat(newLow).isBetween(0, 1);
             if (newLow == 0) sawClampLow = true;
@@ -724,7 +724,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeRegister(5, 5, Config.NUM_DATA_REGISTERS - 1); // DR7 — can only go to 6 or 7
             plugin = registerOnlyPlugin(new SeededRandomProvider(seed + 1000));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
             int newHigh = environment.getMolecule(5, 5).value();
             assertThat(newHigh).isBetween(Config.NUM_DATA_REGISTERS - 2, Config.NUM_DATA_REGISTERS - 1);
             if (newHigh == Config.NUM_DATA_REGISTERS - 1) sawClampHigh = true;
@@ -756,7 +756,7 @@ class GeneSubstitutionPluginTest {
             int firstOperand = flatIndex(1, 0);
             int secondOperand = flatIndex(2, 0);
 
-            registerOnlyPlugin(new SeededRandomProvider(seed)).substitute(child, environment);
+            TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(seed))::onBirth, child, environment);
 
             assertThat(environment.getMolecule(1, 0).value()).as("seed=%d", seed).isEqualTo(1);
             assertThat(environment.getMolecule(2, 0).value()).as("seed=%d", seed).isEqualTo(0);
@@ -787,7 +787,7 @@ class GeneSubstitutionPluginTest {
         placeRegister(1, 0, 0);
         environment.setMolecule(new Molecule(Config.TYPE_REGISTER, 1), child.getId() + 1, new int[]{2, 0});
 
-        registerOnlyPlugin(new SeededRandomProvider(1)).substitute(child, environment);
+        TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(2))::onBirth, child, environment);
 
         assertThat(environment.getMolecule(2, 0).value()).as("the foreign cell is untouched").isEqualTo(1);
         List<MutationRecord> records = child.getBirthMutations();
@@ -807,7 +807,7 @@ class GeneSubstitutionPluginTest {
         placeRegister(31, 0, 0);
         placeRegister(0, 0, 1);
 
-        registerOnlyPlugin(new SeededRandomProvider(5)).substitute(child, environment);
+        TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(5))::onBirth, child, environment);
 
         assertThat(environment.getMolecule(31, 0).value()).isEqualTo(1);
         assertThat(environment.getMolecule(0, 0).value()).isEqualTo(0);
@@ -827,7 +827,7 @@ class GeneSubstitutionPluginTest {
         placeCode(30, 0, PUSH_OPCODE);
         placeRegister(31, 0, 3);
 
-        registerOnlyPlugin(new SeededRandomProvider(5)).substitute(child, environment);
+        TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(5))::onBirth, child, environment);
 
         List<MutationRecord> records = child.getBirthMutations();
         assertThat(records).hasSize(1);
@@ -848,7 +848,7 @@ class GeneSubstitutionPluginTest {
             placeRegister(4, 0, 0);
             placeRegister(3, 0, 1);
 
-            registerOnlyPlugin(new SeededRandomProvider(seed)).substitute(child, environment);
+            TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(seed))::onBirth, child, environment);
 
             assertThat(environment.getMolecule(4, 0).value()).as("seed=%d", seed).isEqualTo(1);
             assertThat(environment.getMolecule(3, 0).value()).as("seed=%d", seed).isEqualTo(0);
@@ -880,7 +880,7 @@ class GeneSubstitutionPluginTest {
             placeRegister(2, 0, 1);
             placeRegister(3, 0, 2);
 
-            registerOnlyPlugin(new SeededRandomProvider(seed)).substitute(child, environment);
+            TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(seed))::onBirth, child, environment);
 
             MutationRecord record = child.getBirthMutations().get(0);
             if (record.cells()[0] != middle) {
@@ -907,7 +907,7 @@ class GeneSubstitutionPluginTest {
             placeCode(0, 0, PUSH_OPCODE);
             placeRegister(1, 0, 2);
 
-            registerOnlyPlugin(new SeededRandomProvider(seed)).substitute(child, environment);
+            TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(seed))::onBirth, child, environment);
 
             assertThat(environment.getMolecule(0, 0).value()).as("seed=%d", seed).isEqualTo(PUSH_OPCODE);
             assertThat(environment.getMolecule(1, 0).value()).as("seed=%d", seed).isBetween(1, 3);
@@ -926,7 +926,7 @@ class GeneSubstitutionPluginTest {
             placeRegister(5, 5, 3);
             placeRegister(6, 5, 5);
 
-            registerOnlyPlugin(new SeededRandomProvider(seed)).substitute(child, environment);
+            TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(seed))::onBirth, child, environment);
 
             MutationRecord record = child.getBirthMutations().get(0);
             assertThat(record.cells()).as("seed=%d", seed).hasSize(1);
@@ -943,7 +943,7 @@ class GeneSubstitutionPluginTest {
             placeRegister(1, 0, 4);
             placeRegister(2, 0, 4);
 
-            registerOnlyPlugin(new SeededRandomProvider(seed)).substitute(child, environment);
+            TestBirth.run(registerOnlyPlugin(new SeededRandomProvider(seed))::onBirth, child, environment);
 
             assertThat(environment.getMolecule(1, 0).value()).as("seed=%d", seed).isEqualTo(4);
             assertThat(environment.getMolecule(2, 0).value()).as("seed=%d", seed).isEqualTo(4);
@@ -966,7 +966,7 @@ class GeneSubstitutionPluginTest {
         for (int seed = 0; seed < 100; seed++) {
             setUp();
             placement.run();
-            plugins.apply(seed).substitute(child, environment);
+            TestBirth.run(plugins.apply(seed)::onBirth, child, environment);
             List<MutationRecord> records = child.getBirthMutations();
             if (records != null) {
                 assertThat(records.get(0).params()).hasSize(2);
@@ -1017,7 +1017,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeData(5, 5, -1);
             GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d: -1 must mutate to a neighbouring value", seed)
@@ -1038,7 +1038,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeData(5, 5, 100);
             GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d", seed).isBetween(90, 110);
@@ -1052,7 +1052,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeData(5, 5, 1);
             GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d: value=1 should stay in [0,2]", seed)
@@ -1066,7 +1066,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeData(5, 5, 0);
             GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newValue = environment.getMolecule(5, 5).value();
             assertThat(newValue).as("seed=%d: value=0 should stay in [-1,1]", seed)
@@ -1103,7 +1103,7 @@ class GeneSubstitutionPluginTest {
                 setUp();
                 placeData(5, 5, original);
                 GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-                plugin.substitute(child, environment);
+                TestBirth.run(plugin::onBirth, child, environment);
 
                 int step = Math.abs(environment.getMolecule(5, 5).value() - original);
                 assertThat(step).as("original=%d, seed=%d: step must not exceed delta", original, seed)
@@ -1129,7 +1129,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeData(5, 5, ValueBounds.MAX_VALUE);
             GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int mutated = environment.getMolecule(5, 5).value();
             assertThat(mutated).as("seed=%d: the value must not cross to the negative end", seed)
@@ -1152,7 +1152,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeLabel(5, 5, originalHash);
             GeneSubstitutionPlugin plugin = labelOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newHash = environment.getMolecule(5, 5).value() & Config.VALUE_MASK;
             if (newHash != originalHash) {
@@ -1174,7 +1174,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeLabelref(5, 5, originalHash);
             GeneSubstitutionPlugin plugin = labelrefOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             int newHash = environment.getMolecule(5, 5).value() & Config.VALUE_MASK;
             if (newHash != originalHash) {
@@ -1197,7 +1197,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeEnergy(5, 5, originalValue);
             GeneSubstitutionPlugin plugin = allTypesPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             assertThat(environment.getMolecule(5, 5).value())
                     .as("seed=%d: ENERGY should never be mutated", seed)
@@ -1212,7 +1212,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeStructure(5, 5, originalValue);
             GeneSubstitutionPlugin plugin = allTypesPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             assertThat(environment.getMolecule(5, 5).value())
                     .as("seed=%d: STRUCTURE should never be mutated", seed)
@@ -1235,7 +1235,7 @@ class GeneSubstitutionPluginTest {
                     0.0, 1.0, 0.0, 0.0, 0.0,  // only REGISTER enabled
                     0.7, 0.2, 0.1,
                     0.5, 1, 1);
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             assertThat(environment.getMolecule(5, 5).value())
                     .as("seed=%d: CODE with weight=0 should not be mutated", seed)
@@ -1257,7 +1257,7 @@ class GeneSubstitutionPluginTest {
                     10.0, 1.0, 0.0, 0.0, 0.0,  // CODE weight 10x REGISTER
                     0.7, 0.2, 0.1,
                     0.5, 1, 1);
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             if (environment.getMolecule(5, 5).value() != ADDR_OPCODE) {
                 codeHits++;
@@ -1286,7 +1286,7 @@ class GeneSubstitutionPluginTest {
                 0.5, 1, 1);
 
         for (int i = 0; i < 100; i++) {
-            plugin.onBirth(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
         }
 
         assertThat(environment.getMolecule(5, 5).value()).isEqualTo(ADDR_OPCODE);
@@ -1297,7 +1297,7 @@ class GeneSubstitutionPluginTest {
     void skipsWhenNoOwnedCells() {
         // Child has no owned cells at all
         GeneSubstitutionPlugin plugin = allTypesPlugin(new SeededRandomProvider(42));
-        plugin.substitute(child, environment); // should not throw
+        TestBirth.run(plugin::onBirth, child, environment); // should not throw
     }
 
     @Test
@@ -1307,7 +1307,7 @@ class GeneSubstitutionPluginTest {
         environment.setMolecule(new Molecule(Config.TYPE_CODE, 0), child.getId(), new int[]{6, 5});
 
         GeneSubstitutionPlugin plugin = allTypesPlugin(new SeededRandomProvider(42));
-        plugin.substitute(child, environment); // should not throw
+        TestBirth.run(plugin::onBirth, child, environment); // should not throw
 
         assertThat(environment.getMolecule(5, 5).isEmpty()).isTrue();
         assertThat(environment.getMolecule(6, 5).isEmpty()).isTrue();
@@ -1323,7 +1323,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             environment.setMolecule(new Molecule(Config.TYPE_DATA, 100, 5), child.getId(), new int[]{5, 5});
             GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             Molecule mol = environment.getMolecule(5, 5);
             assertThat(mol.marker()).as("seed=%d: marker should be preserved", seed).isEqualTo(5);
@@ -1347,7 +1347,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeCode(5, 5, ADDR_OPCODE);
             GeneSubstitutionPlugin plugin = codeOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
             if (environment.getMolecule(5, 5).value() != ADDR_OPCODE) {
                 mutatedSeed = seed;
             }
@@ -1357,8 +1357,6 @@ class GeneSubstitutionPluginTest {
         List<MutationRecord> records = child.getBirthMutations();
         assertThat(records).hasSize(1);
         MutationRecord record = records.get(0);
-        assertThat(record.pluginClass()).isEqualTo(GeneSubstitutionPlugin.class.getName());
-        assertThat(record.kind()).isEqualTo("substitution");
         assertThat(record.cells()).containsExactly(flatIndex);
         assertThat(record.oldValues()).containsExactly(expectedOld);
         assertThat(record.newValues()).containsExactly(environment.getMolecule(5, 5).toInt());
@@ -1377,7 +1375,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             environment.setMolecule(new Molecule(Config.TYPE_DATA, 100, 5), child.getId(), new int[]{5, 5});
             GeneSubstitutionPlugin plugin = dataOnlyPlugin(new SeededRandomProvider(seed));
-            plugin.substitute(child, environment);
+            TestBirth.run(plugin::onBirth, child, environment);
 
             List<MutationRecord> records = child.getBirthMutations();
             if (records != null) {
@@ -1398,7 +1396,7 @@ class GeneSubstitutionPluginTest {
         placeRegister(5, 5, 200);
         GeneSubstitutionPlugin plugin = registerOnlyPlugin(new SeededRandomProvider(42));
 
-        plugin.substitute(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(environment.getMolecule(5, 5).value()).isEqualTo(200);
         assertThat(child.getBirthMutations()).isNull();
@@ -1408,7 +1406,7 @@ class GeneSubstitutionPluginTest {
     void aCallThatFindsNothingToMutateRecordsNothing() {
         GeneSubstitutionPlugin plugin = allTypesPlugin(new SeededRandomProvider(42));
 
-        plugin.substitute(child, environment);
+        TestBirth.run(plugin::onBirth, child, environment);
 
         assertThat(child.getBirthMutations()).isNull();
     }
@@ -1499,8 +1497,7 @@ class GeneSubstitutionPluginTest {
             for (int seed = 0; seed < 100 && !mutated; seed++) {
                 setUp();
                 placeMutableMoleculeOf(type);
-                new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                        .substitute(child, environment);
+                TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
                 Molecule molecule = environment.getMolecule(5, 5);
                 assertThat(molecule.type()).as("%s keeps its type", name).isEqualTo(type);
@@ -1522,8 +1519,7 @@ class GeneSubstitutionPluginTest {
             placeCode(5, 5, ADDR_OPCODE);
             environment.setMolecule(new Molecule(Config.TYPE_STATE, 89), child.getId(), new int[]{10, 5});
 
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                    .substitute(child, environment);
+            TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
             assertThat(environment.getMolecule(10, 5).value())
                     .as("seed=%d: STATE with weight 0 is never selected", seed)
@@ -1546,8 +1542,7 @@ class GeneSubstitutionPluginTest {
             placeCode(5, 5, ADDR_OPCODE);
             environment.setMolecule(new Molecule(Config.TYPE_STATE, 89), child.getId(), new int[]{10, 5});
 
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                    .substitute(child, environment);
+            TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
             assertThat(environment.getMolecule(10, 5).value())
                     .as("seed=%d: a type without a block is never selected", seed)
@@ -1564,8 +1559,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             environment.setMolecule(new Molecule(Config.TYPE_STATE, 100), child.getId(), new int[]{5, 5});
 
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                    .substitute(child, environment);
+            TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
             Molecule molecule = environment.getMolecule(5, 5);
             assertThat(molecule.type()).isEqualTo(Config.TYPE_STATE);
@@ -1621,8 +1615,7 @@ class GeneSubstitutionPluginTest {
         for (int seed = 0; seed < 20; seed++) {
             setUp();
             placeBodyWithLiteralAndVector();
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                    .substitute(child, environment);
+            TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
             List<MutationRecord> records = child.getBirthMutations();
             if (records == null) {
@@ -1647,8 +1640,7 @@ class GeneSubstitutionPluginTest {
         for (int seed = 0; seed < 20; seed++) {
             setUp();
             placeBodyWithLiteralAndVector();
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                    .substitute(child, environment);
+            TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
             List<MutationRecord> records = child.getBirthMutations();
             if (records == null) {
@@ -1678,8 +1670,7 @@ class GeneSubstitutionPluginTest {
             setUp();
             placeBodyWithLiteralAndVector();
             placeData(10, 5, 100);
-            new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)
-                    .substitute(child, environment);
+            TestBirth.run(new GeneSubstitutionPlugin(new SeededRandomProvider(seed), config)::onBirth, child, environment);
 
             List<MutationRecord> records = child.getBirthMutations();
             if (records == null) {
