@@ -25,9 +25,9 @@ paths:
 - **Entry Point**: `CommandLineInterface.main()`. Before it, the start scripts run `JavaVersionGuard` (source set `launcher`, compiled for the oldest Java the compiler targets) on any Java other than the runtime a distribution brings, so that an older Java stops with a message naming the Java Evochora needs
 - **Building the Commands**: `CommandLoader` builds each command through its `CommandDefinition`, whose nested `Settings` read the entry, and registers it
 - **PicoCLI**: Use PicoCLI annotations for commands and options
-- **Command Pattern**: Each command implements `Callable<Integer>` with exit codes (0=success, 1=error, 2=system error)
+- **Command Pattern**: Each command implements `Callable<Integer>` and returns the exit code of the call: 0 when it was carried out, 1 when it failed, 2 when it was called with arguments the command line does not accept
 - **Faults in a Command's Settings**: `AbstractCommand` gives the settings class the owner `Command '<name>'`, and the fault is reported as the one line `Command '<name>': <what is wrong>`. Where a command builds the resource it uses, it puts before a failure where the name came from: `Command '<name>', setting 'storage': Resource 'x': …` or `--storage: Resource 'x': …`
-- **Subcommands**: `node run`, `node resume`, `node fork`, `node show`, `compile`, `inspect`, `video`, `cleanup`
+- **Commands**: A command is an entry of `commands` in the configuration: `node`, `compile`, `inspect`, `video`, `cleanup`. The commands of `node` that only start a node with other settings, such as `run` and `show`, are entries of its setting `commands`, each with the `switches` it takes and the `overrides` it applies; `resume` and `fork` are classes
 - **Help System**: Support `--help`, `help [command]` for all commands
 
 ## Running the Application

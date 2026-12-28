@@ -99,7 +99,7 @@ Open the visualizer in your browser: http://localhost:8081/visualizer/
 
 Next, set up, run and analyze your own experiment.<br>→ [user guide](docs/USER_GUIDE.md)
 
-> A simulation records to disk until you press Ctrl+C, so allow sufficient disk space.<br>It keeps the processor busy while it runs.<br>By default it records only every n-th tick, which you can adjust with the [tuning profile](docs/USER_GUIDE.md#3-configure-an-experiment).
+> A simulation records to disk until you press Ctrl+C, so allow sufficient disk space.<br>It keeps the processor busy while it runs.<br>By default it records only every n-th tick, which you can adjust with the [recording profile](docs/USER_GUIDE.md#3-configure-an-experiment).
 
 <br>
 

@@ -7,6 +7,7 @@
    - [Project Directory](#project-directory)
    - [Configuration File](#configuration-file)
    - [Configuration File Format](#configuration-file-format)
+   - [Single Settings (`--set`)](#single-settings---set)
 4. [Start Simulation Node](#4-start-simulation-node)
    - [Start a Run (`node run`)](#start-a-run-node-run)
    - [Continue a Run (`node resume`)](#continue-a-run-node-resume)
@@ -29,7 +30,8 @@
 `bin/evochora` is the command line interface of Evochora. It starts the node, the process that executes a run, records it and serves the web frontend, and it works on programs and on recorded runs. The [User Guide](USER_GUIDE.md#key-concepts) explains these terms.
 
 ```
-bin/evochora [(-c | --config) <file>] [-h | --help] [-V | --version] <command> [<subcommand>] [<options>]
+bin/evochora [(-c | --config) <file>] [--set <key>=<value>]... [-h | --help] [-V | --version]
+    <command> [<subcommand>] [<options>]
 ```
 
 On Windows, the start script is `bin\evochora.bat`.
@@ -37,6 +39,7 @@ On Windows, the start script is `bin\evochora.bat`.
 Global options, given before the command:
 
 - `-c`, `--config <file>`: Use this configuration file. See [Configuration](#3-configuration).
+- `--set <key>=<value>`: Set one setting for this call. See [Single Settings](#single-settings---set).
 - `-h`, `--help`: Show the commands, or after a command its options. See [Getting Help](#2-getting-help).
 - `-V`, `--version`: Print the build: the commit it was made from, and for a numbered release its version and its DOI.
 
@@ -89,6 +92,7 @@ bin/evochora help video
 bin/evochora help cleanup
 
 # Show help for a subcommand
+bin/evochora node run --help
 bin/evochora node resume --help
 bin/evochora node fork --help
 bin/evochora inspect storage --help
@@ -119,21 +123,36 @@ Without `--config`, the configuration file is `config/evochora.conf` of the [pro
 
 Configuration files are written in [HOCON](https://github.com/lightbend/config/blob/main/HOCON.md). [`config/evochora.conf`](../config/evochora.conf) is the configuration of the project directory. An experiment has a file of its own next to it, which begins with `include required("evochora.conf")` and sets only what the experiment changes. The [User Guide](USER_GUIDE.md#3-configure-an-experiment) describes how to set one up. [`reference.conf`](../src/main/resources/reference.conf) explains every setting and supplies the default for everything the other files do not set.
 
+### Single Settings (`--set`)
+
+`--set` sets one setting for this call only, above the configuration file and every other source. Its argument is written like a line of a configuration file. It must come before the command and can be given several times:
+
+```bash
+bin/evochora --set logging.default-level=DEBUG node run
+```
+
 ---
 
 ## 4. Start Simulation Node
 
 Every `node` subcommand starts a node. Ctrl+C stops the node. A run that was stopped this way can be continued later with [`node resume`](#continue-a-run-node-resume).
 
-Unless the configuration says otherwise, the node serves the visualizer at `http://localhost:8081/visualizer/`, the analyzer at `http://localhost:8081/analyzer/` and the HTTP API, which is documented at `http://localhost:8081/api-docs/`. It also opens the database to SQL tools and logs the connection URL at startup. What the node runs, and on which ports, is part of the configuration. [`reference.conf`](../src/main/resources/reference.conf) explains these settings under `processes`.
+Unless the configuration says otherwise, the node serves the visualizer at `http://localhost:8081/visualizer/`, the analyzer at `http://localhost:8081/analyzer/` and the HTTP API, which is documented at `http://localhost:8081/api-docs/`. It also opens the database to SQL tools and logs the connection URL at startup. What the node runs, and on which ports, is part of the configuration. [`reference.conf`](../src/main/resources/reference.conf) explains these settings.
 
 ### Start a Run (`node run`)
 
 Starts a new run. The node compiles the ancestors named in the configuration, places them in the environment, simulates and records the run.
 
 ```
-bin/evochora node run
+bin/evochora node run [--recording <name>] [--pipeline <name>]
 ```
+
+Options:
+
+- `--recording <name>`: Recording profile the run is recorded with, in place of the configured one. The [User Guide](USER_GUIDE.md#3-configure-an-experiment) explains the profiles.
+- `--pipeline <name>`: Services the node starts, in place of the configured ones.
+
+Both options are switches, entries of the configuration that change one setting for a call. `bin/evochora node run --help` names the values each of them takes, and [`reference.conf`](../src/main/resources/reference.conf) lists the switches under `commandline.commands.node`, where further ones can be added.
 
 ### Continue a Run (`node resume`)
 
@@ -172,15 +191,15 @@ Options:
 - `--from <tick>`: First tick that must be recorded (required).
 - `--to <tick>`: Last tick that must be recorded (required).
 - `-r`, `--run <run-id>`: ID of the run to fork (default: the newest run in storage).
-- `-p`, `--profile <name>`: Tuning profile the fork is recorded with (default: the configured one). The [User Guide](USER_GUIDE.md#3-configure-an-experiment) explains the profiles.
+- `-p`, `--profile <name>`: Recording profile the fork is recorded with (default: the configured one). The [User Guide](USER_GUIDE.md#3-configure-an-experiment) explains the profiles.
 - `--sampling-interval <n>`: Number of ticks from one recorded tick to the next, in place of the profile's.
 - `-s`, `--storage <name>`: Storage resource the run is read from (default: `tick-storage`).
 
 Examples:
 
 ```bash
-# Record ticks 150000..200000 of the newest run again with the detailed profile
-bin/evochora node fork --from 150000 --to 200000 --profile detailed
+# Record every tick from 150000 to 200000 of the newest run again
+bin/evochora node fork --from 150000 --to 200000 --profile full
 
 # Fork a named run and record every 10th tick
 bin/evochora node fork --run <run-id> --from 150000 --to 200000 --sampling-interval 10

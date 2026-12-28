@@ -50,7 +50,7 @@ An experiment is set up in a configuration file of its own. Create it next to [`
 
 The settings cover the size of the environment and whether its edges wrap around, the seed for random numbers, the ancestors and how the simulation works: where energy comes from, what actions cost in energy and entropy, how organisms mutate when they reproduce and what happens to an organism that dies. These parts of the simulation are plugins, and the ones that come with Evochora have configuration settings. If none of them fits your experiment, you can write your own; [Extend Evochora with Plugins](#10-extend-evochora-with-plugins) describes how.
 
-A run's sampling is set by its tuning profile, which the configuration selects with `pipeline.tuning`. The default, `sparse`, records every ten-thousandth tick and suits most runs. `sampled` records every hundredth tick and simulates hardly slower, but its recording takes far more disk space. `detailed` records every tick, and the simulation then waits for the disk; it serves to record a stretch of a run again tick by tick, as [Record a Stretch in Full](#6-record-a-stretch-in-full) shows. Profiles are ordinary blocks of the configuration, so you can also define your own; [`reference.conf`](../src/main/resources/reference.conf) lists the existing ones under `profiles`.
+A run's sampling is set by its recording profile, which the configuration selects with `shared.run.recording`. The default, `sparse`, records few ticks, how few depends on the size of the environment, and suits most runs. `dense` records far more of them, and its recording takes far more disk space; it serves to follow a population over a stretch of a run. `full` records every tick, and the simulation then waits for the disk; it serves to record a stretch of a run again tick by tick, as [Record a Stretch in Full](#6-record-a-stretch-in-full) shows. Profiles are ordinary blocks of the configuration, so you can also define your own; [`reference.conf`](../src/main/resources/reference.conf) lists the existing ones under `shared.presets.recordings`.
 
 ## 4. Start and Manage Runs
 
@@ -72,7 +72,7 @@ The simulation keeps most of the processor busy, so the computer and the visuali
 
 How much memory a run requires depends on the size of the environment, the number of organisms and the sampling. The node estimates it at startup and warns if not enough memory is available; `EVOCHORA_OPTS` raises the limit, as the [CLI Usage Guide](CLI_USAGE.md#environment-variables) shows.
 
-The space a run takes on disk depends on how large and how full the environment is and on the sampling. The tuning profile sets the sampling; [Configure an Experiment](#3-configure-an-experiment) explains the profiles. The recorded data go into `data/` in your [project directory](#1-install-and-start).
+The space a run takes on disk depends on how large and how full the environment is and on the sampling. The recording profile sets the sampling; [Configure an Experiment](#3-configure-an-experiment) explains the profiles. The recorded data go into `data/` in your [project directory](#1-install-and-start).
 
 ### Stop and continue
 
@@ -108,10 +108,10 @@ The analyzer shows how the run develops over time, in charts grouped into popula
 
 ## 6. Record a Stretch in Full
 
-A run is usually recorded with the `sparse` [tuning profile](#3-configure-an-experiment), so the visualizer shows only every ten-thousandth tick of it. When you find a stretch in the visualizer or the analyzer that you want to follow tick by tick, record it again as a fork, a new run that repeats a stretch of an existing one and records it more densely:
+A run is usually recorded with the `sparse` [recording profile](#3-configure-an-experiment), so the visualizer shows only few of its ticks. When you find a stretch in the visualizer or the analyzer that you want to follow tick by tick, record it again as a fork, a new run that repeats a stretch of an existing one and records it more densely:
 
 ```bash
-bin/evochora -c config/my-experiment.conf node fork --from 150000 --to 200000 --profile detailed
+bin/evochora -c config/my-experiment.conf node fork --from 150000 --to 200000 --profile full
 ```
 
 The node takes up the run from the last state it recorded before `--from`, simulates from there and records the ticks from `--from` to `--to` as a run with an ID of its own, which the visualizer and the analyzer show like any other. After the stretch the simulation pauses, and Ctrl+C stops the node. With `--run <id>` you fork a run other than the newest; the [CLI Usage Guide](CLI_USAGE.md#fork-a-run-node-fork) lists the other options. The fork shows exactly the same course as the original run, which [Reproduce a Run](#8-reproduce-a-run) explains.
