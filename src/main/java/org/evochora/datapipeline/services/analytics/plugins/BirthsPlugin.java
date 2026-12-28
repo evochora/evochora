@@ -115,6 +115,9 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
         .column("variation", ColumnType.INTEGER,
             "How the newborn's genome came about, as a number. " + BirthVariation.numberedClasses()
             + " Empty for an ancestor.")
+        .column("label_mask", ColumnType.INTEGER,
+            "The mask the labels and label references of the newborn were XORed with at its birth, "
+            + "0 if none was rewritten.")
         .kind(TableKind.EVENTS)
         .build();
 
@@ -196,7 +199,8 @@ public class BirthsPlugin extends AbstractAnalyticsPlugin {
                 org.getGeneration(),
                 org.getGenomeHash(),
                 org.hasParentGenomeHash() ? org.getParentGenomeHash() : null,
-                founder ? null : BirthVariation.classify(org)
+                founder ? null : BirthVariation.classify(org),
+                org.getBirthLabelMask()
             });
         }
         return rows == null ? Collections.emptyList() : rows;

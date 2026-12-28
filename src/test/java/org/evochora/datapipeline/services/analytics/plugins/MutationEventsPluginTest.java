@@ -209,16 +209,15 @@ class MutationEventsPluginTest {
 
     @Test
     void anEventWithoutCellsProducesNoRow() {
-        // A label rewrite reports its mask and changes no molecule of its own
-        MutationEvent mask = MutationEvent.newBuilder()
-            .setPluginClass("org.example.LabelRewrite")
-            .setKind("label-rewrite")
+        MutationEvent probe = MutationEvent.newBuilder()
+            .setPluginClass("org.example.Probe")
+            .setKind("probe")
             .addParams(0x2AL)
             .addDv(1).addDv(0)
             .build();
         TickData tick = TickData.newBuilder()
             .setTickNumber(1000)
-            .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(mask).build())
+            .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(probe).build())
             .build();
 
         assertThat(rowsOf(tick)).isEmpty();
@@ -226,15 +225,15 @@ class MutationEventsPluginTest {
 
     @Test
     void anEventWithoutCellsStillCountsForTheOrdinalOfTheNext() {
-        MutationEvent mask = MutationEvent.newBuilder()
-            .setPluginClass("org.example.LabelRewrite")
-            .setKind("label-rewrite")
+        MutationEvent probe = MutationEvent.newBuilder()
+            .setPluginClass("org.example.Probe")
+            .setKind("probe")
             .addParams(0x2AL)
             .build();
         TickData tick = TickData.newBuilder()
             .setTickNumber(1000)
             .addOrganisms(newborn(7, 990, 0, 0).toBuilder()
-                .addBirthMutations(mask)
+                .addBirthMutations(probe)
                 .addBirthMutations(substitution(flat(1, 0)))
                 .build())
             .build();

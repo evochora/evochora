@@ -166,6 +166,7 @@ public final class OrganismStateSerializer {
                 organismStateBuilder.addBirthMutations(convertMutationRecord(record));
             }
         }
+        organismStateBuilder.setBirthLabelMask(o.getBirthLabelMask());
 
         // Persistent register state + dirty flags
         organismStateBuilder.setCurrentProcLabelHash(o.getCurrentProcLabelHash());

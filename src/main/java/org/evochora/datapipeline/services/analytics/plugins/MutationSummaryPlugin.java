@@ -39,8 +39,7 @@ import com.typesafe.config.Config;
  * does not see the events later - it never sees them. The plugin therefore reads every recorded
  * tick and has no setting {@code analysis-interval}.
  * <p>
- * An event without cells - the label mask, which changes every label by the same amount and no
- * molecule of its own - keeps its row with a cell count of zero, so that what a birth reported is
+ * An event without cells keeps its row with a cell count of zero, so that what a birth reported is
  * complete and a consumer decides for itself what counts as a cause.
  */
 public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
@@ -69,8 +68,8 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
         }
     }
 
-    /** Mutations a newborn is assumed to carry: one, and the label mask beside it. */
-    private static final int EVENTS_PER_NEWBORN = 2;
+    /** Mutations a newborn is assumed to carry. */
+    private static final int EVENTS_PER_NEWBORN = 1;
 
     private static final TableSchema SCHEMA = TableSchema.builder(
             "What the mutation plugins did to each newborn. One row per mutation, also for one that "
@@ -256,8 +255,7 @@ public class MutationSummaryPlugin extends AbstractAnalyticsPlugin {
     /**
      * {@inheritDoc}
      * <p>
-     * Bounded by the organisms that come into being in the span, each counted as a newborn with one mutation
-     * and the label mask beside it.
+     * Bounded by the organisms that come into being in the span, each counted as a newborn with one mutation.
      */
     @Override
     public long maxRowsIn(SimulationParameters params, long ticks) {

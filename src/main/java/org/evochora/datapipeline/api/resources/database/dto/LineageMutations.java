@@ -3,7 +3,8 @@ package org.evochora.datapipeline.api.resources.database.dto;
 import org.evochora.datapipeline.api.contracts.StoredMutationEvents;
 
 /**
- * One organism of an ancestry chain together with the mutations it received at its own birth.
+ * One organism of an ancestry chain together with the mutations it received at its own birth and
+ * the label mask of that birth.
  * <p>
  * The events are kept in their stored form, with the cells as offsets from
  * {@link #initialPosition()}. That offset is the same seen from every descendant's origin, which
@@ -23,7 +24,8 @@ import org.evochora.datapipeline.api.contracts.StoredMutationEvents;
  *                         organism without a parent and zero for a parent without a genome
  * @param birthTick The tick it came into existence at
  * @param initialPosition The coordinates it started at, one component per world dimension
- * @param events Its birth mutations, the default instance for an organism that carries none
+ * @param events Its birth mutations and the label mask of its birth, the default instance for an
+ *               organism that carries neither
  */
 public record LineageMutations(
         int organismId,

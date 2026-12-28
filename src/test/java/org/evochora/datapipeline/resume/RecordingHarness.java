@@ -245,8 +245,11 @@ final class RecordingHarness {
     /** A dead organism as one recording wrote it, with the tick it was written at. */
     record FinalAppearance(long tick, OrganismState state) {}
 
-    /** The mutation records of one birth as one recording wrote them, with the tick and birth tick. */
-    record MutatedBirth(long tick, long birthTick, List<MutationEvent> events) {}
+    /**
+     * The mutation records and label mask of one birth as one recording wrote them, with the tick
+     * and birth tick.
+     */
+    record RecordedBirth(long tick, long birthTick, List<MutationEvent> events, int labelMask) {}
 
     /** Every appearance of a dead organism in a recording, by organism, in tick order. */
     static Map<Integer, List<FinalAppearance>> finalAppearances(Recording run) {
@@ -262,15 +265,18 @@ final class RecordingHarness {
         return byId;
     }
 
-    /** Every appearance of birth mutation records in a recording, by organism, in tick order. */
-    static Map<Integer, List<MutatedBirth>> mutatedBirths(Recording run) {
-        Map<Integer, List<MutatedBirth>> byId = new TreeMap<>();
+    /**
+     * Every appearance of birth records, mutations or a label mask, in a recording, by organism, in
+     * tick order.
+     */
+    static Map<Integer, List<RecordedBirth>> recordedBirths(Recording run) {
+        Map<Integer, List<RecordedBirth>> byId = new TreeMap<>();
         for (Map.Entry<Long, TickData> entry : run.ticks().entrySet()) {
             for (OrganismState organism : entry.getValue().getOrganismsList()) {
-                if (organism.getBirthMutationsCount() > 0) {
+                if (organism.getBirthMutationsCount() > 0 || organism.getBirthLabelMask() != 0) {
                     byId.computeIfAbsent(organism.getOrganismId(), id -> new ArrayList<>())
-                            .add(new MutatedBirth(entry.getKey(), organism.getBirthTick(),
-                                    organism.getBirthMutationsList()));
+                            .add(new RecordedBirth(entry.getKey(), organism.getBirthTick(),
+                                    organism.getBirthMutationsList(), organism.getBirthLabelMask()));
                 }
             }
         }

@@ -69,10 +69,10 @@ public interface IH2OrgStorageStrategy {
      *
      * @param conn Database connection (autoCommit=false, transaction managed by caller)
      * @param tick Tick data containing organism states
-     * @param birthMutations serialized mutation events per organism id, for the organisms of this
-     *                       tick that carry any; empty when none does. The bytes are stored as
-     *                       they are: what they mean is decided by the caller, which knows the
-     *                       world of the run
+     * @param birthMutations serialized mutation events and label mask of the birth per organism
+     *                       id, for the organisms of this tick that carry any; empty when none does.
+     *                       The bytes are stored as they are: what they mean is decided by the
+     *                       caller, which knows the world of the run
      * @throws SQLException if batch addition fails
      */
     void addOrganismTick(Connection conn, TickData tick, Map<Integer, byte[]> birthMutations)

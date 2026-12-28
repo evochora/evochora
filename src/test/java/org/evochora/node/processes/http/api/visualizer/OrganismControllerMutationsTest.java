@@ -29,8 +29,6 @@ import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.node.spi.ControllerDependencies;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Molecule;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
-import org.evochora.runtime.label.LabelRewrite;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -105,11 +103,12 @@ class OrganismControllerMutationsTest {
                         .addOldValues(new Molecule(Config.TYPE_CODE, 3).toInt())
                         .addNewValues(new Molecule(Config.TYPE_LABELREF, RECORDED_LABEL_VALUE).toInt())
                         .addDv(0).addDv(1))
-                .addEvents(labelRewrite(MASK_PARENT))
+                .setLabelMask(MASK_PARENT)
                 .build();
         StoredMutationEvents childEvents = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
-                .addEvents(labelRewrite(MASK_CHILD))
+                .addEvents(StoredMutationEvent.newBuilder().setPluginClass("org.example.Probe").setKind("probe"))
+                .setLabelMask(MASK_CHILD)
                 .build();
 
         when(reader.readLineageMutations(7)).thenReturn(List.of(
@@ -124,10 +123,10 @@ class OrganismControllerMutationsTest {
         .then()
             .statusCode(200)
             .body("organismId", equalTo(7))
-            .body("events", hasSize(3))
-            .body("events.originOrganismId", contains(5, 5, 7))
-            .body("events.originGeneration", contains(1, 1, 2))
-            .body("events.eventIndex", contains(0, 1, 0))
+            .body("events", hasSize(2))
+            .body("events.originOrganismId", contains(5, 7))
+            .body("events.originGeneration", contains(1, 2))
+            .body("events.eventIndex", contains(0, 0))
             .body("events[0].originGenomeHash", equalTo("200"))
             .body("events[0].originParentGenomeHash", nullValue())
             .body("events[0].originBirthTick", equalTo(40))
@@ -143,10 +142,9 @@ class OrganismControllerMutationsTest {
             // Both births masked the label after the substitution wrote it
             .body("events[0].cells[0].after.moleculeValue",
                 equalTo(RECORDED_LABEL_VALUE ^ MASK_PARENT ^ MASK_CHILD))
-            .body("events[1].kind", equalTo(LabelRewrite.MUTATION_KIND))
+            .body("events[1].kind", equalTo("probe"))
             .body("events[1].cells", empty())
-            .body("events[2].originOrganismId", equalTo(7))
-            .body("events[2].originParentGenomeHash", equalTo("200"));
+            .body("events[1].originParentGenomeHash", equalTo("200"));
     }
 
     @Test
@@ -182,13 +180,5 @@ class OrganismControllerMutationsTest {
                     ? "public, max-age=7, must-revalidate" : "no-cache, no-store, must-revalidate");
             assertThat(response.header("ETag") != null).as("%s carries an ETag", endpoint).isEqualTo(endpoint.equals(cached));
         });
-    }
-
-    private static StoredMutationEvent labelRewrite(int mask) {
-        return StoredMutationEvent.newBuilder()
-                .setPluginClass(HammingLabelMatchingStrategy.class.getName())
-                .setKind(LabelRewrite.MUTATION_KIND)
-                .addParams(mask)
-                .build();
     }
 }

@@ -1194,7 +1194,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * chunks before the tick the fork's own chunk grid begins on. Those ticks are simulated exactly
      * as the recording loop simulates them, only without capturing; the simulation is deterministic,
      * so the state reached is the state the parent had there. Dead organisms are pruned and birth
-     * mutation records are dropped at the ticks a recording would have done so, so that what the
+     * records are dropped at the ticks a recording would have done so, so that what the
      * first recorded tick holds does not depend on how far back the checkpoint lies. The first
      * recorded tick itself is left to the recording loop, which simulates it with the per-instruction
      * execution details a sampled tick carries and captures it as the first chunk's snapshot.
@@ -1220,7 +1220,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
             if (tick % samplingInterval == 0) {
                 simulation.pruneDeadOrganisms();
-                simulation.clearBirthMutationRecords();
+                simulation.clearBirthRecords();
             }
         }
     }
@@ -1290,11 +1290,11 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
 
         // Prune dead organisms after they have been serialized for their final appearance
         simulation.pruneDeadOrganisms();
-        // The states of this recording are captured by the encoder above, so the birth mutation
-        // records they carried are not needed any more. They are dropped here, per recording, and
-        // not when the chunk is sent: a chunk is sent only once every few hundred recordings, and
-        // records kept until then would reappear in every recording of the chunk.
-        simulation.clearBirthMutationRecords();
+        // The states of this recording are captured by the encoder above, so the birth records,
+        // mutations and label mask, they carried are not needed any more. They are dropped here, per
+        // recording, and not when the chunk is sent: a chunk is sent only once every few hundred
+        // recordings, and records kept until then would reappear in every recording of the chunk.
+        simulation.clearBirthRecords();
 
         if (chunk.isPresent()) {
             tickDataOutput.put(chunk.get());

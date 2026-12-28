@@ -116,11 +116,11 @@ public class Simulation {
     private long currentTick = 0L;
     private final List<Organism> newOrganismsThisTick = new ArrayList<>();
     /**
-     * The newborns whose birth mutation records have not been written out yet. Holding them
-     * separately keeps {@link #clearBirthMutationRecords()} proportional to the number of
-     * records rather than to the population.
+     * The newborns whose birth records, mutations and label mask, have not been written out yet.
+     * Holding them separately keeps {@link #clearBirthRecords()} proportional to the number of
+     * these newborns rather than to the population.
      */
-    private final List<Organism> newbornsWithBirthMutations = new ArrayList<>();
+    private final List<Organism> newbornsWithBirthRecords = new ArrayList<>();
     /** Every plugin once, with its name, in the order the plugins were added. */
     private final List<NamedPlugin> plugins = new ArrayList<>();
     private final List<ITickPlugin> tickPlugins = new ArrayList<>();
@@ -433,7 +433,7 @@ public class Simulation {
     }
 
     /**
-     * Drops the birth mutation records of every organism that still carries them.
+     * Drops the birth records, mutations and label mask, of every organism that still carries them.
      * <p>
      * A record is written out with the organism's state and is not needed afterwards. The
      * simulation keeps the organisms that carry one in a list of their own, so this costs the
@@ -441,11 +441,11 @@ public class Simulation {
      * <p>
      * Called by whoever recorded the states, once the recording has captured them.
      */
-    public void clearBirthMutationRecords() {
-        for (Organism organism : newbornsWithBirthMutations) {
-            organism.clearBirthMutations();
+    public void clearBirthRecords() {
+        for (Organism organism : newbornsWithBirthRecords) {
+            organism.clearBirthRecords();
         }
-        newbornsWithBirthMutations.clear();
+        newbornsWithBirthRecords.clear();
     }
 
     /**
@@ -559,8 +559,8 @@ public class Simulation {
             // so that a defect in the rewrite or the hashing names the newborn and the tick.
             try {
                 labelRewrite.apply(newborn, environment, randomProvider);
-                if (newborn.hasBirthMutations()) {
-                    newbornsWithBirthMutations.add(newborn);
+                if (newborn.hasBirthRecords()) {
+                    newbornsWithBirthRecords.add(newborn);
                 }
                 long hash = GenomeHasher.computeGenomeHash(
                         environment, newborn.getId(), newborn.getInitialPosition(), genomeRule);

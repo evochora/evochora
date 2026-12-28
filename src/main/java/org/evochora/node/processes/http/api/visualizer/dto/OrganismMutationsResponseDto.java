@@ -26,7 +26,7 @@ public record OrganismMutationsResponseDto(
      * One mutation as it was recorded at one birth of the lineage.
      * <p>
      * The origin fields name that birth: the same event appears once, however many descendants
-     * carry its cells. An event without cells changed no molecule — the label mask is one — and is
+     * carry its cells. An event without cells changed no molecule and is
      * reported with an empty cell list rather than left out, so a consumer sees that it happened.
      *
      * @param originOrganismId The organism that received the mutation at its birth

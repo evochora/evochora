@@ -2,6 +2,8 @@ package org.evochora.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.function.Consumer;
+
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.resume.OrganismStateSerializer;
 import org.evochora.runtime.isa.Instruction;
@@ -16,8 +18,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests how the simulation holds the birth mutation records of its newborns until they have been
- * written out.
+ * Tests how the simulation holds the birth records of its newborns, mutations and label mask, until
+ * they have been written out.
  * <p>
  * The records are the only place a mutation is observable, so the point of the list is that a
  * newborn's records survive until the recording that carries them - including for an organism that
@@ -50,9 +52,25 @@ class SimulationBirthMutationRecordsTest {
 
         assertThat(newborn.getBirthMutations()).hasSize(1);
 
-        sim.clearBirthMutationRecords();
+        sim.clearBirthRecords();
 
         assertThat(newborn.getBirthMutations()).isNull();
+    }
+
+    @Test
+    void aNewbornThatCarriesOnlyALabelMaskIsClearedWithTheNextRecording() {
+        sim.addPlugin("recording", birthHandler(child -> child.recordBirthLabelMask(0x80050)));
+        Organism newborn = Organism.create(sim, new int[]{10, 10}, 100);
+        sim.addNewOrganism(newborn);
+
+        sim.tick();
+
+        assertThat(newborn.getBirthMutations()).isNull();
+        assertThat(newborn.getBirthLabelMask()).isEqualTo(0x80050);
+
+        sim.clearBirthRecords();
+
+        assertThat(newborn.getBirthLabelMask()).isZero();
     }
 
     @Test
@@ -68,7 +86,7 @@ class SimulationBirthMutationRecordsTest {
         sim.addOrganism(other);
         other.recordBirthMutation(record(99));
 
-        sim.clearBirthMutationRecords();
+        sim.clearBirthRecords();
 
         assertThat(newborn.getBirthMutations()).isNull();
         assertThat(other.getBirthMutations()).hasSize(1);
@@ -102,17 +120,22 @@ class SimulationBirthMutationRecordsTest {
 
         assertThat(newborn.getBirthMutations()).isNull();
 
-        sim.clearBirthMutationRecords();
+        sim.clearBirthRecords();
 
         assertThat(newborn.getBirthMutations()).isNull();
     }
 
     /** A birth handler that reports one substitution for every newborn. */
     private org.evochora.runtime.spi.IBirthHandler recordingHandler() {
+        return birthHandler(child -> child.recordBirthMutation(record(4711)));
+    }
+
+    /** A stateless birth handler that does the given to every newborn. */
+    private org.evochora.runtime.spi.IBirthHandler birthHandler(Consumer<Organism> onBirth) {
         return new org.evochora.runtime.spi.IBirthHandler() {
             @Override
             public void onBirth(Organism child, Environment env) {
-                child.recordBirthMutation(record(4711));
+                onBirth.accept(child);
             }
 
             @Override

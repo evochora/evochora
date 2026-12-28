@@ -28,8 +28,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
  * decides before the events do: a newborn without a genome has nothing that could have varied,
  * whatever its parent carried, and one whose genome is the parent's received no variation even
  * where a plugin wrote outside the body. Only then do the events of the birth that wrote cells
- * decide, by their kinds. An event that wrote no cell - the label mask, which changes every label
- * by the same amount and no molecule of its own - is not a variation and is left out, so a birth
+ * decide, by their kinds. An event that wrote no cell is not a variation and is left out, so a birth
  * that carries only such an event reads as whatever its genome says.
  * <p>
  * This is the one place a birth is classified: the metrics that count the classes per recording and

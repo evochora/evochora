@@ -366,8 +366,8 @@ public class OrganismController extends VisualizerBaseController {
      * Every event of the organism and of each of its ancestors is reported once, with the birth it
      * was recorded at as its origin. Cells carry absolute coordinates on the displayed body and
      * their molecules split into type and value; label values are moved into the displayed
-     * organism's namespace by {@link LineageMutationTranslator}. Events without cells, such as the
-     * label mask itself, are reported with an empty cell list.
+     * organism's namespace by {@link LineageMutationTranslator}. Events without cells are
+     * reported with an empty cell list.
      * <p>
      * Response format:
      * <pre>

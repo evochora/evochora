@@ -34,8 +34,6 @@ import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.database.OrganismDataWriterWrapper;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
-import org.evochora.runtime.label.LabelRewrite;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -168,11 +166,13 @@ class OrganismIndexerTest {
                 .addNewValues(11).addNewValues(12)
                 .addParams(4711L)
                 .addDv(1).addDv(0))
+            .setBirthLabelMask(0x80050)
             .build();
 
         StoredMutationEvents stored = OrganismIndexer.storedMutationEvents(props, org);
 
         assertThat(stored.getDimensions()).isEqualTo(2);
+        assertThat(stored.getLabelMask()).isEqualTo(0x80050);
         assertThat(stored.getEventsCount()).isEqualTo(1);
         StoredMutationEvent event = stored.getEvents(0);
         assertThat(event.getPluginClass())
@@ -189,15 +189,14 @@ class OrganismIndexerTest {
 
     @Test
     void storedMutationEvents_keepAnEventThatChangedNoCell() {
-        // The label mask is recorded as an event without cells; it carries no position and must
-        // survive the conversion all the same
+        // An event without cells carries no position and must survive the conversion all the same
         EnvironmentProperties props = new EnvironmentProperties(new int[]{100, 50}, true);
         OrganismState org = OrganismState.newBuilder()
             .setOrganismId(3)
             .setInitialPosition(Vector.newBuilder().addComponents(2).addComponents(3).build())
             .addBirthMutations(MutationEvent.newBuilder()
-                .setPluginClass(HammingLabelMatchingStrategy.class.getName())
-                .setKind(LabelRewrite.MUTATION_KIND)
+                .setPluginClass("org.example.Probe")
+                .setKind("probe")
                 .addParams(0x2A))
             .build();
 

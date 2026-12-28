@@ -74,25 +74,26 @@ class BirthsPluginTest {
     }
 
     @Test
-    void schemaNamesTheNineValuesOfABirthInTheOrderARowCarriesThem() {
+    void schemaNamesTheTenValuesOfABirthInTheOrderARowCarriesThem() {
         TableSchema schema = plugin.getSchema();
 
         assertThat(schema.getColumns())
             .extracting(TableSchema.Column::name)
             .containsExactly("tick", "birth_tick", "organism_id", "parent_id", "parent_birth_tick",
-                "generation", "genome_hash", "parent_genome_hash", "variation");
+                "generation", "genome_hash", "parent_genome_hash", "variation", "label_mask");
         assertThat(schema.getColumns())
             .extracting(TableSchema.Column::type)
             .containsExactly(ColumnType.BIGINT, ColumnType.BIGINT, ColumnType.INTEGER,
                 ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.INTEGER, ColumnType.BIGINT,
-                ColumnType.BIGINT, ColumnType.INTEGER);
+                ColumnType.BIGINT, ColumnType.INTEGER, ColumnType.INTEGER);
     }
 
     @Test
     void aRowCarriesEveryValueOfOneBirth() {
         List<Object[]> rows = rowsOf(recordingOf(newborn(7)
             .setGenomeHash(0x1234L)
-            .addBirthMutations(event("substitution", 1))));
+            .addBirthMutations(event("substitution", 1))
+            .setBirthLabelMask(0x80050)));
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)).containsExactly(
@@ -104,7 +105,8 @@ class BirthsPluginTest {
             GENERATION,
             0x1234L,
             PARENT_GENOME,
-            VARIATION_CLASSES.indexOf("substitution"));
+            VARIATION_CLASSES.indexOf("substitution"),
+            0x80050);
     }
 
     @Test
@@ -155,7 +157,7 @@ class BirthsPluginTest {
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)).containsExactly(
-            0L, 0L, PARENT_ID, null, null, 0, PARENT_GENOME, null, null);
+            0L, 0L, PARENT_ID, null, null, 0, PARENT_GENOME, null, null, 0);
     }
 
     @Test
@@ -192,7 +194,8 @@ class BirthsPluginTest {
         assertThat(rows.get(0)[3]).as("the founder's parent").isNull();
         assertThat(rows.get(1)).containsExactly(
             0L, 0L, 7, PARENT_ID, 0L, 1, PARENT_GENOME, PARENT_GENOME,
-            VARIATION_CLASSES.indexOf("unchanged"));
+            VARIATION_CLASSES.indexOf("unchanged"),
+            0);
     }
 
     @Test

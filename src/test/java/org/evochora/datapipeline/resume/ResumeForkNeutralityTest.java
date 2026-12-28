@@ -7,7 +7,6 @@ import java.util.List;
 
 import org.evochora.runtime.Simulation;
 import org.evochora.runtime.isa.Instruction;
-import org.evochora.runtime.label.LabelRewrite;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Organism;
 import org.junit.jupiter.api.AfterEach;
@@ -184,9 +183,9 @@ class ResumeForkNeutralityTest {
         Simulation uninterrupted = assertForkNeutral(1, false, MUTATING_AND_FLIPPING);
 
         Organism parent = uninterrupted.getOrganisms().get(0);
-        assertThat(child(uninterrupted, parent).getBirthMutations())
+        assertThat(child(uninterrupted, parent).getBirthLabelMask())
                 .as("the flip must have fired, or the scenario shows nothing")
-                .anyMatch(record -> LabelRewrite.MUTATION_KIND.equals(record.kind()));
+                .isNotZero();
     }
 
     /**

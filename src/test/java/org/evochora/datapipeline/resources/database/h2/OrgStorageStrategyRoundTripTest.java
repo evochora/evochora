@@ -57,7 +57,7 @@ class OrgStorageStrategyRoundTripTest {
     /** The fields of the {@code organisms} table, which the round trip does not compare. */
     private static final Set<String> STATIC_FIELDS = Set.of(
         "organism_id", "parent_id", "birth_tick", "program_id", "initial_position",
-        "genome_hash", "generation", "parent_genome_hash", "birth_mutations");
+        "genome_hash", "generation", "parent_genome_hash", "birth_mutations", "birth_label_mask");
 
     static Stream<Named<AbstractH2OrgStorageStrategy>> strategies() {
         return Stream.of(
@@ -188,6 +188,7 @@ class OrgStorageStrategyRoundTripTest {
                 .addNewValues(41)
                 .addParams(42L)
                 .addDv(1))
+            .setBirthLabelMask(43)
             .build();
     }
 }

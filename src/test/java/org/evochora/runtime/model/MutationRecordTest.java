@@ -67,7 +67,7 @@ class MutationRecordTest {
 
     @Test
     void anEventWithoutCellsIsARecordAllTheSame() {
-        MutationRecord record = new MutationRecord("p", "label-rewrite", new int[0], new int[0],
+        MutationRecord record = new MutationRecord("p", "probe", new int[0], new int[0],
             new int[0], new long[] {0x2A}, new int[] {1, 0});
 
         assertThat(record.cellCount()).isZero();

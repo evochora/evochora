@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.evochora.datapipeline.resume.RecordingHarness.describeDifference;
 import static org.evochora.datapipeline.resume.RecordingHarness.differingFields;
 import static org.evochora.datapipeline.resume.RecordingHarness.finalAppearances;
-import static org.evochora.datapipeline.resume.RecordingHarness.mutatedBirths;
+import static org.evochora.datapipeline.resume.RecordingHarness.recordedBirths;
 import static org.evochora.datapipeline.resume.RecordingHarness.reported;
 
 import java.io.IOException;
@@ -24,7 +24,7 @@ import org.evochora.datapipeline.api.delta.ChunkCorruptedException;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.resume.RecordingHarness.CapturingQueue;
 import org.evochora.datapipeline.resume.RecordingHarness.FinalAppearance;
-import org.evochora.datapipeline.resume.RecordingHarness.MutatedBirth;
+import org.evochora.datapipeline.resume.RecordingHarness.RecordedBirth;
 import org.evochora.datapipeline.resume.RecordingHarness.Recording;
 import org.evochora.datapipeline.services.SimulationEngine;
 import org.evochora.runtime.isa.Instruction;
@@ -62,14 +62,14 @@ import org.junit.jupiter.api.io.TempDir;
  *   <li>the final appearance of a dead organism — the run keeps a dead organism in its list until
  *       a sample has written it, so the tick it appears at is the first sample at or after the
  *       death, not the death itself;</li>
- *   <li>{@code birth_mutations} — a newborn carries what the mutation plugins did to it until a
- *       sample has written it, so those records likewise sit on the first sample at or after the
- *       birth.</li>
+ *   <li>{@code birth_mutations} and {@code birth_label_mask} — a newborn carries what the mutation
+ *       plugins did to it and its label mask until a sample has written them, so they likewise
+ *       sit on the first sample at or after the birth.</li>
  * </ul>
  * Which tick carries them is a property of the sampling grid, not of the simulation. What is
  * required of them is that each death and each birth reaches the data exactly once per run, at the
  * tick the grid predicts, and with the same content — this is what
- * {@link #assertDeathsRecordedOnce} and {@link #assertBirthMutationsRecordedOnce} state.
+ * {@link #assertDeathsRecordedOnce} and {@link #assertBirthRecordsRecordedOnce} state.
  * <p>
  * <strong>The snapshot-only fields.</strong> The encoder writes the random state, the plugin states
  * and the set of all genomes ever seen into a chunk's snapshot only, not into its deltas — a resume
@@ -196,7 +196,7 @@ class SamplingNeutralityTest {
                 .isEmpty();
 
         assertDeathsRecordedOnce(dense, sparse);
-        assertBirthMutationsRecordedOnce(dense, sparse);
+        assertBirthRecordsRecordedOnce(dense, sparse);
     }
 
     /**
@@ -249,41 +249,41 @@ class SamplingNeutralityTest {
     }
 
     /**
-     * Requires the mutation records of every birth to reach both recordings exactly once, at the
-     * tick the sampling grid predicts, with the same events.
+     * Requires the mutation records and the label mask of every birth to reach both recordings
+     * exactly once, at the tick the sampling grid predicts, with the same content.
      * <p>
-     * A newborn carries what the mutation plugins did to it until a sample has written it, and the
-     * run drops the records right after. What the plugins did is the part of a birth a later
+     * A newborn carries what the mutation plugins did to it and its label mask until a sample has
+     * written them, and the run drops them right after. They are the part of a birth a later
      * recording cannot reconstruct, so a window recorded again has to find the same events, in the
-     * same order, at the one tick its own grid puts them on.
+     * same order, and the same mask at the one tick its own grid puts them on.
      *
      * @param dense the recording that sampled every tick
      * @param sparse the recording that sampled every {@link #SPARSE_INTERVAL} ticks
      */
-    private static void assertBirthMutationsRecordedOnce(Recording dense, Recording sparse) {
-        Map<Integer, List<MutatedBirth>> denseBirths = mutatedBirths(dense);
-        Map<Integer, List<MutatedBirth>> sparseBirths = mutatedBirths(sparse);
+    private static void assertBirthRecordsRecordedOnce(Recording dense, Recording sparse) {
+        Map<Integer, List<RecordedBirth>> denseBirths = recordedBirths(dense);
+        Map<Integer, List<RecordedBirth>> sparseBirths = recordedBirths(sparse);
 
         Set<Integer> born = new TreeSet<>(denseBirths.keySet());
         born.addAll(sparseBirths.keySet());
         born.removeIf(id -> birthTick(denseBirths, sparseBirths, id) > LAST_EVENT_BOTH_RUNS_RECORD);
 
         assertThat(born)
-                .as("the runs must contain a birth the mutation plugins acted on, otherwise this"
+                .as("the runs must contain a birth that left a record, otherwise this"
                         + " assertion states nothing")
                 .isNotEmpty();
 
         for (int id : born) {
             long birthTick = birthTick(denseBirths, sparseBirths, id);
-            List<MutatedBirth> denseOnes = denseBirths.getOrDefault(id, List.of());
-            List<MutatedBirth> sparseOnes = sparseBirths.getOrDefault(id, List.of());
+            List<RecordedBirth> denseOnes = denseBirths.getOrDefault(id, List.of());
+            List<RecordedBirth> sparseOnes = sparseBirths.getOrDefault(id, List.of());
 
-            assertThat(denseOnes.stream().map(MutatedBirth::tick).toList())
-                    .as("organism %d was born at tick %d and its mutation records must appear exactly"
+            assertThat(denseOnes.stream().map(RecordedBirth::tick).toList())
+                    .as("organism %d was born at tick %d and its birth records must appear exactly"
                             + " once in the dense recording", id, birthTick)
                     .containsExactly(firstSampleAtOrAfter(birthTick, DENSE_INTERVAL));
-            assertThat(sparseOnes.stream().map(MutatedBirth::tick).toList())
-                    .as("organism %d was born at tick %d and its mutation records must appear exactly"
+            assertThat(sparseOnes.stream().map(RecordedBirth::tick).toList())
+                    .as("organism %d was born at tick %d and its birth records must appear exactly"
                             + " once in the sparse recording, at the first sample from the birth on",
                             id, birthTick)
                     .containsExactly(firstSampleAtOrAfter(birthTick, SPARSE_INTERVAL));
@@ -292,6 +292,9 @@ class SamplingNeutralityTest {
                     .as("the mutation records of organism %d must hold the same events in both"
                             + " recordings", id)
                     .isEqualTo(denseOnes.get(0).events());
+            assertThat(sparseOnes.get(0).labelMask())
+                    .as("the label mask of organism %d must be the same in both recordings", id)
+                    .isEqualTo(denseOnes.get(0).labelMask());
         }
     }
 
@@ -311,10 +314,10 @@ class SamplingNeutralityTest {
         return appearances.get(0).state().getDeathTick();
     }
 
-    /** The tick an organism was born on, taken from whichever recording holds its mutation records. */
-    private static long birthTick(Map<Integer, List<MutatedBirth>> dense,
-                                  Map<Integer, List<MutatedBirth>> sparse, int id) {
-        List<MutatedBirth> births = dense.containsKey(id) ? dense.get(id) : sparse.get(id);
+    /** The tick an organism was born on, taken from whichever recording holds its birth records. */
+    private static long birthTick(Map<Integer, List<RecordedBirth>> dense,
+                                  Map<Integer, List<RecordedBirth>> sparse, int id) {
+        List<RecordedBirth> births = dense.containsKey(id) ? dense.get(id) : sparse.get(id);
         return births.get(0).birthTick();
     }
 
@@ -352,12 +355,12 @@ class SamplingNeutralityTest {
      * describes the simulation. The snapshot-only fields are cleared when the tick is a snapshot in
      * only one of the two runs, because the encoder writes them into snapshots alone.
      * <p>
-     * The dead organisms are dropped and {@code birth_mutations} is cleared on the living ones. A
-     * recording writes nothing between two samples, so a death and a newborn's mutation records
+     * The dead organisms are dropped and the birth records are cleared on the living ones. A
+     * recording writes nothing between two samples, so a death and a newborn's birth records
      * reach the data at the first sample from the event on and stay in the run's memory until then:
      * which tick carries them follows the sampling grid, not the simulation. That they reach each
      * recording exactly once, on the tick the grid predicts, and say the same thing is required by
-     * {@link #assertDeathsRecordedOnce} and {@link #assertBirthMutationsRecordedOnce}.
+     * {@link #assertDeathsRecordedOnce} and {@link #assertBirthRecordsRecordedOnce}.
      *
      * @param tick the reconstructed tick
      * @param bothSnapshots whether both runs captured this tick as a chunk snapshot
@@ -370,7 +373,7 @@ class SamplingNeutralityTest {
                 .clearOrganisms();
         for (OrganismState organism : tick.getOrganismsList()) {
             if (!organism.getIsDead()) {
-                builder.addOrganisms(organism.toBuilder().clearBirthMutations());
+                builder.addOrganisms(organism.toBuilder().clearBirthMutations().clearBirthLabelMask());
             }
         }
         if (!bothSnapshots) {

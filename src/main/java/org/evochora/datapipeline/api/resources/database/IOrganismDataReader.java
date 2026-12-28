@@ -101,9 +101,9 @@ public interface IOrganismDataReader {
      * <strong>What the result contains.</strong> One entry per organism of the chain, the given
      * organism first and the oldest ancestor last, so that walking the list is walking from a
      * descendant towards its ancestors. Every organism of the chain is present; one that received
-     * no mutation at its birth carries the default instance of its event message. An implementation
-     * returns the entries in that order and never an empty list — an organism that is not indexed
-     * is reported as missing instead.
+     * neither a mutation nor a label mask at its birth carries the default instance of its event
+     * message. An implementation returns the entries in that order and never an empty list — an
+     * organism that is not indexed is reported as missing instead.
      *
      * @param organismId Organism to start the chain at (must be &gt;= 0).
      * @return The chain, given organism first, oldest ancestor last. Never null, never empty.
@@ -129,7 +129,6 @@ public interface IOrganismDataReader {
      *
      * @param chain The chain as {@link #readLineageMutations(int)} returns it, the organism first
      * @return The composed mask, zero for an ancestry that never rewrote a label
-     * @throws IllegalStateException if a recorded label mask carries no mask value
      */
     default int labelNamespaceMaskOf(List<LineageMutations> chain) {
         return LabelNamespaceMask.ofChain(chain.stream().map(LineageMutations::events).toList());

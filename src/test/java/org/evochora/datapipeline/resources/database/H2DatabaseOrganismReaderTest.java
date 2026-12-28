@@ -31,8 +31,6 @@ import org.evochora.datapipeline.api.resources.database.dto.ProcFrameView;
 import org.evochora.datapipeline.api.resources.database.dto.RegisterValueView;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.test.utils.ProtoTestUtils;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
-import org.evochora.runtime.label.LabelRewrite;
 import org.evochora.runtime.model.Molecule;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -370,10 +368,7 @@ class H2DatabaseOrganismReaderTest {
                 .build();
         StoredMutationEvents childEvents = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
-                .addEvents(StoredMutationEvent.newBuilder()
-                        .setPluginClass(HammingLabelMatchingStrategy.class.getName())
-                        .setKind(LabelRewrite.MUTATION_KIND)
-                        .addParams(0x2A))
+                .setLabelMask(0x2A)
                 .build();
 
         // Generation 1 receives no mutation, so the chain has to carry it without events
@@ -408,6 +403,7 @@ class H2DatabaseOrganismReaderTest {
             assertThat(chain.get(0).events()).isEqualTo(childEvents);
             assertThat(chain.get(1).events().getEventsCount()).isZero();
             assertThat(chain.get(2).events()).isEqualTo(founderEvents);
+            assertThat(reader.labelNamespaceMaskOf(chain)).isEqualTo(0x2A);
         }
     }
 

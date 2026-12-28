@@ -170,7 +170,8 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
     }
 
     /**
-     * Writes one tick, together with the mutation events of the organisms that carry any.
+     * Writes one tick, together with the mutation events and the label mask of the organisms that
+     * carry any.
      *
      * @param tick the tick to write
      * @throws SQLException if the write fails
@@ -180,27 +181,28 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
     }
 
     /**
-     * Converts the mutation events of this tick's organisms into the form the organism table
-     * holds, one serialized message per organism that carries any.
+     * Converts the mutation events and the label mask of this tick's organisms into the form the
+     * organism table holds, one serialized message per organism that carries either.
      * <p>
      * The conversion belongs here and not in the database: it needs the world of the run, which
      * the indexer reads from the metadata, and the storage strategy knows only its settings, a
      * connection and the tick data. What crosses that seam is bytes.
      *
      * @param tick the tick whose organisms are examined
-     * @return the serialized events per organism id, empty when no organism of the tick carries any
-     * @throws IllegalStateException if an organism carries events before the world of the run is
+     * @return the serialized message per organism id, empty when no organism of the tick carries
+     *         events or a mask
+     * @throws IllegalStateException if an organism carries either before the world of the run is
      *         known, which would leave every offset undefined
      */
     private Map<Integer, byte[]> birthMutations(TickData tick) {
         Map<Integer, byte[]> converted = null;
         for (OrganismState org : tick.getOrganismsList()) {
-            if (org.getBirthMutationsCount() == 0) {
+            if (org.getBirthMutationsCount() == 0 && org.getBirthLabelMask() == 0) {
                 continue;
             }
             if (environmentProperties == null) {
                 throw new IllegalStateException("Organism " + org.getOrganismId()
-                    + " carries mutation events, but the world of the run is unknown because the "
+                    + " carries records of its birth, but the world of the run is unknown because the "
                     + "tables were never prepared, so no offset can be computed for them");
             }
             if (converted == null) {
@@ -213,7 +215,8 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
     }
 
     /**
-     * Places the mutation events of one organism relative to its own origin.
+     * Places the mutation events of one organism relative to its own origin and adds the label mask
+     * of its birth.
      * <p>
      * The runtime reports a written cell as the absolute flat index the plugin held. The stored
      * form carries the offset from the organism's initial position instead, because a mutation an
@@ -223,8 +226,8 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      * positions of an event and of the hash it accompanies agree.
      *
      * @param environmentProperties the world the run took place in
-     * @param org the organism state carrying the events and its initial position
-     * @return the events with their cells placed relative to the organism
+     * @param org the organism state carrying the events, the mask and its initial position
+     * @return the events with their cells placed relative to the organism, and the mask
      * @throws IllegalStateException if the organism states an origin that does not fit that world
      */
     static StoredMutationEvents storedMutationEvents(EnvironmentProperties environmentProperties,
@@ -235,11 +238,12 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
             throw new IllegalStateException("Organism " + org.getOrganismId()
                 + " states an initial position with " + origin.getComponentsCount()
                 + " components in a " + dimensions + "-dimensional world, so no offset can be "
-                + "computed for its mutation events");
+                + "computed for the records of its birth");
         }
 
         StoredMutationEvents.Builder events = StoredMutationEvents.newBuilder()
-            .setDimensions(dimensions);
+            .setDimensions(dimensions)
+            .setLabelMask(org.getBirthLabelMask());
         int[] cellCoordinate = new int[dimensions];
         for (MutationEvent event : org.getBirthMutationsList()) {
             StoredMutationEvent.Builder stored = StoredMutationEvent.newBuilder()

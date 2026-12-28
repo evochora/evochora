@@ -285,8 +285,8 @@ public abstract class AbstractDatabaseResource extends AbstractResource
      *
      * @param connection Database connection (from {@link #acquireDedicatedConnection()})
      * @param tick Tick data containing organism states
-     * @param birthMutations serialized mutation events per organism id, for the organisms of this
-     *                       tick that carry any; empty when none does
+     * @param birthMutations serialized mutation events and label mask of the birth per organism
+     *                       id, for the organisms of this tick that carry any; empty when none does
      * @throws Exception if batch addition fails
      */
     protected abstract void doWriteOrganismTick(Object connection,

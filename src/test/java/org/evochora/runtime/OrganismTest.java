@@ -635,9 +635,28 @@ public class OrganismTest {
 
         assertThat(org.getBirthMutations()).containsExactly(first, second);
 
-        org.clearBirthMutations();
+        org.clearBirthRecords();
 
         assertThat(org.getBirthMutations()).isNull();
+    }
+
+    /** The label mask of the birth is held beside the mutation records and cleared with them. */
+    @Test
+    @Tag("unit")
+    void theBirthLabelMaskIsRecordedReadAndCleared() {
+        Organism org = Organism.create(sim, new int[]{10, 10}, 100);
+        assertThat(org.getBirthLabelMask()).isZero();
+        assertThat(org.hasBirthRecords()).isFalse();
+
+        org.recordBirthLabelMask(0x80050);
+
+        assertThat(org.getBirthLabelMask()).isEqualTo(0x80050);
+        assertThat(org.hasBirthRecords()).isTrue();
+
+        org.clearBirthRecords();
+
+        assertThat(org.getBirthLabelMask()).isZero();
+        assertThat(org.hasBirthRecords()).isFalse();
     }
 
     /**

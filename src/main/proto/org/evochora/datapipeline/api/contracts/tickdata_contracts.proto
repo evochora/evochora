@@ -307,6 +307,13 @@ message OrganismState {
   // Present only in the first recording after the organism's birth. An organism no plugin
   // touched carries none at all, which is the common case.
   repeated MutationEvent birth_mutations = 39;
+
+  // The mask the labels and label references of this organism were XORed with at its birth, after
+  // the mutation plugins had run. 0 if no label was rewritten at the birth.
+  // Source: Organism.getBirthLabelMask()
+  //
+  // Present only in the first recording after the organism's birth, like birth_mutations.
+  int32 birth_label_mask = 40;
 }
 
 // One mutation a plugin applied to a newborn organism, as the plugin held it while writing.
@@ -380,7 +387,8 @@ message StoredMutationEvent {
   repeated sint32 dv = 7 [packed = true];
 }
 
-// Every mutation one organism received at its birth, as stored in the organism table.
+// Every mutation one organism received at its birth and the label mask of that birth, as stored in
+// the organism table.
 message StoredMutationEvents {
   // Number of world dimensions, which is how many components of relative_coordinates make one
   // cell. Carried here so that the message can be read without the run's metadata.
@@ -388,6 +396,10 @@ message StoredMutationEvents {
 
   // The events in the order the plugins reported them.
   repeated StoredMutationEvent events = 2;
+
+  // The mask the labels and label references of the organism were XORed with after these events.
+  // 0 if no label was rewritten at the birth.
+  int32 label_mask = 3;
 }
 
 // Represents a procedure call frame on the call stack.

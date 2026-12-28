@@ -13,8 +13,6 @@ import org.evochora.node.processes.http.api.visualizer.dto.OrganismMutationsResp
 import org.evochora.runtime.Config;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
-import org.evochora.runtime.label.LabelRewrite;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,7 +40,7 @@ class LineageMutationTranslatorTest {
         StoredMutationEvents generation1 = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
                 .addEvents(substitution(RECORDED_LABEL, -5, 0))
-                .addEvents(labelRewrite(MASK_GENERATION_1))
+                .setLabelMask(MASK_GENERATION_1)
                 .build();
 
         List<MutationEventView> events = LineageMutationTranslator.translate(
@@ -52,13 +50,10 @@ class LineageMutationTranslatorTest {
                     entry(1, 1, generation1)),
                 WORLD);
 
-        // Three masks and one substitution, oldest generation first
-        assertThat(events).extracting(MutationEventView::originOrganismId)
-                .containsExactly(1, 1, 2, 3);
-        assertThat(events).extracting(MutationEventView::eventIndex)
-                .containsExactly(0, 1, 0, 0);
-
+        // The masks are no events of the answer
+        assertThat(events).hasSize(1);
         MutationEventView substitution = events.get(0);
+        assertThat(substitution.originOrganismId()).isEqualTo(1);
         assertThat(substitution.kind()).isEqualTo("substitution");
         assertThat(substitution.cells()).hasSize(1);
         assertThat(substitution.cells().get(0).after().moleculeValue())
@@ -92,7 +87,7 @@ class LineageMutationTranslatorTest {
         StoredMutationEvents generation1 = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
                 .addEvents(substitution(replacedLabel, RECORDED_LABEL, -5, 0))
-                .addEvents(labelRewrite(MASK_GENERATION_1))
+                .setLabelMask(MASK_GENERATION_1)
                 .build();
 
         List<MutationEventView> events = LineageMutationTranslator.translate(
@@ -110,19 +105,30 @@ class LineageMutationTranslatorTest {
     }
 
     @Test
-    void leavesAnEventThatWasRecordedAfterTheMaskOfItsOwnBirthAlone() {
+    void appliesTheMaskOfABirthToEveryEventOfThatBirthAndToNoneOfALaterOne() {
+        StoredMutationEvents parentBirth = StoredMutationEvents.newBuilder()
+                .setDimensions(2)
+                .addEvents(substitution(RECORDED_LABEL, 0, 0))
+                .addEvents(substitution(RECORDED_LABEL, 1, 0))
+                .setLabelMask(MASK_GENERATION_1)
+                .build();
         StoredMutationEvents ownBirth = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
-                .addEvents(labelRewrite(MASK_GENERATION_1))
-                .addEvents(substitution(RECORDED_LABEL, 0, 0))
+                .addEvents(substitution(RECORDED_LABEL, 2, 0))
+                .setLabelMask(MASK_GENERATION_2)
                 .build();
 
         List<MutationEventView> events = LineageMutationTranslator.translate(
-                List.of(entry(1, 1, ownBirth)), WORLD);
+                List.of(entry(2, 2, ownBirth), entry(1, 1, parentBirth)), WORLD);
 
-        MutationEventView substitution = events.get(1);
-        assertThat(substitution.kind()).isEqualTo("substitution");
-        assertThat(substitution.cells().get(0).after().moleculeValue()).isEqualTo(0x1234);
+        // Oldest generation first, and within a birth in the order of the plugins
+        assertThat(events).extracting(MutationEventView::originOrganismId).containsExactly(1, 1, 2);
+        assertThat(events).extracting(MutationEventView::eventIndex).containsExactly(0, 1, 0);
+        assertThat(events).extracting(event -> event.cells().get(0).after().moleculeValue())
+                .containsExactly(
+                        0x1234 ^ MASK_GENERATION_1 ^ MASK_GENERATION_2,
+                        0x1234 ^ MASK_GENERATION_1 ^ MASK_GENERATION_2,
+                        0x1234 ^ MASK_GENERATION_2);
     }
 
     @Test
@@ -131,7 +137,7 @@ class LineageMutationTranslatorTest {
         StoredMutationEvents generation1 = StoredMutationEvents.newBuilder()
                 .setDimensions(2)
                 .addEvents(substitution(recordedCode, 0, 0))
-                .addEvents(labelRewrite(MASK_GENERATION_1))
+                .setLabelMask(MASK_GENERATION_1)
                 .build();
 
         List<MutationEventView> events = LineageMutationTranslator.translate(
@@ -145,10 +151,16 @@ class LineageMutationTranslatorTest {
     }
 
     @Test
-    void placesACellOnTheDisplayedBodyAndReportsAMaskWithoutCells() {
+    void placesACellOnTheDisplayedBodyAndReportsAnEventWithoutCells() {
+        StoredMutationEvents withoutCells = StoredMutationEvents.newBuilder()
+                .setDimensions(2)
+                .addEvents(StoredMutationEvent.newBuilder()
+                        .setPluginClass("org.example.Probe").setKind("probe").addParams(42))
+                .build();
+
         List<MutationEventView> events = LineageMutationTranslator.translate(
                 List.of(
-                    entry(2, 2, mask(MASK_GENERATION_2)),
+                    entry(2, 2, withoutCells),
                     entry(1, 1, StoredMutationEvents.newBuilder()
                         .setDimensions(2)
                         .addEvents(substitution(RECORDED_LABEL, -5, 0))
@@ -157,9 +169,9 @@ class LineageMutationTranslatorTest {
 
         // The displayed organism starts at (2, 3), so an offset of -5 wraps around the world
         assertThat(events.get(0).cells().get(0).coordinates()).containsExactly(97, 3);
-        assertThat(events.get(1).kind()).isEqualTo(LabelRewrite.MUTATION_KIND);
+        assertThat(events.get(1).kind()).isEqualTo("probe");
         assertThat(events.get(1).cells()).isEmpty();
-        assertThat(events.get(1).params()).containsExactly(MASK_GENERATION_2);
+        assertThat(events.get(1).params()).containsExactly(42);
         // Every event names the genome it arose in and that genome's parent
         assertThat(events.get(0).originGenomeHash()).isEqualTo("10");
         assertThat(events.get(0).originParentGenomeHash()).isNull();
@@ -193,20 +205,6 @@ class LineageMutationTranslatorTest {
                 .hasMessageContaining("describes 2 cells, but carries 2 old values and 1 coordinate components");
     }
 
-    @Test
-    void refusesAMaskThatCarriesNoValue() {
-        StoredMutationEvent maskWithoutValue = StoredMutationEvent.newBuilder()
-                .setPluginClass(HammingLabelMatchingStrategy.class.getName())
-                .setKind(LabelRewrite.MUTATION_KIND)
-                .build();
-        StoredMutationEvents events = StoredMutationEvents.newBuilder()
-                .setDimensions(2).addEvents(maskWithoutValue).build();
-
-        assertThatThrownBy(() -> LineageMutationTranslator.translate(List.of(entry(1, 1, events)), WORLD))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("carries no mask");
-    }
-
     /**
      * Builds one organism of a chain, all of them starting at the same position so that the
      * displayed body is the one at (2, 3). Its parent's genome is the genome of the organism one
@@ -219,15 +217,7 @@ class LineageMutationTranslatorTest {
     }
 
     private static StoredMutationEvents mask(int value) {
-        return StoredMutationEvents.newBuilder().setDimensions(2).addEvents(labelRewrite(value)).build();
-    }
-
-    private static StoredMutationEvent labelRewrite(int value) {
-        return StoredMutationEvent.newBuilder()
-                .setPluginClass(HammingLabelMatchingStrategy.class.getName())
-                .setKind(LabelRewrite.MUTATION_KIND)
-                .addParams(value)
-                .build();
+        return StoredMutationEvents.newBuilder().setDimensions(2).setLabelMask(value).build();
     }
 
     private static StoredMutationEvent substitution(int newValue, int offsetX, int offsetY) {

@@ -172,17 +172,17 @@ class VariationSourcesPluginTest {
 
     @Test
     void anEventWithoutCellsIsNoSourceOfItsOwn() {
-        // The label mask changes every label by the same amount and no molecule of its own, so a
-        // birth carrying only it stands where its genome puts it - here beside the copy channel
+        // An event that changed no molecule explains no change of the genome, so a birth carrying
+        // only it stands where its genome puts it - here beside the copy channel
         assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
-                .addBirthMutations(event("label-rewrite", 0))))
+                .addBirthMutations(event("probe", 0))))
             .containsExactly(Map.entry("no_event", 1));
     }
 
     @Test
     void anEventWithoutCellsLeavesAnUnchangedGenomeUnchanged() {
         assertThat(birthsOf(newborn(7).setGenomeHash(PARENT_GENOME)
-                .addBirthMutations(event("label-rewrite", 0))))
+                .addBirthMutations(event("probe", 0))))
             .containsExactly(Map.entry("unchanged", 1));
     }
 
@@ -190,7 +190,7 @@ class VariationSourcesPluginTest {
     void anEventWithoutCellsIsNoSecondKind() {
         assertThat(birthsOf(newborn(7).setGenomeHash(0x1234L)
                 .addBirthMutations(event("duplication", 17))
-                .addBirthMutations(event("label-rewrite", 0))))
+                .addBirthMutations(event("probe", 0))))
             .containsExactly(Map.entry("duplication", 1));
     }
 

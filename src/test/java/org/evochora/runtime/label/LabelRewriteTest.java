@@ -9,7 +9,6 @@ import org.evochora.runtime.isa.RegisterBank;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.runtime.model.Molecule;
-import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.ILabelMatchingStrategy;
 import org.evochora.runtime.spi.LabelMatchingStrategyDefinition;
@@ -158,22 +157,14 @@ class LabelRewriteTest {
     }
 
     @Test
-    void aRewriteIsRecordedWithItsMaskNoCellsAndTheStrategyAsItsSource() {
+    void aRewriteRecordsItsMaskOnTheNewbornAndNoMutation() {
         worldWith(exactStrategyWithMask(MASK));
         environment.setMolecule(new Molecule(Config.TYPE_LABEL, 12345), child.getId(), new int[]{0, 0});
 
         new LabelRewrite().apply(child, environment, new SeededRandomProvider(42L));
 
-        List<MutationRecord> records = child.getBirthMutations();
-        assertThat(records).hasSize(1);
-        MutationRecord record = records.get(0);
-        assertThat(record.pluginClass()).isEqualTo(ExactLabelMatchingStrategy.class.getName());
-        assertThat(record.kind()).isEqualTo(LabelRewrite.MUTATION_KIND).isEqualTo("label-rewrite");
-        assertThat(record.cells()).as("the mask changes no molecule of its own").isEmpty();
-        assertThat(record.oldValues()).isEmpty();
-        assertThat(record.newValues()).isEmpty();
-        assertThat(record.params()).containsExactly(MASK);
-        assertThat(record.dv()).isEqualTo(child.getDv());
+        assertThat(child.getBirthLabelMask()).isEqualTo(MASK);
+        assertThat(child.getBirthMutations()).isNull();
     }
 
     @Test
@@ -184,7 +175,7 @@ class LabelRewriteTest {
         new LabelRewrite().apply(child, environment, new SeededRandomProvider(42L));
 
         assertThat(valueAt(0, 0)).isEqualTo(12345);
-        assertThat(child.getBirthMutations()).isNull();
+        assertThat(child.getBirthLabelMask()).isZero();
     }
 
     @Test
@@ -194,7 +185,7 @@ class LabelRewriteTest {
 
         new LabelRewrite().apply(child, environment, new SeededRandomProvider(42L));
 
-        assertThat(child.getBirthMutations()).isNull();
+        assertThat(child.getBirthLabelMask()).isZero();
     }
 
     @Test

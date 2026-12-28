@@ -190,7 +190,8 @@ public class DummyConsumerServiceTest {
         StreamingBatch<DummyMessage> failing = batchOf(DummyMessage.newBuilder().setId(1).build());
         when(mockInputQueue.getResourceName()).thenReturn("a-queue");
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(failing, failing, failing, failing, emptyBatch());
+                .thenReturn(failing).thenReturn(failing).thenReturn(failing).thenReturn(failing)
+                .thenReturn(emptyBatch());
 
         service.start();
         // The first empty batch is asked for once the fourth failure has been dealt with
@@ -218,7 +219,8 @@ public class DummyConsumerServiceTest {
         };
         when(mockInputQueue.getResourceName()).thenReturn("a-queue");
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(uncommitted, uncommitted, uncommitted, emptyBatch());
+                .thenReturn(uncommitted).thenReturn(uncommitted).thenReturn(uncommitted)
+                .thenReturn(emptyBatch());
 
         service.start();
         // The first empty batch is asked for once the third failure has been dealt with

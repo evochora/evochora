@@ -13,7 +13,6 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.ProcFrame;
 import org.evochora.datapipeline.api.contracts.ProgramArtifact;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
-import org.evochora.datapipeline.api.contracts.StoredMutationEvent;
 import org.evochora.datapipeline.api.contracts.StoredMutationEvents;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
@@ -21,8 +20,6 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.database.dto.OrganismTickDetails;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
-import org.evochora.runtime.label.HammingLabelMatchingStrategy;
-import org.evochora.runtime.label.LabelRewrite;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
@@ -310,20 +307,14 @@ class H2DatabaseReaderProcedureNameResolutionTest {
     }
 
     /**
-     * Serializes the birth events of an organism whose labels were rewritten with one mask.
+     * Serializes the birth of an organism whose labels were rewritten with one mask.
      *
      * @param mask the mask that birth applied
-     * @return the stored events as the organisms table holds them
+     * @return the stored message as the organisms table holds them
      */
     private byte[] labelRewrite(int mask) {
         return StoredMutationEvents.newBuilder()
-                .addEvents(StoredMutationEvent.newBuilder()
-                        .setPluginClass(HammingLabelMatchingStrategy.class.getName())
-                        .setKind(LabelRewrite.MUTATION_KIND)
-                        .addParams(mask)
-                        .addDv(1)
-                        .addDv(0)
-                        .build())
+                .setLabelMask(mask)
                 .build()
                 .toByteArray();
     }

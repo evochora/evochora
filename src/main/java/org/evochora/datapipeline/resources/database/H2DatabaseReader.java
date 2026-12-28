@@ -485,11 +485,11 @@ public class H2DatabaseReader implements IDatabaseReader {
     }
 
     /**
-     * Reads the birth mutations of one organism from the column they are stored in.
+     * Reads the birth mutations and the label mask of one organism from the column they are stored in.
      *
      * @param organismId The organism the row belongs to, for the error message
-     * @param stored     The stored message, null for an organism no mutation plugin touched
-     * @return The events, empty when the column holds nothing
+     * @param stored     The stored message, null for an organism whose birth recorded nothing
+     * @return The events and the mask, the default instance when the column holds nothing
      * @throws SQLException if the column does not hold a readable message
      */
     private StoredMutationEvents decodeBirthMutations(int organismId, byte[] stored)

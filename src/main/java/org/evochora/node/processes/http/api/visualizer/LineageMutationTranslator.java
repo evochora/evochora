@@ -7,7 +7,6 @@ import java.util.List;
 import org.evochora.datapipeline.api.contracts.StoredMutationEvent;
 import org.evochora.datapipeline.api.contracts.StoredMutationEvents;
 import org.evochora.datapipeline.api.resources.database.dto.LineageMutations;
-import org.evochora.datapipeline.utils.LabelNamespaceMask;
 import org.evochora.node.processes.http.api.visualizer.dto.OrganismMutationsResponseDto.MoleculeView;
 import org.evochora.node.processes.http.api.visualizer.dto.OrganismMutationsResponseDto.MutationCellView;
 import org.evochora.node.processes.http.api.visualizer.dto.OrganismMutationsResponseDto.MutationEventView;
@@ -26,9 +25,8 @@ import org.evochora.runtime.model.Molecule;
  * <p>
  * <strong>Why label values are translated.</strong> The value a mutation plugin recorded for a
  * LABEL or LABELREF cell equals the value in no later body: between the record and the body stand
- * the label masks of one birth after another. {@link LabelNamespaceMask} composes them, and
- * {@link LabelNamespaceMask#recordedAfter} is the composition a record needs — the masks of the
- * recording birth that were applied after the plugin wrote.
+ * the label masks of one birth after another, beginning with the recording birth, whose mask was
+ * applied after every plugin had written.
  * <p>
  * A mask touches only the value bits of a molecule — it never leaves
  * {@link Config#VALUE_MASK} — so it is applied to the packed molecule directly. Molecules of any other type pass through untouched: they were
@@ -51,8 +49,7 @@ final class LineageMutationTranslator {
      * @param world The world the run took place in, which the offsets are resolved against
      * @return The events of the whole chain, ordered by the generation they arose in and, within
      *         one birth, by the order the plugins reported them
-     * @throws IllegalStateException if a stored event does not describe the world of the run or
-     *                               does not carry what its kind requires
+     * @throws IllegalStateException if a stored event does not describe the world of the run
      */
     static List<MutationEventView> translate(final List<LineageMutations> chain,
                                              final EnvironmentProperties world) {
@@ -64,17 +61,16 @@ final class LineageMutationTranslator {
         }
 
         final List<MutationEventView> views = new ArrayList<>();
-        // Masks of the births between the displayed organism and the one an event is read from:
-        // walking towards the ancestors, every organism passed adds its own mask to the composition
-        // that later births applied to what an older one recorded.
-        int descendantMasks = 0;
+        // Masks of the births from the one an event is read from down to the displayed organism:
+        // walking towards the ancestors, every organism adds the mask of its own birth, which moved
+        // what was recorded at that birth and at every older one.
+        int mask = 0;
         for (final LineageMutations entry : chain) {
             final StoredMutationEvents events = entry.events();
+            mask ^= events.getLabelMask();
             for (int index = 0; index < events.getEventsCount(); index++) {
-                views.add(view(entry, index,
-                    descendantMasks ^ LabelNamespaceMask.recordedAfter(events, index), anchor, world));
+                views.add(view(entry, index, mask, anchor, world));
             }
-            descendantMasks ^= LabelNamespaceMask.ofBirth(events);
         }
 
         views.sort(Comparator.comparingInt(MutationEventView::originGeneration)

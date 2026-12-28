@@ -286,8 +286,8 @@ abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
      *
      * @param session The streaming session for the current connection
      * @param tick Tick data whose organisms are looked up in {@code birthMutations}
-     * @param birthMutations serialized events per organism id, for the organisms of this tick that
-     *                       carry any; empty when none does
+     * @param birthMutations serialized events and label mask of the birth per organism id, for the
+     *                       organisms of this tick that carry any; empty when none does
      * @throws SQLException if parameter setting or addBatch fails
      */
     protected void addBirthMutationsBatch(StreamingSession session, TickData tick,
@@ -341,7 +341,8 @@ abstract class AbstractH2OrgStorageStrategy implements IH2OrgStorageStrategy {
      * is defined here together with {@code ORGANISMS_MERGE_SQL}, which writes it.
      * <p>
      * {@code birth_mutations} holds a serialized {@code StoredMutationEvents} message and is null
-     * for every organism no mutation plugin touched, which is the common case.
+     * for every organism whose birth recorded neither a mutation nor a label mask, which is the
+     * common case.
      * <p>
      * {@code death_tick} is the one value here that is not settled at birth: it stays null until a
      * recorded tick reports the organism as dead, and is written once, from that tick. Null

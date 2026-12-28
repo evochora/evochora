@@ -31,7 +31,7 @@ const PACKED_TYPE_CODE = 0;
  * event index. That comparison depends on the events alone, never on what the cell holds, which is
  * why it is settled here and once.
  *
- * An event without cells — the label mask is one — changed no molecule and produces no mark.
+ * An event without cells changed no molecule and produces no mark.
  *
  * @param {Array<object>} events The events of the lineage as the mutations endpoint reports them.
  * @param {object} options Options.

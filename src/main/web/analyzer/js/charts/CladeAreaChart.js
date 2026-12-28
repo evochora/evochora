@@ -331,9 +331,8 @@ function foundingEvents(summaryRows) {
 /**
  * Names the mutation a genome was founded by.
  *
- * Events that wrote no cell - the label mask, which changes every label of a newborn by the same
- * amount - changed nothing and are no cause, so a genome with only such events reads like one with
- * no event at all: it arose from something other than a mutation plugin.
+ * Events that wrote no cell changed nothing and are no cause, so a genome with only such events
+ * reads like one with no event at all: it arose from something other than a mutation plugin.
  *
  * @param {Array<Object>|undefined} events - The events of the genome's first carrier
  * @returns {string} What founded the genome, per event in the order the plugins reported them

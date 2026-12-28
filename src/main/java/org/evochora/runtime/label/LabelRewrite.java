@@ -3,7 +3,6 @@ package org.evochora.runtime.label;
 import org.evochora.runtime.Config;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
-import org.evochora.runtime.model.MutationRecord;
 import org.evochora.runtime.model.Organism;
 import org.evochora.runtime.spi.ILabelMatchingStrategy;
 import org.evochora.runtime.spi.IRandomProvider;
@@ -25,14 +24,12 @@ import org.slf4j.LoggerFactory;
  * the same in every run: a consumer that compares a label value recorded by a mutation operator
  * with a later body relies on the rewrite of that birth coming after the record.
  * <p>
- * <strong>What it records:</strong> a rewrite that changed at least one molecule reports itself on
- * the newborn as a {@link MutationRecord} of kind {@link #MUTATION_KIND} with no cells and the mask
- * as its one parameter, naming the strategy's class as its source. It is not a mutation — the
- * genome hash normalizes a uniform mask away — but without the mask a consumer cannot compare a
- * label value across generations. A consumer that wants a recorded value as it stands in a given
- * body XORs the masks of every birth from the recording organism down to that body, and within the
- * recording birth only those masks that were recorded after the mutation. A mask of 0 and a
- * newborn without label addresses record nothing.
+ * <strong>What it records:</strong> a rewrite that changed at least one molecule records its mask on
+ * the newborn ({@link Organism#recordBirthLabelMask}). It is not a mutation — the genome hash
+ * normalizes a uniform mask away — but without the mask a consumer cannot compare a label value
+ * across generations. A consumer that wants a value recorded by a mutation operator as it stands in
+ * a given body XORs the masks of every birth from the recording organism down to that body, the
+ * recording birth included. A mask of 0 and a newborn without label addresses record nothing.
  * <p>
  * <strong>Thread Safety:</strong> Not thread-safe. Runs in the sequential post-execute phase of
  * {@code Simulation.tick()}.
@@ -40,17 +37,6 @@ import org.slf4j.LoggerFactory;
 public final class LabelRewrite {
 
     private static final Logger LOG = LoggerFactory.getLogger(LabelRewrite.class);
-
-    /**
-     * The kind a rewrite is recorded under.
-     * <p>
-     * Public because a consumer that compares a recorded label value with a body has to recognise
-     * these events among the mutations of a lineage and compose their masks.
-     */
-    public static final String MUTATION_KIND = "label-rewrite";
-
-    /** Collects the record of a rewrite; reused so that a birth allocates only the record itself. */
-    private final MutationRecord.Builder recordBuilder = new MutationRecord.Builder();
 
     /**
      * Asks the strategy for the newborn's mask and applies it to every label address the newborn
@@ -86,13 +72,9 @@ public final class LabelRewrite {
             }
         });
 
-        // Only a mask that moved a molecule is worth reporting; a genome without label addresses is
-        // unchanged, and an event that says nothing happened would have to be filtered out again
+        // A newborn without label addresses was not rewritten, whatever the mask
         if (rewriteCount[0] > 0) {
-            child.recordBirthMutation(recordBuilder
-                    .start(strategy.getClass().getName(), MUTATION_KIND, child.getDv())
-                    .param(mask)
-                    .build());
+            child.recordBirthLabelMask(mask);
         }
 
         LOG.debug("tick={} Organism {} label rewrite: rewrote {} molecules with mask={}",

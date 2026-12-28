@@ -1290,7 +1290,7 @@ class SimulationRestorerTest {
     }
 
     @Test
-    void restore_OrganismCarryingMutationEvents_HasNoRecords() {
+    void restore_OrganismCarryingBirthRecords_HasNoneAfterwards() {
         // Every checkpoint is a recording, and the records were emitted and dropped at it. A
         // restored organism therefore starts where the uninterrupted run stood after that
         // capture: with nothing pending.
@@ -1301,6 +1301,7 @@ class SimulationRestorerTest {
                 .setKind("substitution")
                 .addCells(4711).addOldValues(100).addNewValues(200)
                 .addDv(1).addDv(0))
+            .setBirthLabelMask(0x80050)
             .build();
         TickData snapshot = TickData.newBuilder()
             .setSimulationRunId(TEST_RUN_ID)
@@ -1317,6 +1318,7 @@ class SimulationRestorerTest {
 
         Organism restored = state.simulation().getOrganisms().get(0);
         assertThat(restored.getBirthMutations()).isNull();
+        assertThat(restored.getBirthLabelMask()).isZero();
     }
 
     private SimulationMetadata createMinimalMetadata() {

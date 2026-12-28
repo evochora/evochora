@@ -209,25 +209,34 @@ class MutationSummaryPluginTest {
 
     @Test
     void anEventWithoutCellsKeepsItsRowAndNamesNoPlace() {
-        // A label rewrite reports its mask and changes no molecule of its own
-        MutationEvent mask = MutationEvent.newBuilder()
-            .setPluginClass("org.example.LabelRewrite")
-            .setKind("label-rewrite")
+        MutationEvent probe = MutationEvent.newBuilder()
+            .setPluginClass("org.example.Probe")
+            .setKind("probe")
             .addParams(0x2AL)
             .addDv(1).addDv(0)
             .build();
         TickData tick = TickData.newBuilder()
             .setTickNumber(1000)
-            .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(mask).build())
+            .addOrganisms(newborn(7, 990, 0, 0).toBuilder().addBirthMutations(probe).build())
             .build();
 
         List<Object[]> rows = rowsOf(tick);
 
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)[7]).isEqualTo("label-rewrite");
+        assertThat(rows.get(0)[7]).isEqualTo("probe");
         assertThat(rows.get(0)[8]).isEqualTo(0);
         assertThat(rows.get(0)[9]).isEqualTo("[]");
         assertThat(rows.get(0)[11]).isEqualTo("[42]");
+    }
+
+    @Test
+    void aBirthThatOnlyRewroteItsLabelsProducesNoRow() {
+        TickData tick = TickData.newBuilder()
+            .setTickNumber(1000)
+            .addOrganisms(newborn(7, 990, 0, 0).toBuilder().setBirthLabelMask(0x2A))
+            .build();
+
+        assertThat(rowsOf(tick)).isEmpty();
     }
 
     @Test
@@ -300,7 +309,7 @@ class MutationSummaryPluginTest {
                 new EstimateAssumptions(0.1, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
 
         // The indexer counts the rows it holds from this bound; the plugin keeps nothing of its own
-        assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(1000L * 2);
+        assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(1000L);
         assertThat(plugin.estimateWorstCaseMemory(params)).isEmpty();
     }
 
@@ -342,10 +351,10 @@ class MutationSummaryPluginTest {
     }
 
     @Test
-    void aGenerationIsBoundedByTwoEventsOnEveryOrganism() {
+    void aGenerationIsBoundedByOneEventOnEveryOrganism() {
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
                 new EstimateAssumptions(50 / 1024.0, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES);
-        assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(50L * 2);
+        assertThat(plugin.maxRowsIn(params, params.estimatedGenerationTicks())).isEqualTo(50L);
     }
 
     /** Extracts the rows of a recording and holds them against the plugin's schema. */

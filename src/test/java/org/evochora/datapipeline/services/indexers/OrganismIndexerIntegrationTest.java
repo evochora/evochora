@@ -130,8 +130,10 @@ class OrganismIndexerIntegrationTest {
         indexMetadata(runId, metadata);
 
         // two ticks with same organism to test per-tick rows; only the first carries the
-        // organism's mutation events, as the engine reports them exactly once
+        // organism's mutation events, as the engine reports them exactly once. The birth of the
+        // second organism rewrote its labels and mutated nothing
         OrganismState organism = buildOrganismState(1);
+        OrganismState withMaskOnly = buildOrganismState(2);
         TickData tick1 = TickData.newBuilder()
                 .setTickNumber(1L)
                 .setSimulationRunId(runId)
@@ -143,11 +145,13 @@ class OrganismIndexerIntegrationTest {
                                 .addOldValues(11)
                                 .addNewValues(12)
                                 .addDv(0).addDv(1)))
+                .addOrganisms(withMaskOnly.toBuilder().setBirthLabelMask(0x80050))
                 .build();
         TickData tick2 = TickData.newBuilder()
                 .setTickNumber(2L)
                 .setSimulationRunId(runId)
                 .addOrganisms(organism)
+                .addOrganisms(withMaskOnly)
                 .build();
 
         // write batch and notify once
@@ -181,7 +185,7 @@ class OrganismIndexerIntegrationTest {
         try (var conn = getConnectionForRun(runId)) {
             try (var rs = conn.createStatement().executeQuery("SELECT COUNT(*) AS cnt FROM organisms")) {
                 assertThat(rs.next()).isTrue();
-                assertThat(rs.getInt("cnt")).isEqualTo(1);
+                assertThat(rs.getInt("cnt")).isEqualTo(2);
             }
             // SingleBlobOrgStrategy stores all organisms per tick in one BLOB row
             try (var rs = conn.createStatement().executeQuery("SELECT COUNT(*) AS cnt FROM organism_ticks")) {
@@ -199,6 +203,14 @@ class OrganismIndexerIntegrationTest {
                 assertThat(stored.getEvents(0).getKind()).isEqualTo("substitution");
                 assertThat(stored.getEvents(0).getRelativeCoordinatesList()).containsExactly(2, 3);
                 assertThat(stored.getEvents(0).getNewValuesList()).containsExactly(12);
+                assertThat(stored.getLabelMask()).isZero();
+            }
+            try (var rs = conn.createStatement().executeQuery(
+                    "SELECT birth_mutations FROM organisms WHERE organism_id = 2")) {
+                assertThat(rs.next()).isTrue();
+                StoredMutationEvents stored = StoredMutationEvents.parseFrom(rs.getBytes(1));
+                assertThat(stored.getEventsCount()).isZero();
+                assertThat(stored.getLabelMask()).isEqualTo(0x80050);
             }
         }
     }

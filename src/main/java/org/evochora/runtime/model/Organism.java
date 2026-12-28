@@ -82,6 +82,8 @@ public class Organism {
     private long parentGenomeHash = 0L; // Genome of the parent at this organism's birth
     /** What the mutation plugins did to this organism at its birth; null until one reports. */
     private List<MutationRecord> birthMutations = null;
+    /** The mask this organism's label addresses were XORed with at its birth; 0 if none was rewritten. */
+    private int birthLabelMask = 0;
     private final Object[] registers;
     private final Deque<Object> dataStack;
     private final Deque<int[]> locationStack;
@@ -1816,7 +1818,7 @@ public class Organism {
     /**
      * What the mutation plugins did to this organism at its birth, in the order they reported it.
      * <p>
-     * The records are held only until they have been recorded; {@link #clearBirthMutations()}
+     * The records are held only until they have been recorded; {@link #clearBirthRecords()}
      * removes them again. A {@code null} answer therefore means either that no plugin touched this
      * organism or that its records have already been observed.
      *
@@ -1827,21 +1829,45 @@ public class Organism {
     }
 
     /**
-     * Whether this organism holds birth mutation records that have not been observed yet.
+     * Records the mask the label addresses of this organism were XORed with at its birth. Like a
+     * mutation record it is observation data the runtime does not read.
      *
-     * @return {@code true} if {@link #getBirthMutations()} would return records
+     * @param mask the mask, for a birth at which it changed at least one molecule
      */
-    public boolean hasBirthMutations() {
-        return birthMutations != null;
+    public void recordBirthLabelMask(int mask) {
+        birthLabelMask = mask;
     }
 
     /**
-     * Drops the birth mutation records, returning the organism to the state of one no plugin
-     * touched. Called once the records have been written out, so that they are not held for the
-     * organism's whole life.
+     * The mask the label addresses of this organism were XORed with at its birth.
+     * <p>
+     * It is held as long as the mutation records are; {@link #clearBirthRecords()} removes it.
+     *
+     * @return the mask, or 0 if no molecule was rewritten or the mask has already been observed
      */
-    public void clearBirthMutations() {
+    public int getBirthLabelMask() {
+        return birthLabelMask;
+    }
+
+    /**
+     * Whether this organism holds records of its birth, mutations or a label mask, that have not
+     * been observed yet.
+     *
+     * @return {@code true} if {@link #getBirthMutations()} would return records or
+     *         {@link #getBirthLabelMask()} a mask
+     */
+    public boolean hasBirthRecords() {
+        return birthMutations != null || birthLabelMask != 0;
+    }
+
+    /**
+     * Drops the mutation records and the label mask of the birth, returning the organism to the
+     * state of one whose birth changed nothing. Called once they have been written out, so that
+     * they are not held for the organism's whole life.
+     */
+    public void clearBirthRecords() {
         birthMutations = null;
+        birthLabelMask = 0;
     }
 
     /**

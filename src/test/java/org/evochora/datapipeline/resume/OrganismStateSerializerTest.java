@@ -50,9 +50,11 @@ class OrganismStateSerializerTest {
         org.recordBirthMutation(new MutationRecord("org.example.Duplication", "duplication",
                 new int[]{30, 29}, new int[]{0, 0}, new int[]{11, 12}, new long[]{64L},
                 new int[]{-1, 0}));
+        org.recordBirthLabelMask(0x80050);
 
         OrganismState state = serializer.serialize(org);
 
+        assertThat(state.getBirthLabelMask()).isEqualTo(0x80050);
         assertThat(state.getBirthMutationsCount()).isEqualTo(2);
 
         MutationEvent first = state.getBirthMutations(0);
@@ -104,6 +106,7 @@ class OrganismStateSerializerTest {
         OrganismState state = serializer.serialize(org);
 
         assertThat(state.getBirthMutationsList()).isEmpty();
+        assertThat(state.getBirthLabelMask()).isZero();
     }
 
     @Test
@@ -113,6 +116,7 @@ class OrganismStateSerializerTest {
         sim.addOrganism(withRecord);
         withRecord.recordBirthMutation(new MutationRecord("org.example.Substitution", "substitution",
                 new int[]{4711}, new int[]{100}, new int[]{200}, new long[0], new int[]{1, 0}));
+        withRecord.recordBirthLabelMask(0x80050);
         Organism withoutRecord = Organism.create(sim, new int[]{20, 20}, 100);
         sim.addOrganism(withoutRecord);
 
@@ -120,5 +124,6 @@ class OrganismStateSerializerTest {
         OrganismState state = serializer.serialize(withoutRecord);
 
         assertThat(state.getBirthMutationsList()).isEmpty();
+        assertThat(state.getBirthLabelMask()).isZero();
     }
 }
