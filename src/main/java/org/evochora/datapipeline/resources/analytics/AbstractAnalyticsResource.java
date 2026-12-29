@@ -51,12 +51,11 @@ import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.analytics.wrappers.MonitoredAnalyticsDataWriter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
-import com.typesafe.config.Config;
-import com.typesafe.config.ConfigException;
 
 /**
  * What every analytics store that computes its answers with DuckDB does alike, whatever it keeps
@@ -69,19 +68,19 @@ import com.typesafe.config.ConfigException;
  * where the rows are kept:
  * <ul>
  *   <li><strong>The DuckDB database</strong> the store runs its statements on, opened with the
- *       settings {@code memoryLimit} and {@code threads} and with {@code tempDirectory} as DuckDB's
+ *       settings {@code memory-limit} and {@code threads} and with {@code temp-directory} as DuckDB's
  *       temporary directory, and the connections duplicated from it: every call borrows one of its
  *       own and returns it when it ends, so that no connection is used by two threads at once.</li>
  *   <li><strong>The rules a name, a description and the rows of a write follow</strong>, checked
  *       before anything is read or written: {@link #validateName}, {@link #validateDescription},
  *       {@link #validateRows} and {@link #distinctChunks}.</li>
  *   <li><strong>The answer of a read</strong>: {@link #readParquet} checks its arguments, waits for
- *       a read permit, has the subclass write the answer into a file under {@code tempDirectory}
+ *       a read permit, has the subclass write the answer into a file under {@code temp-directory}
  *       with {@link #copyAnswer} and hands the file out as a stream that deletes it when it is
  *       closed. {@link #answerQuery} computes the rows of an answer, as written or at a tick
  *       interval, from a relation the subclass names: a table of a database, or the Parquet files
  *       that hold the asked ticks.</li>
- *   <li><strong>The read permits</strong>: at most {@code maxConcurrentReads} calls of
+ *   <li><strong>The read permits</strong>: at most {@code max-concurrent-reads} calls of
  *       {@link #readParquet} and {@link #tickRange} run at a time; further ones wait. Queries that
  *       run at the same time share the memory limit, and many of them at once do not get slower
  *       under it but fail with DuckDB's out-of-memory error. A read holds its permit while the
@@ -91,24 +90,8 @@ import com.typesafe.config.ConfigException;
  *       {@link #getMetrics()} and closing.</li>
  * </ul>
  * <p>
- * <strong>Settings</strong> read here, beside those of the subclass. Every one has to be given; its
- * value and its explanation stand in {@code reference.conf}, and a missing one fails the store:
- * <ul>
- *   <li>{@code memoryLimit}: a size in the notation of the configuration, DuckDB's
- *       {@code memory_limit}. DuckDB takes this memory outside the Java heap.</li>
- *   <li>{@code maxConcurrentReads}: how many reads run at a time.</li>
- *   <li>{@code threads}: DuckDB's {@code threads}.</li>
- *   <li>{@code tempDirectory}: where the Parquet file of an answer is written before it is
- *       streamed, and DuckDB's {@code temp_directory}. Created when it is missing. The directory
- *       belongs to this store alone and is not shared with another: when the store opens, it
- *       deletes the answer files a store left in it.</li>
- *   <li>{@code metricsWindowSeconds}: the length of the sliding window of the latencies.</li>
- *   <li>{@code maxRetries}: how often an implementation repeats an attempt that met another
- *       caller reaching for the same thing at the same moment, the first attempt not counted.</li>
- *   <li>{@code retryBackoffMs}: the pause before the first repeat, at most
- *       {@value #MAX_RETRY_BACKOFF_MS} ms; {@link #pauseBeforeRepeat} doubles it with every
- *       further repeat up to that limit and takes a random part of it.</li>
- * </ul>
+ * <strong>Settings:</strong> the {@link Settings} every such store has are read by the subclass as a part
+ * of those of the subclass.
  * <p>
  * <strong>Errors.</strong> A call that breaks the contract of the interfaces fails with
  * {@link IllegalArgumentException}, {@link IllegalStateException} or
@@ -128,11 +111,97 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         implements IAnalyticsDataWriter, IAnalyticsDataReader, IRunCleanup, IContextualResource, IMemoryEstimatable,
         AutoCloseable {
 
+    /**
+     * The settings every analytics store has. They are required; the shipped values stand in
+     * {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        /** The keys of these settings, with which the keys of a store begin. */
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String TEMP_DIRECTORY = KEYS.add("temp-directory");
+        private static final String MEMORY_LIMIT = KEYS.add("memory-limit");
+        private static final String MAX_CONCURRENT_READS = KEYS.add("max-concurrent-reads");
+        private static final String THREADS = KEYS.add("threads");
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String MAX_RETRIES = KEYS.add("max-retries");
+        private static final String RETRY_BACKOFF_MS = KEYS.add("retry-backoff-ms");
+
+        /**
+         * The directory in which the Parquet file of an answer is written before it is streamed, and
+         * DuckDB's {@code temp_directory}; absolute. It belongs to this store alone: when the store
+         * opens, it deletes the answer files a store left in it.
+         */
+        private final Path tempDirectory;
+
+        /** DuckDB's {@code memory_limit} in bytes, memory it takes outside the Java heap; at least 1. */
+        private final long memoryLimitBytes;
+
+        /** How many reads run at a time; at least 1. */
+        private final int maxConcurrentReads;
+
+        /** DuckDB's {@code threads}; at least 1. */
+        private final int threads;
+
+        /** The seconds over which the latencies are averaged, where a binding names no window; at least 1. */
+        private final int metricsWindowSeconds;
+
+        /**
+         * How often a store repeats an attempt that met another caller reaching for the same thing at the
+         * same moment, the first attempt not counted; at least 0.
+         */
+        private final int maxRetries;
+
+        /**
+         * The milliseconds of the longest pause before the first repeat; at least 0 and at most {@value
+         * AbstractAnalyticsResource#MAX_RETRY_BACKOFF_MS}. {@link
+         * AbstractAnalyticsResource#pauseBeforeRepeat} doubles it with
+         * every further repeat up to that limit and takes a random part of it.
+         */
+        private final int retryBackoffMs;
+
+        /**
+         * Reads these settings from the block of a store.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            tempDirectory = Path.of(requiredText(reader, TEMP_DIRECTORY)).toAbsolutePath().normalize();
+            memoryLimitBytes = reader.requiredBytes(MEMORY_LIMIT, 1);
+            maxConcurrentReads = reader.requiredInt(MAX_CONCURRENT_READS, 1);
+            threads = reader.requiredInt(THREADS, 1);
+            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            maxRetries = reader.requiredInt(MAX_RETRIES, 0);
+            retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 0, MAX_RETRY_BACKOFF_MS);
+        }
+
+        /**
+         * Reads a setting that names something, and is therefore not empty.
+         *
+         * @param reader the reader of the block of a store
+         * @param key the key of the setting
+         * @return its value
+         * @throws org.evochora.util.InvalidConfigurationException if the setting is missing, of the wrong type or
+         *                                       blank; the message names the setting
+         */
+        static String requiredText(ConfigReader reader, String key) {
+            String text = reader.requiredString(key);
+            if (text.isBlank()) {
+                throw reader.invalid(key, "must not be empty");
+            }
+            return text;
+        }
+    }
+
     /** The name DuckDB gives a database kept in memory. */
     public static final String IN_MEMORY = ":memory:";
 
     /** The longest pause before a repeat, in milliseconds, however often the pause has doubled. */
-    public static final long MAX_RETRY_BACKOFF_MS = 320;
+    public static final int MAX_RETRY_BACKOFF_MS = 320;
 
     /** Name of the first column of every table. */
     protected static final String TICK = "tick";
@@ -182,36 +251,28 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     private final SlidingWindowPercentiles readLatency;
 
     /**
-     * Reads the shared settings, prepares the temporary directory and opens the database.
+     * Prepares the temporary directory and opens the database.
      *
      * @param name     The name of the resource in the configuration
-     * @param settings The settings of the resource
+     * @param settings The settings every analytics store has
      * @param database {@value #IN_MEMORY}, or the path of a database file in a directory that
      *                 exists
-     * @throws IllegalArgumentException if a setting is missing or has a value the store cannot use
      * @throws IllegalStateException    if a directory cannot be created, the answer files left in
      *                                  the temporary directory cannot be deleted, or DuckDB cannot
      *                                  open the database
      */
-    protected AbstractAnalyticsResource(String name, Config settings, String database) {
+    protected AbstractAnalyticsResource(String name, Settings settings, String database) {
         super(name);
-        Objects.requireNonNull(settings, "Resource settings cannot be null");
-        this.memoryLimitBytes = memoryLimit(settings);
-        int threads = positive(settings, "threads");
-        int maxConcurrentReads = positive(settings, "maxConcurrentReads");
-        this.metricsWindowSeconds = positive(settings, "metricsWindowSeconds");
-        this.maxRetries = notNegative(settings, "maxRetries");
-        this.retryBackoffMs = notNegative(settings, "retryBackoffMs");
-        if (retryBackoffMs > MAX_RETRY_BACKOFF_MS) {
-            throw new IllegalArgumentException("retryBackoffMs must not exceed "
-                + MAX_RETRY_BACKOFF_MS + ", the longest pause between two attempts, got " + retryBackoffMs);
-        }
-        this.readPermits = new Semaphore(maxConcurrentReads, true);
-        this.tempDirectory = Path.of(requiredString(settings, "tempDirectory")).toAbsolutePath().normalize();
-        createDirectory(tempDirectory, "tempDirectory");
+        this.memoryLimitBytes = settings.memoryLimitBytes;
+        this.metricsWindowSeconds = settings.metricsWindowSeconds;
+        this.maxRetries = settings.maxRetries;
+        this.retryBackoffMs = settings.retryBackoffMs;
+        this.readPermits = new Semaphore(settings.maxConcurrentReads, true);
+        this.tempDirectory = settings.tempDirectory;
+        createDirectory(tempDirectory, Settings.TEMP_DIRECTORY);
 
         this.database = database;
-        this.engine = open(threads);
+        this.engine = open(settings.threads);
         // The answers are cleared only once the database is open: a second process on the same
         // database file fails to open it and leaves the answers of the process that holds it
         try {
@@ -222,71 +283,9 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         }
         this.writeLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
         this.readLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
-        log.debug("Analytics store '{}' opened {} (memoryLimit={}, maxConcurrentReads={}, threads={}, tempDirectory={})",
+        log.debug("Analytics store '{}' opened {} (memory-limit={}, max-concurrent-reads={}, threads={}, temp-directory={})",
             name, database,
-            SimulationParameters.formatBytes(memoryLimitBytes), maxConcurrentReads, threads, tempDirectory);
-    }
-
-    /**
-     * Returns a setting that has to be given.
-     *
-     * @param settings The settings of the resource
-     * @param key     The name of the setting
-     * @return Its value
-     * @throws IllegalArgumentException if the setting is missing or blank
-     */
-    protected static String requiredString(Config settings, String key) {
-        require(settings, key);
-        if (settings.getString(key).isBlank()) {
-            throw new IllegalArgumentException("setting '" + key + "' is empty");
-        }
-        return settings.getString(key);
-    }
-
-    /**
-     * Refuses a configuration that does not give a setting.
-     *
-     * @param settings The settings of the resource
-     * @param key     The name of the setting
-     * @throws IllegalArgumentException if the setting is missing
-     */
-    protected static void require(Config settings, String key) {
-        if (!settings.hasPath(key)) {
-            throw new IllegalArgumentException("setting '" + key + "' is required");
-        }
-    }
-
-    private static int notNegative(Config settings, String key) {
-        require(settings, key);
-        int value = settings.getInt(key);
-        if (value < 0) {
-            throw new IllegalArgumentException(key + " must not be negative, got " + value);
-        }
-        return value;
-    }
-
-    private static int positive(Config settings, String key) {
-        require(settings, key);
-        int value = settings.getInt(key);
-        if (value < 1) {
-            throw new IllegalArgumentException(key + " must be at least 1, got " + value);
-        }
-        return value;
-    }
-
-    private static long memoryLimit(Config settings) {
-        long bytes;
-        try {
-            require(settings, "memoryLimit");
-            bytes = settings.getBytes("memoryLimit");
-        } catch (ConfigException.BadValue | ConfigException.WrongType e) {
-            throw new IllegalArgumentException("memoryLimit must be a size such as "
-                + "256MB: " + e.getMessage(), e);
-        }
-        if (bytes < 1) {
-            throw new IllegalArgumentException("memoryLimit must be greater than zero");
-        }
-        return bytes;
+            SimulationParameters.formatBytes(memoryLimitBytes), settings.maxConcurrentReads, settings.threads, tempDirectory);
     }
 
     /**
@@ -943,7 +942,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
 
     /**
      * Returns how often an attempt that met another caller is repeated, the first attempt not
-     * counted: the setting {@code maxRetries}.
+     * counted: the setting {@code max-retries}.
      *
      * @return The number of repeats
      */
@@ -953,7 +952,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
 
     /**
      * Waits before an attempt that met another caller is repeated, for the pause
-     * {@link #retryPauseMillis} gives for the configured {@code retryBackoffMs} and a random part.
+     * {@link #retryPauseMillis} gives for the configured {@code retry-backoff-ms} and a random part.
      *
      * @param repeat Which repeat follows, counted from 1
      * @param what   What is repeated, for the messages
@@ -979,7 +978,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
      * random part between half and the whole is taken, so that two callers that met fall apart.
      *
      * @param repeat    Which repeat follows, counted from 1
-     * @param backoffMs The longest pause before the first repeat, {@code retryBackoffMs}
+     * @param backoffMs The longest pause before the first repeat, {@code retry-backoff-ms}
      * @param fraction  A random number from 0 up to but excluding 1, which picks the part
      * @return The pause in milliseconds
      */

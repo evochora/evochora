@@ -29,6 +29,7 @@ import org.evochora.datapipeline.api.resources.analytics.AnalyticsCatalog;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.utils.paths.FileTrees;
 import org.evochora.datapipeline.utils.paths.FolderLevels;
+import org.evochora.util.ConfigReader;
 
 import com.google.gson.JsonParseException;
 import com.typesafe.config.Config;
@@ -38,11 +39,11 @@ import com.typesafe.config.Config;
  * <p>
  * Key features:
  * <ul>
- *   <li><strong>Layout.</strong> Below {@code rootDirectory}, the directory that holds one
+ *   <li><strong>Layout.</strong> Below {@code root-directory}, the directory that holds one
  *       directory per run, a run keeps each table in a directory named by its id:
  *       <pre>
- * &lt;rootDirectory&gt;/&lt;runId&gt;/&lt;tableId&gt;/table.json
- * &lt;rootDirectory&gt;/&lt;runId&gt;/&lt;tableId&gt;/000/000/0000000000000000000-0000000000000000049.parquet
+ * &lt;root-directory&gt;/&lt;runId&gt;/&lt;tableId&gt;/table.json
+ * &lt;root-directory&gt;/&lt;runId&gt;/&lt;tableId&gt;/000/000/0000000000000000000-0000000000000000049.parquet
  *       </pre>
  *       {@value #TABLE_FILE} holds the {@link TableDescription} of the table and the
  *       {@link ManifestEntry}s of the cards that draw it, as one JSON object with the members
@@ -87,18 +88,10 @@ import com.typesafe.config.Config;
  * table's structure, and reads of the table then fail until the run's analytics are indexed
  * again.
  * <p>
- * <strong>Settings</strong>, beside those {@link AbstractAnalyticsResource} reads, among them
- * {@code maxRetries} and {@code retryBackoffMs} for a move Windows refuses. Every one has to be
- * given; the values stand in {@code reference.conf}, and a missing one fails the store:
- * <ul>
- *   <li>{@code rootDirectory}: the directory that holds one directory per run, apart from the
- *       directory of a storage resource: every directory in it is taken for a run of the store,
- *       and removing a run removes its directory with everything in it. Created when it is
- *       missing.</li>
- *   <li>{@code folderStructure.levels}: the ticks per folder on each level below a table,
- *       outermost first, by the rules of {@link FolderLevels}.</li>
- * </ul>
- * A DuckDB database in memory, bounded by {@code memoryLimit} and {@code threads}, writes the
+ * <strong>Settings:</strong> {@code root-directory}, {@code folder-structure} and the settings every
+ * analytics store has, among them {@code max-retries} and {@code retry-backoff-ms} for a move Windows
+ * refuses.
+ * A DuckDB database in memory, bounded by {@code memory-limit} and {@code threads}, writes the
  * files and computes the answers.
  * <p>
  * <strong>Leftovers.</strong> A write that fails or is abandoned leaves only a temporary file,
@@ -110,6 +103,47 @@ import com.typesafe.config.Config;
  */
 public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
 
+    /**
+     * The settings of a {@link ParquetFilesAnalyticsResource}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractAnalyticsResource.Settings.KEYS);
+        private static final String ROOT_DIRECTORY = KEYS.add("root-directory");
+        private static final String FOLDER_STRUCTURE = KEYS.add("folder-structure");
+
+        /**
+         * The directory that holds one directory per run; absolute. It is apart from the directory of a
+         * storage resource: every directory in it is taken for a run of the store, and removing a run
+         * removes its directory with everything in it.
+         */
+        private final Path rootDirectory;
+
+        /** The ticks per folder on each level below a table. */
+        private final FolderLevels folderLevels;
+
+        /** The settings every analytics store has. */
+        private final AbstractAnalyticsResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            rootDirectory = Path.of(AbstractAnalyticsResource.Settings.requiredText(reader, ROOT_DIRECTORY))
+                .toAbsolutePath().normalize();
+            folderLevels = FolderLevels.read(reader, FOLDER_STRUCTURE);
+            base = new AbstractAnalyticsResource.Settings(reader);
+        }
+    }
+
     /** Name of the file in a table's directory that holds its description and its cards. */
     public static final String TABLE_FILE = "table.json";
 
@@ -120,9 +154,6 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
     private static final Pattern CHUNK_NAME =
         Pattern.compile("(\\d{" + TICK_DIGITS + "})-(\\d{" + TICK_DIGITS + "})\\.parquet");
     private static final String TEMP_SUFFIX = ".tmp";
-
-    /** The setting that configures the folder levels below a table. */
-    private static final String FOLDER_LEVELS_SETTING = "folderStructure.levels";
 
     /**
      * What {@value #TABLE_FILE} holds.
@@ -141,36 +172,27 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
      * Opens the store on its directories.
      *
      * @param name    The name of the resource in the configuration
-     * @param settings The settings of the resource, as the class describes them
-     * @throws IllegalArgumentException if a setting is missing or has a value the store cannot use
+     * @param settings the resource's settings, as {@link Settings} reads them
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException    if a directory cannot be created or DuckDB cannot open its
      *                                  database
      */
     public ParquetFilesAnalyticsResource(String name, Config settings) {
-        this(name, settings, rootDirectorySetting(settings), folderLevelsSetting(settings));
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
     }
 
-    private ParquetFilesAnalyticsResource(String name, Config settings, Path rootDirectory, FolderLevels folderLevels) {
-        super(name, settings, IN_MEMORY);
-        this.rootDirectory = rootDirectory;
-        this.folderLevels = folderLevels;
+    private ParquetFilesAnalyticsResource(String name, Settings settings) {
+        super(name, settings.base, IN_MEMORY);
+        this.rootDirectory = settings.rootDirectory;
+        this.folderLevels = settings.folderLevels;
         try {
-            createDirectory(rootDirectory, "rootDirectory");
+            createDirectory(rootDirectory, Settings.ROOT_DIRECTORY);
         } catch (RuntimeException e) {
             close();
             throw e;
         }
-        log.debug("Analytics store '{}' keeps its files under {} (folderStructure.levels={})",
+        log.debug("Analytics store '{}' keeps its files under {} (folder-structure.levels={})",
             name, rootDirectory, folderLevels);
-    }
-
-    private static Path rootDirectorySetting(Config settings) {
-        return Path.of(requiredString(settings, "rootDirectory")).toAbsolutePath().normalize();
-    }
-
-    private static FolderLevels folderLevelsSetting(Config settings) {
-        require(settings, FOLDER_LEVELS_SETTING);
-        return new FolderLevels(FOLDER_LEVELS_SETTING, settings.getLongList(FOLDER_LEVELS_SETTING));
     }
 
     // ---------------------------------------------------------------- paths
@@ -212,7 +234,7 @@ public class ParquetFilesAnalyticsResource extends AbstractAnalyticsResource {
      * <p>
      * Windows refuses the move while another move onto the same name runs, as two indexers cause
      * that describe the same table when they start; the other move is over a moment later, so a
-     * refused move is repeated up to {@code maxRetries} times, after the pause
+     * refused move is repeated up to {@code max-retries} times, after the pause
      * {@link AbstractAnalyticsResource#pauseBeforeRepeat} waits.
      *
      * @throws IOException if the file cannot be moved, also after the last attempt, or the thread

@@ -29,7 +29,7 @@ class RetryCountComponentTest {
 
     @Test
     void consumerGroupsSharingATrackerCountApart() throws Exception {
-        IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"));
+        IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("max-keys = 100, initial-capacity = 100"));
         RetryCountComponent environment = new RetryCountComponent(tracker, "environment");
         RetryCountComponent organism = new RetryCountComponent(tracker, "organism");
 
@@ -45,7 +45,7 @@ class RetryCountComponentTest {
 
     @Test
     void theReadersOfOneConsumerGroupCountTogether() throws Exception {
-        IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"));
+        IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("max-keys = 100, initial-capacity = 100"));
         RetryCountComponent first = new RetryCountComponent(tracker, "environment");
         RetryCountComponent second = new RetryCountComponent(tracker, "environment");
 
@@ -57,7 +57,7 @@ class RetryCountComponentTest {
     /** A batch keeps one slot of the tracker however often it fails, so its count is never lost to its own failures. */
     @Test
     void aBatchThatKeepsFailingKeepsItsCount() throws Exception {
-        IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 3, initialCapacity = 3"));
+        IRetryTracker tracker = new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("max-keys = 3, initial-capacity = 3"));
         RetryCountComponent count = new RetryCountComponent(tracker, "environment");
         List<Integer> answers = new ArrayList<>();
 

@@ -19,7 +19,7 @@ import java.util.Map;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.datapipeline.utils.compression.NoneCodec;
 import org.evochora.test.utils.ProtoTestUtils;
 import org.evochora.datapipeline.utils.compression.ZstdCodec;
@@ -47,7 +47,7 @@ import com.typesafe.config.ConfigFactory;
 class RowPerOrganismStrategyTest {
 
     private static final Config UNCOMPRESSED =
-        H2StrategyConfigs.strategiesWithoutChunks().getConfig("h2OrganismStrategy.settings");
+        H2DatabaseConfigs.settingsWithoutChunks().getConfig("organism-strategy.settings");
 
     private RowPerOrganismStrategy strategy;
     private Connection mockConnection;

@@ -77,7 +77,7 @@ class EmbeddedBrokerConfigurationTest {
                 enabled = true
                 directory = "/tmp/evochora-broker-configuration-test/history"
                 period-days = 0
-                max-bytes = 0
+                max-size = 0
             }
             """);
 

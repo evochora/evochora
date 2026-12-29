@@ -82,8 +82,8 @@ class TopicCleanerTest {
                 redelivery-delay-ms = 100
                 redelivery-multiplier = 1.0
                 max-redelivery-delay-ms = 100
-                max-size-bytes = %d
-                page-size-bytes = 200000
+                max-size = %d
+                page-size = 200000
                 """.formatted(SERVER_ID, MEMORY_LIMIT)))) {
                 topic.setSimulationRun(runId);
             }

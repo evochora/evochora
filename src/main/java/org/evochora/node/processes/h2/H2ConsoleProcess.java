@@ -38,7 +38,7 @@ import com.typesafe.config.Config;
  *     }
  *     allow-others = false
  *     database {
- *       jdbc-url = ${shared.database.jdbcUrl}
+ *       jdbc-url = ${shared.database.jdbc-url}
  *       username = ${shared.database.username}
  *       password = ${shared.database.password}
  *       reachable-from-network = ${shared.database.reachableFromNetwork}

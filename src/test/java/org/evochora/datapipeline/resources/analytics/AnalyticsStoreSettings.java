@@ -26,13 +26,13 @@ public final class AnalyticsStoreSettings {
      */
     public static Map<String, Object> common(Path tempDirectory) {
         Map<String, Object> settings = new HashMap<>();
-        settings.put("memoryLimit", "256MB");
-        settings.put("maxConcurrentReads", 10);
+        settings.put("memory-limit", "256MB");
+        settings.put("max-concurrent-reads", 10);
         settings.put("threads", 1);
-        settings.put("metricsWindowSeconds", 30);
-        settings.put("maxRetries", 9);
-        settings.put("retryBackoffMs", 5);
-        settings.put("tempDirectory", tempDirectory.toString());
+        settings.put("metrics-window-seconds", 30);
+        settings.put("max-retries", 9);
+        settings.put("retry-backoff-ms", 5);
+        settings.put("temp-directory", tempDirectory.toString());
         return settings;
     }
 
@@ -58,8 +58,8 @@ public final class AnalyticsStoreSettings {
      */
     public static Map<String, Object> parquetFiles(Path rootDirectory, Path tempDirectory) {
         Map<String, Object> settings = common(tempDirectory);
-        settings.put("rootDirectory", rootDirectory.toString());
-        settings.put("folderStructure", Map.of("levels", List.of(100_000_000L, 100_000L)));
+        settings.put("root-directory", rootDirectory.toString());
+        settings.put("folder-structure", Map.of("levels", List.of(100_000_000L, 100_000L)));
         return settings;
     }
 }

@@ -36,8 +36,8 @@ class OrganismDataWriterWrapperTest {
     @BeforeEach
     void setUp() throws Exception {
         var config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:test-organism-wrapper;MODE=PostgreSQL"
-            """).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
+            jdbc-url = "jdbc:h2:mem:test-organism-wrapper;MODE=PostgreSQL"
+            """).withFallback(H2DatabaseConfigs.settingsWithoutChunks());
 
         database = new H2Database("test-db", config);
 

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import com.typesafe.config.ConfigFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.evochora.util.TestKeys.keys;
 
 /**
  * Holds every configured analytics plugin against the chart types the frontend can render.
@@ -66,7 +67,7 @@ class AnalyticsChartTypesTest {
         assertThat(registered).as("chart types registered in %s", CHART_DIR).isNotEmpty();
 
         Map<String, AnalyticsPluginDefinition.Settings> plugins = AnalyticsPluginDefinition.Settings.readAll(
-                ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.load().getConfig("shared.analytics")), PLUGINS);
+                ConfigReader.ofEntry(ConfigFactory.load().getConfig("shared.analytics").withOnlyPath(PLUGINS), keys(PLUGINS)), PLUGINS);
         assertThat(plugins).as("analytics plugins of the shipped configuration").isNotEmpty();
 
         plugins.forEach((name, settings) -> {

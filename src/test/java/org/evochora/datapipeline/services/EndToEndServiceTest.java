@@ -31,9 +31,9 @@ public class EndToEndServiceTest {
         Config consumerConfig = ConfigFactory.parseString("max-messages=20, processing-delay-ms=5, "
             + "log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
 
-        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("e2e-queue", ConfigFactory.parseString("capacity=10, metrics-window-seconds=30, coalescing-delay-ms=0, disable-timestamps=false, estimated-bytes-per-item=0"));
+        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("e2e-queue", ConfigFactory.parseString("capacity=10, metrics-window-seconds=30, coalescing-delay-ms=0, disable-timestamps=false, estimated-item-size=0"));
         IDeadLetterQueueResource<DummyMessage> dlq = new NullDeadLetterQueue<>("e2e-dlq", ConfigFactory.empty());
-        Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
+        Config trackerConfig = ConfigFactory.parseString("max-keys=1000\ninitial-capacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);
 
         Map<String, IResource> producerResources = new HashMap<>();
@@ -70,9 +70,9 @@ public class EndToEndServiceTest {
         Config consumerConfig = ConfigFactory.parseString("max-messages=-1, processing-delay-ms=0, "
             + "log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
 
-        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("pause-queue", ConfigFactory.parseString("capacity=100, metrics-window-seconds=30, coalescing-delay-ms=0, disable-timestamps=false, estimated-bytes-per-item=0"));
+        InMemoryBlockingQueue<DummyMessage> queue = new InMemoryBlockingQueue<>("pause-queue", ConfigFactory.parseString("capacity=100, metrics-window-seconds=30, coalescing-delay-ms=0, disable-timestamps=false, estimated-item-size=0"));
         IDeadLetterQueueResource<DummyMessage> dlq = new NullDeadLetterQueue<>("pause-dlq", ConfigFactory.empty());
-        Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
+        Config trackerConfig = ConfigFactory.parseString("max-keys=1000\ninitial-capacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);
 
         Map<String, IResource> producerResources = new HashMap<>();

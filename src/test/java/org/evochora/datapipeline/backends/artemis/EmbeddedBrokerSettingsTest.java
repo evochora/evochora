@@ -42,7 +42,7 @@ class EmbeddedBrokerSettingsTest {
             enabled = true
             directory = "/data/topic/history"
             period-days = 7
-            max-bytes = 5000000000
+            max-size = 5000000000
         }
         """);
 
@@ -66,11 +66,19 @@ class EmbeddedBrokerSettingsTest {
         "persistence-enabled", "data-directory", "data-directory-lock-timeout-ms", "force-writes-to-disk",
         "max-disk-usage",
         "journal-retention.enabled", "journal-retention.directory", "journal-retention.period-days",
-        "journal-retention.max-bytes"})
+        "journal-retention.max-size"})
     void aMissingSettingFailsNamingTheBrokerAndTheSetting(String setting) {
         assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
+    }
+
+    @Test
+    void aNegativeSizeOfTheKeptMessagesIsRejected() {
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(
+                ConfigFactory.parseString("journal-retention.max-size = -1").withFallback(COMPLETE)))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'journal-retention.max-size' must be at least 0, but was -1");
     }
 
     @Test

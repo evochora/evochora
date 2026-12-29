@@ -57,8 +57,9 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
      * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, if
      *                                       journal retention or the network is enabled for a broker
      *                                       without persistence or for one that does not force its
-     *                                       writes to disk, or if the wait for the lock on the data
-     *                                       directory is below 1; the message names the setting
+     *                                       writes to disk, if the wait for the lock on the data
+     *                                       directory is below 1, or if the size of the kept messages
+     *                                       is negative; the message names the setting
      */
     static EmbeddedBrokerSettings fromConfig(Config config) {
         ConfigReader reader = ConfigReader.ofEntry(config, KEYS);
@@ -133,15 +134,15 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
      *
      * @param directory the directory the kept messages are written to
      * @param periodDays the days a message is kept; 0 for no limit
-     * @param maxBytes the bytes the kept messages may take; 0 for no limit
+     * @param maxSizeBytes the bytes the kept messages may take; 0 for no limit
      */
-    record JournalRetention(String directory, int periodDays, long maxBytes) {
+    record JournalRetention(String directory, int periodDays, long maxSizeBytes) {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String ENABLED = KEYS.add("enabled");
         private static final String DIRECTORY = KEYS.add("directory");
         private static final String PERIOD_DAYS = KEYS.add("period-days");
-        private static final String MAX_BYTES = KEYS.add("max-bytes");
+        private static final String MAX_SIZE = KEYS.add("max-size");
         private static final String ENABLED_PATH = JOURNAL_RETENTION + "." + ENABLED;
 
         private static JournalRetention read(ConfigReader reader) {
@@ -150,7 +151,7 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
                 return null;
             }
             return new JournalRetention(block.requiredString(DIRECTORY), block.requiredInt(PERIOD_DAYS),
-                block.requiredLong(MAX_BYTES));
+                block.requiredBytes(MAX_SIZE, 0));
         }
     }
 }

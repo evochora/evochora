@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.sql.DataSource;
 
@@ -38,8 +39,9 @@ import javax.sql.DataSource;
  * A resource does not call this class. It asks {@link H2ConnectionPool} for its size, which claims
  * it here and gives the claim back when it is closed.
  * <p>
- * Sizes are megabytes throughout, the unit in which H2 keeps and reports the size. They are
- * converted to kilobytes only for {@code SET CACHE_SIZE}, which takes that unit.
+ * A resource asks for a size in bytes. It is a whole number of megabytes, the unit in which H2 keeps
+ * and reports the size and in which the sizes are compared here. They are converted to kilobytes only
+ * for {@code SET CACHE_SIZE}, which takes that unit.
  * <p>
  * <strong>Thread Safety:</strong> the claims are static state, guarded by {@code claimLock}, which
  * is held from the comparison of a size with the claims to the claim's registration, so that two
@@ -49,6 +51,9 @@ final class H2PageCacheRegistry {
 
     /** The kilobytes of one megabyte; {@code SET CACHE_SIZE} takes kilobytes. */
     private static final int KILOBYTES_PER_MEGABYTE = 1024;
+
+    /** The bytes of one megabyte. */
+    private static final long BYTES_PER_MEGABYTE = 1024L * KILOBYTES_PER_MEGABYTE;
 
     /** The largest size {@code SET CACHE_SIZE} takes, in megabytes: its kilobytes must fit an int. */
     private static final int MAX_MEGABYTES = Integer.MAX_VALUE / KILOBYTES_PER_MEGABYTE;
@@ -90,39 +95,45 @@ final class H2PageCacheRegistry {
      */
     static void refuseSizeInUrl(String jdbcUrl) {
         if (jdbcUrl.toUpperCase(Locale.ROOT).contains(";CACHE_SIZE=")) {
-            throw new IllegalArgumentException("jdbcUrl names CACHE_SIZE, with which H2 empties the page cache"
-                + " for every new connection: remove it and set cacheSizeMb instead");
+            throw new IllegalArgumentException("jdbc-url names CACHE_SIZE, with which H2 empties the page cache"
+                + " for every new connection: remove it and set cache-size instead");
         }
     }
 
     /**
-     * Refuses a size H2 cannot be given.
+     * Says what is wrong with a size for the page cache.
      * <p>
-     * H2 would raise a size below one megabyte to one without saying so, and
-     * {@code SET CACHE_SIZE} takes no size whose kilobytes exceed an int.
+     * H2 would raise a size below one megabyte to one without saying so, it keeps and reports whole
+     * megabytes only, and {@code SET CACHE_SIZE} takes no size whose kilobytes exceed an int.
      *
-     * @param megabytes the size asked for, in MB
-     * @throws IllegalArgumentException if the size is below one megabyte or too large for
-     *                                  {@code SET CACHE_SIZE}
+     * @param bytes the size, in bytes
+     * @return the fault, as the end of a sentence that begins with the setting, or an empty value if H2
+     *         can be given the size
      */
-    static void requireSettableSize(int megabytes) {
-        if (megabytes < 1 || megabytes > MAX_MEGABYTES) {
-            throw new IllegalArgumentException(String.format(
-                "cacheSizeMb is %d, but must lie between 1 and %d", megabytes, MAX_MEGABYTES));
+    static Optional<String> faultOfSize(long bytes) {
+        if (bytes < BYTES_PER_MEGABYTE) {
+            return Optional.of("must be at least 1MiB");
         }
+        if (bytes % BYTES_PER_MEGABYTE != 0) {
+            return Optional.of("must be a multiple of 1MiB");
+        }
+        if (bytes / BYTES_PER_MEGABYTE > MAX_MEGABYTES) {
+            return Optional.of("must be at most " + MAX_MEGABYTES + "MiB");
+        }
+        return Optional.empty();
     }
 
     /**
      * Claims a size for the page cache of a database, and sets it unless it is in force already.
      * <p>
      * The size is compared with the claims other resources hold on the same file; any of them with
-     * a different size refuses this one. The size must have passed
-     * {@link #requireSettableSize(int)}. The claim is registered only once the connection
+     * a different size refuses this one. The size must be one in which {@link #faultOfSize(long)} finds
+     * no fault. The claim is registered only once the connection
      * this takes from the data source has been given back, so that a failure leaves no claim behind.
      * A database in memory has no page cache: for it nothing is set, compared or registered.
      *
      * @param resourceName the resource that asks for the size, named in a refusal
-     * @param megabytes    the size asked for, in MB
+     * @param bytes        the size asked for, in bytes
      * @param dataSource   the data source of the resource, which opens the database
      * @return the claim, to be given back through {@link #release(Claim)}; null for a database in
      *         memory
@@ -130,7 +141,8 @@ final class H2PageCacheRegistry {
      *                                  the same file
      * @throws SQLException             if no connection can be had or H2 does not answer a statement
      */
-    static Claim claim(String resourceName, int megabytes, DataSource dataSource) throws SQLException {
+    static Claim claim(String resourceName, long bytes, DataSource dataSource) throws SQLException {
+        int megabytes = Math.toIntExact(bytes / BYTES_PER_MEGABYTE);
         synchronized (claimLock) {
             String file;
             try (Connection connection = dataSource.getConnection();
@@ -142,7 +154,7 @@ final class H2PageCacheRegistry {
                 for (Claim other : claimsByFile.getOrDefault(file, List.of())) {
                     if (other.megabytes != megabytes) {
                         throw new IllegalArgumentException(String.format(
-                            "sets cacheSizeMb = %d and '%s' sets cacheSizeMb = %d for database %s,"
+                            "sets cache-size = %dMiB and '%s' sets cache-size = %dMiB for database %s,"
                                 + " which has one page cache: give both the same size",
                             megabytes, other.resourceName, other.megabytes, file));
                     }
@@ -163,7 +175,7 @@ final class H2PageCacheRegistry {
      * <p>
      * Safe to call for a claim already given back (no-op).
      *
-     * @param claim the claim {@link #claim(String, int, DataSource)} returned
+     * @param claim the claim {@link #claim(String, long, DataSource)} returned
      */
     static void release(Claim claim) {
         synchronized (claimLock) {

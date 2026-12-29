@@ -28,9 +28,10 @@ import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.database.H2Database;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
+import org.evochora.datapipeline.resources.topics.H2TopicConfigs;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -78,21 +79,18 @@ class MetadataIndexerIntegrationTest {
         dbUsername = "test-user";
         dbPassword = "test-password";
         Config dbConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"" + dbUrl + "\"\n" +
+            "jdbc-url = \"" + dbUrl + "\"\n" +
             "username = \"" + dbUsername + "\"\n" +
             "password = \"" + dbPassword + "\""
-        ).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
+        ).withFallback(H2DatabaseConfigs.settingsWithoutChunks());
         testDatabase = new H2Database("test-db", dbConfig);
         
         // Create H2 topic for metadata notifications
         String topicJdbcUrl = "jdbc:h2:mem:test-metadata-topic-" + UUID.randomUUID();
         Config topicConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"" + topicJdbcUrl + "\"\n" +
-            "username = \"sa\"\n" +
-            "password = \"\"\n" +
-            "claimTimeout = 300\n" +
-            "pollIntervalMs = 10"
-        );
+            "jdbc-url = \"" + topicJdbcUrl + "\"\n" +
+            "poll-interval-ms = 10"
+        ).withFallback(H2TopicConfigs.settings());
         testTopic = new H2TopicResource<>("metadata-topic", topicConfig);
     }
 

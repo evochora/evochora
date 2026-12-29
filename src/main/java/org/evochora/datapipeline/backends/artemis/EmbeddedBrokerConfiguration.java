@@ -181,14 +181,14 @@ final class EmbeddedBrokerConfiguration {
             artemisConfig.setJournalRetentionPeriod(TimeUnit.DAYS, retention.periodDays());
         }
 
-        if (retention.maxBytes() > 0) {
-            artemisConfig.setJournalRetentionMaxBytes(retention.maxBytes());
+        if (retention.maxSizeBytes() > 0) {
+            artemisConfig.setJournalRetentionMaxBytes(retention.maxSizeBytes());
         }
 
-        log.debug("Broker (server-id={}): Journal retention enabled: directory={}, period-days={}, max-bytes={}",
+        log.debug("Broker (server-id={}): Journal retention enabled: directory={}, period-days={}, max-size={}",
             settings.serverId(), retention.directory(),
             retention.periodDays() == 0 ? "unlimited" : retention.periodDays(),
-            retention.maxBytes() == 0 ? "unlimited" : retention.maxBytes());
+            retention.maxSizeBytes() == 0 ? "unlimited" : retention.maxSizeBytes());
     }
 
     /**

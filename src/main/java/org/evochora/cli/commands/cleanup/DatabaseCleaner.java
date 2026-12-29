@@ -36,7 +36,7 @@ public class DatabaseCleaner {
 
     /** Where the index database's resource names the directory of its chunks, within the resources. */
     private static final String CHUNK_DIR_CONFIG_PATH =
-            "index-database.settings.h2EnvironmentStrategy.settings.chunk-directory";
+            "index-database.settings.environment-strategy.settings.chunk-directory";
 
     private final String jdbcUrl;
     private final String username;
@@ -46,14 +46,14 @@ public class DatabaseCleaner {
     /**
      * Creates a new DatabaseCleaner.
      *
-     * @param database the block of the database, with {@code jdbcUrl}, {@code username} and
+     * @param database the block of the database, with {@code jdbc-url}, {@code username} and
      *                 {@code password}
      * @param resources the definitions of the resources of the pipeline, keyed by their names; the
      *                  directory of the chunks is the one the resource {@code index-database}
      *                  names, if it names one
      */
     DatabaseCleaner(Config database, Config resources) {
-        this.jdbcUrl = database.getString("jdbcUrl");
+        this.jdbcUrl = database.getString("jdbc-url");
         this.username = database.getString("username");
         this.password = database.getString("password");
         this.chunkDirectory = resources.hasPath(CHUNK_DIR_CONFIG_PATH)

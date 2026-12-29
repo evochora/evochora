@@ -2,6 +2,7 @@ package org.evochora.datapipeline.api.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.io.IOException;
 import java.util.List;
@@ -27,7 +28,7 @@ class AnalyticsPluginDefinitionTest {
         final Config settings;
 
         public RecordingPlugin(String metricId, Config settings) {
-            super(metricId, EVERY_RECORDED_TICK, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)));
+            super(metricId, EVERY_RECORDED_TICK, new Settings(ConfigReader.ofEntry(settings, keys("max-data-points", "size", "failure"))));
             this.settings = settings;
         }
 
@@ -53,7 +54,7 @@ class AnalyticsPluginDefinitionTest {
         public ConstructionFailingPlugin(String metricId, Config settings) throws IOException {
             super(metricId, settings);
             switch (settings.getString("failure")) {
-                case "fault" -> ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("size");
+                case "fault" -> ConfigReader.ofEntry(settings, keys("failure", "size")).requiredInt("size");
                 case "argument" -> throw new IllegalArgumentException("test-induced defect");
                 case "error" -> throw new LinkageError("test-induced error");
                 default -> throw new IOException("test-induced failure");
@@ -93,9 +94,9 @@ class AnalyticsPluginDefinitionTest {
     }
 
     private static AnalyticsPluginDefinition definition(String className, String settings) {
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("""
+        ConfigReader reader = ConfigReader.ofEntry(ConfigFactory.parseString("""
             plugins.births { class-name = "%s", settings { %s }, card { full-width = true } }
-            """.formatted(className, settings)));
+            """.formatted(className, settings)), keys("plugins"));
         return new AnalyticsPluginDefinition("births", AnalyticsPluginDefinition.Settings.readAll(reader, "plugins").get("births"));
     }
 

@@ -58,7 +58,7 @@ class StorageCleanupTest {
             .withValue("storage", ConfigValueFactory.fromAnyRef("tick-storage"))
             .withValue("data-directory", ConfigValueFactory.fromAnyRef(dir.toString()))
             .withValue("database", ConfigFactory.parseMap(Map.of(
-                "jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
+                "jdbc-url", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
                 "username", "sa",
                 "password", "")).root()));
         return new CleanupService(settings.resources(), settings.definitions(), settings.storage(), "Test storage",

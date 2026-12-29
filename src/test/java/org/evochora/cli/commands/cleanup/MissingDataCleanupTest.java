@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -45,7 +45,7 @@ class MissingDataCleanupTest {
     void databaseCleaner_createsNoDatabase() {
         Path databaseDir = tempDir.resolve("database");
         Config database = ConfigFactory.parseMap(Map.of(
-            "jdbcUrl", "jdbc:h2:" + databaseDir.resolve("indexdb").toAbsolutePath(),
+            "jdbc-url", "jdbc:h2:" + databaseDir.resolve("indexdb").toAbsolutePath(),
             "username", "sa",
             "password", ""));
         DatabaseCleaner cleaner = new DatabaseCleaner(database, ConfigFactory.empty());
@@ -71,7 +71,7 @@ class MissingDataCleanupTest {
             statement.execute("CREATE SCHEMA \"SIM_20260117_22042059_D59177FC_1EBA_4CE8_85A6_36BD2032E3CB\"");
         }
         Config database = ConfigFactory.parseMap(Map.of(
-            "jdbcUrl", jdbcUrl,
+            "jdbc-url", jdbcUrl,
             "username", "sa",
             "password", ""));
 
@@ -87,7 +87,7 @@ class MissingDataCleanupTest {
             H2SchemaUtil.setupRunSchema(connection, runId, (schemaConnection, schemaName) -> { });
         }
         Config database = ConfigFactory.parseMap(Map.of(
-            "jdbcUrl", jdbcUrl,
+            "jdbc-url", jdbcUrl,
             "username", "sa",
             "password", ""));
 
@@ -104,10 +104,10 @@ class MissingDataCleanupTest {
                 createChunkFile(chunks.resolve(schemaName)));
         }
         Config database = ConfigFactory.parseMap(Map.of(
-            "jdbcUrl", jdbcUrl,
+            "jdbc-url", jdbcUrl,
             "username", "sa",
             "password", ""));
-        Config resources = H2StrategyConfigs.strategies(chunks).atPath("index-database.settings");
+        Config resources = H2DatabaseConfigs.settings(chunks).atPath("index-database.settings");
 
         CleanupService.AreaStats stats = new DatabaseCleaner(database, resources)
             .cleanup(List.of(), List.of(runId), true, new PrintWriter(new StringWriter()));

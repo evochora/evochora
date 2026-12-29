@@ -2,6 +2,7 @@ package org.evochora.cli.commands.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -140,7 +141,7 @@ class RunLookupTest {
         final Config entry = ConfigFactory.parseString("class-name = \"" + className + "\"\n" + initializer)
             .withValue("settings", settings.root());
         return new ResourceDefinition("tick-storage", ResourceDefinition.Settings.read(
-            ConfigReader.ofEntryWithoutKeyCheck(entry.atPath("resources.tick-storage")), "resources", "tick-storage").orElseThrow());
+            ConfigReader.ofEntry(entry.atPath("resources.tick-storage"), keys("resources")), "resources", "tick-storage").orElseThrow());
     }
 
     /**

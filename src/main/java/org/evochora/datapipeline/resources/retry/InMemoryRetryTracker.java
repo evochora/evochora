@@ -23,7 +23,7 @@ import com.typesafe.config.Config;
  * <strong>Memory Management:</strong>
  * <ul>
  *   <li><strong>One slot per message:</strong> a message takes a slot in a ring buffer of
- *       {@code maxKeys} slots at its first failure; a further failure raises its count and takes
+ *       {@code max-keys} slots at its first failure; a further failure raises its count and takes
  *       no slot</li>
  *   <li><strong>Active Cleanup:</strong> {@code resetRetryCount()} and {@code markMovedToDlq()}
  *       remove the count of a message at once, so that a message that succeeds after a retry
@@ -36,19 +36,44 @@ import com.typesafe.config.Config;
  * {@link #estimateWorstCaseMemory(SimulationParameters)} reports the memory the tracker takes
  * when every slot of the ring buffer holds a different counted message.
  * <p>
- * <strong>Configuration Settings:</strong>
- * <ul>
- *   <li><b>maxKeys</b>: Number of ring buffer slots, the most distinct messages tracked (required, at least 1)</li>
- *   <li><b>initialCapacity</b>: Initial capacity of the map of counts (required, at least 1)</li>
- * </ul>
- * <p>
  * <strong>Thread Safety:</strong> All methods are synchronized for thread-safe access
  * from multiple competing consumers.
  * <p>
  * <strong>Limitation:</strong> Retry counts are lost on restart.
  */
 public class InMemoryRetryTracker extends AbstractResource implements IRetryTracker, IMemoryEstimatable {
-    
+
+    /**
+     * The settings of an {@link InMemoryRetryTracker}, read from its {@code settings} block. Every setting
+     * is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String MAX_KEYS = KEYS.add("max-keys");
+        private static final String INITIAL_CAPACITY = KEYS.add("initial-capacity");
+
+        /** The number of slots of the ring buffer, the most distinct messages tracked; at least 1. */
+        private final int maxKeys;
+
+        /** The number of keys the map of counts has room for from the start; at least 1. */
+        private final int initialCapacity;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            maxKeys = reader.requiredInt(MAX_KEYS, 1);
+            initialCapacity = reader.requiredInt(INITIAL_CAPACITY, 1);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(InMemoryRetryTracker.class);
     
     /**
@@ -85,25 +110,24 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      * This constructor is used by ServiceManager for resource instantiation.
      *
      * @param name    The resource name from configuration.
-     * @param settings The TypeSafe Config object containing tracker settings: {@code maxKeys}, the
-     *                number of ring buffer slots, and {@code initialCapacity}, the initial
-     *                capacity of the map of counts; both required and at least 1.
-     * @throws org.evochora.util.InvalidConfigurationException if {@code maxKeys} or {@code initialCapacity} is missing or
-     *                                       smaller than 1
+     * @param settings the resource's settings, as {@link Settings} reads them
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown, of the wrong type or out
+     *                                       of its range
      */
     public InMemoryRetryTracker(String name, Config settings) {
-        super(name);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
 
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
-        this.maxKeys = reader.requiredInt("maxKeys", 1);
-        int initialCapacity = reader.requiredInt("initialCapacity", 1);
+    private InMemoryRetryTracker(String name, Settings settings) {
+        super(name);
+        this.maxKeys = settings.maxKeys;
         
         // Create ring buffer for FIFO eviction
         this.ringBuffer = new Object[maxKeys];
         
         // Create the map with configured capacity
         // Note: ConcurrentHashMap capacity is approximate (load factor applies)
-        this.retryCounts = new ConcurrentHashMap<>(initialCapacity);
+        this.retryCounts = new ConcurrentHashMap<>(settings.initialCapacity);
     }
     
     @Override
@@ -172,7 +196,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
         if (oldKey != null) {
             Count oldCount = retryCounts.get(oldKey);
             if (oldCount != null && oldCount.slot == slot) {
-                log.debug("Evicting oldest key '{}' to make space for new key '{}' (maxKeys={})", oldKey, messageId, maxKeys);
+                log.debug("Evicting oldest key '{}' to make space for new key '{}' (max-keys={})", oldKey, messageId, maxKeys);
                 retryCounts.remove(oldKey);
                 totalEvictions.incrementAndGet();
             }
@@ -216,7 +240,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
      * <p>
      * Estimates memory for the retry tracker at full capacity.
      * <p>
-     * The estimate multiplies {@code maxKeys} by {@link #BYTES_PER_ENTRY}, one ring buffer
+     * The estimate multiplies {@code max-keys} by {@link #BYTES_PER_ENTRY}, one ring buffer
      * reference and one entry in {@code retryCounts}: the worst case, in which every slot belongs
      * to a counted message.
      * <p>
@@ -227,7 +251,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
         long totalBytes = (long) maxKeys * BYTES_PER_ENTRY;
 
-        String explanation = String.format("%d maxKeys x %d bytes/entry (ring buffer + 1 ConcurrentHashMap)",
+        String explanation = String.format("%d max-keys x %d bytes/entry (ring buffer + 1 ConcurrentHashMap)",
             maxKeys, BYTES_PER_ENTRY);
         
         return List.of(new MemoryEstimate(

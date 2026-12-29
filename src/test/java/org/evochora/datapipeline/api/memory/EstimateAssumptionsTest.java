@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.api.memory;
 
+import static org.evochora.util.TestKeys.keys;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -108,7 +109,7 @@ class EstimateAssumptionsTest {
     }
 
     private static EstimateAssumptions read(Config settings) {
-        return EstimateAssumptions.read(ConfigReader.ofEntryWithoutKeyCheck(settings), "memory-estimate");
+        return EstimateAssumptions.read(ConfigReader.ofEntry(settings, keys("memory-estimate")), "memory-estimate");
     }
 
     private static void assertFault(String message, Config settings) {

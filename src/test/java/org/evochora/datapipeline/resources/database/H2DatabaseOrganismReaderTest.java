@@ -53,8 +53,8 @@ class H2DatabaseOrganismReaderTest {
     @BeforeEach
     void setUp() {
         jdbcUrl = "jdbc:h2:mem:test-organism-reader-" + UUID.randomUUID() + ";MODE=PostgreSQL";
-        database = new H2Database("test-db", ConfigFactory.parseString("jdbcUrl = \"" + jdbcUrl + "\"")
-            .withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
+        database = new H2Database("test-db", ConfigFactory.parseString("jdbc-url = \"" + jdbcUrl + "\"")
+            .withFallback(H2DatabaseConfigs.settingsWithoutChunks()));
     }
 
     @AfterEach

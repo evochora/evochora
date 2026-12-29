@@ -33,9 +33,9 @@ class MetadataReaderRunIdTest {
     void setUp() {
         // Use in-memory H2 database
         Config config = ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:mem:test-runid-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n" +
-            "maxPoolSize = 2\n"
-        ).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
+            "jdbc-url = \"jdbc:h2:mem:test-runid-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n" +
+            "max-pool-size = 2\n"
+        ).withFallback(H2DatabaseConfigs.settingsWithoutChunks());
         
         database = new H2Database("test-db", config);
     }

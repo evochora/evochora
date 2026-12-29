@@ -464,11 +464,13 @@ bring the storage, the queue and the topic to this form, and then every other se
 services follow with the engine.
 
 Settings classes are new for the simulation engine, the service manager, the base class of the
-analytics plugins, the file system storage, the lease resource and the block `commandline`. The
+analytics plugins, the file system storage, the database, the topic kept in H2, the analytics
+stores, the two trackers, the lease resource and the block `commandline`. The
 six that exist adopt the check and kebab-case: those of the embedded broker, the Artemis queue,
 the Artemis topic, the in-memory queue, the null queue and the memory monitor. The engine reads
 all its settings before it compiles anything and has no default left in its code. The key that
-names the class of an entry is `class-name` everywhere.
+names the class of an entry is `class-name` everywhere. A size is written with a unit, such as
+`256MB` or `20MiB`, and its key names none.
 
 For the blocks it covers, this is a part of
 [#228](https://github.com/evochora/evochora/issues/228).
@@ -817,7 +819,8 @@ which only tests use.
   ([#123](https://github.com/evochora/evochora/issues/123)).
 - The logging of the tests, and what the demo shows. The configurations of the demo express what
   they express today in the new settings.
-- Kebab-case and settings classes for the parts this proposal does not touch.
+- Settings classes for the set-up of the logging and for the parts of `cleanup` that open the
+  database and start a broker beside the resources.
 - The database and the topics removing a run themselves, as the storage and the analytics store
   do ([#237](https://github.com/evochora/evochora/issues/237)).
 - Separating, for the database and the brokers, where they are reached from how the embedded ones

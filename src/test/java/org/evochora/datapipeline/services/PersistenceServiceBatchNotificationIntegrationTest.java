@@ -198,7 +198,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   metrics-window-seconds = 30
                   coalescing-delay-ms = 0
                   disable-timestamps = false
-                  estimated-bytes-per-item = 0
+                  estimated-item-size = 0
                 }
               }
               
@@ -209,17 +209,21 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   metrics-window-seconds = 30
                   coalescing-delay-ms = 0
                   disable-timestamps = false
-                  estimated-bytes-per-item = 0
+                  estimated-item-size = 0
                 }
               }
               
               batch-topic {
                 class-name = "org.evochora.datapipeline.resources.topics.H2TopicResource"
                 settings {
-                  jdbcUrl = "%s"
+                  jdbc-url = "%s"
                   username = "sa"
                   password = ""
-                  claimTimeout = 300
+                  max-pool-size = 10
+                  min-idle = 1
+                  metrics-window-seconds = 30
+                  claim-timeout = 300
+                  poll-interval-ms = 500
                 }
               }
             }

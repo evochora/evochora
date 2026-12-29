@@ -2,6 +2,7 @@ package org.evochora.datapipeline.api.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
@@ -52,6 +53,6 @@ class AbstractAnalyticsPluginSettingsTest {
 
     private static String otherMetricId(String settings) {
         return AbstractAnalyticsPlugin.otherMetricId(
-            ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString(settings)), BIRTHS_METRIC_ID, "the births of a test");
+            ConfigReader.ofEntry(ConfigFactory.parseString(settings), keys(BIRTHS_METRIC_ID)), BIRTHS_METRIC_ID, "the births of a test");
     }
 }

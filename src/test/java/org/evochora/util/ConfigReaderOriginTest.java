@@ -1,6 +1,7 @@
 package org.evochora.util;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.io.IOException;
 import java.net.URL;
@@ -35,14 +36,6 @@ class ConfigReaderOriginTest {
         return ConfigFactory.parseFile(file.toFile());
     }
 
-    private static ConfigReader.Keys keys(String... names) {
-        ConfigReader.Keys keys = new ConfigReader.Keys();
-        for (String name : names) {
-            keys.add(name);
-        }
-        return keys;
-    }
-
     @Test
     void aFaultOfAValueFromAFileNamesTheFileAndTheLine() throws IOException {
         Path file = file("evochora.conf", """
@@ -53,7 +46,7 @@ class ConfigReaderOriginTest {
             }
             entries { one = 1 }
             """);
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(parse(file));
+        ConfigReader reader = ConfigReader.ofEntry(parse(file), keys("size", "block", "entries"));
 
         assertThatThrownBy(() -> reader.requiredInt("size", 1))
             .hasMessage("setting 'size' must be at least 1, but was 0 (" + file + ": 1)");
@@ -72,7 +65,7 @@ class ConfigReaderOriginTest {
             size = ${shared}
             """);
 
-        assertThatThrownBy(() -> ConfigReader.ofEntryWithoutKeyCheck(parse(file).resolve()).requiredInt("size", 1))
+        assertThatThrownBy(() -> ConfigReader.ofEntry(parse(file).resolve(), keys("shared", "size")).requiredInt("size", 1))
             .hasMessage("setting 'size' must be at least 1, but was 0 (" + file + ": 1)");
     }
 
@@ -84,7 +77,7 @@ class ConfigReaderOriginTest {
             Config config = ConfigFactory.parseResources("defaults.conf",
                 ConfigParseOptions.defaults().setClassLoader(loader));
 
-            assertThatThrownBy(() -> ConfigReader.ofEntryWithoutKeyCheck(config).requiredInt("size", 1))
+            assertThatThrownBy(() -> ConfigReader.ofEntry(config, keys("size")).requiredInt("size", 1))
                 .hasMessage("setting 'size' must be at least 1, but was 0 (defaults.conf: 2)");
         }
     }
@@ -92,7 +85,7 @@ class ConfigReaderOriginTest {
     @Test
     void aClassNameThatCannotBeUsedNamesTheFileAndTheLineOfTheName() throws IOException {
         Path file = file("evochora.conf", "\nclass-name = org.example.Missing\nother = java.lang.String\n");
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(parse(file));
+        ConfigReader reader = ConfigReader.ofEntry(parse(file), keys("class-name", "other"));
 
         assertThatThrownBy(() -> reader.requiredClassName("class-name").load(Runnable.class))
             .hasMessage("setting 'class-name' names 'org.example.Missing', which is not found (" + file + ": 2)");
@@ -105,7 +98,7 @@ class ConfigReaderOriginTest {
     void aMissingSettingHasNoPlace() throws IOException {
         Path file = file("evochora.conf", "size = null");
 
-        assertThatThrownBy(() -> ConfigReader.ofEntryWithoutKeyCheck(parse(file)).requiredInt("size"))
+        assertThatThrownBy(() -> ConfigReader.ofEntry(parse(file), keys("size")).requiredInt("size"))
             .hasMessage("setting 'size' is missing");
     }
 
@@ -116,7 +109,7 @@ class ConfigReaderOriginTest {
             path = ${base}"/runs"
             """);
 
-        assertThatThrownBy(() -> ConfigReader.ofEntryWithoutKeyCheck(parse(file).resolve()).requiredInt("path"))
+        assertThatThrownBy(() -> ConfigReader.ofEntry(parse(file).resolve(), keys("base", "path")).requiredInt("path"))
             .hasMessage("setting 'path' must be an integer, but was \"data/runs\"");
     }
 
@@ -125,15 +118,15 @@ class ConfigReaderOriginTest {
         Config merged = parse(file("evochora.conf", "block { size = 1 }"))
             .withFallback(parse(file("defaults.conf", "block { level = 1 }")));
 
-        assertThatThrownBy(() -> ConfigReader.ofEntryWithoutKeyCheck(merged).requiredInt("block"))
+        assertThatThrownBy(() -> ConfigReader.ofEntry(merged, keys("block")).requiredInt("block"))
             .hasMessage("setting 'block' must be an integer, but was a block");
     }
 
     @Test
     void aValueThatDoesNotComeFromAFileHasNoPlace() {
-        assertThatThrownBy(() -> ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("size = 0")).requiredInt("size", 1))
+        assertThatThrownBy(() -> ConfigReader.ofEntry(ConfigFactory.parseString("size = 0"), keys("size")).requiredInt("size", 1))
             .hasMessage("setting 'size' must be at least 1, but was 0");
-        assertThatThrownBy(() -> ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseMap(Map.of("size", 0)))
+        assertThatThrownBy(() -> ConfigReader.ofEntry(ConfigFactory.parseMap(Map.of("size", 0)), keys("size"))
                 .requiredInt("size", 1))
             .hasMessage("setting 'size' must be at least 1, but was 0");
     }

@@ -11,6 +11,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -37,6 +38,7 @@ import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.datapipeline.api.services.Ports;
 import org.evochora.datapipeline.api.services.Ports.Port;
 import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.datapipeline.utils.delta.MutableCellState;
 import org.evochora.runtime.Config;
@@ -58,7 +60,7 @@ import com.typesafe.config.ConfigFactory;
  * in every tick, the state it was left in, and every cell that changed. Nothing is persisted by
  * the pipeline; this consumer is the only writer, and the trace directory is the only output.
  *
- * <p>Three tables and two side files land in {@code outputDir}:</p>
+ * <p>Three tables and two side files land in {@code output-dir}:</p>
  * <ul>
  *   <li>{@code steps.tsv} - one row per organism and tick in which it executed or failed an
  *       instruction: the instruction as it was actually fetched from the cells (opcode, raw
@@ -69,7 +71,7 @@ import com.typesafe.config.ConfigFactory;
  *   <li>{@code state.tsv} - one row per organism and tick with the complete state after the
  *       tick: energy, entropy, marker, pointers, every register, the three stacks.</li>
  *   <li>{@code cells.tsv} - every cell that changed, per tick, and the complete set of occupied
- *       cells at the first tick and then every {@code cellSnapshotInterval} ticks.</li>
+ *       cells at the first tick and then every {@code cell-snapshot-interval} ticks.</li>
  *   <li>{@code run.tsv} - key/value facts of the run: id, seed, world shape, programs.</li>
  *   <li>{@code artifact_<programId>.json} - the compiler artifact of every program, as JSON.</li>
  * </ul>
@@ -80,12 +82,51 @@ import com.typesafe.config.ConfigFactory;
  * state does not list. Lists are written without quotes, as {@code [a,b,c]}, so the files hold no quote characters
  * and a CSV reader needs no quoting rules.</p>
  *
- * <p>Settings: {@code outputDir} (required), {@code cellSnapshotInterval} (default 1000),
+ * <p>Settings: {@code output-dir} (required), {@code cell-snapshot-interval} (required),
  * {@code organisms} (a list of organism IDs; when given, {@code steps.tsv} and {@code state.tsv}
  * hold rows of these organisms only, while {@code cells.tsv} still holds every cell of the world).
  * Resources: {@code input} (tick chunks), {@code metadata} (the run's metadata message).</p>
  */
 public final class TraceConsumer extends AbstractService {
+
+    /**
+     * The settings of a {@link TraceConsumer}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String OUTPUT_DIR = KEYS.add("output-dir");
+        private static final String CELL_SNAPSHOT_INTERVAL = KEYS.add("cell-snapshot-interval");
+        private static final String ORGANISMS = KEYS.add("organisms");
+
+        /** The directory the tables are written to. */
+        private final Path outputDir;
+
+        /** The ticks between two complete sets of the occupied cells; at least 1. */
+        private final long cellSnapshotInterval;
+
+        /** The organisms whose steps and states are written; empty where every organism's are. */
+        private final Optional<Set<Integer>> organisms;
+
+        /** The settings every service has. */
+        private final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            outputDir = Path.of(reader.requiredString(OUTPUT_DIR));
+            cellSnapshotInterval = reader.requiredLong(CELL_SNAPSHOT_INTERVAL, 1);
+            organisms = reader.optional(ORGANISMS, reader::requiredIntList).map(Set::copyOf);
+            base = new AbstractService.Settings(reader);
+        }
+    }
 
     private static final Ports PORTS = new Ports();
     private static final Port<IInputQueueResource<TickDataChunk>> INPUT = PORTS.add("input", IInputQueueResource.class);
@@ -155,20 +196,30 @@ public final class TraceConsumer extends AbstractService {
         String sourcePrefix = "";
     }
 
+    /**
+     * Creates the consumer and the directory of the tables.
+     *
+     * @param name     the name of the service
+     * @param settings the settings of the service, as {@link Settings} reads them
+     * @param bindings the bindings of the service to its resources
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range, or a
+     *                                       port is not bound
+     */
     public TraceConsumer(String name, com.typesafe.config.Config settings, ServiceBindings bindings) {
-        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), bindings.bind(PORTS));
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
+    }
+
+    private TraceConsumer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
         this.input = required(INPUT);
         this.metadata = required(METADATA);
-        this.outputDir = Path.of(settings.getString("outputDir"));
-        this.cellSnapshotInterval = settings.hasPath("cellSnapshotInterval") ? settings.getLong("cellSnapshotInterval") : 1000L;
-        if (this.cellSnapshotInterval < 1) {
-            throw new IllegalArgumentException("cellSnapshotInterval must be >= 1");
-        }
-        this.organismFilter = settings.hasPath("organisms") ? Set.copyOf(settings.getIntList("organisms")) : null;
+        this.outputDir = settings.outputDir;
+        this.cellSnapshotInterval = settings.cellSnapshotInterval;
+        this.organismFilter = settings.organisms.orElse(null);
         try {
             Files.createDirectories(this.outputDir);
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot create outputDir " + this.outputDir, e);
+            throw new UncheckedIOException("Cannot create output-dir " + this.outputDir, e);
         }
         Instruction.init();
     }

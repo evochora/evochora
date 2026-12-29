@@ -258,7 +258,7 @@ class EmbeddedBrokerProcessTest {
                 enabled = %b
                 directory = "%s/history"
                 period-days = 0
-                max-bytes = 0
+                max-size = 0
             }
             """.formatted(serverId, dataDirectory, journalRetention, journalRetention, dataDirectory));
     }

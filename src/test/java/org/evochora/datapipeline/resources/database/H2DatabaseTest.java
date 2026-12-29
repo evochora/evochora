@@ -21,6 +21,7 @@ import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,8 +47,8 @@ class H2DatabaseTest {
     void setUp() {
         // Use in-memory database for testing
         String dbUrl = "jdbc:h2:mem:test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
-        Config config = ConfigFactory.parseString("jdbcUrl = \"" + dbUrl + "\"")
-            .withFallback(H2StrategyConfigs.strategiesWithoutChunks());
+        Config config = ConfigFactory.parseString("jdbc-url = \"" + dbUrl + "\"")
+            .withFallback(H2DatabaseConfigs.settingsWithoutChunks());
         database = new H2Database("test-db", config);
     }
 
@@ -74,24 +75,24 @@ class H2DatabaseTest {
 
     @Test
     void testJdbcUrl_MissingConfiguration() {
-        // When jdbcUrl is not provided, it should throw exception
-        Config config = ConfigFactory.parseString("maxPoolSize = 5");
+        // When jdbc-url is not provided, it should throw exception
+        Config config = H2DatabaseConfigs.settingsWithoutChunks();
         
-        IllegalArgumentException exception = assertThrows(
-            IllegalArgumentException.class,
+        InvalidConfigurationException exception = assertThrows(
+            InvalidConfigurationException.class,
             () -> new H2Database("test", config)
         );
         
-        assertTrue(exception.getMessage().contains("'jdbcUrl' must be configured"));
+        assertEquals("setting 'jdbc-url' is missing", exception.getMessage());
     }
 
     @Test
     void testJdbcUrl_WithUndefinedVariable() {
-        // When jdbcUrl contains undefined variable, HOCON's resolve() throws ConfigException.UnresolvedSubstitution
+        // When jdbc-url contains undefined variable, HOCON's resolve() throws ConfigException.UnresolvedSubstitution
         com.typesafe.config.ConfigException.UnresolvedSubstitution exception = assertThrows(
             com.typesafe.config.ConfigException.UnresolvedSubstitution.class,
             () -> ConfigFactory.parseString(
-                "jdbcUrl = \"jdbc:h2:\"${this_var_does_not_exist_9999}\"/data;MODE=PostgreSQL\""
+                "jdbc-url = \"jdbc:h2:\"${this_var_does_not_exist_9999}\"/data;MODE=PostgreSQL\""
             ).resolve()
         );
         
@@ -109,8 +110,8 @@ class H2DatabaseTest {
             H2SchemaUtil.setupRunSchema(setup, runId, (connection, schemaName) -> { });
         }
         H2Database pool = new H2Database("interrupt-db",
-                ConfigFactory.parseString("jdbcUrl = \"" + dbUrl + "\"\nmaxPoolSize = 1")
-                    .withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
+                ConfigFactory.parseString("jdbc-url = \"" + dbUrl + "\"\nmax-pool-size = 1")
+                    .withFallback(H2DatabaseConfigs.settingsWithoutChunks()));
         try (IDatabaseReader _ = pool.createReader(runId)) {
             // The waiting caller is being stopped, as a service is when its node shuts down
             Thread.currentThread().interrupt();

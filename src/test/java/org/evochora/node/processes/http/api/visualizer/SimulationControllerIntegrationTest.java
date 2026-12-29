@@ -33,9 +33,10 @@ import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.database.H2Database;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
+import org.evochora.datapipeline.resources.topics.H2TopicConfigs;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.datapipeline.services.indexers.EnvironmentIndexer;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -91,23 +92,20 @@ class SimulationControllerIntegrationTest {
         // Setup in-memory H2 database with unique name for parallel testing
         dbUrl = "jdbc:h2:mem:test-sim-controller-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
         Config dbConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"" + dbUrl + "\"\n" +
+            "jdbc-url = \"" + dbUrl + "\"\n" +
             "username = \"sa\"\n" +
             "password = \"\"\n" +
-            "maxPoolSize = 10\n" +
-            "h2EnvironmentStrategy.settings.compression { enabled = true, codec = \"zstd\", level = 3 }\n"
-        ).withFallback(H2StrategyConfigs.strategies(tempStorageDir.toAbsolutePath().resolve("env-chunks")));
+            "max-pool-size = 10\n" +
+            "environment-strategy.settings.compression { enabled = true, codec = \"zstd\", level = 3 }\n"
+        ).withFallback(H2DatabaseConfigs.settings(tempStorageDir.toAbsolutePath().resolve("env-chunks")));
         testDatabase = new H2Database("test-db", dbConfig);
 
         // Setup H2 topic for batch processing
         String topicJdbcUrl = "jdbc:h2:mem:test-batch-topic-" + UUID.randomUUID();
         Config topicConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"" + topicJdbcUrl + "\"\n" +
-            "username = \"sa\"\n" +
-            "password = \"\"\n" +
-            "claimTimeout = 300\n" +
-            "pollIntervalMs = 10"
-        );
+            "jdbc-url = \"" + topicJdbcUrl + "\"\n" +
+            "poll-interval-ms = 10"
+        ).withFallback(H2TopicConfigs.settings());
         testBatchTopic = new H2TopicResource<>("batch-topic", topicConfig);
     }
 

@@ -15,6 +15,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
 @ExtendWith(LogWatchExtension.class)
 class H2ConnectionPoolTest {
 
+    private static final long MEGABYTE = 1024 * 1024;
     private static final int SIZE = 64;
     private static final int OTHER_SIZE = 32;
     private static final int ROWS = 500;
@@ -67,19 +69,21 @@ class H2ConnectionPoolTest {
         assertThatThrownBy(() -> open("index-database", url("db") + ";cache_size=65536", OptionalInt.empty()))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("CACHE_SIZE")
-            .hasMessageContaining("cacheSizeMb");
+            .hasMessageContaining("cache-size");
         assertThat(directory.resolve("db.mv.db")).doesNotExist();
     }
 
     @Test
-    @DisplayName("A size below one megabyte or too large for H2 is refused before anything is opened")
+    @DisplayName("A size below one megabyte, between two megabytes or too large for H2 is a fault")
     void refusesASizeH2CannotBeGiven() {
-        for (int megabytes : new int[] {-1, 0, Integer.MAX_VALUE / 1024 + 1}) {
-            assertThatThrownBy(() -> open("index-database", url("db"), OptionalInt.of(megabytes)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(Integer.toString(megabytes));
-        }
-        assertThat(directory.resolve("db.mv.db")).doesNotExist();
+        long largest = Integer.MAX_VALUE / 1024 * MEGABYTE;
+
+        assertThat(H2ConnectionPool.faultOfPageCacheSize(0)).contains("must be at least 1MiB");
+        assertThat(H2ConnectionPool.faultOfPageCacheSize(MEGABYTE - 1)).contains("must be at least 1MiB");
+        assertThat(H2ConnectionPool.faultOfPageCacheSize(MEGABYTE)).isEmpty();
+        assertThat(H2ConnectionPool.faultOfPageCacheSize(64_000_000)).contains("must be a multiple of 1MiB");
+        assertThat(H2ConnectionPool.faultOfPageCacheSize(largest)).isEmpty();
+        assertThat(H2ConnectionPool.faultOfPageCacheSize(largest + MEGABYTE)).contains("must be at most 2097151MiB");
     }
 
     @Test
@@ -140,8 +144,8 @@ class H2ConnectionPoolTest {
 
         assertThatThrownBy(() -> open("batch-topic", spelledDifferently("db"), OptionalInt.of(OTHER_SIZE)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("sets cacheSizeMb = " + OTHER_SIZE + " and 'index-database' sets cacheSizeMb = " + SIZE
-                + " for database ");
+            .hasMessageStartingWith("sets cache-size = " + OTHER_SIZE + "MiB and 'index-database' sets cache-size = " + SIZE
+                + "MiB for database ");
 
         assertThat(first.pageCacheMegabytes()).isEqualTo(SIZE);
     }
@@ -190,7 +194,7 @@ class H2ConnectionPoolTest {
     void aRefusedPoolIsClosed() throws SQLException {
         // A pool of exactly one connection, so that every further session on the database would
         // belong to the refused pool
-        H2ConnectionPool first = H2ConnectionPool.open("index-database", url("db"), "sa", "", 1, 1, OptionalInt.of(SIZE));
+        H2ConnectionPool first = H2ConnectionPool.open("index-database", url("db"), "sa", "", 1, 1, Optional.of(SIZE * MEGABYTE));
         pools.add(first);
         databases.add(url("db"));
 
@@ -225,7 +229,7 @@ class H2ConnectionPoolTest {
         DriverManager.getConnection(url("db"), "sa", "").close();
         databases.add(url("db"));
 
-        assertThatThrownBy(() -> H2ConnectionPool.open("index-database", url("db"), "sa", "wrong", 2, 1, OptionalInt.empty()))
+        assertThatThrownBy(() -> H2ConnectionPool.open("index-database", url("db"), "sa", "wrong", 2, 1, Optional.empty()))
             .hasMessage("wrong user name or password for database " + directory.resolve("db").toAbsolutePath());
     }
 
@@ -275,11 +279,12 @@ class H2ConnectionPoolTest {
 
     /**
      * Opens a pool and remembers it and its database for the clean-up. A refused pool leaves
-     * nothing to clean up: a refusal for its URL or size comes before anything is opened, and one
+     * nothing to clean up: a refusal for its URL comes before anything is opened, and one
      * for the file comes after another pool of the test opened that file.
      */
     private H2ConnectionPool open(String resourceName, String jdbcUrl, OptionalInt megabytes) {
-        H2ConnectionPool pool = H2ConnectionPool.open(resourceName, jdbcUrl, "sa", "", 2, 1, megabytes);
+        H2ConnectionPool pool = H2ConnectionPool.open(resourceName, jdbcUrl, "sa", "", 2, 1,
+            megabytes.isPresent() ? Optional.of(megabytes.getAsInt() * MEGABYTE) : Optional.empty());
         pools.add(pool);
         databases.add(jdbcUrl);
         return pool;

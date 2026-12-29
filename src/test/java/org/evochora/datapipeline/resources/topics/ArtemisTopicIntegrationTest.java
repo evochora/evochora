@@ -127,7 +127,7 @@ class ArtemisTopicIntegrationTest {
                 enabled = true
                 directory = "%s/history"
                 period-days = 0
-                max-bytes = 0
+                max-size = 0
             }
             max-disk-usage = -1
             """.formatted(networkPort, configPath, configPath));
@@ -144,8 +144,8 @@ class ArtemisTopicIntegrationTest {
             redelivery-delay-ms = 100
             redelivery-multiplier = 1.0
             max-redelivery-delay-ms = 100
-            max-size-bytes = 20971520
-            page-size-bytes = 10485760
+            max-size = 20971520
+            page-size = 10485760
             metrics-window-seconds = 30
             """);
     }
@@ -221,8 +221,8 @@ class ArtemisTopicIntegrationTest {
             redelivery-delay-ms = 70
             redelivery-multiplier = 1.5
             max-redelivery-delay-ms = 900
-            max-size-bytes = 5000000
-            page-size-bytes = 200000
+            max-size = 5000000
+            page-size = 200000
             """).withFallback(sharedConfig));
 
         this.topic.setSimulationRun("RUN");

@@ -24,8 +24,11 @@ import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.resources.analytics.wrappers.MonitoredAnalyticsDataWriter;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -129,7 +132,7 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     @Test
     void theDatabaseRunsWithTheConfiguredMemoryLimitAndThreads() throws Exception {
         Path file = dir.resolve("analytics.duckdb");
-        DuckDbAnalyticsResource store = open(file, Map.of("memoryLimit", "64MB", "threads", 2));
+        DuckDbAnalyticsResource store = open(file, Map.of("memory-limit", "64MB", "threads", 2));
         try {
             assertThat(setting(file, "memory_limit")).isEqualTo(memoryLimitAsDuckDbShowsIt("64MB"));
             assertThat(setting(file, "threads")).isEqualTo("2");
@@ -140,15 +143,15 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
 
     @Test
     void aMissingSettingIsRefusedWithItsName() {
-        for (String setting : List.of("database", "tempDirectory", "memoryLimit", "maxConcurrentReads", "threads",
-                "metricsWindowSeconds", "maxRetries", "retryBackoffMs")) {
+        for (String setting : List.of("database", "temp-directory", "memory-limit", "max-concurrent-reads", "threads",
+                "metrics-window-seconds", "max-retries", "retry-backoff-ms")) {
             Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
                 dir.resolve("tmp"));
             settings.remove(setting);
 
             assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
-                .as(setting).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("setting '" + setting + "' is required");
+                .as(setting).isInstanceOf(InvalidConfigurationException.class)
+                .hasMessage("setting '" + setting + "' is missing");
         }
     }
 
@@ -156,12 +159,43 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     void aRetryBackoffAboveTheLongestPauseIsRefused() {
         Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
             dir.resolve("tmp"));
-        settings.put("retryBackoffMs", DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1);
+        settings.put("retry-backoff-ms", DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1);
 
         assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("retryBackoffMs must not exceed " + DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS
-                + ", the longest pause between two attempts, got " + (DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1));
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'retry-backoff-ms' must be at most " + DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS
+                + ", but was " + (DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "database | a;b | setting 'database' must not contain ';', which DuckDB's driver reads as the start of connection "
+            + "options, but was a;b",
+        "database | ' ' | setting 'database' must not be empty",
+        "temp-directory | ' ' | setting 'temp-directory' must not be empty",
+        "memory-limit | 0MB | setting 'memory-limit' must be at least 1, but was 0MB",
+        "memory-limit | much | setting 'memory-limit' must be a size, but was \"much\"",
+        "max-concurrent-reads | 0 | setting 'max-concurrent-reads' must be at least 1, but was 0",
+        "max-retries | -1 | setting 'max-retries' must be at least 0, but was -1"})
+    void aValueTheStoreCannotUseIsRefused(String setting, String value, String message) {
+        Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
+            dir.resolve("tmp"));
+        settings.put(setting, value);
+
+        assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage(message);
+    }
+
+    @Test
+    void anUnknownSettingIsRefusedWithItsName() {
+        Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
+            dir.resolve("tmp"));
+        settings.put("memoryLimit", "256MB");
+
+        assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessageStartingWith("unknown setting 'memoryLimit'. Known settings: database, ");
     }
 
     @Test
@@ -238,7 +272,7 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
 
     @Test
     void theMemoryEstimateIsTheMemoryLimitOutsideTheHeap() {
-        try (DuckDbAnalyticsResource store = open(dir.resolve("analytics.duckdb"), Map.of("memoryLimit", "64MB"))) {
+        try (DuckDbAnalyticsResource store = open(dir.resolve("analytics.duckdb"), Map.of("memory-limit", "64MB"))) {
             List<MemoryEstimate> estimates = store.estimateWorstCaseMemory(null);
 
             assertThat(estimates).singleElement().satisfies(estimate -> {

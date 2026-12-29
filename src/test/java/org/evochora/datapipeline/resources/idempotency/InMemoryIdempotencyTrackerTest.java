@@ -209,7 +209,7 @@ public class InMemoryIdempotencyTrackerTest {
     @Test
     void theEstimateIsMaxKeysTimesTheMeasuredSizeOfAKey() {
         InMemoryIdempotencyTracker<String> configured = new InMemoryIdempotencyTracker<>("index-idempotency",
-            ConfigFactory.parseString("maxKeys = 1000, initialCapacity = 1000"));
+            ConfigFactory.parseString("max-keys = 1000, initial-capacity = 1000"));
 
         assertEquals(1000L * 224, configured.estimateWorstCaseMemory(null).getFirst().estimatedBytes());
     }
@@ -217,23 +217,32 @@ public class InMemoryIdempotencyTrackerTest {
     /** A tracker of the given size, built from its configuration as the program builds it. */
     private static <K> InMemoryIdempotencyTracker<K> tracker(int maxKeys) {
         return new InMemoryIdempotencyTracker<>("test-tracker",
-            ConfigFactory.parseString("maxKeys = " + maxKeys + ", initialCapacity = " + maxKeys));
+            ConfigFactory.parseString("max-keys = " + maxKeys + ", initial-capacity = " + maxKeys));
     }
 
     @Test
     void aMissingSettingIsNamed() {
         InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class, () ->
-            new InMemoryIdempotencyTracker<String>("index-idempotency", ConfigFactory.parseString("maxKeys = 10")));
+            new InMemoryIdempotencyTracker<String>("index-idempotency", ConfigFactory.parseString("max-keys = 10")));
 
-        assertEquals("setting 'initialCapacity' is missing", e.getMessage());
+        assertEquals("setting 'initial-capacity' is missing", e.getMessage());
+    }
+
+    @Test
+    void anUnknownSettingIsNamed() {
+        InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class, () ->
+            new InMemoryIdempotencyTracker<String>("index-idempotency",
+                ConfigFactory.parseString("max-keys = 10, initial-capacity = 10, maxKeys = 10")));
+
+        assertEquals("unknown setting 'maxKeys'. Known settings: initial-capacity, max-keys", e.getMessage());
     }
 
     @Test
     void aSizeBelowOneIsRejected() {
         InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class, () ->
             new InMemoryIdempotencyTracker<String>("index-idempotency",
-                ConfigFactory.parseString("maxKeys = 0, initialCapacity = 10")));
+                ConfigFactory.parseString("max-keys = 0, initial-capacity = 10")));
 
-        assertEquals("setting 'maxKeys' must be at least 1, but was 0", e.getMessage());
+        assertEquals("setting 'max-keys' must be at least 1, but was 0", e.getMessage());
     }
 }

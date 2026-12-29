@@ -2,6 +2,7 @@ package org.evochora.cli.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.evochora.util.TestKeys.keys;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -84,14 +85,15 @@ class ShippedConfigurationTest {
      */
     @Test
     void theShippedConfigurationBuildsItsSimulationPlugins() {
-        ConfigReader engine = ConfigReader.ofEntryWithoutKeyCheck(
-                shippedConfig().getConfig("pipeline.services.simulation-engine.settings"));
+        Config settings = shippedConfig().getConfig("pipeline.services.simulation-engine.settings");
+        ConfigReader engine = ConfigReader.ofEntry(
+                settings.withOnlyPath("plugins").withFallback(settings.withOnlyPath("plugin-order")), keys("plugins", "plugin-order"));
         Map<String, SimulationPluginDefinition.Settings> plugins =
                 SimulationPluginDefinition.Settings.readAll(engine, "plugins");
 
         assertThat(plugins).isNotEmpty();
-        plugins.forEach((name, settings) ->
-                assertThat(new SimulationPluginDefinition(name, settings).build(new SeededRandomProvider(1))).isNotNull());
+        plugins.forEach((name, plugin) ->
+                assertThat(new SimulationPluginDefinition(name, plugin).build(new SeededRandomProvider(1))).isNotNull());
         assertThatCode(() -> engine.requiredEntrySelection("plugin-order", "plugins", plugins.keySet()))
                 .doesNotThrowAnyException();
     }
@@ -104,7 +106,7 @@ class ShippedConfigurationTest {
      */
     @Test
     void theShippedConfigurationBuildsItsIndexDatabase() throws Exception {
-        Config settings = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:shipped-" + UUID.randomUUID() + "\"")
+        Config settings = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:shipped-" + UUID.randomUUID() + "\"")
                 .withFallback(shippedConfig().getConfig("pipeline.resources.index-database.settings"));
 
         try (H2Database database = new H2Database("index-database", settings)) {
@@ -122,7 +124,7 @@ class ShippedConfigurationTest {
         assertThat(h2ServerSettings(shippedConfig())).containsOnly(false);
 
         Config opened = ConfigLoader.resolve(new File("config/evochora.conf"),
-                ConfigFactory.parseString("shared.database.reachableFromNetwork = true"), (level, message) -> { }).config();
+                ConfigFactory.parseString("shared.database.reachable-from-network = true"), (level, message) -> { }).config();
         assertThat(h2ServerSettings(opened)).containsOnly(true);
     }
 
@@ -196,7 +198,7 @@ class ShippedConfigurationTest {
     @Test
     void theShippedAnalyticsPluginsReadAsTheIndexerAndTheHttpServerReadThemAndCanBeBuilt() {
         Map<String, AnalyticsPluginDefinition.Settings> plugins = AnalyticsPluginDefinition.Settings.readAll(
-                ConfigReader.ofEntryWithoutKeyCheck(shippedConfig().getConfig("shared.analytics")), "plugins");
+                ConfigReader.ofEntry(shippedConfig().getConfig("shared.analytics").withOnlyPath("plugins"), keys("plugins")), "plugins");
 
         assertThat(plugins).isNotEmpty();
         plugins.forEach((name, settings) ->

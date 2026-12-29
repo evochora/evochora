@@ -24,6 +24,7 @@ import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.AfterEach;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -120,20 +121,19 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
 
     @Test
     void aMissingSettingIsRefusedWithItsName() {
-        for (String setting : List.of("rootDirectory", "folderStructure", "tempDirectory", "memoryLimit")) {
+        for (String setting : List.of("root-directory", "folder-structure", "temp-directory", "memory-limit")) {
             Map<String, Object> settings = AnalyticsStoreSettings.parquetFiles(root(), dir.resolve("tmp"));
             settings.remove(setting);
-            String named = "folderStructure".equals(setting) ? "folderStructure.levels" : setting;
 
             assertThatThrownBy(() -> new ParquetFilesAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
-                .as(setting).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("setting '" + named + "' is required");
+                .as(setting).isInstanceOf(InvalidConfigurationException.class)
+                .hasMessage("setting '" + setting + "' is missing");
         }
     }
 
     @Test
     void aChunkIsAFileNamedByItsTicksInTheFoldersItsFirstTickFallsInto() throws Exception {
-        open(Map.of("folderStructure", Map.of("levels", List.of(1000, 100))));
+        open(Map.of("folder-structure", Map.of("levels", List.of(1000, 100))));
         store.describeTable(RUN, vitals(), List.of());
         TickRange chunk = new TickRange(12_345, 12_394);
 
@@ -145,9 +145,9 @@ class ParquetFilesAnalyticsResourceFilesIntegrationTest {
 
     @Test
     void aFolderLevelThatDoesNotDivideTheOneAboveIsRefused() {
-        assertThatThrownBy(() -> open(Map.of("folderStructure", Map.of("levels", List.of(1000, 300)))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("folderStructure.levels must hold levels that each divide the one above into at most 1000 folders, but was [1000, 300]");
+        assertThatThrownBy(() -> open(Map.of("folder-structure", Map.of("levels", List.of(1000, 300)))))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'folder-structure.levels' must hold levels that each divide the one above into at most 1000 folders, but was [1000, 300]");
     }
 
     @Test

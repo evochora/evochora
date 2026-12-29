@@ -23,7 +23,7 @@ public class CleanupCommandTest {
         resources { tick-storage { class-name = "org.example.NoStorage", settings { } } }
         storage = "tick-storage"
         data-directory = "/no/such/directory"
-        database { jdbcUrl = "jdbc:h2:mem:cleanup-command-test", username = "sa", password = "" }
+        database { jdbc-url = "jdbc:h2:mem:cleanup-command-test", username = "sa", password = "" }
         """;
 
     private static CleanupCommand command() {
@@ -82,7 +82,7 @@ public class CleanupCommandTest {
             resources { any-queue { class-name = "org.evochora.datapipeline.resources.queues.NullQueue", settings {} } }
             storage = any-queue
             data-directory = "/no/such/directory"
-            database { jdbcUrl = "jdbc:h2:mem:unused", username = sa, password = "" }
+            database { jdbc-url = "jdbc:h2:mem:unused", username = sa, password = "" }
             """)), "--delete", "x", "--storage");
 
         assertThat(run.exitCode()).isEqualTo(1);

@@ -45,7 +45,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
         private static final String CAPACITY = KEYS.add("capacity");
         private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
         private static final String DISABLE_TIMESTAMPS = KEYS.add("disable-timestamps");
-        private static final String ESTIMATED_BYTES_PER_ITEM = KEYS.add("estimated-bytes-per-item");
+        private static final String ESTIMATED_ITEM_SIZE = KEYS.add("estimated-item-size");
 
         /** The number of elements the queue holds before a producer has to wait. */
         private final int capacity;
@@ -79,7 +79,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
             capacity = reader.requiredInt(CAPACITY, 1);
             coalescingDelayMs = reader.requiredInt(COALESCING_DELAY_MS, 0);
             disableTimestamps = reader.requiredBoolean(DISABLE_TIMESTAMPS);
-            estimatedBytesPerItem = reader.requiredLong(ESTIMATED_BYTES_PER_ITEM, 0);
+            estimatedBytesPerItem = reader.requiredBytes(ESTIMATED_ITEM_SIZE, 0);
             base = new AbstractQueueResource.Settings(reader);
         }
     }
@@ -384,7 +384,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
      * <p>
      * <strong>Calculation:</strong> capacity × bytesPerItem (100% occupancy)
      * <p>
-     * If {@code estimated-bytes-per-item} is configured, uses that value for item size estimation.
+     * If {@code estimated-item-size} is configured, uses that value for item size estimation.
      * Otherwise, assumes each item is a TickDataChunk and uses {@link SimulationParameters#estimateBytesPerChunk()}.
      * <p>
      * This is a worst-case estimate assuming:

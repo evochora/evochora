@@ -17,7 +17,6 @@ import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
-import com.typesafe.config.Config;
 
 /**
  * H2-based reader delegate for topic messages with PreparedStatement pooling.
@@ -30,7 +29,7 @@ import com.typesafe.config.Config;
  *   <li>Messages are read from {@code topic_messages} table</li>
  *   <li>Claims and acknowledgments tracked in {@code topic_consumer_group} table</li>
  *   <li>Each consumer group sees only messages it has not acknowledged and that none of its
- *       readers has claimed within the last {@code claimTimeout}</li>
+ *       readers has claimed within the last {@code claim-timeout}</li>
  *   <li>Acknowledgment by one group does NOT affect other groups</li>
  * </ul>
  * <p>
@@ -102,18 +101,13 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
             this.claimTimeout = parent.getClaimTimeoutSeconds();
             this.pollIntervalMs = parent.getPollIntervalMs();
             
-            // Initialize claim conflict tracking with configurable window (default: 5 seconds)
-            Config settings = parent.getSettings();
-            int conflictWindowSeconds = settings.hasPath("claimConflictWindowSeconds") 
-                ? settings.getInt("claimConflictWindowSeconds") 
-                : 5;
-            this.claimAttemptsWindow = new SlidingWindowCounter(conflictWindowSeconds);
-            this.claimConflictsWindow = new SlidingWindowCounter(conflictWindowSeconds);
+            this.claimAttemptsWindow = new SlidingWindowCounter(metricsWindowSeconds);
+            this.claimConflictsWindow = new SlidingWindowCounter(metricsWindowSeconds);
             
             // Note: PreparedStatements will be created in onSimulationRunSet() after schema switch
             
-            log.debug("Created H2 reader delegate for topic '{}', consumerGroup='{}', claimTimeout={}s, conflictWindow={}s",
-                parent.getResourceName(), consumerGroup, claimTimeout, conflictWindowSeconds);
+            log.debug("Created H2 reader delegate for topic '{}', consumerGroup='{}', claim-timeout={}s, metrics-window={}s",
+                parent.getResourceName(), consumerGroup, claimTimeout, metricsWindowSeconds);
             
         } catch (Exception e) {
             throw new RuntimeException("cannot set up a reader of topic '" + parent.getResourceName()
@@ -469,16 +463,16 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
      * {@inheritDoc}
      * <p>
      * Does nothing: the message is handed out again when its claim expires, after
-     * {@code claimTimeout}.
+     * {@code claim-timeout}.
      * <p>
      * TODO: let a released message come again sooner. Its claim's {@code claimed_at} can be set so
      * that the claim expires after a wait of its own, a setting of the topic, instead of after
-     * {@code claimTimeout}. It must not expire at once: a message that keeps failing would then be
+     * {@code claim-timeout}. It must not expire at once: a message that keeps failing would then be
      * handed out again without a pause.
      */
     @Override
     protected void releaseMessage(AckToken token) {
-        // Nothing: the claim expires after claimTimeout
+        // Nothing: the claim expires after claim-timeout
     }
 
     @Override

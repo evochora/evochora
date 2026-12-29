@@ -48,7 +48,7 @@ import com.typesafe.config.Config;
  * or received at that moment: the serialized form of a message while it is sent, and the
  * messages of the batch a consumer is working on.
  * <p>
- * <strong>Backpressure:</strong> Uses Artemis BLOCK address policy with {@code max-size-bytes}
+ * <strong>Backpressure:</strong> Uses Artemis BLOCK address policy with {@code max-size}
  * for native byte-based backpressure. When the address size exceeds the configured byte limit,
  * the broker withholds producer credits and {@code send()} blocks until consumers free space.
  * <p>
@@ -108,11 +108,11 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         private static final String USERNAME = KEYS.add("username");
         private static final String PASSWORD = KEYS.add("password");
         private static final String QUEUE_NAME = KEYS.add("queue-name");
-        private static final String MAX_SIZE_BYTES = KEYS.add("max-size-bytes");
+        private static final String MAX_SIZE = KEYS.add("max-size");
         private static final String PRODUCER_WINDOW_SIZE = KEYS.add("producer-window-size");
         private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
         private static final String METRICS_REFRESH_INTERVAL_MS = KEYS.add("metrics-refresh-interval-ms");
-        private static final String ESTIMATED_BYTES_PER_ITEM = KEYS.add("estimated-bytes-per-item");
+        private static final String ESTIMATED_ITEM_SIZE = KEYS.add("estimated-item-size");
         private static final String EMPTY_ON_START = KEYS.add("empty-on-start");
         private static final String COMPRESSION = KEYS.add("compression");
 
@@ -182,11 +182,11 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             username = reader.requiredString(USERNAME);
             password = reader.requiredString(PASSWORD);
             queueName = reader.requiredString(QUEUE_NAME);
-            maxSizeBytes = reader.requiredLong(MAX_SIZE_BYTES, 1);
-            producerWindowSize = reader.requiredInt(PRODUCER_WINDOW_SIZE, 0);
+            maxSizeBytes = reader.requiredBytes(MAX_SIZE, 1);
+            producerWindowSize = (int) reader.requiredBytes(PRODUCER_WINDOW_SIZE, 0, Integer.MAX_VALUE);
             coalescingDelayMs = reader.requiredInt(COALESCING_DELAY_MS, 0);
             metricsRefreshIntervalMs = reader.requiredInt(METRICS_REFRESH_INTERVAL_MS, 1);
-            estimatedBytesPerItem = reader.requiredLong(ESTIMATED_BYTES_PER_ITEM, 0);
+            estimatedBytesPerItem = reader.requiredBytes(ESTIMATED_ITEM_SIZE, 0);
             compression = CompressionCodecFactory.read(reader, COMPRESSION);
             emptyOnStart = reader.requiredBoolean(EMPTY_ON_START);
             base = new AbstractQueueResource.Settings(reader);
@@ -283,7 +283,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             figuresRefresh.scheduleWithFixedDelay(this::refreshFigures,
                 0, settings.metricsRefreshIntervalMs, TimeUnit.MILLISECONDS);
 
-            log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, max-size-bytes={}, coalescing={}ms)",
+            log.debug("ArtemisQueueResource '{}' initialized (url={}, queue={}, max-size={}, coalescing={}ms)",
                 name, brokerUrl, queueName, maxSizeBytes, coalescingDelayMs);
 
         } catch (JMSException | RuntimeException e) {
@@ -322,7 +322,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      * <p>
      * Unlike topics (which use PAGE policy to never block producers), queues use BLOCK
      * policy to provide backpressure. The queue depth is limited by byte size
-     * ({@code max-size-bytes}), enforced natively via Artemis producer credits.
+     * ({@code max-size}), enforced natively via Artemis producer credits.
      * <p>
      * The queue is exclusive, so that only one consumer takes messages at a time.
      * <p>
@@ -341,7 +341,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             + ",\"redeliveryDelay\":0"         // a message handed back comes before those sent after it
             + ",\"pageSizeBytes\":" + pageSizeBytes + "}");
 
-        log.debug("Address settings configured: data queue '{}' (BLOCK, max-size-bytes={})",
+        log.debug("Address settings configured: data queue '{}' (BLOCK, max-size={})",
             queueName, maxSizeBytes);
     }
 

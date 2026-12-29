@@ -12,7 +12,7 @@ import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
 import org.evochora.datapipeline.resources.database.H2Database;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -52,9 +52,9 @@ class StrategyErrorHandlingTest {
     void setUp() throws SQLException {
         jdbcUrl = "jdbc:h2:mem:test-strategy-errors-" + System.nanoTime() + ";MODE=PostgreSQL";
         Config config = ConfigFactory.parseString(
-            "jdbcUrl = \"" + jdbcUrl + "\"\n" +
-            "maxPoolSize = 2\n"
-        ).withFallback(H2StrategyConfigs.strategies(tempChunkDir));
+            "jdbc-url = \"" + jdbcUrl + "\"\n" +
+            "max-pool-size = 2\n"
+        ).withFallback(H2DatabaseConfigs.settings(tempChunkDir));
         database = new H2Database("test-db", config);
         testRunId = "20251021_140000_TEST";
         setupTestMetadata(testRunId);

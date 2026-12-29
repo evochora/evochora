@@ -11,8 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -38,6 +37,7 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * H2 database implementation using HikariCP for connection pooling.
@@ -47,6 +47,112 @@ import com.typesafe.config.Config;
  */
 public class H2Database extends AbstractDatabaseResource 
         implements IDatabaseReaderProvider, IMemoryEstimatable {
+
+    /**
+     * The settings of an {@link H2Database}, read from its {@code settings} block. Every setting but the
+     * size of the page cache is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String JDBC_URL = KEYS.add("jdbc-url");
+        private static final String USERNAME = KEYS.add("username");
+        private static final String PASSWORD = KEYS.add("password");
+        private static final String MAX_POOL_SIZE = KEYS.add("max-pool-size");
+        private static final String MIN_IDLE = KEYS.add("min-idle");
+        private static final String CACHE_SIZE = KEYS.add("cache-size");
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METADATA_CACHE_SIZE = KEYS.add("metadata-cache-size");
+        private static final String READER_CONNECTION_WARNING_THRESHOLD_MS =
+            KEYS.add("reader-connection-warning-threshold-ms");
+        private static final String ENVIRONMENT_STRATEGY = KEYS.add("environment-strategy");
+        private static final String ORGANISM_STRATEGY = KEYS.add("organism-strategy");
+
+        /** The JDBC URL of the database. */
+        private final String jdbcUrl;
+
+        /** The user the resource connects to the database as. */
+        private final String username;
+
+        /** That user's password. */
+        private final String password;
+
+        /** The most connections the pool opens; at least 1. */
+        private final int maxPoolSize;
+
+        /** The fewest idle connections the pool keeps; at least 0 and not greater than {@code maxPoolSize}. */
+        private final int minIdle;
+
+        /** The size of H2's page cache in bytes; empty to leave the page cache as it is. */
+        private final Optional<Long> cacheSize;
+
+        /** The seconds over which the metrics are averaged, where a binding names no window; at least 1. */
+        private final int metricsWindowSeconds;
+
+        /** Of how many runs the metadata are kept in memory; 0 for none. */
+        private final int metadataCacheSize;
+
+        /** The milliseconds a reader may hold its connection before the database warns; at least 0. */
+        private final long readerConnectionWarningThresholdMs;
+
+        /** The strategy that stores the environment. */
+        private final Strategy environmentStrategy;
+
+        /** The strategy that stores the organisms. */
+        private final Strategy organismStrategy;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, the pool is to keep more idle connections than it
+         *                                       opens, or H2 cannot be given the size of the page cache; the
+         *                                       message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            jdbcUrl = reader.requiredString(JDBC_URL);
+            username = reader.requiredString(USERNAME);
+            password = reader.requiredString(PASSWORD);
+            maxPoolSize = reader.requiredInt(MAX_POOL_SIZE, 1);
+            minIdle = reader.requiredInt(MIN_IDLE, 0);
+            cacheSize = reader.optional(CACHE_SIZE, key -> reader.requiredBytes(key, 0));
+            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            metadataCacheSize = reader.requiredInt(METADATA_CACHE_SIZE, 0);
+            readerConnectionWarningThresholdMs = reader.requiredLong(READER_CONNECTION_WARNING_THRESHOLD_MS, 0);
+            environmentStrategy = new Strategy(reader.block(ENVIRONMENT_STRATEGY, Strategy.KEYS));
+            organismStrategy = new Strategy(reader.block(ORGANISM_STRATEGY, Strategy.KEYS));
+
+            if (minIdle > maxPoolSize) {
+                throw reader.invalid(MIN_IDLE, "must not be greater than '" + MAX_POOL_SIZE
+                    + "', but was " + minIdle + " and " + maxPoolSize);
+            }
+            cacheSize.flatMap(H2ConnectionPool::faultOfPageCacheSize).ifPresent(fault -> {
+                throw reader.invalid(CACHE_SIZE, fault + ", but was " + reader.requiredString(CACHE_SIZE));
+            });
+        }
+
+        /** A storage strategy: its class, and its settings, which that class reads. */
+        private static final class Strategy {
+
+            private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+            private static final String CLASS_NAME = KEYS.add("class-name");
+            private static final String SETTINGS = KEYS.add("settings");
+
+            /** The class of the strategy. */
+            private final ConfigReader.ClassName className;
+
+            /** The settings handed to the strategy, as they stand; empty where the block has none. */
+            private final Config settings;
+
+            private Strategy(ConfigReader reader) {
+                className = reader.requiredClassName(CLASS_NAME);
+                settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
+            }
+        }
+    }
 
     private static final Logger log = LoggerFactory.getLogger(H2Database.class);
     
@@ -74,58 +180,35 @@ public class H2Database extends AbstractDatabaseResource
      * The database location is checked before the first connection attempt and the pool is created
      * eagerly, so a missing directory, a database file already locked by another process, or wrong
      * credentials fail construction with a message naming the cause rather than surfacing at the
-     * first query. The size of H2's page cache is set from {@code cacheSizeMb}, as
-     * {@link H2ConnectionPool#open} describes it; without that setting the page cache is left as it
-     * is. Both storage strategies are loaded here, before the pool is created.
+     * first query. The size of H2's page cache is set as {@link H2ConnectionPool#open} describes it;
+     * without that setting the page cache is left as it is. Both storage strategies are loaded here,
+     * before the pool is created.
      *
      * @param name    resource name from the configuration; also used as the connection pool name in
      *                log output
-     * @param settings resource configuration; read here are {@code jdbcUrl} (required, must not
-     *                name {@code CACHE_SIZE}), {@code username} (default {@code sa}),
-     *                {@code password} (default empty), {@code maxPoolSize} (default 10),
-     *                {@code minIdle} (default 2), {@code cacheSizeMb} (optional),
-     *                {@code metricsWindowSeconds} (default 30),
-     *                {@code readerConnectionWarningThresholdMs} (default 30000),
-     *                {@code metadataCacheSize} (default 100) and the blocks
-     *                {@code h2EnvironmentStrategy} and {@code h2OrganismStrategy}, both required with
-     *                the {@code class-name} and the {@code settings} of the strategy
-     * @throws org.evochora.util.InvalidConfigurationException if the block of a strategy, its {@code class-name} or its
-     *                                       {@code settings} are missing, or the class of a strategy is
-     *                                       not found or of the wrong type
-     * @throws IllegalArgumentException if the JDBC URL is missing or names {@code CACHE_SIZE}, {@code
-     *                                  cacheSizeMb} is refused as {@link H2ConnectionPool#open}
-     *                                  describes, or a strategy cannot be built, as with a setting it
-     *                                  refuses
+     * @param settings the resource's settings, as {@link Settings} reads them
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range, or
+     *                                       the class of a strategy is not found or of the wrong type
+     * @throws IllegalArgumentException if the JDBC URL names {@code CACHE_SIZE}, another resource asked for
+     *                                  a different size of the page cache of the same file, or the
+     *                                  constructor of a strategy fails, as with a setting it refuses
+     * @throws IllegalStateException if the class of a strategy cannot be constructed from its settings
      * @throws RuntimeException if the database cannot be reached or the connection pool cannot be
      *                          created
      */
     public H2Database(String name, Config settings) {
-        super(name, metricsWindowSeconds(Objects.requireNonNull(settings, "Resource settings cannot be null")));
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
 
-        final String jdbcUrl = getJdbcUrl(settings);
-        final String username = settings.hasPath("username") ? settings.getString("username") : "sa";
-        final String password = settings.hasPath("password") ? settings.getString("password") : "";
-        final int maxPoolSize = settings.hasPath("maxPoolSize") ? settings.getInt("maxPoolSize") : 10;
-        final int minIdle = settings.hasPath("minIdle") ? settings.getInt("minIdle") : 2;
-        final OptionalInt cacheSizeMb = settings.hasPath("cacheSizeMb")
-            ? OptionalInt.of(settings.getInt("cacheSizeMb"))
-            : OptionalInt.empty();
+    private H2Database(String name, Settings settings) {
+        super(name, settings.metricsWindowSeconds);
+        this.diskWritesCounter = new SlidingWindowCounter(settings.metricsWindowSeconds);
+        this.readerConnectionWarningThresholdMs = settings.readerConnectionWarningThresholdMs;
 
-        this.diskWritesCounter = new SlidingWindowCounter(metricsWindowSeconds());
+        this.orgStorageStrategy = createStrategy("organism strategy", settings.organismStrategy, IH2OrgStorageStrategy.class);
+        this.envStorageStrategy = createStrategy("environment strategy", settings.environmentStrategy, IH2EnvStorageStrategy.class);
 
-        // Configuration: readerConnectionWarningThresholdMs (default: 30000)
-        this.readerConnectionWarningThresholdMs = settings.hasPath("readerConnectionWarningThresholdMs")
-            ? settings.getLong("readerConnectionWarningThresholdMs")
-            : 30_000L;
-
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
-        this.orgStorageStrategy = loadOrganismStorageStrategy(reader);
-        this.envStorageStrategy = loadEnvironmentStorageStrategy(reader);
-
-        // Initialize metadata cache
-        this.maxCacheSize = settings.hasPath("metadataCacheSize") 
-            ? settings.getInt("metadataCacheSize") 
-            : 100;
+        this.maxCacheSize = settings.metadataCacheSize;
         this.metadataCache = Collections.synchronizedMap(
             new LinkedHashMap<String, SimulationMetadata>(maxCacheSize, 0.75f, true) {
                 @Override
@@ -136,133 +219,37 @@ public class H2Database extends AbstractDatabaseResource
         );
 
         // Opened last: nothing after it can fail and leave the pool open and its page cache claimed
-        this.connectionPool = H2ConnectionPool.open(name, jdbcUrl, username, password, maxPoolSize, minIdle, cacheSizeMb);
-        log.debug("H2 database '{}' connection pool started (max={}, minIdle={})", name, maxPoolSize, minIdle);
-    }
-
-    /** The window over which the metrics are averaged, 30 seconds where the settings name none. */
-    private static int metricsWindowSeconds(Config settings) {
-        return settings.hasPath("metricsWindowSeconds") ? settings.getInt("metricsWindowSeconds") : 30;
+        this.connectionPool = H2ConnectionPool.open(name, settings.jdbcUrl, settings.username, settings.password,
+            settings.maxPoolSize, settings.minIdle, settings.cacheSize);
+        log.debug("H2 database '{}' connection pool started (max={}, minIdle={})", name, settings.maxPoolSize, settings.minIdle);
     }
 
     /**
-     * Loads environment storage strategy via reflection.
-     * <p>
-     * Configuration:
-     * <pre>
-     * h2EnvironmentStrategy {
-     *   class-name = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
-     *   settings {
-     *     chunk-directory = "/data/env-chunks"
-     *     max-files-per-directory = 10000
-     *     compression {
-     *       enabled = true
-     *       codec = "zstd"
-     *       level = 3
-     *     }
-     *   }
-     * }
-     * </pre>
-     * 
-     * @param reader The reader of the database configuration
-     * @return Loaded strategy instance
-     */
-    private IH2EnvStorageStrategy loadEnvironmentStorageStrategy(ConfigReader reader) {
-        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2EnvironmentStrategy.class-name");
-        Config strategySettings = reader.freeBlock("h2EnvironmentStrategy.settings");
-
-        IH2EnvStorageStrategy strategy = createStorageStrategy(strategyClassName, strategySettings);
-        log.debug("Loaded environment storage strategy: {}", strategyClassName.name());
-        return strategy;
-    }
-
-    /**
-     * Loads organism storage strategy via reflection.
-     * <p>
-     * Configuration:
-     * <pre>
-     * h2OrganismStrategy {
-     *   class-name = "org.evochora.datapipeline.resources.database.h2.SingleBlobOrgStrategy"
-     *   settings {
-     *     compression {
-     *       enabled = true
-     *       codec = "zstd"
-     *       level = 3
-     *     }
-     *   }
-     * }
-     * </pre>
-     * 
-     * @param reader The reader of the database configuration
-     * @return Loaded strategy instance
-     */
-    private IH2OrgStorageStrategy loadOrganismStorageStrategy(ConfigReader reader) {
-        ConfigReader.ClassName strategyClassName = reader.requiredClassName("h2OrganismStrategy.class-name");
-        Config strategySettings = reader.freeBlock("h2OrganismStrategy.settings");
-
-        IH2OrgStorageStrategy strategy = createOrgStorageStrategy(strategyClassName, strategySettings);
-        log.debug("Loaded organism storage strategy: {}", strategyClassName.name());
-        return strategy;
-    }
-
-    /**
-     * Creates organism storage strategy instance via reflection.
-     * 
-     * @param className Fully qualified strategy class name
-     * @param strategyConfig Configuration for strategy
-     * @return Strategy instance
+     * Builds a storage strategy, whose class must have a public constructor that takes its settings, a
+     * {@link Config}.
+     *
+     * @param part what the messages call the strategy
+     * @param strategy the strategy, as the settings name it
+     * @param type the interface of the strategy
+     * @return the strategy
      * @throws org.evochora.util.InvalidConfigurationException if the class is not found or of the wrong type
-     * @throws IllegalArgumentException if the class has no such constructor or the constructor fails;
-     *                                  the message is then that of the constructor's failure
+     * @throws IllegalArgumentException if the constructor fails; the message is that of its failure
+     * @throws IllegalStateException if the class has no such constructor or cannot be instantiated
      */
-    private IH2OrgStorageStrategy createOrgStorageStrategy(ConfigReader.ClassName className, Config strategyConfig) {
-        Class<? extends IH2OrgStorageStrategy> strategyClass = className.load(IH2OrgStorageStrategy.class);
+    private static <T> T createStrategy(String part, Settings.Strategy strategy, Class<T> type) {
+        Class<? extends T> strategyClass = strategy.className.load(type);
         try {
-            return strategyClass.getDeclaredConstructor(Config.class).newInstance(strategyConfig);
+            T built = strategyClass.getDeclaredConstructor(Config.class).newInstance(strategy.settings);
+            log.debug("Loaded {}: {}", part, strategyClass.getName());
+            return built;
         } catch (NoSuchMethodException e) {
-            throw new IllegalArgumentException(
-                "organism strategy: class must have public constructor(Config): " + className.name(), e);
+            throw new IllegalStateException(
+                part + ": class must have public constructor(Config): " + strategyClass.getName(), e);
         } catch (InvocationTargetException e) {
             throw new IllegalArgumentException(CauseChain.messages(e.getCause()), e.getCause());
-        } catch (Exception e) {
-            throw new IllegalArgumentException(
-                "organism strategy: failed to instantiate " + className.name(), e);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(part + ": failed to instantiate " + strategyClass.getName(), e);
         }
-    }
-
-    /**
-     * Creates storage strategy instance via reflection.
-     * <p>
-     * Enforces constructor contract: Strategy MUST have public constructor(Config).
-     * 
-     * @param className Fully qualified strategy class name
-     * @param strategyConfig Configuration for strategy
-     * @return Strategy instance
-     * @throws org.evochora.util.InvalidConfigurationException if the class is not found or of the wrong type
-     * @throws IllegalArgumentException if the class has no such constructor or the constructor fails;
-     *                                  the message is then that of the constructor's failure
-     */
-    private IH2EnvStorageStrategy createStorageStrategy(ConfigReader.ClassName className, Config strategyConfig) {
-        Class<? extends IH2EnvStorageStrategy> strategyClass = className.load(IH2EnvStorageStrategy.class);
-        try {
-            return strategyClass.getDeclaredConstructor(Config.class).newInstance(strategyConfig);
-        } catch (NoSuchMethodException e) {
-            throw new IllegalArgumentException(
-                "environment strategy: class must have public constructor(Config): " + className.name(), e);
-        } catch (InvocationTargetException e) {
-            throw new IllegalArgumentException(CauseChain.messages(e.getCause()), e.getCause());
-        } catch (Exception e) {
-            throw new IllegalArgumentException(
-                "environment strategy: failed to instantiate " + className.name() + 
-                ". Error: " + e.getMessage(), e);
-        }
-    }
-
-    private String getJdbcUrl(Config settings) {
-        if (!settings.hasPath("jdbcUrl")) {
-            throw new IllegalArgumentException("'jdbcUrl' must be configured for H2Database.");
-        }
-        return settings.getString("jdbcUrl");
     }
 
     @Override

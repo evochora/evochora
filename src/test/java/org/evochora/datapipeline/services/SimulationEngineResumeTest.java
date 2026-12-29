@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.evochora.util.TestKeys.keys;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import java.io.IOException;
@@ -241,7 +242,8 @@ class SimulationEngineResumeTest {
         assertThat(announced.getValue().getFork().getFirstTick()).isEqualTo(1080);
         // The metadata carry the assumptions of the fork's memory estimate, not the parent's
         Config recorded = ConfigFactory.parseString(announced.getValue().getResolvedConfigJson());
-        assertThat(EstimateAssumptions.read(ConfigReader.ofEntryWithoutKeyCheck(recorded), "memory-estimate"))
+        assertThat(EstimateAssumptions.read(ConfigReader.ofEntry(
+                recorded.withOnlyPath("memory-estimate"), keys("memory-estimate")), "memory-estimate"))
             .isEqualTo(new EstimateAssumptions(0.0002, 0.25, 0.3, 1.5, 4, 3, 0, 500, 1_000));
     }
 

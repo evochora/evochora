@@ -33,14 +33,14 @@ class ArtemisTopicResourceSettingsTest {
         redelivery-delay-ms = 5000
         redelivery-multiplier = 2.0
         max-redelivery-delay-ms = 300000
-        max-size-bytes = 20971520
-        page-size-bytes = 10485760
+        max-size = 20971520
+        page-size = 10485760
         """);
 
     @ParameterizedTest
     @ValueSource(strings = {"broker-url", "username", "password", "topic-name", "claim-timeout",
         "consumer-window-size", "metrics-window-seconds", "redelivery-delay-ms", "redelivery-multiplier",
-        "max-redelivery-delay-ms", "max-size-bytes", "page-size-bytes"})
+        "max-redelivery-delay-ms", "max-size", "page-size"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic", COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -61,10 +61,13 @@ class ArtemisTopicResourceSettingsTest {
     @CsvSource({
         "redelivery-delay-ms, -1, at least 0, -1",
         "redelivery-multiplier, 0.5, at least 1, 0.5",
-        "max-size-bytes, 0, at least 1, 0",
-        "max-size-bytes, -1, at least 1, -1",
-        "page-size-bytes, 0, at least 1, 0",
-        "page-size-bytes, 1073741824, at most 1073741823, 1073741824"})
+        "claim-timeout, -1, at least 0, -1",
+        "consumer-window-size, -1, at least 0, -1",
+        "consumer-window-size, 2GiB, at most 2147483647, 2GiB",
+        "max-size, 0, at least 1, 0",
+        "max-size, -1, at least 1, -1",
+        "page-size, 0, at least 1, 0",
+        "page-size, 1073741824, at most 1073741823, 1073741824"})
     void aValueOutOfItsRangeIsRejected(String setting, String value, String bound, String shown) {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
@@ -78,8 +81,8 @@ class ArtemisTopicResourceSettingsTest {
                 redelivery-delay-ms = 0
                 redelivery-multiplier = 1
                 max-redelivery-delay-ms = 0
-                max-size-bytes = 1073741823
-                page-size-bytes = 1073741823
+                max-size = 1073741823
+                page-size = 1073741823
                 """).withFallback(COMPLETE)))
             .as("the settings are taken, and only the broker they name is missing")
             .isInstanceOf(IllegalStateException.class)
@@ -89,10 +92,10 @@ class ArtemisTopicResourceSettingsTest {
     @Test
     void aPageGreaterThanTheMemoryLimitIsRejected() {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
-                ConfigFactory.parseString("max-size-bytes = 1000, page-size-bytes = 1001").withFallback(COMPLETE)))
+                ConfigFactory.parseString("max-size = 20MiB, page-size = 30MiB").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'page-size-bytes' must not be greater than "
-                + "'max-size-bytes', but was 1001 and 1000");
+            .hasMessage("setting 'page-size' must not be greater than "
+                + "'max-size', but was 30MiB and 20MiB");
     }
 
     @Test

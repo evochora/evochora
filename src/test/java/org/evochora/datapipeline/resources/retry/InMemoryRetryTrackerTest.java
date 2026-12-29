@@ -90,7 +90,7 @@ class InMemoryRetryTrackerTest {
     
     @Test
     void testFIFO_Eviction_OldestRemoved() throws Exception {
-        // Given: Tracker with maxKeys=100
+        // Given: Tracker with max-keys=100
         InMemoryRetryTracker smallTracker = tracker(10);
         
         // Fill to capacity: batch-0 to batch-9
@@ -244,7 +244,7 @@ class InMemoryRetryTrackerTest {
     @Test
     void theEstimateIsMaxKeysTimesTheMeasuredSizeOfAnEntry() {
         InMemoryRetryTracker configured = new InMemoryRetryTracker("indexer-retry",
-            ConfigFactory.parseString("maxKeys = 1000, initialCapacity = 1000"));
+            ConfigFactory.parseString("max-keys = 1000, initial-capacity = 1000"));
 
         assertThat(configured.estimateWorstCaseMemory(null).getFirst().estimatedBytes()).isEqualTo(1000L * 270);
     }
@@ -252,21 +252,29 @@ class InMemoryRetryTrackerTest {
     /** A tracker of the given size, built from its configuration as the program builds it. */
     private static InMemoryRetryTracker tracker(int maxKeys) {
         return new InMemoryRetryTracker("test-retry-tracker",
-            ConfigFactory.parseString("maxKeys = " + maxKeys + ", initialCapacity = " + maxKeys));
+            ConfigFactory.parseString("max-keys = " + maxKeys + ", initial-capacity = " + maxKeys));
     }
 
     @Test
     void aMissingSettingIsNamed() {
-        assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("initialCapacity = 10")))
+        assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("initial-capacity = 10")))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'maxKeys' is missing");
+            .hasMessage("setting 'max-keys' is missing");
     }
 
     @Test
     void aSizeBelowOneIsRejected() {
         assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry",
-                ConfigFactory.parseString("maxKeys = 10, initialCapacity = 0")))
+                ConfigFactory.parseString("max-keys = 10, initial-capacity = 0")))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'initialCapacity' must be at least 1, but was 0");
+            .hasMessage("setting 'initial-capacity' must be at least 1, but was 0");
+    }
+
+    @Test
+    void anUnknownSettingIsNamed() {
+        assertThatThrownBy(() -> new InMemoryRetryTracker("indexer-retry",
+                ConfigFactory.parseString("max-keys = 10, initial-capacity = 10, maxKeys = 10")))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("unknown setting 'maxKeys'. Known settings: initial-capacity, max-keys");
     }
 }

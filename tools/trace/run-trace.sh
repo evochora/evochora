@@ -140,7 +140,7 @@ fi
 {
     echo "include required(file(\"$CONF\"))"
     echo "shared.data-directory = \"$DATA\""
-    echo "pipeline.services.trace-consumer.settings.outputDir = \"$OUT\""
+    echo "pipeline.services.trace-consumer.settings.output-dir = \"$OUT\""
     echo "pipeline.services.simulation-engine.settings.pause-ticks = [$PAUSE]"
     if $FORK; then
         echo "pipeline.resources.fork-source = $(cat "$SOURCE")"

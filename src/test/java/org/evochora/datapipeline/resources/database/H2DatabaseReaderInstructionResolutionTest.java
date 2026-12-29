@@ -60,11 +60,11 @@ class H2DatabaseReaderInstructionResolutionTest {
     void setUp() {
         String dbUrl = "jdbc:h2:mem:test-instruction-resolution-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
         com.typesafe.config.Config dbConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"" + dbUrl + "\"\n" +
+            "jdbc-url = \"" + dbUrl + "\"\n" +
             "username = \"sa\"\n" +
             "password = \"\"\n" +
-            "maxPoolSize = 5\n"
-        ).withFallback(H2StrategyConfigs.strategies(tempChunkDir));
+            "max-pool-size = 5\n"
+        ).withFallback(H2DatabaseConfigs.settings(tempChunkDir));
         database = new H2Database("test-db", dbConfig);
         provider = database;
         runId = "test-run-" + UUID.randomUUID();

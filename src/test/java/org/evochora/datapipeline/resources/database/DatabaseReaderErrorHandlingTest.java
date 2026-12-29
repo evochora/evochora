@@ -28,9 +28,9 @@ class DatabaseReaderErrorHandlingTest {
     void setUp() {
         // Valid database setup
         Config config = ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:mem:test-errors-" + System.nanoTime() + ";MODE=PostgreSQL\"\n" +
-            "maxPoolSize = 2\n"
-        ).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
+            "jdbc-url = \"jdbc:h2:mem:test-errors-" + System.nanoTime() + ";MODE=PostgreSQL\"\n" +
+            "max-pool-size = 2\n"
+        ).withFallback(H2DatabaseConfigs.settingsWithoutChunks());
         database = new H2Database("test-db", config);
     }
     
@@ -128,9 +128,9 @@ class DatabaseReaderErrorHandlingTest {
     void connectionLeak_preventedOnException() throws SQLException {
         // Given: Database with limited pool
         Config limitedConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:mem:test-leak-" + System.nanoTime() + ";MODE=PostgreSQL\"\n" +
-            "maxPoolSize = 2\n"  // Small but not too limited
-        ).withFallback(H2StrategyConfigs.strategiesWithoutChunks());
+            "jdbc-url = \"jdbc:h2:mem:test-leak-" + System.nanoTime() + ";MODE=PostgreSQL\"\n" +
+            "max-pool-size = 2\n"  // Small but not too limited
+        ).withFallback(H2DatabaseConfigs.settingsWithoutChunks());
         
         try (H2Database limitedDb = new H2Database("limited-db", limitedConfig)) {
             // Create a valid schema first

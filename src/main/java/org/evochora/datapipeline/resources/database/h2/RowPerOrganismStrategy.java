@@ -50,7 +50,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Configuration:</strong>
  * <pre>
- * h2OrganismStrategy {
+ * organism-strategy {
  *   class-name = "org.evochora.datapipeline.resources.database.h2.RowPerOrganismStrategy"
  *   settings {
  *     compression {

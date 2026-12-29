@@ -75,7 +75,7 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractQueueProduce
     /**
      * {@inheritDoc}
      * <p>
-     * Blocking put. BLOCK policy withholds producer credits when address exceeds max-size-bytes.
+     * Blocking put. BLOCK policy withholds producer credits when address exceeds max-size.
      */
     @Override
     protected synchronized void putElement(T element) throws InterruptedException {

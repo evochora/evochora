@@ -41,9 +41,9 @@ class EnvironmentDataWriterWrapperTest {
     void setUp() throws Exception {
         // Create H2Database with an in-memory database; the environment chunks go to the temp directory
         var config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:test-wrapper-%s"
+            jdbc-url = "jdbc:h2:mem:test-wrapper-%s"
             """.formatted(UUID.randomUUID()))
-            .withFallback(H2StrategyConfigs.strategies(tempDir.resolve("env-chunks")));
+            .withFallback(H2DatabaseConfigs.settings(tempDir.resolve("env-chunks")));
         
         database = new H2Database("test-db", config);
         

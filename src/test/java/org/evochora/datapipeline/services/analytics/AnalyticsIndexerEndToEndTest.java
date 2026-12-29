@@ -48,9 +48,10 @@ import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.analytics.AnalyticsStoreSettings;
 import org.evochora.datapipeline.resources.analytics.DuckDbAnalyticsResource;
 import org.evochora.datapipeline.resources.database.H2Database;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
+import org.evochora.datapipeline.resources.topics.H2TopicConfigs;
 import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.datapipeline.services.indexers.AnalyticsIndexer;
 import org.evochora.junit.extensions.logging.AllowLog;
@@ -105,12 +106,11 @@ class AnalyticsIndexerEndToEndTest {
             FileSystemStorageConfigs.settings(tempStorageDir.toAbsolutePath()));
 
         testDatabase = new H2Database("test-db", ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:mem:test-analytics-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n"
-                + "username = \"sa\"\npassword = \"\"").withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
+            "jdbc-url = \"jdbc:h2:mem:test-analytics-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"").withFallback(H2DatabaseConfigs.settingsWithoutChunks()));
 
         testBatchTopic = new H2TopicResource<>("batch-topic", ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:mem:test-analytics-topic-" + UUID.randomUUID() + "\"\n"
-                + "username = \"sa\"\npassword = \"\"\nclaimTimeout = 300\npollIntervalMs = 10"));
+            "jdbc-url = \"jdbc:h2:mem:test-analytics-topic-" + UUID.randomUUID() + "\"\n"
+                + "poll-interval-ms = 10").withFallback(H2TopicConfigs.settings()));
 
         store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
             AnalyticsStoreSettings.duckDb(DuckDbAnalyticsResource.IN_MEMORY, tempStorageDir.resolve("analytics-tmp"))));

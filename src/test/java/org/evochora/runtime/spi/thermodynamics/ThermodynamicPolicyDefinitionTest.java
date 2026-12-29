@@ -2,6 +2,7 @@ package org.evochora.runtime.spi.thermodynamics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.io.IOException;
 
@@ -50,7 +51,7 @@ class ThermodynamicPolicyDefinitionTest {
         public ConstructionFailingPolicy(Config settings) throws IOException {
             super(settings);
             switch (settings.getString("failure")) {
-                case "fault" -> ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("size");
+                case "fault" -> ConfigReader.ofEntry(settings, keys("failure", "size")).requiredInt("size");
                 case "argument" -> throw new IllegalArgumentException("test-induced defect");
                 case "error" -> throw new LinkageError("test-induced error");
                 default -> throw new IOException("test-induced failure");

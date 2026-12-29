@@ -72,24 +72,6 @@ public final class FolderLevels {
 
     private final List<Long> levels;
 
-    /**
-     * Creates the hierarchy from its levels, for a component that does not read its settings through a
-     * {@link ConfigReader}.
-     *
-     * @param setting The setting the levels were read from, as the caller's configuration names it;
-     *               the messages name it
-     * @param levels The ticks per folder on each level, outermost first
-     * @throws IllegalArgumentException if the levels are empty, one is not positive, or one does
-     *                                  not divide the level above it into at most
-     *                                  {@value #FOLDERS_PER_LEVEL} folders
-     */
-    public FolderLevels(String setting, List<Long> levels) {
-        faultOf(levels).ifPresent(fault -> {
-            throw new IllegalArgumentException(setting + " " + fault);
-        });
-        this.levels = List.copyOf(levels);
-    }
-
     private FolderLevels(Settings settings) {
         this.levels = settings.levels;
     }

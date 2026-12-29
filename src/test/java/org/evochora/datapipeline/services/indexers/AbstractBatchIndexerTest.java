@@ -592,7 +592,7 @@ class AbstractBatchIndexerTest {
         resources.put("topic", mockTopic);
         resources.put("metadata", mockMetadataReader);
         resources.put("idempotency-tracker", new InMemoryIdempotencyTracker<String>("index-idempotency",
-            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100")));
+            ConfigFactory.parseString("max-keys = 100, initial-capacity = 100")));
         streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), false, false);
         streamingIndexer.start();
 
@@ -640,7 +640,7 @@ class AbstractBatchIndexerTest {
         resources.put("topic", mockTopic);
         resources.put("metadata", mockMetadataReader);
         resources.put("idempotency-tracker", new InMemoryIdempotencyTracker<String>("index-idempotency",
-            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100")));
+            ConfigFactory.parseString("max-keys = 100, initial-capacity = 100")));
         streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), false, false);
         streamingIndexer.start();
 
@@ -1266,7 +1266,7 @@ class AbstractBatchIndexerTest {
     }
 
     private static IRetryTracker newRetryTracker() {
-        return new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"));
+        return new InMemoryRetryTracker("indexer-retry", ConfigFactory.parseString("max-keys = 100, initial-capacity = 100"));
     }
 
     /**

@@ -80,7 +80,7 @@ class AnalyticsCleanerTest {
     /** The database the command is pointed at; it is not asked to clean it. */
     private Config databaseBlock() {
         return ConfigFactory.parseMap(Map.of(
-            "jdbcUrl", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
+            "jdbc-url", "jdbc:h2:" + dir.resolve("database").resolve("indexdb"),
             "username", "sa",
             "password", ""));
     }

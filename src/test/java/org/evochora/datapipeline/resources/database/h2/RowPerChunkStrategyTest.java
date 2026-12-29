@@ -41,7 +41,7 @@ import org.evochora.datapipeline.api.resources.database.TickNotFoundException;
 import org.evochora.datapipeline.api.resources.database.dto.ChunkIndexSummary;
 import org.evochora.datapipeline.api.resources.database.dto.SampledTickRange;
 import org.evochora.datapipeline.api.resources.database.dto.TickRangeExtension;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.runtime.model.Environment;
 import org.evochora.runtime.model.Molecule;
@@ -91,7 +91,7 @@ class RowPerChunkStrategyTest {
     }
 
     private Config configWithChunkDir() {
-        return H2StrategyConfigs.strategies(tempDir).getConfig("h2EnvironmentStrategy.settings");
+        return H2DatabaseConfigs.settings(tempDir).getConfig("environment-strategy.settings");
     }
 
     private Config configWithChunkDirAndZstd() {

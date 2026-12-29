@@ -2,6 +2,7 @@ package org.evochora.datapipeline.api.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.util.Map;
 
@@ -21,7 +22,7 @@ class AnalyticsPluginDefinitionSettingsTest {
 
     private static Map<String, AnalyticsPluginDefinition.Settings> readAll(String plugins) {
         return AnalyticsPluginDefinition.Settings.readAll(
-            ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString(plugins)), "plugins");
+            ConfigReader.ofEntry(ConfigFactory.parseString(plugins), keys("plugins")), "plugins");
     }
 
     @Test

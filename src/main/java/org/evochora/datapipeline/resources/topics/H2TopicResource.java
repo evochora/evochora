@@ -5,8 +5,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -24,7 +23,6 @@ import org.slf4j.LoggerFactory;
 
 import com.google.protobuf.Message;
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 
 /**
  * Acknowledgment token for H2-based topics.
@@ -50,7 +48,7 @@ record AckToken(long rowId, int claimVersion) {}
  *   <li><strong>Explicit ACK:</strong> Junction table tracks acknowledgments per consumer group</li>
  *   <li><strong>Consumer Groups:</strong> Junction table ensures proper isolation</li>
  *   <li><strong>Competing Consumers:</strong> A reader claims a message for its consumer group
- *       with a row in the junction table; a claim not acknowledged within {@code claimTimeout}
+ *       with a row in the junction table; a claim not acknowledged within {@code claim-timeout}
  *       can be taken over</li>
  *   <li><strong>Permanent Storage:</strong> Messages never deleted (historical replay support)</li>
  *   <li><strong>Type Agnostic:</strong> Dynamic type resolution from google.protobuf.Any (no config needed)</li>
@@ -65,12 +63,87 @@ record AckToken(long rowId, int claimVersion) {}
  */
 public class H2TopicResource<T extends Message> extends AbstractTopicResource<T, AckToken> 
         implements IMemoryEstimatable {
-    
+
+    /**
+     * The settings of an {@link H2TopicResource}, read from its {@code settings} block. Every setting but
+     * the size of the page cache is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractTopicResource.Settings.KEYS);
+        private static final String JDBC_URL = KEYS.add("jdbc-url");
+        private static final String USERNAME = KEYS.add("username");
+        private static final String PASSWORD = KEYS.add("password");
+        private static final String MAX_POOL_SIZE = KEYS.add("max-pool-size");
+        private static final String MIN_IDLE = KEYS.add("min-idle");
+        private static final String CACHE_SIZE = KEYS.add("cache-size");
+        private static final String CLAIM_TIMEOUT = KEYS.add("claim-timeout");
+        private static final String POLL_INTERVAL_MS = KEYS.add("poll-interval-ms");
+
+        /** The JDBC URL of the database. */
+        private final String jdbcUrl;
+
+        /** The user the resource connects to the database as. */
+        private final String username;
+
+        /** That user's password. */
+        private final String password;
+
+        /** The most connections the pool opens; at least 1. */
+        private final int maxPoolSize;
+
+        /** The fewest idle connections the pool keeps; at least 0 and not greater than {@code maxPoolSize}. */
+        private final int minIdle;
+
+        /** The size of H2's page cache in bytes; empty to leave the page cache as it is. */
+        private final Optional<Long> cacheSize;
+
+        /** The seconds after which a claim that was not acknowledged can be taken over; 0 for never. */
+        private final int claimTimeoutSeconds;
+
+        /** The milliseconds a reader pauses between two attempts while it waits for a message; at least 1. */
+        private final long pollIntervalMs;
+
+        /** The settings every topic resource has. */
+        private final AbstractTopicResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, the pool is to keep more idle connections than it
+         *                                       opens, or H2 cannot be given the size of the page cache; the
+         *                                       message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            jdbcUrl = reader.requiredString(JDBC_URL);
+            username = reader.requiredString(USERNAME);
+            password = reader.requiredString(PASSWORD);
+            maxPoolSize = reader.requiredInt(MAX_POOL_SIZE, 1);
+            minIdle = reader.requiredInt(MIN_IDLE, 0);
+            cacheSize = reader.optional(CACHE_SIZE, key -> reader.requiredBytes(key, 0));
+            claimTimeoutSeconds = reader.requiredInt(CLAIM_TIMEOUT, 0);
+            pollIntervalMs = reader.requiredLong(POLL_INTERVAL_MS, 1);
+            base = new AbstractTopicResource.Settings(reader);
+
+            if (minIdle > maxPoolSize) {
+                throw reader.invalid(MIN_IDLE, "must not be greater than '" + MAX_POOL_SIZE
+                    + "', but was " + minIdle + " and " + maxPoolSize);
+            }
+            cacheSize.flatMap(H2ConnectionPool::faultOfPageCacheSize).ifPresent(fault -> {
+                throw reader.invalid(CACHE_SIZE, fault + ", but was " + reader.requiredString(CACHE_SIZE));
+            });
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(H2TopicResource.class);
     
-    /** The settings of this topic, which its readers read as well; never null. */
-    private final Config settings;
     private final H2ConnectionPool connectionPool;
+    private final int maxPoolSize;
     private final int claimTimeoutSeconds;  // 0 = disabled, > 0 = timeout for stuck message reassignment
     private final long pollIntervalMs;  // Pause between two read attempts while a reader waits for a message
     private final AtomicLong stuckMessagesReassigned;  // O(1) metric for reassignments
@@ -90,60 +163,30 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * This resource does not require a {@code messageType} configuration. The concrete message type
      * is determined dynamically from the {@code google.protobuf.Any} type URL when messages are read.
      * <p>
-     * <strong>HikariCP Configuration:</strong>
-     * <ul>
-     *   <li>{@code jdbcUrl} - JDBC URL of the database (required; must not name {@code CACHE_SIZE})</li>
-     *   <li>{@code maxPoolSize} - Maximum number of connections (default: 10)</li>
-     *   <li>{@code minIdle} - Minimum idle connections (default: 2)</li>
-     *   <li>{@code cacheSizeMb} - Size of H2's page cache in MB, set as
-     *       {@link H2ConnectionPool#open} describes it (optional; without it the page cache is
-     *       left as it is)</li>
-     *   <li>{@code username} - Database username (default: "sa")</li>
-     *   <li>{@code password} - Database password (default: "")</li>
-     *   <li>{@code claimTimeout} - Seconds before stuck message reassignment (default: 300, 0=disabled)</li>
-     *   <li>{@code pollIntervalMs} - Milliseconds a reader pauses between two read attempts while
-     *       waiting for a message (default: 500, must be positive)</li>
-     *   <li>{@code metricsWindowSeconds} - Seconds over which the throughput metrics are averaged,
-     *       where a binding names no window of its own (default: 30)</li>
-     * </ul>
+     * The size of H2's page cache is set as {@link H2ConnectionPool#open} describes it; without that
+     * setting the page cache is left as it is.
      *
      * @param name The resource name.
-     * @param settings The configuration settings.
+     * @param settings the resource's settings, as {@link Settings} reads them
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @throws IllegalArgumentException if the JDBC URL names {@code CACHE_SIZE}, or another resource asked for
+     *                                  a different size of the page cache of the same file
      * @throws RuntimeException if database initialization fails.
      */
     public H2TopicResource(String name, Config settings) {
-        super(name, baseSettings(Objects.requireNonNull(settings, "Resource settings cannot be null")));
-        this.settings = settings;
-        
-        // Get JDBC URL with variable expansion (same as H2Database)
-        if (!settings.hasPath("jdbcUrl")) {
-            throw new IllegalArgumentException("'jdbcUrl' must be configured for H2TopicResource.");
-        }
-        String jdbcUrl = settings.getString("jdbcUrl");
-        
-        // What the connection pool and the page cache are set up with
-        String username = settings.hasPath("username") ? settings.getString("username") : "sa";
-        String password = settings.hasPath("password") ? settings.getString("password") : "";
-        int maxPoolSize = settings.hasPath("maxPoolSize") ? settings.getInt("maxPoolSize") : 10;
-        int minIdle = settings.hasPath("minIdle") ? settings.getInt("minIdle") : 2;
-        OptionalInt cacheSizeMb = settings.hasPath("cacheSizeMb")
-            ? OptionalInt.of(settings.getInt("cacheSizeMb"))
-            : OptionalInt.empty();
-        
-        this.claimTimeoutSeconds = settings.hasPath("claimTimeout")
-            ? settings.getInt("claimTimeout")
-            : 300;  // Default: 5 minutes
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
 
-        this.pollIntervalMs = settings.hasPath("pollIntervalMs")
-            ? settings.getLong("pollIntervalMs")
-            : 500;
-        if (pollIntervalMs <= 0) {
-            throw new IllegalArgumentException("'pollIntervalMs' must be positive, but was " + pollIntervalMs);
-        }
-        
-        this.connectionPool = H2ConnectionPool.open(name, jdbcUrl, username, password, maxPoolSize, minIdle, cacheSizeMb);
-        log.debug("H2 topic '{}' connection pool started (max={}, minIdle={}, claimTimeout={}s)", 
-            name, maxPoolSize, minIdle, claimTimeoutSeconds);
+    private H2TopicResource(String name, Settings settings) {
+        super(name, settings.base);
+        this.maxPoolSize = settings.maxPoolSize;
+        this.claimTimeoutSeconds = settings.claimTimeoutSeconds;
+        this.pollIntervalMs = settings.pollIntervalMs;
+
+        this.connectionPool = H2ConnectionPool.open(name, settings.jdbcUrl, settings.username, settings.password,
+            maxPoolSize, settings.minIdle, settings.cacheSize);
+        log.debug("H2 topic '{}' connection pool started (max={}, minIdle={}, claim-timeout={}s)", 
+            name, maxPoolSize, settings.minIdle, claimTimeoutSeconds);
         
         // Note: Tables are created LAZY in setSimulationRun() for schema isolation
         
@@ -151,26 +194,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         this.stuckMessagesReassigned = new AtomicLong(0);
         // Note: writeThroughput and readThroughput are initialized by AbstractTopicResource
         
-        log.debug("H2 topic resource '{}' initialized (claimTimeout={}s)", name, claimTimeoutSeconds);
-    }
-    
-    /** Hands the metrics window of this topic, 30 seconds where it names none, to the settings every topic resource has. */
-    private static AbstractTopicResource.Settings baseSettings(Config settings) {
-        int metricsWindowSeconds = settings.hasPath("metricsWindowSeconds")
-            ? settings.getInt("metricsWindowSeconds")
-            : 30;
-        Config base = ConfigFactory.parseMap(Map.of("metrics-window-seconds", metricsWindowSeconds));
-        return new AbstractTopicResource.Settings(
-            ConfigReader.ofEntry(base, AbstractTopicResource.Settings.KEYS));
-    }
-
-    /**
-     * Returns the settings of this topic, for the readers that read from them.
-     *
-     * @return the settings; never null
-     */
-    Config getSettings() {
-        return settings;
+        log.debug("H2 topic resource '{}' initialized (claim-timeout={}s)", name, claimTimeoutSeconds);
     }
 
     /**
@@ -400,7 +424,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      * Components:
      * <ul>
      *   <li><b>Connection overhead</b>: a fixed size per connection of the pool
-     *       ({@code maxPoolSize})</li>
+     *       ({@code max-pool-size})</li>
      *   <li><b>Message buffer</b>: a fixed size for pending messages</li>
      * </ul>
      *
@@ -409,10 +433,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      */
     @Override
     public List<MemoryEstimate> estimateWorstCaseMemory(SimulationParameters params) {
-        int poolSize = settings.hasPath("maxPoolSize") ? settings.getInt("maxPoolSize") : 10;
-        
         // Topic connections are lighter (no BLOB reads), ~5 MB per connection
-        long connectionOverhead = (long) poolSize * 5 * 1024 * 1024;
+        long connectionOverhead = (long) maxPoolSize * 5 * 1024 * 1024;
         
         // Message buffer for pending messages
         long messageBuffer = 10L * 1024 * 1024;
@@ -421,7 +443,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         
         String description = String.format(
             "%d conn x 5MB + 10MB buffer",
-            poolSize);
+            maxPoolSize);
         
         return List.of(new MemoryEstimate(
             getResourceName(),

@@ -23,12 +23,12 @@ class InMemoryBlockingQueueSettingsTest {
         metrics-window-seconds = 30
         coalescing-delay-ms = 500
         disable-timestamps = true
-        estimated-bytes-per-item = 1024
+        estimated-item-size = 1024
         """);
 
     @ParameterizedTest
     @ValueSource(strings = {"capacity", "metrics-window-seconds", "coalescing-delay-ms", "disable-timestamps",
-        "estimated-bytes-per-item"})
+        "estimated-item-size"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue", COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -45,7 +45,7 @@ class InMemoryBlockingQueueSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"coalescing-delay-ms", "estimated-bytes-per-item"})
+    @ValueSource(strings = {"coalescing-delay-ms", "estimated-item-size"})
     void aNegativeValueIsRejected(String setting) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))

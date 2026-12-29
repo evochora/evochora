@@ -54,7 +54,7 @@ public interface IMemoryEstimatable {
      * <strong>Implementation Guidelines:</strong>
      * <ul>
      *   <li>For queues: capacity × estimated item size at 100% occupancy</li>
-     *   <li>For trackers: maxKeys × bytes per entry</li>
+     *   <li>For trackers: max-keys × bytes per entry</li>
      *   <li>For services with batching: batchSize × tick size at 100% occupancy</li>
      *   <li>For databases: configured cache size</li>
      * </ul>

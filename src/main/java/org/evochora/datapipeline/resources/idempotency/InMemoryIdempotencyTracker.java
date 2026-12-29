@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * This implementation uses a ring buffer (Object array) for FIFO eviction combined with
  * a {@link HashSet} for O(1) duplicate detection. The ring buffer holds the keys in the order
  * they were marked, so that the oldest key is the one evicted and the tracker never holds more
- * than {@code maxKeys} keys.
+ * than {@code max-keys} keys.
  * <p>
  * <strong>Characteristics:</strong>
  * <ul>
@@ -31,28 +31,53 @@ import java.util.concurrent.atomic.AtomicLong;
  * </ul>
  * <p>
  * <strong>Window Size:</strong> a duplicate is detected only while its key is still tracked, that
- * is, within the last {@code maxKeys} keys marked; how long that window lasts follows from the rate
+ * is, within the last {@code max-keys} keys marked; how long that window lasts follows from the rate
  * at which keys are marked.
  * <p>
  * <strong>Memory Usage:</strong> {@link #estimateWorstCaseMemory(SimulationParameters)} reports
- * the memory the tracker takes with {@code maxKeys} keys tracked.
- * <p>
- * <strong>Configuration Settings:</strong>
- * <ul>
- *   <li><b>maxKeys</b>: Maximum number of keys to track (required, at least 1)</li>
- *   <li><b>initialCapacity</b>: Initial HashSet capacity (required, at least 1)</li>
- * </ul>
+ * the memory the tracker takes with {@code max-keys} keys tracked.
  * <p>
  * <strong>Limitations:</strong>
  * <ul>
  *   <li>Not suitable for distributed/multi-instance deployments</li>
  *   <li>Data lost on process restart</li>
- *   <li>False negatives possible if same key appears after &gt;maxKeys messages</li>
+ *   <li>False negatives possible if same key appears after &gt;max-keys messages</li>
  * </ul>
  *
  * @param <K> The type of the idempotency key.
  */
 public class InMemoryIdempotencyTracker<K> extends AbstractResource implements IIdempotencyTracker<K>, IMemoryEstimatable {
+
+    /**
+     * The settings of an {@link InMemoryIdempotencyTracker}, read from its {@code settings} block. Every setting
+     * is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String MAX_KEYS = KEYS.add("max-keys");
+        private static final String INITIAL_CAPACITY = KEYS.add("initial-capacity");
+
+        /** The number of keys the tracker holds before it evicts the oldest one; at least 1. */
+        private final int maxKeys;
+
+        /** The number of keys the set of keys has room for from the start; at least 1. */
+        private final int initialCapacity;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            maxKeys = reader.requiredInt(MAX_KEYS, 1);
+            initialCapacity = reader.requiredInt(INITIAL_CAPACITY, 1);
+        }
+    }
 
     /**
      * Bytes one tracked key takes on the heap, with its ring buffer slot and its {@link HashSet}
@@ -83,22 +108,23 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
      * This constructor is used by ServiceManager for resource instantiation.
      *
      * @param name    The resource name from configuration.
-     * @param settings The TypeSafe Config object containing tracker settings.
-     * @throws org.evochora.util.InvalidConfigurationException if {@code maxKeys} or {@code initialCapacity} is missing or
-     *                                       smaller than 1
+     * @param settings the resource's settings, as {@link Settings} reads them
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown, of the wrong type or out
+     *                                       of its range
      */
     public InMemoryIdempotencyTracker(String name, Config settings) {
-        super(name);
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
 
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(settings);
-        this.maxKeys = reader.requiredInt("maxKeys", 1);
-        int initialCapacity = reader.requiredInt("initialCapacity", 1);
+    private InMemoryIdempotencyTracker(String name, Settings settings) {
+        super(name);
+        this.maxKeys = settings.maxKeys;
 
         // Create ring buffer for FIFO eviction
         this.ringBuffer = new Object[maxKeys];
         
         // Create HashSet for O(1) duplicate detection
-        this.seen = new HashSet<>(initialCapacity);
+        this.seen = new HashSet<>(settings.initialCapacity);
     }
 
     @Override
@@ -235,7 +261,7 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
      * <p>
      * Estimates memory for the idempotency tracker at full capacity.
      * <p>
-     * The estimate multiplies {@code maxKeys} by {@link #BYTES_PER_KEY}, the measured size of a
+     * The estimate multiplies {@code max-keys} by {@link #BYTES_PER_KEY}, the measured size of a
      * key as the batch indexers form it, with its ring buffer slot and its {@link HashSet} entry.
      * <p>
      * This estimate is independent of simulation parameters since the tracker
@@ -246,7 +272,7 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
         long totalBytes = (long) maxKeys * BYTES_PER_KEY;
 
         String explanation = String.format(
-            "%d maxKeys x %d bytes/key (keys of the batch indexers: consumer group and storage path)",
+            "%d max-keys x %d bytes/key (keys of the batch indexers: consumer group and storage path)",
             maxKeys, BYTES_PER_KEY);
         
         return List.of(new MemoryEstimate(

@@ -258,7 +258,7 @@ class DuckDbAnalyticsResourceGuaranteesTest {
 
     @Test
     void withOneReadAtATimeEveryOneOfManyReadsIsAnswered() throws Exception {
-        open(Map.of("maxConcurrentReads", 1));
+        open(Map.of("max-concurrent-reads", 1));
         store.describeTable(RUN, vitals(), List.of());
         store.replaceRows(RUN, VITALS, List.of(chunk(0)), rows(0, 7));
         int readers = 4;
@@ -290,7 +290,7 @@ class DuckDbAnalyticsResourceGuaranteesTest {
 
     @Test
     void anAnswerThatIsStillOpenHoldsNoReadPermit() throws Exception {
-        open(Map.of("maxConcurrentReads", 1));
+        open(Map.of("max-concurrent-reads", 1));
         store.describeTable(RUN, vitals(), List.of());
         store.replaceRows(RUN, VITALS, List.of(chunk(0)), rows(0, 7));
         ExecutorService pool = Executors.newSingleThreadExecutor();

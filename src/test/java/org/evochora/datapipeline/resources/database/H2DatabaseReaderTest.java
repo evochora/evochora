@@ -65,11 +65,11 @@ class H2DatabaseReaderTest {
     void setUp() {
         String dbUrl = "jdbc:h2:mem:test-reader-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
         Config dbConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"" + dbUrl + "\"\n" +
+            "jdbc-url = \"" + dbUrl + "\"\n" +
             "username = \"sa\"\n" +
             "password = \"\"\n" +
-            "maxPoolSize = 5\n"
-        ).withFallback(H2StrategyConfigs.strategies(tempChunkDir));
+            "max-pool-size = 5\n"
+        ).withFallback(H2DatabaseConfigs.settings(tempChunkDir));
         database = new H2Database("test-db", dbConfig);
         provider = database;
         runId = "test-run-" + UUID.randomUUID();
@@ -140,7 +140,7 @@ class H2DatabaseReaderTest {
             conn.createStatement().execute("SET SCHEMA \"" + schemaName() + "\"");
 
             RowPerChunkStrategy strategy = new RowPerChunkStrategy(
-                    H2StrategyConfigs.strategies(tempChunkDir).getConfig("h2EnvironmentStrategy.settings"));
+                    H2DatabaseConfigs.settings(tempChunkDir).getConfig("environment-strategy.settings"));
             strategy.createTables(conn, 2);
 
             for (IndexedChunk c : chunks) {

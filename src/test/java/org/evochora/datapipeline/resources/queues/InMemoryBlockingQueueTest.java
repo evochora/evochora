@@ -46,7 +46,7 @@ public class InMemoryBlockingQueueTest {
     @BeforeEach
     void setUp() {
         Config config = ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30,
-                "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0));
+                "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0));
         queue = new InMemoryBlockingQueue<>("test-queue", config);
 
         ResourceContext producerContext = new ResourceContext("test-service", "out", IOutputQueueResource.class, "test-queue", ConfigFactory.empty());
@@ -300,7 +300,7 @@ public class InMemoryBlockingQueueTest {
     void anInterruptDuringTheCoalescingDelayReturnsTheElementAlreadyTaken() throws Exception {
         InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing",
                 ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 60_000,
-                        "disable-timestamps", false, "estimated-bytes-per-item", 0)));
+                        "disable-timestamps", false, "estimated-item-size", 0)));
         AtomicReference<List<String>> received = new AtomicReference<>();
         AtomicBoolean interruptFlagSet = new AtomicBoolean();
         Thread consumer = new Thread(() -> {
@@ -333,7 +333,7 @@ public class InMemoryBlockingQueueTest {
     void aBatchThatIsFullDoesNotWaitForMore() throws Exception {
         InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing-full",
                 ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 60_000,
-                        "disable-timestamps", false, "estimated-bytes-per-item", 0)));
+                        "disable-timestamps", false, "estimated-item-size", 0)));
         AtomicReference<List<String>> received = new AtomicReference<>();
         Thread consumer = new Thread(() -> {
             try (StreamingBatch<String> batch = coalescing.receiveBatch(1, 60, TimeUnit.SECONDS)) {
@@ -369,7 +369,7 @@ public class InMemoryBlockingQueueTest {
     private static InMemoryBlockingQueue<String> queueWith(String settings) {
         return new InMemoryBlockingQueue<>("test-queue", ConfigFactory.parseString(settings).withFallback(ConfigFactory.parseString("""
             capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0
-            disable-timestamps = false, estimated-bytes-per-item = 0
+            disable-timestamps = false, estimated-item-size = 0
             """)));
     }
 
@@ -400,9 +400,9 @@ public class InMemoryBlockingQueueTest {
             new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         long wrapper = 32;
 
-        assertEquals(10 * (1000 + wrapper), queueWith("estimated-bytes-per-item = 1000")
+        assertEquals(10 * (1000 + wrapper), queueWith("estimated-item-size = 1000")
             .estimateWorstCaseMemory(parameters).get(0).estimatedBytes());
-        assertEquals(10 * (parameters.estimateBytesPerChunk() + wrapper), queueWith("estimated-bytes-per-item = 0")
+        assertEquals(10 * (parameters.estimateBytesPerChunk() + wrapper), queueWith("estimated-item-size = 0")
             .estimateWorstCaseMemory(parameters).get(0).estimatedBytes());
     }
 }

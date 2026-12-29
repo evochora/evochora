@@ -44,7 +44,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Rules of the topic's address:</strong> the resource sets them at the broker for the address
  * of each run, before the first message is sent there. The address holds messages in memory up to
- * {@code max-size-bytes} and pages the rest to disk, so that a writer never waits for the consumers.
+ * {@code max-size} and pages the rest to disk, so that a writer never waits for the consumers.
  * A message that is not acknowledged is delivered again after a delay, which lets later messages
  * pass it: a topic keeps no order.
  * <p>
@@ -86,8 +86,8 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         private static final String REDELIVERY_DELAY_MS = KEYS.add("redelivery-delay-ms");
         private static final String REDELIVERY_MULTIPLIER = KEYS.add("redelivery-multiplier");
         private static final String MAX_REDELIVERY_DELAY_MS = KEYS.add("max-redelivery-delay-ms");
-        private static final String MAX_SIZE_BYTES = KEYS.add("max-size-bytes");
-        private static final String PAGE_SIZE_BYTES = KEYS.add("page-size-bytes");
+        private static final String MAX_SIZE = KEYS.add("max-size");
+        private static final String PAGE_SIZE = KEYS.add("page-size");
 
         /**
          * Where the topic's broker is: {@code vm://<serverId>} for a broker in this process,
@@ -151,13 +151,13 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             username = reader.requiredString(USERNAME);
             password = reader.requiredString(PASSWORD);
             topicName = reader.requiredString(TOPIC_NAME);
-            claimTimeoutSeconds = reader.requiredInt(CLAIM_TIMEOUT);
-            consumerWindowSize = reader.requiredInt(CONSUMER_WINDOW_SIZE);
+            claimTimeoutSeconds = reader.requiredInt(CLAIM_TIMEOUT, 0);
+            consumerWindowSize = (int) reader.requiredBytes(CONSUMER_WINDOW_SIZE, 0, Integer.MAX_VALUE);
             redeliveryDelayMs = reader.requiredLong(REDELIVERY_DELAY_MS, 0);
             redeliveryMultiplier = reader.requiredDouble(REDELIVERY_MULTIPLIER, 1);
             maxRedeliveryDelayMs = reader.requiredLong(MAX_REDELIVERY_DELAY_MS);
-            maxSizeBytes = reader.requiredLong(MAX_SIZE_BYTES, 1);
-            pageSizeBytes = reader.requiredInt(PAGE_SIZE_BYTES, 1, MAX_PAGE_SIZE_BYTES);
+            maxSizeBytes = reader.requiredBytes(MAX_SIZE, 1);
+            pageSizeBytes = (int) reader.requiredBytes(PAGE_SIZE, 1, MAX_PAGE_SIZE_BYTES);
             base = new AbstractTopicResource.Settings(reader);
 
             if (maxRedeliveryDelayMs < redeliveryDelayMs) {
@@ -166,8 +166,8 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             }
             // The broker rejects such a page size only when the topic is set up for its run
             if (pageSizeBytes > maxSizeBytes) {
-                throw reader.invalid(PAGE_SIZE_BYTES, "must not be greater than '" + MAX_SIZE_BYTES
-                    + "', but was " + pageSizeBytes + " and " + maxSizeBytes);
+                throw reader.invalid(PAGE_SIZE, "must not be greater than '" + MAX_SIZE
+                    + "', but was " + reader.requiredString(PAGE_SIZE) + " and " + reader.requiredString(MAX_SIZE));
             }
         }
     }
@@ -507,7 +507,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             + ",\"redeliveryMultiplier\":" + redeliveryMultiplier
             + ",\"maxRedeliveryDelay\":" + maxRedeliveryDelayMs + "}");
 
-        log.debug("Address settings configured: topic '{}' (PAGE, max-size-bytes={}, page-size-bytes={}, "
+        log.debug("Address settings configured: topic '{}' (PAGE, max-size={}, page-size={}, "
             + "redelivery=[delay={}ms, multiplier={}, maxDelay={}ms])", topicName, maxSizeBytes, pageSizeBytes,
             redeliveryDelayMs, redeliveryMultiplier, maxRedeliveryDelayMs);
     }

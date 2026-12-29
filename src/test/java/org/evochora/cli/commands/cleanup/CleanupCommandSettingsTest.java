@@ -28,7 +28,7 @@ class CleanupCommandSettingsTest {
         resources { any-storage { class-name = "org.evochora.datapipeline.api.resources.RecordingResource", settings { rootDirectory = "/x" } } }
         storage = "any-storage"
         data-directory = "/data"
-        database { jdbcUrl = "jdbc:h2:/data/db", username = "sa", password = "", maxPoolSize = 3 }
+        database { jdbc-url = "jdbc:h2:/data/db", username = "sa", password = "", max-pool-size = 3 }
         """);
 
     @Test
@@ -43,8 +43,8 @@ class CleanupCommandSettingsTest {
         assertThat(settings.storage().name()).isEqualTo("any-storage");
         assertThat(settings.storage().build(RecordingResource.class).settings().getString("rootDirectory")).isEqualTo("/x");
         assertThat(settings.dataDirectory()).isEqualTo("/data");
-        assertThat(settings.database().getString("jdbcUrl")).isEqualTo("jdbc:h2:/data/db");
-        assertThat(settings.database().getInt("maxPoolSize")).isEqualTo(3);
+        assertThat(settings.database().getString("jdbc-url")).isEqualTo("jdbc:h2:/data/db");
+        assertThat(settings.database().getInt("max-pool-size")).isEqualTo(3);
     }
 
     @Test

@@ -28,7 +28,7 @@ public class ServiceManagerIntegrationTest {
             resources {
               "message-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" {
                 class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
@@ -37,8 +37,8 @@ public class ServiceManagerIntegrationTest {
               "consumer-idempotency-tracker" {
                 class-name = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
                 settings {
-                  maxKeys = 1000
-                  initialCapacity = 1000
+                  max-keys = 1000
+                  initial-capacity = 1000
                 }
               }
             }

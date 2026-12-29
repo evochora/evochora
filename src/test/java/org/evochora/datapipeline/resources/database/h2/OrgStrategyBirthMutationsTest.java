@@ -17,7 +17,7 @@ import org.evochora.datapipeline.api.contracts.StoredMutationEvent;
 import org.evochora.datapipeline.api.contracts.StoredMutationEvents;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
@@ -41,7 +41,7 @@ import com.typesafe.config.Config;
 class OrgStrategyBirthMutationsTest {
 
     private static final Config UNCOMPRESSED =
-        H2StrategyConfigs.strategiesWithoutChunks().getConfig("h2OrganismStrategy.settings");
+        H2DatabaseConfigs.settingsWithoutChunks().getConfig("organism-strategy.settings");
 
     private static final int ORGANISM_ID = 7;
 

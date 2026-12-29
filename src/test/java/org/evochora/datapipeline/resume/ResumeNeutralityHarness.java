@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.resume;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.evochora.util.TestKeys.keys;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -211,7 +212,8 @@ final class ResumeNeutralityHarness {
      * reference run carries the same plugin state the resumed run will be rebuilt with.
      */
     private static void addConfiguredPlugins(Simulation sim, Config config, IRandomProvider provider) {
-        ConfigReader reader = ConfigReader.ofEntryWithoutKeyCheck(config);
+        ConfigReader reader = ConfigReader.ofEntry(
+                config.withOnlyPath("plugins").withFallback(config.withOnlyPath("plugin-order")), keys("plugins", "plugin-order"));
         Map<String, SimulationPluginDefinition.Settings> entries =
                 SimulationPluginDefinition.Settings.readAll(reader, "plugins");
         for (String name : reader.requiredEntrySelection("plugin-order", "plugins", entries.keySet())) {

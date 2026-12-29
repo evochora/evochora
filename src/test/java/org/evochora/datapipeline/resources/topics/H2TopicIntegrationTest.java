@@ -13,6 +13,7 @@ import org.evochora.datapipeline.backends.h2.H2SchemaUtil;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -59,17 +60,17 @@ class H2TopicIntegrationTest {
     @DisplayName("Should initialize H2 database and create centralized tables")
     void shouldInitializeDatabase() throws Exception {
         // Given - Use in-memory H2 (no filesystem artifacts!)
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-topic-init\"");
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-topic-init\"");
         
         // When
-        this.topic = new H2TopicResource<>("test-topic", config);
+        this.topic = new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings()));
         
         // Then
         assertThat(this.topic).isNotNull();
         assertThat(this.topic.getResourceName()).isEqualTo("test-topic");
         assertThat(this.topic.getMessagesTable()).isEqualTo("topic_messages");
         assertThat(this.topic.getConsumerGroupTable()).isEqualTo("topic_consumer_group");
-        assertThat(this.topic.getClaimTimeoutSeconds()).isEqualTo(300);  // Default
+        assertThat(this.topic.getClaimTimeoutSeconds()).isEqualTo(300);
         
         // Verify HikariCP pool is active
         assertThat(this.topic.getWriteUsageState()).isEqualTo(UsageState.ACTIVE);
@@ -80,24 +81,24 @@ class H2TopicIntegrationTest {
     @DisplayName("Should reject a poll interval that is not positive")
     void shouldRejectNonPositivePollInterval() {
         Config config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:h2-topic-poll-interval-invalid"
-            pollIntervalMs = 0
+            jdbc-url = "jdbc:h2:mem:h2-topic-poll-interval-invalid"
+            poll-interval-ms = 0
             """);
 
-        assertThatThrownBy(() -> new H2TopicResource<>("test-topic", config))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("'pollIntervalMs' must be positive, but was 0");
+        assertThatThrownBy(() -> new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings())))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'poll-interval-ms' must be at least 1, but was 0");
     }
 
     @Test
     @DisplayName("Should deliver a message written while a poll is already waiting")
     void shouldDeliverMessageWrittenDuringPoll() throws Exception {
-        // Given - A reader that pauses 10ms between read attempts instead of the default 500ms
+        // Given - A reader that pauses 10ms between read attempts
         Config config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:h2-topic-poll-interval"
-            pollIntervalMs = 10
+            jdbc-url = "jdbc:h2:mem:h2-topic-poll-interval"
+            poll-interval-ms = 10
             """);
-        this.topic = new H2TopicResource<>("batch-topic", config);
+        this.topic = new H2TopicResource<>("batch-topic", config.withFallback(H2TopicConfigs.settings()));
         assertThat(this.topic.getPollIntervalMs()).isEqualTo(10L);
 
         @SuppressWarnings("unchecked")
@@ -135,10 +136,10 @@ class H2TopicIntegrationTest {
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to parse envelope from topic .*")
     void shouldReportAndCountAnUnreadableMessage() throws Exception {
         Config config = ConfigFactory.parseString("""
-            jdbcUrl = "jdbc:h2:mem:h2-topic-unreadable"
-            pollIntervalMs = 10
+            jdbc-url = "jdbc:h2:mem:h2-topic-unreadable"
+            poll-interval-ms = 10
             """);
-        this.topic = new H2TopicResource<>("batch-topic", config);
+        this.topic = new H2TopicResource<>("batch-topic", config.withFallback(H2TopicConfigs.settings()));
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
@@ -174,8 +175,8 @@ class H2TopicIntegrationTest {
     @Test
     @DisplayName("A delegate that is closed is no longer held by its topic")
     void shouldForgetADelegateThatIsClosed() throws Exception {
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-topic-delegate-close\"");
-        this.topic = new H2TopicResource<>("batch-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-topic-delegate-close\"");
+        this.topic = new H2TopicResource<>("batch-topic", config.withFallback(H2TopicConfigs.settings()));
         this.topic.setSimulationRun("20250101-DELEGATE-CLOSE");
 
         AutoCloseable reader = (AutoCloseable) this.topic.getWrappedResource(
@@ -198,8 +199,8 @@ class H2TopicIntegrationTest {
     @Test
     @DisplayName("A released message stays unacknowledged")
     void aReleasedMessageStaysUnacknowledged() throws Exception {
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-release-" + java.util.UUID.randomUUID() + "\"");
-        this.topic = new H2TopicResource<>("batch-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-release-" + java.util.UUID.randomUUID() + "\"");
+        this.topic = new H2TopicResource<>("batch-topic", config.withFallback(H2TopicConfigs.settings()));
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
             new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "batch-topic", ConfigFactory.empty())).orElseThrow();
@@ -220,8 +221,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should write and read message end-to-end")
     void shouldWriteAndReadMessage() throws Exception {
         // Given - Setup topic
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-e2e\"");
-        this.topic = new H2TopicResource<>("batch-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-e2e\"");
+        this.topic = new H2TopicResource<>("batch-topic", config.withFallback(H2TopicConfigs.settings()));
         
         // Create writer and reader FIRST (before setSimulationRun)
         // Use getWrappedResource() (proper API) instead of createWriterDelegate() (template method)
@@ -280,8 +281,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should support multiple consumer groups (pub/sub pattern)")
     void shouldSupportMultipleConsumerGroups() throws Exception {
         // Given - Setup topic with two consumer groups
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-consumer-groups\"");
-        this.topic = new H2TopicResource<>("test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-consumer-groups\"");
+        this.topic = new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings()));
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -332,8 +333,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should handle competing consumers (load balancing within consumer group)")
     void shouldHandleCompetingConsumers() throws Exception {
         // Given - Setup topic with two readers in SAME consumer group
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-competing\"");
-        this.topic = new H2TopicResource<>("test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-competing\"");
+        this.topic = new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings()));
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -393,8 +394,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should reassign stuck messages after claim timeout")
     void shouldReassignStuckMessages() throws Exception {
         // Given - Setup topic with SHORT claim timeout (1 second)
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-stuck\"\nclaimTimeout = 1");
-        this.topic = new H2TopicResource<>("test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-stuck\"\nclaim-timeout = 1");
+        this.topic = new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings()));
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -443,8 +444,8 @@ class H2TopicIntegrationTest {
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Stale ACK rejected.*")
     void shouldRejectStaleAckAfterReassignment() throws Exception {
         // Given - Setup topic with SHORT claim timeout
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-stale-ack\"\nclaimTimeout = 1");
-        this.topic = new H2TopicResource<>("test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-stale-ack\"\nclaim-timeout = 1");
+        this.topic = new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings()));
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
@@ -496,8 +497,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should receive messages via polling")
     void shouldReceiveMessagesViaPolling() throws Exception {
         // Given - Setup topic with polling-based delivery
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-polling-test\"");
-        this.topic = new H2TopicResource<>("polling-test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-polling-test\"");
+        this.topic = new H2TopicResource<>("polling-test-topic", config.withFallback(H2TopicConfigs.settings()));
         this.topic.setSimulationRun("RUN-POLLING-001");
         
         @SuppressWarnings("unchecked")
@@ -536,8 +537,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should dynamically resolve message types from google.protobuf.Any")
     void shouldDynamicallyResolveMessageTypes() throws Exception {
         // Given - Setup topic
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-types-test\"");
-        this.topic = new H2TopicResource<>("types-test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-types-test\"");
+        this.topic = new H2TopicResource<>("types-test-topic", config.withFallback(H2TopicConfigs.settings()));
         this.topic.setSimulationRun("RUN-TYPES-001");
         
         @SuppressWarnings("unchecked")
@@ -575,8 +576,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should allow new consumer groups to process historical messages")
     void shouldAllowNewConsumerGroupsToProcessHistoricalMessages() throws Exception {
         // Given - Setup topic and write 3 messages
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-replay-test\"");
-        this.topic = new H2TopicResource<>("replay-test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-replay-test\"");
+        this.topic = new H2TopicResource<>("replay-test-topic", config.withFallback(H2TopicConfigs.settings()));
         this.topic.setSimulationRun("RUN-REPLAY-001");
         
         @SuppressWarnings("unchecked")
@@ -637,8 +638,8 @@ class H2TopicIntegrationTest {
     @DisplayName("Should handle concurrent writes and reads from multiple threads (stress test)")
     void shouldHandleConcurrentWritesAndReads() throws Exception {
         // Given - Setup topic
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:mem:h2-concurrent-test\"");
-        this.topic = new H2TopicResource<>("concurrent-test-topic", config);
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-concurrent-test\"");
+        this.topic = new H2TopicResource<>("concurrent-test-topic", config.withFallback(H2TopicConfigs.settings()));
         this.topic.setSimulationRun("RUN-CONCURRENT-001");
         
         // Create 3 writer delegates (simulating parallel persistence services)

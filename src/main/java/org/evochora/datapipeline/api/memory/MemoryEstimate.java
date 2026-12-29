@@ -43,7 +43,7 @@ public record MemoryEstimate(
         
         /**
          * Tracking resources (IdempotencyTracker, RetryTracker).
-         * Peak: maxKeys × bytes per entry.
+         * Peak: max-keys × bytes per entry.
          */
         TRACKER("Trackers"),
         

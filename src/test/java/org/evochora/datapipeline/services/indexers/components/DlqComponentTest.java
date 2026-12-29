@@ -61,7 +61,7 @@ class DlqComponentTest {
     @Test
     void roundRobinFailuresOfFewerBatchesThanMaxKeysReachMaxRetries() throws Exception {
         RetryCountComponent count = new RetryCountComponent(new InMemoryRetryTracker("indexer-retry",
-            ConfigFactory.parseString("maxKeys = 10000, initialCapacity = 10000")), "environment");
+            ConfigFactory.parseString("max-keys = 10000, initial-capacity = 10000")), "environment");
         DlqComponent<BatchInfo, String> component = new DlqComponent<>(dlq, 5, "environment-indexer-1");
         int batches = 2001;
         boolean anyMoved = false;

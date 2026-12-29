@@ -156,12 +156,12 @@ class ArtemisQueueResourceTest {
             broker-url = "vm://1"
             username = "tester"
             password = "secret"
-            max-size-bytes = 100000
+            max-size = 100000
             coalescing-delay-ms = 0
             producer-window-size = 0
             metrics-window-seconds = 30
             metrics-refresh-interval-ms = 10
-            estimated-bytes-per-item = 0
+            estimated-item-size = 0
             compression { enabled = false }
             empty-on-start = true
             """);
@@ -606,7 +606,7 @@ class ArtemisQueueResourceTest {
     @AllowLog(level = LogLevel.WARN, loggerPattern = "org\\.apache\\.activemq\\.artemis.*")
     void shouldBlockPutWhenFull() throws Exception {
         Config smallConfig = ConfigFactory.parseString("""
-            max-size-bytes = 1500
+            max-size = 1500
             producer-window-size = 1
             """).withFallback(baseConfig);
         queue = newQueue("test-backpressure", smallConfig);
@@ -765,7 +765,7 @@ class ArtemisQueueResourceTest {
     /** A queue filled up to its byte limit, so that the next send waits for producer credits. */
     private ArtemisQueueResource<BatchInfo> fullQueue(String name) throws InterruptedException {
         Config smallConfig = ConfigFactory.parseString("""
-            max-size-bytes = 1500
+            max-size = 1500
             producer-window-size = 1
             """).withFallback(baseConfig);
         ArtemisQueueResource<BatchInfo> full = newQueue(name, smallConfig);
@@ -1303,7 +1303,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("Should return WAITING for output when byte limit is reached")
     void shouldReturnWaitingWhenFull() throws Exception {
-        Config smallConfig = ConfigFactory.parseString("max-size-bytes = 1500")
+        Config smallConfig = ConfigFactory.parseString("max-size = 1500")
             .withFallback(baseConfig);
         queue = newQueue("test-usage-full", smallConfig);
 
@@ -1373,7 +1373,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("Should put and receive a large message (>100KB) via streaming batch")
     void shouldPutAndReceiveLargeMessage() throws Exception {
-        Config largeConfig = ConfigFactory.parseString("max-size-bytes = 200000000")
+        Config largeConfig = ConfigFactory.parseString("max-size = 200000000")
             .withFallback(baseConfig);
         queue = newQueue("test-large-msg", largeConfig);
 

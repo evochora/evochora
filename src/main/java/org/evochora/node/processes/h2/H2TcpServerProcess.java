@@ -38,7 +38,7 @@ import com.typesafe.config.Config;
  *     tcp-port = 9092
  *     tcp-allow-others = false
  *     database {
- *       jdbc-url = ${shared.database.jdbcUrl}
+ *       jdbc-url = ${shared.database.jdbc-url}
  *       reachable-from-network = ${shared.database.reachableFromNetwork}
  *     }
  *   }

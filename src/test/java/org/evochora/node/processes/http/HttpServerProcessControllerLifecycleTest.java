@@ -2,6 +2,7 @@ package org.evochora.node.processes.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -113,7 +114,7 @@ class HttpServerProcessControllerLifecycleTest {
          * @param settings The settings of the controller
          */
         public SettingsReadingController(final ControllerDependencies dependencies, final Config settings) {
-            ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("limit");
+            ConfigReader.ofEntry(settings, keys("limit")).requiredInt("limit");
         }
 
         @Override

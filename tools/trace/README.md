@@ -75,7 +75,7 @@ tools/trace/run-trace.sh --config config/my-experiment.conf --fork-run <runId> -
 - Without a filter every organism of the world writes a row to `steps.tsv` and `state.tsv` in every
   tick. The setting `organisms` of the trace consumer limits both tables to the listed IDs;
   `cells.tsv` keeps every cell of the world, so a foreign organism that writes into the traced one
-  still shows with its owner. `cellSnapshotInterval` bounds the
+  still shows with its owner. `cell-snapshot-interval` bounds the
   full cell dumps, which hold every occupied cell of the world each time.
 
 ## Tables
@@ -125,7 +125,7 @@ appears once more with `dead = 1` and its `death_tick`.
 | `genome_hash` | the genome hash |
 
 **`cells.tsv`** - cells by tick. `kind = full` rows are the complete set of occupied cells: at
-the first tick and then every `cellSnapshotInterval` ticks (setting in `trace.conf`, default 1000).
+the first tick and then every `cell-snapshot-interval` ticks (setting in `trace.conf`).
 `kind = change` rows are the cells whose molecule or owner changed in that tick; a cell that
 became empty is written as `CODE:0` with owner 0. At a tick where both appear, the change rows
 come first and the full rows describe the same state.

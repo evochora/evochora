@@ -5,7 +5,7 @@ import static org.hamcrest.Matchers.containsString;
 
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.resources.database.H2Database;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
@@ -52,11 +52,11 @@ class EnvironmentControllerErrorHandlingTest {
     void setUp() {
         // In-memory H2 database
         Config dbConfig = ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:mem:test-http-errors-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n" +
+            "jdbc-url = \"jdbc:h2:mem:test-http-errors-" + System.nanoTime() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL\"\n" +
             "username = \"sa\"\n" +
             "password = \"\"\n" +
-            "maxPoolSize = 5\n"
-        ).withFallback(H2StrategyConfigs.strategies(tempChunkDir));
+            "max-pool-size = 5\n"
+        ).withFallback(H2DatabaseConfigs.settings(tempChunkDir));
         database = new H2Database("test-db", dbConfig);
 
         // Start embedded Javalin server with the EnvironmentController

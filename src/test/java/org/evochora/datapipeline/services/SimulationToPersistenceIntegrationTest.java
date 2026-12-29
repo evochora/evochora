@@ -194,17 +194,17 @@ class SimulationToPersistenceIntegrationTest {
                     ),
                     "raw-tick-data", Map.of(
                         "class-name", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
-                        "settings", Map.of("capacity", 1000, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
+                        "settings", Map.of("capacity", 1000, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0)
                     ),
                     "metadata-queue", Map.of(
                         "class-name", "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue",
-                        "settings", Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)
+                        "settings", Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0)
                     ),
                     "persistence-idempotency", Map.of(
                         "class-name", "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker",
                         "settings", Map.of(
-                            "maxKeys", 1000,
-                            "initialCapacity", 1000
+                            "max-keys", 1000,
+                            "initial-capacity", 1000
                         )
                     )
                 ),
@@ -274,10 +274,14 @@ class SimulationToPersistenceIntegrationTest {
             resources.batch-topic {
               class-name = "org.evochora.datapipeline.resources.topics.H2TopicResource"
               settings {
-                jdbcUrl = "jdbc:h2:mem:test-batch-topic-%s"
+                jdbc-url = "jdbc:h2:mem:test-batch-topic-%s"
                 username = "sa"
                 password = ""
-                claimTimeout = 300
+                max-pool-size = 10
+                min-idle = 1
+                metrics-window-seconds = 30
+                claim-timeout = 300
+                poll-interval-ms = 500
               }
             }
             """.formatted(java.util.UUID.randomUUID()))))

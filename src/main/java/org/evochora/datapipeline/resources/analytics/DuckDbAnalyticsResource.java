@@ -21,6 +21,7 @@ import org.evochora.datapipeline.api.resources.analytics.AnalyticsCatalog;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsNotFoundException;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.util.CauseChain;
+import org.evochora.util.ConfigReader;
 
 import com.google.gson.JsonParseException;
 import com.typesafe.config.Config;
@@ -48,7 +49,7 @@ import com.typesafe.config.Config;
  *       into {@value #CHUNKS_TABLE}, deletes what the data table holds for the ranges and inserts
  *       from the temporary table.</li>
  *   <li><strong>Answers as Parquet</strong>: {@link #readParquet} writes its answer with DuckDB's
- *       {@code COPY} into a file under {@code tempDirectory} and hands it out as a stream that
+ *       {@code COPY} into a file under {@code temp-directory} and hands it out as a stream that
  *       deletes the file when it is closed.</li>
  * </ul>
  * <p>
@@ -75,32 +76,13 @@ import com.typesafe.config.Config;
  * differ only in case. The reading methods find a
  * run and a table by their exact names only.
  * <p>
- * <strong>Settings.</strong> Every setting has to be given; its value and its explanation stand
- * in {@code reference.conf}, and a missing one fails the store.
- * <ul>
- *   <li>{@code database}: the database as DuckDB names it, a file path or {@value #IN_MEMORY}.
- *       The directory of a file is created when it is missing.</li>
- *   <li>{@code memoryLimit}: a size in the notation of the configuration, DuckDB's
- *       {@code memory_limit}. DuckDB takes this memory outside the Java heap.</li>
- *   <li>{@code maxConcurrentReads}: how many calls of {@link #readParquet} and {@link #tickRange}
- *       run at a time; further ones wait.</li>
- *   <li>{@code threads}: DuckDB's {@code threads}.</li>
- *   <li>{@code tempDirectory}: where the Parquet file of an answer is written before it is
- *       streamed, and DuckDB's {@code temp_directory}. Created when it is missing. The directory
- *       belongs to this store alone and is not shared with another: when the store opens, it
- *       deletes the answer files a store left in it.</li>
- *   <li>{@code metricsWindowSeconds}: the length of the sliding window of the latencies.</li>
- *   <li>{@code maxRetries}: how often a transaction that met another is repeated, the first
- *       attempt not counted.</li>
- *   <li>{@code retryBackoffMs}: the pause before the first repeat, doubled with every further
- *       one.</li>
- * </ul>
+ * <strong>Settings:</strong> {@code database} and the settings every analytics store has.
  * The memory limit, the threads and the temporary directory are applied to the database as
  * global settings right after it is opened, before the store runs any other statement.
  * <p>
  * <strong>Memory limit and concurrent reads.</strong> Queries that run at the same time share the
  * memory limit. Many of them at once do not get slower under the limit; some of them fail with
- * DuckDB's out-of-memory error. The store therefore lets only {@code maxConcurrentReads} of the
+ * DuckDB's out-of-memory error. The store therefore lets only {@code max-concurrent-reads} of the
  * reads that scan data tables run at a time, and the two settings are changed together. A read
  * holds its permit while DuckDB computes the answer; reading the returned stream needs none,
  * because the answer stands in a file by then. Writes are not counted: an indexer writes the
@@ -119,9 +101,9 @@ import com.typesafe.config.Config;
  *       database, when both create the same schema or table, or one recreates a table the other
  *       writes to.</li>
  *   <li>A transaction that failed on such a conflict is rolled back and run again from its start,
- *       up to {@code maxRetries} times; the next attempt reads the state the other transaction
+ *       up to {@code max-retries} times; the next attempt reads the state the other transaction
  *       committed. Before an attempt is repeated the thread waits, for a pause that starts at
- *       {@code retryBackoffMs} and doubles with every further repeat up to a cap, of which a
+ *       {@code retry-backoff-ms} and doubles with every further repeat up to a cap, of which a
  *       random part is taken, so that two callers that met do not meet again at once
  *       ({@link AbstractAnalyticsResource#pauseBeforeRepeat}). An interrupt while waiting ends the
  *       call. A transaction that still fails after the last repeat is a failure of the store.</li>
@@ -158,6 +140,42 @@ import com.typesafe.config.Config;
  */
 public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
 
+    /**
+     * The settings of a {@link DuckDbAnalyticsResource}, read from its {@code settings} block. Every
+     * setting is required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS =
+            new ConfigReader.Keys(AbstractAnalyticsResource.Settings.KEYS);
+        private static final String DATABASE = KEYS.add("database");
+
+        /** The absolute path of the database file, or null for a database in memory. */
+        private final Path databaseFile;
+
+        /** The settings every analytics store has. */
+        private final AbstractAnalyticsResource.Settings base;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range, or the database contains {@code ;}; the message
+         *                                       names the setting
+         */
+        private Settings(ConfigReader reader) {
+            String database = AbstractAnalyticsResource.Settings.requiredText(reader, DATABASE);
+            if (database.contains(";")) {
+                throw reader.invalid(DATABASE, "must not contain ';', which DuckDB's driver reads as the start of "
+                    + "connection options, but was " + database);
+            }
+            databaseFile = IN_MEMORY.equals(database) ? null : Path.of(database).toAbsolutePath().normalize();
+            base = new AbstractAnalyticsResource.Settings(reader);
+        }
+    }
 
     /** Name of the catalog table that holds one row per table of a run. */
     public static final String TABLES_TABLE = "catalog/tables";
@@ -176,39 +194,36 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
      * Opens the database and applies its settings.
      *
      * @param name    The name of the resource in the configuration
-     * @param settings The settings of the resource, as the class describes them
-     * @throws IllegalArgumentException if a setting is missing or has a value the store cannot use
+     * @param settings the resource's settings, as {@link Settings} reads them
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
      * @throws IllegalStateException    if a directory cannot be created, the answer files left in
      *                                  the temporary directory cannot be deleted, or DuckDB cannot
      *                                  open the database
      */
     public DuckDbAnalyticsResource(String name, Config settings) {
-        super(name, settings, databaseSetting(settings));
-        String target = settings.getString("database");
-        this.databaseFile = IN_MEMORY.equals(target) ? null : Path.of(target).toAbsolutePath().normalize();
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private DuckDbAnalyticsResource(String name, Settings settings) {
+        super(name, settings.base, preparedDatabase(settings.databaseFile));
+        this.databaseFile = settings.databaseFile;
     }
 
     /**
-     * Reads the setting {@code database} and, for a file, creates its directory when it is
-     * missing.
+     * Creates the directory of the database file when it is missing.
      *
-     * @return {@value #IN_MEMORY} or the absolute path of the file
+     * @param file The database file, or null for a database in memory
+     * @return {@value #IN_MEMORY} or the path of the file
      */
-    private static String databaseSetting(Config settings) {
-        String target = requiredString(settings, "database");
-        if (target.contains(";")) {
-            throw new IllegalArgumentException("database '" + target
-                + "' contains ';', which DuckDB's driver reads as the start of connection options");
+    private static String preparedDatabase(Path file) {
+        if (file == null) {
+            return IN_MEMORY;
         }
-        if (IN_MEMORY.equals(target)) {
-            return target;
-        }
-        Path file = Path.of(target).toAbsolutePath().normalize();
         try {
             Files.createDirectories(file.getParent());
         } catch (IOException e) {
             throw new IllegalStateException(String.format("cannot create the directory %s of %s: %s",
-                file.getParent(), "database", CauseChain.messages(e)), e);
+                file.getParent(), Settings.DATABASE, CauseChain.messages(e)), e);
         }
         return file.toString();
     }
@@ -645,7 +660,7 @@ public class DuckDbAnalyticsResource extends AbstractAnalyticsResource {
 
     /**
      * Runs the work in a transaction on a borrowed connection, and runs it again on another when
-     * the transaction failed on a conflict with another transaction, up to {@code maxRetries}
+     * the transaction failed on a conflict with another transaction, up to {@code max-retries}
      * times, after a pause before each repeat.
      *
      * @throws SQLException the failure of the last attempt, or of one that failed otherwise than on

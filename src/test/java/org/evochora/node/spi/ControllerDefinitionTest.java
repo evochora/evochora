@@ -2,6 +2,7 @@ package org.evochora.node.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.io.IOException;
 import java.util.List;
@@ -114,7 +115,7 @@ class ControllerDefinitionTest {
 
     @Test
     void aFaultOfTheSettingsTheConstructorReadsIsAKnownCauseThatDoesNotNameTheController() {
-        InvalidConfigurationException fault = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.empty()).invalid("size", "is missing");
+        InvalidConfigurationException fault = ConfigReader.ofEntry(ConfigFactory.empty(), keys("size")).invalid("size", "is missing");
 
         assertThatThrownBy(() -> buildFailingWith(fault))
             .isInstanceOfSatisfying(ProcessStartException.class, e -> assertThat(e.namesEntry()).isFalse())

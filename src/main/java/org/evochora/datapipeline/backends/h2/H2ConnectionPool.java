@@ -5,7 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.OptionalInt;
+import java.util.Optional;
 
 import org.evochora.util.CauseChain;
 import org.h2.api.ErrorCode;
@@ -59,6 +59,18 @@ public final class H2ConnectionPool implements AutoCloseable {
     }
 
     /**
+     * Says what is wrong with a size a resource wants to ask for the page cache, for the resource to
+     * report where it reads the size.
+     *
+     * @param bytes the size, in bytes
+     * @return the fault, as the end of a sentence that begins with the setting, or an empty value if
+     *         {@link #open} takes the size
+     */
+    public static Optional<String> faultOfPageCacheSize(long bytes) {
+        return H2PageCacheRegistry.faultOfSize(bytes);
+    }
+
+    /**
      * Opens a connection pool on an H2 database for a resource and sets the size of the page cache
      * the resource asks for.
      * <p>
@@ -66,27 +78,24 @@ public final class H2ConnectionPool implements AutoCloseable {
      * same file filled stays filled. Without a size, the page cache is left as it is. For a database
      * in memory, which has no page cache, a size does not apply and the pool opens without one.
      *
-     * @param resourceName       the name of the resource, used as the pool's name and in messages
-     * @param jdbcUrl            the JDBC URL of the database; must not name {@code CACHE_SIZE}
-     * @param username           the user to connect as
-     * @param password           the user's password
-     * @param maxPoolSize        the most connections the pool opens
-     * @param minIdle            the fewest idle connections the pool keeps
-     * @param pageCacheMegabytes the size of the page cache the resource asks for, in MB; empty to
-     *                           leave the page cache as it is
+     * @param resourceName  the name of the resource, used as the pool's name and in messages
+     * @param jdbcUrl       the JDBC URL of the database; must not name {@code CACHE_SIZE}
+     * @param username      the user to connect as
+     * @param password      the user's password
+     * @param maxPoolSize   the most connections the pool opens
+     * @param minIdle       the fewest idle connections the pool keeps
+     * @param pageCacheSize the size of the page cache the resource asks for, in bytes, one in which
+     *                      {@link #faultOfPageCacheSize} finds no fault; empty to leave the page cache
+     *                      as it is
      * @return the open pool, which the resource closes when it closes
-     * @throws IllegalArgumentException if the URL names {@code CACHE_SIZE}, the size is below one
-     *                                  megabyte or too large for H2, or another resource asked for a
-     *                                  different size for the same database file
+     * @throws IllegalArgumentException if the URL names {@code CACHE_SIZE}, or another resource
+     *                                  asked for a different size for the same database file
      * @throws RuntimeException         if the directory of the database cannot be created, or the
      *                                  database cannot be opened or does not answer
      */
     public static H2ConnectionPool open(String resourceName, String jdbcUrl, String username, String password,
-                                        int maxPoolSize, int minIdle, OptionalInt pageCacheMegabytes) {
+                                        int maxPoolSize, int minIdle, Optional<Long> pageCacheSize) {
         H2PageCacheRegistry.refuseSizeInUrl(jdbcUrl);
-        if (pageCacheMegabytes.isPresent()) {
-            H2PageCacheRegistry.requireSettableSize(pageCacheMegabytes.getAsInt());
-        }
         String database = database(jdbcUrl);
         if (jdbcUrl.startsWith(H2_URL_PREFIX) && !database.startsWith(IN_MEMORY_PREFIX)) {
             createDatabaseDirectory(database);
@@ -94,12 +103,12 @@ public final class H2ConnectionPool implements AutoCloseable {
 
         HikariDataSource dataSource =
             startPool(resourceName, jdbcUrl, database, username, password, maxPoolSize, minIdle);
-        if (pageCacheMegabytes.isEmpty()) {
+        if (pageCacheSize.isEmpty()) {
             return new H2ConnectionPool(dataSource, null);
         }
         try {
             return new H2ConnectionPool(dataSource,
-                H2PageCacheRegistry.claim(resourceName, pageCacheMegabytes.getAsInt(), dataSource));
+                H2PageCacheRegistry.claim(resourceName, pageCacheSize.get(), dataSource));
         } catch (SQLException e) {
             dataSource.close();
             throw new RuntimeException(String.format("cannot set the page cache of database %s: %s",

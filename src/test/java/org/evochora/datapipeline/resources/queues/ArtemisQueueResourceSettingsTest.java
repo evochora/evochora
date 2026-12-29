@@ -26,12 +26,12 @@ class ArtemisQueueResourceSettingsTest {
         username = "tester"
         password = "secret"
         queue-name = "chunks"
-        max-size-bytes = 100000
+        max-size = 100000
         producer-window-size = 0
         coalescing-delay-ms = 500
         metrics-window-seconds = 30
         metrics-refresh-interval-ms = 5000
-        estimated-bytes-per-item = 0
+        estimated-item-size = 0
         compression {
             enabled = true
             codec = "zstd"
@@ -41,9 +41,9 @@ class ArtemisQueueResourceSettingsTest {
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"broker-url", "username", "password", "queue-name", "max-size-bytes",
+    @ValueSource(strings = {"broker-url", "username", "password", "queue-name", "max-size",
         "producer-window-size", "coalescing-delay-ms", "metrics-window-seconds", "metrics-refresh-interval-ms",
-        "estimated-bytes-per-item", "compression.enabled", "compression.codec", "compression.level", "empty-on-start"})
+        "estimated-item-size", "compression.enabled", "compression.codec", "compression.level", "empty-on-start"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue", COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -70,9 +70,9 @@ class ArtemisQueueResourceSettingsTest {
     @Test
     void aSizeLimitHasToBePositive() {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
-                ConfigFactory.parseString("max-size-bytes = 0").withFallback(COMPLETE)))
+                ConfigFactory.parseString("max-size = 0").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'max-size-bytes' must be at least 1, but was 0");
+            .hasMessage("setting 'max-size' must be at least 1, but was 0");
     }
 
     @ParameterizedTest
@@ -86,7 +86,7 @@ class ArtemisQueueResourceSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"producer-window-size", "coalescing-delay-ms", "estimated-bytes-per-item"})
+    @ValueSource(strings = {"producer-window-size", "coalescing-delay-ms", "estimated-item-size"})
     void aNegativeValueIsRejected(String setting) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
                 ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))

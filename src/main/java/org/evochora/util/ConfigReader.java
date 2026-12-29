@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
@@ -73,6 +74,9 @@ public final class ConfigReader {
     private static final Set<ConfigValueType> SINGLE_VALUES =
         Set.of(ConfigValueType.STRING, ConfigValueType.NUMBER, ConfigValueType.BOOLEAN);
 
+    /** A size that ends in the letters of a unit; whether there is such a unit, the configuration library decides. */
+    private static final Pattern SIZE_WITH_UNIT = Pattern.compile(".*\\d\\s*[A-Za-z]+\\s*");
+
     /** What every message begins with: the owner with a colon, or nothing for a reader without one. */
     private final String messagePrefix;
     private final String pathPrefix;
@@ -91,7 +95,7 @@ public final class ConfigReader {
      *                                       such key in sorted order and the known keys
      */
     public static ConfigReader ofEntry(Config config, Keys knownKeys) {
-        return ofEntryWithoutKeyCheck(config).checkKeys(knownKeys);
+        return new ConfigReader("", "", config).checkKeys(knownKeys);
     }
 
     /**
@@ -111,17 +115,6 @@ public final class ConfigReader {
      */
     public static ConfigReader named(String name, Config config, Keys knownKeys) {
         return namedWithoutKeyCheck(name, config).checkKeys(knownKeys);
-    }
-
-    /**
-     * Creates the reader for the settings of an entry whose class does not reject unknown keys yet:
-     * the block may hold keys nothing reads. Its messages name no owner.
-     *
-     * @param config the configuration the settings are read from; must not be null
-     * @return the reader
-     */
-    public static ConfigReader ofEntryWithoutKeyCheck(Config config) {
-        return new ConfigReader("", "", config);
     }
 
     /**
@@ -247,6 +240,47 @@ public final class ConfigReader {
         long value = requiredLong(key);
         if (value < min) {
             throw invalid(key, "must be at least " + min + ", but was " + value);
+        }
+        return value;
+    }
+
+    /**
+     * Reads a required size that has a lower bound, written with a unit, such as {@code 256MB} or
+     * {@code 20MiB}, or as a number of bytes. A size with a unit may have a fraction, such as {@code
+     * 1.5GiB}; what it holds beyond whole bytes is left out.
+     *
+     * @param key the key of the setting
+     * @param min the smallest size the setting may have, in bytes
+     * @return the size in bytes
+     * @throws InvalidConfigurationException if the setting is missing, no size or smaller than {@code
+     *                                       min}; the message names the setting and the size as it is
+     *                                       written and, for one that is too small, the bound
+     */
+    public long requiredBytes(String key, long min) {
+        long value = bytes(key);
+        if (value < min) {
+            throw invalid(key, "must be at least " + min + ", but was " + config.getString(key));
+        }
+        return value;
+    }
+
+    /**
+     * Reads a required size that has a lower and an upper bound, written as {@link #requiredBytes(String,
+     * long)} reads it.
+     *
+     * @param key the key of the setting
+     * @param min the smallest size the setting may have, in bytes
+     * @param max the greatest size the setting may have, in bytes
+     * @return the size in bytes
+     * @throws InvalidConfigurationException if the setting is missing, no size, smaller than {@code min}
+     *                                       or greater than {@code max}; the message names the setting
+     *                                       and the size as it is written and, for one out of bounds,
+     *                                       the bound
+     */
+    public long requiredBytes(String key, long min, long max) {
+        long value = requiredBytes(key, min);
+        if (value > max) {
+            throw invalid(key, "must be at most " + max + ", but was " + config.getString(key));
         }
         return value;
     }
@@ -659,6 +693,23 @@ public final class ConfigReader {
             return getter.apply(key);
         } catch (ConfigException.WrongType e) {
             throw invalid(key, "must be " + type + ", but was " + shown(config.getValue(key)));
+        }
+    }
+
+    /**
+     * Reads a size through the configuration library where it has a unit. A number of bytes is read as any
+     * other integer, because the library would cut its fraction off.
+     */
+    private long bytes(String key) {
+        String written = required(key, "a size", config::getString);
+        ConfigValue value = config.getValue(key);
+        if (!SIZE_WITH_UNIT.matcher(written).matches()) {
+            return integer(key, "a size", "", value, Long.MIN_VALUE, Long.MAX_VALUE);
+        }
+        try {
+            return config.getBytes(key);
+        } catch (ConfigException.BadValue e) {
+            throw invalid(key, "must be a size, but was " + shown(value));
         }
     }
 

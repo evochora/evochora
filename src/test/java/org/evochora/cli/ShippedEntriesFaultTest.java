@@ -2,6 +2,7 @@ package org.evochora.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.util.List;
 import java.util.Map;
@@ -119,7 +120,7 @@ class ShippedEntriesFaultTest {
     void aResourceWithAnUnknownSettingIsNamedOnceWithTheSetting(String name) {
         Config resources = withUnknownSetting(shipped.getConfig("pipeline.resources"), name);
         ResourceDefinition definition = new ResourceDefinition(name, ResourceDefinition.Settings.read(
-            ConfigReader.ofEntryWithoutKeyCheck(resources.atKey("resources")), "resources", name).orElseThrow());
+            ConfigReader.ofEntry(resources.atKey("resources"), keys("resources")), "resources", name).orElseThrow());
 
         assertThatThrownBy(() -> definition.build(IResource.class)).isInstanceOf(ResourceBuildException.class)
             .satisfies(e -> assertLine(e.getMessage(), "Resource", name));

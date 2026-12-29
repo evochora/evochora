@@ -12,7 +12,7 @@ import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.datapipeline.api.resources.IResourceInitializer;
-import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
+import org.evochora.datapipeline.resources.database.H2DatabaseConfigs;
 import org.evochora.datapipeline.services.PersistenceService;
 import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
@@ -48,6 +48,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.awaitility.Awaitility.await;
+import static org.evochora.util.TestKeys.keys;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
@@ -64,7 +65,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" {
                 class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
@@ -73,8 +74,8 @@ public class ServiceManagerTest {
               "consumer-idempotency-tracker" {
                 class-name = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
                 settings {
-                  maxKeys = 1000
-                  initialCapacity = 1000
+                  max-keys = 1000
+                  initial-capacity = 1000
                 }
               }
             }
@@ -211,7 +212,7 @@ public class ServiceManagerTest {
                         List.of("main.evo:1: first error", "main.evo:2: second error"));
                 case "resume" -> throw new IllegalStateException(
                         new org.evochora.datapipeline.resume.ResumeException("test-induced unusable checkpoint"));
-                case "reader" -> ConfigReader.ofEntryWithoutKeyCheck(settings).requiredInt("size");
+                case "reader" -> ConfigReader.ofEntry(settings, keys("cause", "size")).requiredInt("size");
                 default -> throw new IllegalArgumentException("test-induced rejected setting");
             }
         }
@@ -993,11 +994,11 @@ public class ServiceManagerTest {
             resources {
               ticks {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               metadata {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
             }
             services {
@@ -1057,15 +1058,15 @@ public class ServiceManagerTest {
         Config config = ConfigFactory.parseString("""
             resources.index-database {
               class-name = "org.evochora.datapipeline.resources.database.H2Database"
-              settings.jdbcUrl = "jdbc:h2:mem:refused-%s;CACHE_SIZE=1024"
+              settings.jdbc-url = "jdbc:h2:mem:refused-%s;CACHE_SIZE=1024"
             }
         """.formatted(UUID.randomUUID()))
-            .withFallback(H2StrategyConfigs.strategiesWithoutChunks().atPath("resources.index-database.settings"))
+            .withFallback(H2DatabaseConfigs.settingsWithoutChunks().atPath("resources.index-database.settings"))
             .withFallback(createTestConfig(false));
 
         PipelineStartException thrown = assertThrows(PipelineStartException.class, () -> new ServiceManager(config));
 
-        assertTrue(thrown.getMessage().matches("Resource 'index-database': jdbcUrl names CACHE_SIZE, .*"),
+        assertTrue(thrown.getMessage().matches("Resource 'index-database': jdbc-url names CACHE_SIZE, .*"),
                 thrown.getMessage());
         assertFalse(thrown.getMessage().contains("\n"), "one line");
     }
@@ -1181,7 +1182,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" {
                 class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
@@ -1189,7 +1190,7 @@ public class ServiceManagerTest {
               }
               "consumer-idempotency-tracker" {
                 class-name = "org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker"
-                settings { maxKeys = 1000, initialCapacity = 1000 }
+                settings { max-keys = 1000, initial-capacity = 1000 }
               }
             }
             services {
@@ -1457,7 +1458,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               gone = null
             }
@@ -1489,7 +1490,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
             }
             services {
@@ -1520,7 +1521,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-bytes-per-item = 0 }
+                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" { class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue" }
             }

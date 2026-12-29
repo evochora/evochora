@@ -55,7 +55,7 @@ public class DummyConsumerServiceTest {
         when(mockDLQ.offer(any())).thenReturn(true); // DLQ accepts messages
 
         // Use real idempotency tracker for behavior testing with new constructor
-        Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
+        Config trackerConfig = ConfigFactory.parseString("max-keys=1000\ninitial-capacity=100");
         idempotencyTracker = new InMemoryIdempotencyTracker<>("test-tracker", trackerConfig);
 
         resources = new HashMap<>();

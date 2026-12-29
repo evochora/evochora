@@ -32,8 +32,8 @@ class H2DatabaseFileIntegrationTest {
         // A directly provided URL is used as it stands, so the database file appears where it points.
         Path dbPath = dir.resolve("h2-direct");
         Config config = ConfigFactory.parseString(
-            "jdbcUrl = \"jdbc:h2:" + dbPath.toString().replace("\\", "/") + ";MODE=PostgreSQL\"")
-            .withFallback(H2StrategyConfigs.strategiesWithoutChunks());
+            "jdbc-url = \"jdbc:h2:" + dbPath.toString().replace("\\", "/") + ";MODE=PostgreSQL\"")
+            .withFallback(H2DatabaseConfigs.settingsWithoutChunks());
 
         H2Database db = new H2Database("test", config);
         db.close();
@@ -44,13 +44,12 @@ class H2DatabaseFileIntegrationTest {
 
     @Test
     void testJdbcUrl_WithVariableExpansion(@TempDir Path dir) {
-        // When jdbcUrl contains variables, they should be expanded via HOCON's resolve()
+        // When jdbc-url contains variables, they should be expanded via HOCON's resolve()
         // Use ConfigFactory.parseMap for the variable definition to avoid caching issues
         Config varsConfig = ConfigFactory.parseMap(Map.of("test.db.dir", dir.toString().replace("\\", "/")));
-        Config config = ConfigFactory.parseString("jdbcUrl = \"jdbc:h2:\"${test.db.dir}\"/h2-test;MODE=PostgreSQL\"")
-            .withFallback(varsConfig)
-            .withFallback(H2StrategyConfigs.strategiesWithoutChunks())
-            .resolve();
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:\"${test.db.dir}\"/h2-test;MODE=PostgreSQL\"")
+            .withFallback(H2DatabaseConfigs.settingsWithoutChunks())
+            .resolveWith(varsConfig);
         
         H2Database db = new H2Database("test", config);
         
@@ -64,8 +63,8 @@ class H2DatabaseFileIntegrationTest {
         // close()
         String url = "jdbc:h2:" + dir.resolve("committed").toString().replace("\\", "/")
             + ";MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE;DB_CLOSE_DELAY=-1";
-        H2Database db = new H2Database("committed", ConfigFactory.parseMap(Map.of("jdbcUrl", url))
-            .withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
+        H2Database db = new H2Database("committed", ConfigFactory.parseMap(Map.of("jdbc-url", url))
+            .withFallback(H2DatabaseConfigs.settingsWithoutChunks()));
         try (Connection connection = (Connection) db.acquireDedicatedConnection();
              java.sql.Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE written (x INT)");
@@ -89,8 +88,8 @@ class H2DatabaseFileIntegrationTest {
         String url = "jdbc:h2:" + dir.resolve("full-pool").toString().replace("\\", "/")
             + ";MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE;DB_CLOSE_DELAY=-1";
         H2Database db = new H2Database("full-pool",
-            ConfigFactory.parseMap(Map.of("jdbcUrl", url, "maxPoolSize", 2, "minIdle", 0))
-                .withFallback(H2StrategyConfigs.strategiesWithoutChunks()));
+            ConfigFactory.parseMap(Map.of("jdbc-url", url, "max-pool-size", 2, "min-idle", 0))
+                .withFallback(H2DatabaseConfigs.settingsWithoutChunks()));
         // Both connections the pool may open stay taken, as the wrappers' do until the pool
         // closes; closing the pool ends them
         Connection writing = (Connection) db.acquireDedicatedConnection();

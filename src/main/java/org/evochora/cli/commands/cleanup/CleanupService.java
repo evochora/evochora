@@ -72,7 +72,7 @@ class CleanupService {
      *                      cannot be built
      * @param dataDirectory the directory in which the topics of the runs lie
      * @param database the block of the database whose runs are listed and deleted, with
-     *                 {@code jdbcUrl}, {@code username} and {@code password}
+     *                 {@code jdbc-url}, {@code username} and {@code password}
      */
     CleanupService(Config resources, List<ResourceDefinition> definitions, ResourceDefinition storage,
                    String storageOrigin, String dataDirectory, Config database) {

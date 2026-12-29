@@ -729,8 +729,8 @@ public class ServiceManager implements IMonitorable {
     }
 
     /**
-     * Whether a failure says that a configuration is rejected: by {@link ConfigReader}, or by a class that
-     * reads its settings without it, which says so with an {@link IllegalArgumentException} or lets a
+     * Whether a failure says that a configuration is rejected: by {@link ConfigReader}, or by a service or
+     * a resource that reports what it refuses with an {@link IllegalArgumentException} or lets a
      * {@link ConfigException} through.
      */
     private static boolean isConfigurationError(Throwable failure) {

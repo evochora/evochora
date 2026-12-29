@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -17,6 +18,7 @@ import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.datapipeline.api.services.Ports;
 import org.evochora.datapipeline.api.services.Ports.Port;
 import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.util.ConfigReader;
 
@@ -34,12 +36,41 @@ import com.typesafe.config.Config;
  * tick, which makes this the work a run performed, independent of how its population grew.
  * Wall time divided by {@code orgticks} compares two runs whose populations differ.</p>
  *
- * <p>When the optional {@code dumpDir} setting is set, the normalized bytes of every
+ * <p>When the optional {@code dump-dir} setting is set, the normalized bytes of every
  * chunk (run id and capture times cleared) are additionally written to that directory
  * as one file per chunk, named {@code chunk_<seq>_<lastTick>.pb}. Two runs can then
  * be compared file by file to locate the first divergent chunk and decode it.</p>
  */
 public final class TickHashConsumer extends AbstractService {
+
+    /**
+     * The settings of a {@link TickHashConsumer}, read from its {@code settings} block.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
+        private static final String DUMP_DIR = KEYS.add("dump-dir");
+
+        /** The directory every chunk is written to as a file; empty where none is written. */
+        private final Optional<Path> dumpDir;
+
+        /** The settings every service has. */
+        private final AbstractService.Settings base;
+
+        /**
+         * Reads the settings from the block of the service.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
+         *                                       message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            dumpDir = reader.optional(DUMP_DIR, reader::requiredString).map(Path::of);
+            base = new AbstractService.Settings(reader);
+        }
+    }
 
     private static final Ports PORTS = new Ports();
     private static final Port<IInputQueueResource<TickDataChunk>> INPUT = PORTS.add("input", IInputQueueResource.class);
@@ -57,18 +88,29 @@ public final class TickHashConsumer extends AbstractService {
     private long settledOrganisms = 0;
     private boolean accountingWarned = false;
 
+    /**
+     * Creates the consumer and, where it is to dump the chunks, their directory.
+     *
+     * @param name     the name of the service
+     * @param settings the settings of the service, as {@link Settings} reads them
+     * @param bindings the bindings of the service to its resources
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type, or
+     *                                       the port is not bound
+     */
     public TickHashConsumer(String name, Config settings, ServiceBindings bindings) {
-        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), bindings.bind(PORTS));
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
+    }
+
+    private TickHashConsumer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
         this.input = required(INPUT);
-        if (settings.hasPath("dumpDir")) {
-            this.dumpDir = Path.of(settings.getString("dumpDir"));
+        this.dumpDir = settings.dumpDir.orElse(null);
+        if (dumpDir != null) {
             try {
-                Files.createDirectories(this.dumpDir);
+                Files.createDirectories(dumpDir);
             } catch (IOException e) {
-                throw new UncheckedIOException("Cannot create dumpDir " + this.dumpDir, e);
+                throw new UncheckedIOException("Cannot create dump-dir " + dumpDir, e);
             }
-        } else {
-            this.dumpDir = null;
         }
     }
 

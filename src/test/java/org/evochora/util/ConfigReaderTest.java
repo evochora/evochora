@@ -2,6 +2,7 @@ package org.evochora.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.evochora.util.TestKeys.keys;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -98,6 +99,55 @@ class ConfigReaderTest {
     }
 
     @Test
+    void aSizeIsReadWithAUnitAndAsANumberOfBytes() {
+        ConfigReader sizes = ConfigReader.ofEntry(ConfigFactory.parseString("""
+            binary = 20MiB
+            decimal = "256 MB"
+            fraction = 1.5KiB
+            plain = 1500
+            text = "1500"
+            none = 0
+            """), keys("binary", "decimal", "fraction", "plain", "text", "none", "absent"));
+
+        assertThat(sizes.requiredBytes("binary", 1)).isEqualTo(20 * 1024 * 1024);
+        assertThat(sizes.requiredBytes("decimal", 1)).isEqualTo(256_000_000);
+        assertThat(sizes.requiredBytes("fraction", 1)).isEqualTo(1536);
+        assertThat(sizes.requiredBytes("plain", 1500, 1500)).isEqualTo(1500);
+        assertThat(sizes.requiredBytes("text", 1)).isEqualTo(1500);
+        assertThat(sizes.requiredBytes("none", 0)).isZero();
+        assertFault(() -> sizes.requiredBytes("absent", 0), "setting 'absent' is missing");
+    }
+
+    @Test
+    void aSizeOutOfItsBoundsFailsNamingItAsItIsWritten() {
+        ConfigReader sizes = ConfigReader.ofEntry(ConfigFactory.parseString("small = 1KiB, negative = -1"), keys("small", "negative"));
+
+        assertFault(() -> sizes.requiredBytes("small", 1025), "setting 'small' must be at least 1025, but was 1KiB");
+        assertFault(() -> sizes.requiredBytes("small", 0, 1023), "setting 'small' must be at most 1023, but was 1KiB");
+        assertFault(() -> sizes.requiredBytes("negative", 0), "setting 'negative' must be at least 0, but was -1");
+    }
+
+    @Test
+    void aValueThatIsNoSizeFailsNamingIt() {
+        ConfigReader sizes = ConfigReader.ofEntry(ConfigFactory.parseString("""
+            word = much
+            unit = 5parsecs
+            negative = -1MB
+            fraction = 1.5
+            flag = true
+            list = [1MB]
+            """), keys("word", "unit", "negative", "fraction", "flag", "list"));
+        String fault = "' must be a size, but was ";
+
+        assertFault(() -> sizes.requiredBytes("word", 0), "setting 'word" + fault + "\"much\"");
+        assertFault(() -> sizes.requiredBytes("unit", 0), "setting 'unit" + fault + "\"5parsecs\"");
+        assertFault(() -> sizes.requiredBytes("negative", 0), "setting 'negative" + fault + "\"-1MB\"");
+        assertFault(() -> sizes.requiredBytes("fraction", 0), "setting 'fraction" + fault + "1.5");
+        assertFault(() -> sizes.requiredBytes("flag", 0), "setting 'flag" + fault + "true");
+        assertFault(() -> sizes.requiredBytes("list", 0), "setting 'list" + fault + "a list");
+    }
+
+    @Test
     void aDoubleBelowItsLowerBoundFailsNamingTheComponentTheSettingAndTheValue() {
         assertThat(reader.requiredDouble("factor", 2)).isEqualTo(2.5);
         assertThatThrownBy(() -> reader.requiredDouble("factor", 3))
@@ -119,8 +169,8 @@ class ConfigReaderTest {
 
     @Test
     void aDoubleThatIsNotFiniteIsAFaultWithAndWithoutBounds() {
-        ConfigReader numbers = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString(
-            "none = NaN, endless = Infinity, negative = -Infinity"));
+        ConfigReader numbers = ConfigReader.ofEntry(ConfigFactory.parseString(
+            "none = NaN, endless = Infinity, negative = -Infinity"), keys("none", "endless", "negative"));
 
         assertFault(() -> numbers.requiredDouble("none"), "setting 'none' must be a finite number, but was NaN");
         assertFault(() -> numbers.requiredDouble("negative"), "setting 'negative' must be a finite number, but was -Infinity");
@@ -153,7 +203,7 @@ class ConfigReaderTest {
 
     @Test
     void anIntegerIsReadFromANumberWithoutAFractionAndFromAStringThatHoldsOne() {
-        ConfigReader numbers = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("point = 2.0, power = 1e3, text = \"12\""));
+        ConfigReader numbers = ConfigReader.ofEntry(ConfigFactory.parseString("point = 2.0, power = 1e3, text = \"12\""), keys("point", "power", "text"));
 
         assertThat(numbers.requiredInt("point")).isEqualTo(2);
         assertThat(numbers.requiredLong("power")).isEqualTo(1000);
@@ -169,11 +219,11 @@ class ConfigReaderTest {
 
     @Test
     void anIntegerOutsideTheRangeOfItsTypeFailsNamingTheRange() {
-        ConfigReader numbers = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("""
+        ConfigReader numbers = ConfigReader.ofEntry(ConfigFactory.parseString("""
             limits = [-2147483648, 2147483647]
             tooLong = 1e19
             outside = [1, 99999999999]
-            """));
+            """), keys("limits", "tooLong", "outside"));
 
         assertThat(numbers.requiredIntList("limits")).containsExactly(Integer.MIN_VALUE, Integer.MAX_VALUE);
         assertFault(() -> reader.requiredInt("bytes"), "Broker 'queue': setting 'bytes' must be an integer "
@@ -186,11 +236,11 @@ class ConfigReaderTest {
 
     @Test
     void aListWithAnElementOfTheWrongTypeFailsWithoutShowingWhatABlockOrAListHolds() {
-        ConfigReader lists = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("""
+        ConfigReader lists = ConfigReader.ofEntry(ConfigFactory.parseString("""
             blocks = [a, { password = secret }]
             lists = [1, [2]]
             fractions = [1, 2.5]
-            """));
+            """), keys("blocks", "lists", "fractions"));
 
         assertFault(() -> lists.requiredStringList("blocks"),
             "setting 'blocks' must be a list of strings, but was a list with a block");
@@ -201,9 +251,9 @@ class ConfigReaderTest {
 
     @Test
     void aReaderWithoutAnOwnerBeginsItsMessagesWithTheSetting() {
-        assertFault(() -> ConfigReader.ofEntryWithoutKeyCheck(CONFIG).requiredString("absent"), "setting 'absent' is missing");
-        assertFault(() -> ConfigReader.ofEntryWithoutKeyCheck(CONFIG).requiredInt("count", 4), "setting 'count' must be at least 4, but was 3");
-        assertFault(() -> ConfigReader.ofEntryWithoutKeyCheck(CONFIG).block("block", keys("other")),
+        assertFault(() -> ConfigReader.ofEntry(CONFIG, keys("flag", "count", "bytes", "factor", "name", "unset", "block")).requiredString("absent"), "setting 'absent' is missing");
+        assertFault(() -> ConfigReader.ofEntry(CONFIG, keys("flag", "count", "bytes", "factor", "name", "unset", "block")).requiredInt("count", 4), "setting 'count' must be at least 4, but was 3");
+        assertFault(() -> ConfigReader.ofEntry(CONFIG, keys("flag", "count", "bytes", "factor", "name", "unset", "block")).block("block", keys("other")),
             "unknown setting 'block.nested'. Known settings: other");
         assertFault(() -> ConfigReader.ofEntry(ConfigFactory.parseString("zeta = 1"), keys("flag", "count")),
             "unknown setting 'zeta'. Known settings: count, flag");
@@ -479,7 +529,7 @@ class ConfigReaderTest {
 
     @Test
     void anElementOfAnEntryIsNamedByItsPlaceAlone() {
-        ConfigReader entry = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("list = [{}]"));
+        ConfigReader entry = ConfigReader.ofEntry(ConfigFactory.parseString("list = [{}]"), keys("list"));
 
         assertFault(() -> entry.elements("list", keys("a")).get(0).requiredInt("a"), "list[0]: setting 'a' is missing");
     }
@@ -501,7 +551,7 @@ class ConfigReaderTest {
 
     @Test
     void anOrderOfEntriesNamesSomeAndTheOthersFollowInAlphabeticalOrder() {
-        ConfigReader orders = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("some = [d, b], none = [], all = [a, d, c, b]"));
+        ConfigReader orders = ConfigReader.ofEntry(ConfigFactory.parseString("some = [d, b], none = [], all = [a, d, c, b]"), keys("some", "none", "all"));
         // An order of its own, which the result must not take over
         Set<String> entries = new LinkedHashSet<>(List.of("c", "d", "b", "a"));
 
@@ -542,7 +592,7 @@ class ConfigReaderTest {
     void anOrderInANestedBlockNamesTheBlockOfItsEntriesByItsFullPath() {
         ConfigReader.Keys keys = new ConfigReader.Keys();
         String order = keys.add("order");
-        ConfigReader nested = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("help.order = [x]")).block("help", keys);
+        ConfigReader nested = ConfigReader.ofEntry(ConfigFactory.parseString("help.order = [x]"), keys("help")).block("help", keys);
 
         assertFault(() -> nested.requiredEntryOrder(order, "commands", Set.of("a")),
             "setting 'help.order' names 'x', which has no entry under help.commands. Entries: a");
@@ -726,7 +776,7 @@ class ConfigReaderTest {
 
     @Test
     void theNameOfAClassIsReadWithoutLoadingTheClass() {
-        ConfigReader names = ConfigReader.ofEntryWithoutKeyCheck(ConfigFactory.parseString("class-name = org.example.Missing"));
+        ConfigReader names = ConfigReader.ofEntry(ConfigFactory.parseString("class-name = org.example.Missing"), keys("class-name", "absent"));
 
         assertThat(names.requiredClassName("class-name").name()).isEqualTo("org.example.Missing");
         assertFault(() -> names.requiredClassName("absent"), "setting 'absent' is missing");
@@ -760,12 +810,4 @@ class ConfigReaderTest {
         assertThatThrownBy(call).isExactlyInstanceOf(InvalidConfigurationException.class).hasMessage(message);
     }
 
-    /** The keys a block knows, entered in the order given. */
-    private static ConfigReader.Keys keys(String... names) {
-        ConfigReader.Keys keys = new ConfigReader.Keys();
-        for (String name : names) {
-            keys.add(name);
-        }
-        return keys;
-    }
-}
+    /** The keys a block knows, entered in the order given. */}
