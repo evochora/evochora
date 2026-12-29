@@ -26,6 +26,7 @@ world, organisms, seed or plugins:
 ```bash
 tools/trace/run-trace.sh /tmp/trace 5000 \
   'pipeline.services.simulation-engine.settings.environment.shape = [256, 160]' \
+  'pipeline.services.simulation-engine.settings.organisms = [{ program = "default/main.evo", initial-energy = 100000, placement { positions = [128, 80] } }]' \
   'pipeline.services.simulation-engine.settings.seed = 7'
 ```
 

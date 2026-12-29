@@ -41,6 +41,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
@@ -385,21 +387,17 @@ class SimulationEngineTest {
         assertTrue(exception.getMessage().contains("[32, 0]"), exception.getMessage());
     }
 
-    @Test
-    void constructor_shouldWrapAStartPositionOutsideAToroidalWorld() throws IOException {
+    /** A start position outside a toroidal environment is led around its edges, and the organism runs from there. */
+    @ParameterizedTest
+    @CsvSource({"40, 0, 8, 0", "0, -1, 0, 31", "-33, 70, 31, 6"})
+    void anOrganismStartsWhereItsPositionLiesAfterWrappingAroundAToroidalEnvironment(
+            int x, int y, int wrappedX, int wrappedY) throws Exception {
         Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
-        Config config = placementConfig("TORUS", organism(program, 40, 0));
+        Config config = placementConfig("TORUS", organism(program, x, y));
 
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
-    }
+        OrganismState organism = firstRecordedTick(config).getOrganismsList().get(0);
 
-
-    @Test
-    void constructor_shouldWrapANegativeStartPositionInAToroidalWorld() throws IOException {
-        Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
-        Config config = placementConfig("TORUS", organism(program, 0, -1));
-
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
+        assertEquals(List.of(wrappedX, wrappedY), organism.getInitialPosition().getComponentsList());
     }
 
     @Test

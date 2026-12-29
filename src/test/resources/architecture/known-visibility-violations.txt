@@ -693,7 +693,6 @@ Method org.evochora.runtime.model.Environment.clearOwner(int[]) is public, and n
 Method org.evochora.runtime.model.Environment.contains(int[]) is package-private, and no other class uses it
 Method org.evochora.runtime.model.Environment.exists(int[], int[], int) is public, and no other package uses it
 Method org.evochora.runtime.model.Environment.getCoordinateFromIndex(int, int[]) is package-private, and no other class uses it
-Method org.evochora.runtime.model.Environment.getNormalizedCoordinate(int[]) is public, and no other class uses it
 Method org.evochora.runtime.model.Environment.setMoleculeByIndex(int, org.evochora.runtime.model.Molecule) is package-private, and no other class uses it
 Method org.evochora.runtime.model.Environment.setOwnerId(int, int[]) is public, and no other package uses it
 Method org.evochora.runtime.model.Environment.toFlatIndex(int) is package-private, and no other class uses it

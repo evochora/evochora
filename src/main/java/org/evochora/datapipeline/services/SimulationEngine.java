@@ -1062,7 +1062,9 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         for (int index = 0; index < settings.organisms.size(); index++) {
             Settings.Organism configured = settings.organisms.get(index);
             ProgramArtifact artifact = organismArtifacts.get(index);
-            int[] startPosition = configured.position.stream().mapToInt(i -> i).toArray();
+            // In a toroidal environment a position outside the shape is led around its edges
+            int[] startPosition = simulation.getEnvironment().getNormalizedCoordinate(
+                configured.position.stream().mapToInt(i -> i).toArray());
             Organism organism = Organism.create(simulation, startPosition, configured.initialEnergy);
             organism.setProgramId(artifact.programId());
             simulation.addOrganism(organism);
