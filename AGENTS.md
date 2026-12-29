@@ -57,8 +57,8 @@ Every setting has its default and its explanation in `src/main/resources/referen
 `config/evochora.conf` is the template for an experiment and sets only what it changes. Where
 Evochora looks for its configuration, how the project directory is found and how a configuration
 file is built is described in [`docs/CLI_USAGE.md`](docs/CLI_USAGE.md#3-configuration). The full
-order of the sources, system properties and environment variables among them, stands in the JavaDoc
-of `ConfigLoader`.
+order of the sources, system properties among them, and how an environment variable reaches the
+configuration stand in the JavaDoc of `ConfigLoader`.
 
 ## Agent Guidelines
 

@@ -3,12 +3,14 @@ package org.evochora.cli.config;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -286,11 +288,10 @@ class ConfigLoaderTest {
         List<String> messages = new ArrayList<>();
 
         LoadedConfiguration loaded = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
-        Config config = loaded.config();
 
-        assertEquals("project-value", config.getString("test.value"));
+        assertEquals("project-value", loaded.block("test").getString("value"));
         assertEquals(Optional.of(dir.resolve("config").resolve("evochora.conf").toAbsolutePath()), loaded.file());
-        assertEquals(dir.toFile().getAbsolutePath(), config.getString(ConfigLoader.HOME_KEY));
+        assertEquals(dir.toFile().getAbsolutePath(), loaded.block("evochora").getString("home"));
         assertTrue(messages.contains("Project: " + dir.toFile().getAbsolutePath()), "Messages: " + messages);
         assertTrue(messages.contains("Project directory taken from -Devochora.home"), "Messages: " + messages);
     }
@@ -304,12 +305,11 @@ class ConfigLoaderTest {
         String absolute = new File("my-project").getAbsolutePath();
 
         LoadedConfiguration loaded = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
-        Config config = loaded.config();
 
         assertEquals(Optional.empty(), loaded.file(), "no file is found, only the shipped defaults hold");
-        assertEquals(absolute, config.getString(ConfigLoader.HOME_KEY));
-        assertTrue(new File(config.getString("shared.data-directory")).isAbsolute(),
-            "shared.data-directory is relative: " + config.getString("shared.data-directory"));
+        assertEquals(absolute, loaded.block("evochora").getString("home"));
+        assertTrue(new File(loaded.block("shared").getString("data-directory")).isAbsolute(),
+            "shared.data-directory is relative: " + loaded.block("shared").getString("data-directory"));
         assertTrue(messages.contains("Project: " + absolute), "Messages: " + messages);
         assertTrue(messages.contains("Project directory taken from -Devochora.home"), "Messages: " + messages);
     }
@@ -321,11 +321,10 @@ class ConfigLoaderTest {
         ConfigFactory.invalidateCaches();
 
         LoadedConfiguration loaded = ConfigLoader.resolve(testResource("test-config.conf"), (level, message) -> { });
-        Config config = loaded.config();
 
-        assertEquals("file-value", config.getString("test.value"));
+        assertEquals("file-value", loaded.block("test").getString("value"));
         assertEquals(Optional.of(testResource("test-config.conf").getAbsoluteFile().toPath()), loaded.file());
-        assertEquals(dir.toFile().getAbsolutePath(), config.getString(ConfigLoader.HOME_KEY));
+        assertEquals(dir.toFile().getAbsolutePath(), loaded.block("evochora").getString("home"));
     }
 
     @Test
@@ -337,11 +336,12 @@ class ConfigLoaderTest {
         System.setProperty(ConfigLoader.HOME_KEY, dir.toString());
         ConfigFactory.invalidateCaches();
 
-        Config config = ConfigLoader.resolve(file.toFile(), (level, message) -> { }).config();
+        LoadedConfiguration loaded = ConfigLoader.resolve(file.toFile(), (level, message) -> { });
 
         String moved = elsewhere.toString().replace("\\", "/");
-        assertEquals(moved + "/data", config.getString("shared.data-directory"));
-        assertEquals(moved, config.getString("pipeline.services.simulation-engine.settings.compiler.base-directory"));
+        assertEquals(moved + "/data", loaded.block("shared").getString("data-directory"));
+        assertEquals(moved, loaded.block("pipeline")
+                .getString("services.simulation-engine.settings.compiler.base-directory"));
     }
 
     @Test
@@ -355,7 +355,7 @@ class ConfigLoaderTest {
 
             LoadedConfiguration loaded = ConfigLoader.resolve(null, (level, message) -> messages.add(message));
 
-            assertEquals("file-value", loaded.config().getString("test.value"));
+            assertEquals("file-value", loaded.block("test").getString("value"));
             assertEquals(Optional.of(file.getAbsoluteFile().toPath()), loaded.file());
             assertTrue(messages.contains("Configuration: " + file.getAbsolutePath()), "Messages: " + messages);
         } finally {
@@ -383,5 +383,50 @@ class ConfigLoaderTest {
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("Invalid test resource URI: " + url, e);
         }
+    }
+
+    @Test
+    @DisplayName("An environment variable reaches the configuration through a reference and in no other way")
+    void environmentVariableReachesTheConfigurationThroughAReferenceOnly() {
+        // Every process has this variable; Windows writes its name Path
+        String name = System.getenv().keySet().stream().filter("PATH"::equalsIgnoreCase).findFirst().orElseThrow();
+        Config overrides = ConfigFactory.parseString("test.from-environment = ${?" + name + "}");
+
+        Config overFile = ConfigLoader.loadFromFile(testResource("test-config.conf"), overrides);
+        Config overDefaults = ConfigLoader.loadDefaults(overrides);
+
+        assertEquals(System.getenv(name), overFile.getString("test.from-environment"));
+        assertFalse(overFile.hasPath(name));
+        assertEquals(System.getenv(name), overDefaults.getString("test.from-environment"));
+        assertFalse(overDefaults.hasPath(name));
+    }
+
+    @Test
+    @DisplayName("Without its file, a block is known unless it refers to something the file defines")
+    void blockWithoutFile_isEmptyWhereItRefersIntoTheFile() {
+        Config overrides = ConfigFactory.parseString(
+            "shared.run.recording = ${my.recording}, logging.default-level = WARN");
+
+        assertEquals(Optional.empty(), ConfigLoader.blockWithoutFile("shared", overrides));
+        Config logging = ConfigLoader.blockWithoutFile("logging", overrides).orElseThrow();
+        assertEquals("WARN", logging.getString("default-level"));
+        assertEquals("PLAIN", logging.getString("format"));
+    }
+
+    @Test
+    @DisplayName("A block that is missing or no block is a fault of the configuration")
+    void aMissingBlockIsAFaultOfTheConfiguration() {
+        LoadedConfiguration loaded = ConfigLoader.resolve(testResource("test-config.conf"),
+            ConfigFactory.parseString("text = 5, nothing = null"), (level, message) -> { });
+
+        assertFault("Configuration: setting 'absent' is missing", () -> loaded.block("absent"));
+        assertFault("Configuration: setting 'nothing' is missing", () -> loaded.block("nothing"));
+        assertFault("Configuration: setting 'text' must be a block, but was 5", () -> loaded.block("text"));
+        assertFault("Configuration: setting 'logging' is missing",
+            () -> ConfigLoader.blockWithoutFile("logging", ConfigFactory.parseString("logging = null")));
+    }
+
+    private static void assertFault(String message, Executable call) {
+        assertEquals(message, assertThrows(InvalidConfigurationException.class, call).getMessage());
     }
 }

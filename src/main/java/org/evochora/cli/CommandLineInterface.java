@@ -2,13 +2,10 @@ package org.evochora.cli;
 
 import java.io.File;
 import java.io.PrintWriter;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.Callable;
 
 import org.evochora.cli.config.ConfigLoader;
@@ -18,7 +15,6 @@ import org.evochora.cli.console.Consoles;
 import org.evochora.cli.spi.CommandConfigurationException;
 import org.evochora.cli.spi.CommandDefinition;
 import org.evochora.cli.spi.ICommandContext;
-import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +23,6 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigParseOptions;
-import com.typesafe.config.ConfigValue;
 
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -52,9 +47,11 @@ import picocli.CommandLine.Spec;
  * first load and over every load a command asks for with overrides of its own laid over the
  * configuration, which rank below them.
  * <p>
- * The logging is set up from the Java system property {@code logging.format}, where it is set,
- * before the configuration is loaded, then from the loaded configuration, and again from a
- * configuration a command asks for whose block {@code logging} differs from the one in force.
+ * The logging is set up by {@link LoggingConfigurator} from the block {@code logging} at three
+ * moments: before the configuration file is read, from the shipped defaults, the Java system
+ * properties and {@code --set}, so that a file that cannot be loaded is reported as they say; from
+ * the loaded configuration; and from a configuration a command asks for. It is set up again only
+ * where the block differs from the one in force.
  * <p>
  * The lines the loading writes, the project directory and the configuration file, are held back
  * until a command is carried out, so that {@code --help} and a call without a command write none of
@@ -101,12 +98,6 @@ public class CommandLineInterface implements Callable<Integer> {
     /** The block of the configuration the logging is set up from. */
     private static final String LOGGING_BLOCK = "logging";
 
-    /** The setting that selects the format of the log. */
-    private static final String LOGGING_FORMAT = LOGGING_BLOCK + ".format";
-
-    /** The format of the log that a machine reads. */
-    private static final String MACHINE_FORMAT = "JSON";
-
     @Option(
         names = {"-c", "--config"},
         description = "Path to custom configuration file, relative to the working directory (default: config/evochora.conf of the project directory)"
@@ -125,16 +116,10 @@ public class CommandLineInterface implements Callable<Integer> {
     @Spec
     private CommandSpec spec;
 
-    private Config config;
+    private LoadedConfiguration configuration;
 
-    /** Whether people read the console, by the logging settings in force. */
-    private boolean consoleReadByPeople;
-
-    /** The block {@code logging} the logging is set up from; {@code null} where the configuration has none. */
-    private ConfigValue loggingInForce;
-
-    /** The configuration file of this call; empty when only the shipped defaults hold. */
-    private Optional<Path> configurationFile = Optional.empty();
+    /** Sets the logging of this call up and knows the settings in force. */
+    private final LoggingConfigurator logging = new LoggingConfigurator();
 
     /** The lines of the loading, which the reports of faults name. */
     private List<Map.Entry<ConfigLoader.MessageLevel, String>> loadingMessages = List.of();
@@ -162,16 +147,16 @@ public class CommandLineInterface implements Callable<Integer> {
 
     /**
      * Carries out one call of the command line: reads {@code --config} and {@code --set} from the
-     * arguments before the name of the command, sets up the format of the log from the Java system
-     * property {@code logging.format} where it is set, loads the configuration with the settings of
-     * {@code --set} laid over it, sets up the logging, builds the commands
-     * the entries under {@code commandline.commands} name, and carries out the command the
+     * arguments before the name of the command, sets up the logging from what is known without the
+     * configuration file, loads the configuration with the settings of {@code --set} laid over it,
+     * sets up the logging from it where it differs, builds the commands the entries under
+     * {@code commandline.commands} name, and carries out the command the
      * arguments select. Every command answers {@code --version}, which its help options offer,
      * with the version the build recorded; given before the name of a command, it is answered
      * without loading the configuration.
      * <p>
-     * A configuration that cannot be loaded, a {@code logging.format} the command line does not
-     * know, and a {@link CommandConfigurationException}, a fault of the loader of the commands among
+     * A configuration that cannot be loaded, a fault in the block {@code logging}, and a
+     * {@link CommandConfigurationException}, a fault of the loader of the commands among
      * them, are logged as one error line each and end the call with exit code 1, a call for {@code --help}
      * included. Arguments the command line does not accept, an argument of {@code --set} that is no
      * line of a configuration file or sets nothing among them, end it with exit code 2, as PicoCLI
@@ -198,7 +183,7 @@ public class CommandLineInterface implements Callable<Integer> {
             return root.execute(args);
         }
 
-        if (!configureFormatFromSystemProperties() || !cli.load() || !cli.configureLogging(cli.config)) {
+        if (!cli.setUpLoggingWithoutTheFile() || !cli.load() || !cli.setUpLogging()) {
             return 1;
         }
         final CommandLine commandLine;
@@ -236,7 +221,7 @@ public class CommandLineInterface implements Callable<Integer> {
     private CommandLine commandLine(final PrintWriter out, final PrintWriter err) {
         final CommandLine commandLine = new CommandLine(this);
         commandLine.setCommandName("evochora");
-        new CommandLoader(commandlineBlock(config), this::context).registerCommands(commandLine);
+        new CommandLoader(commandlineBlock(configuration), this::context).registerCommands(commandLine);
         commandLine.setCaseInsensitiveEnumValuesAllowed(true);
         answerVersion(commandLine, new BuildVersionProvider());
         nameTheConfiguration(commandLine, configurationLine());
@@ -268,7 +253,7 @@ public class CommandLineInterface implements Callable<Integer> {
 
     /** The line that names the configuration of this call in every usage text. */
     private String configurationLine() {
-        return configurationFile
+        return configuration.file()
             .map(file -> "Configuration: " + file)
             .orElse("Configuration: none, the shipped defaults hold");
     }
@@ -283,9 +268,9 @@ public class CommandLineInterface implements Callable<Integer> {
      *
      * @throws CommandConfigurationException if the configuration has no block {@code commandline}
      */
-    private static Config commandlineBlock(final Config configuration) {
+    private static Config commandlineBlock(final LoadedConfiguration configuration) {
         try {
-            return ConfigReader.namedWithoutKeyCheck("Configuration", configuration).freeBlock(COMMANDLINE_BLOCK);
+            return configuration.block(COMMANDLINE_BLOCK);
         } catch (InvalidConfigurationException e) {
             throw new CommandConfigurationException(e.getMessage(), e);
         }
@@ -294,7 +279,7 @@ public class CommandLineInterface implements Callable<Integer> {
     /** The context of the command of an entry. */
     private ICommandContext context(final String name, final Config settings) {
         return new CommandContext(name, settings, COMMANDLINE_BLOCK + "." + CommandLoader.settingsPathOf(name),
-            overrides -> reloadSettings(name, overrides), () -> consoleReadByPeople);
+            overrides -> reloadSettings(name, overrides), logging::isWrittenForPeople);
     }
 
     /**
@@ -339,9 +324,7 @@ public class CommandLineInterface implements Callable<Integer> {
     private boolean load() {
         final List<Map.Entry<ConfigLoader.MessageLevel, String>> messages = new ArrayList<>();
         try {
-            final LoadedConfiguration loaded = resolve(ConfigFactory.empty(), messages);
-            this.config = loaded.config();
-            this.configurationFile = loaded.file();
+            this.configuration = resolve(ConfigFactory.empty(), messages);
         } catch (IllegalArgumentException e) {
             LOGGER.error("{} [{}]", e.getMessage(), texts(messages));
             return false;
@@ -362,12 +345,17 @@ public class CommandLineInterface implements Callable<Integer> {
      */
     private LoadedConfiguration resolve(final Config overrides,
                                         final List<Map.Entry<ConfigLoader.MessageLevel, String>> messages) {
+        return ConfigLoader.resolve(this.configFile, withSettings(overrides),
+                (level, message) -> messages.add(Map.entry(level, message)));
+    }
+
+    /** Lays the settings of {@code --set} over the given overrides, a later one over an earlier one. */
+    private Config withSettings(final Config overrides) {
         Config layered = overrides;
         for (final Config setting : settings) {
             layered = setting.withFallback(layered);
         }
-        return ConfigLoader.resolve(this.configFile, layered,
-                (level, message) -> messages.add(Map.entry(level, message)));
+        return layered;
     }
 
     /**
@@ -391,33 +379,25 @@ public class CommandLineInterface implements Callable<Integer> {
     /**
      * Loads the configuration of this call again with the given overrides laid over it and returns
      * the settings of one command's entry from it. The lines of this loading are not written, since
-     * it finds the same project directory and file. Where the block {@code logging} of that
-     * configuration differs from the one in force, the logging is set up again from it.
+     * it finds the same project directory and file. The logging is set up from that configuration
+     * where its block {@code logging} differs from the one in force.
      *
      * @param name the name of the command's entry under {@code commandline.commands}
      * @param overrides an unresolved configuration placed above every other source but the
      *                  settings of {@code --set}
      * @return the settings of the entry in the configuration with the overrides laid over it
-     * @throws CommandConfigurationException if that configuration cannot be loaded, names a
-     *                                       {@code logging.format} the command line does not know,
-     *                                       or holds no readable entry of the command; the message
-     *                                       names it
+     * @throws CommandConfigurationException if that configuration cannot be loaded, has a fault
+     *                                       in its block {@code logging}, or holds no readable
+     *                                       entry of the command; the message names it
      */
     private Config reloadSettings(final String name, final Config overrides) {
-        final Config reloaded;
+        final LoadedConfiguration reloaded;
         try {
-            reloaded = resolve(overrides, new ArrayList<>()).config();
-        } catch (IllegalArgumentException | ConfigException e) {
+            reloaded = resolve(overrides, new ArrayList<>());
+            logging.configure(reloaded.block(LOGGING_BLOCK));
+        } catch (IllegalArgumentException | ConfigException | InvalidConfigurationException e) {
             throw new CommandConfigurationException(CommandDefinition.Settings.ownerOf(name)
                 + ": the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
-        }
-        if (!Objects.equals(reloaded.root().get(LOGGING_BLOCK), loggingInForce)) {
-            try {
-                setUpLogging(reloaded);
-            } catch (IllegalArgumentException e) {
-                throw new CommandConfigurationException(CommandDefinition.Settings.ownerOf(name)
-                    + ": the configuration with the overrides laid over it cannot be loaded: " + e.getMessage(), e);
-            }
         }
         try {
             return CommandLoader.settingsOf(commandlineBlock(reloaded), name);
@@ -433,86 +413,40 @@ public class CommandLineInterface implements Callable<Integer> {
     }
 
     /**
-     * Sets the format of the log up from the Java system property {@code logging.format}, where it
-     * is set, before the configuration is loaded, so that a configuration that cannot be loaded is
-     * reported in that format too. A format the command line does not know is logged as one line.
+     * Sets the logging up from what is known before the configuration file is read. Where a setting
+     * of the block {@code logging} refers to something only the file may define, the logging stays as
+     * Logback set it up at the start of the JVM until the configuration is loaded.
      *
-     * @return whether the format is set up or the system property is not set
+     * @return whether the settings could be applied or have to wait for the file; otherwise the fault
+     *         is logged as one line
      */
-    private static boolean configureFormatFromSystemProperties() {
-        final String format = System.getProperty(LOGGING_FORMAT);
-        if (format == null) {
-            return true;
-        }
+    private boolean setUpLoggingWithoutTheFile() {
         try {
-            setUpFormat(format);
-        } catch (IllegalArgumentException e) {
+            ConfigLoader.blockWithoutFile(LOGGING_BLOCK, withSettings(ConfigFactory.empty())).ifPresent(logging::configure);
+        } catch (InvalidConfigurationException e) {
             LOGGER.error(e.getMessage());
+            return false;
+        } catch (ConfigException e) {
+            LOGGER.error("Failed to load or parse configuration: {}", e.getMessage());
             return false;
         }
         return true;
     }
 
     /**
-     * Applies the logging settings of a configuration and keeps its block {@code logging} as the
-     * one in force. A {@code logging.format} the command line does not know is logged as one line.
+     * Sets the logging up from the block {@code logging} of the loaded configuration, unless it is
+     * set up from an equal block already.
      *
-     * @param configuration the configuration whose logging settings are applied
-     * @return whether the logging settings could be applied
+     * @return whether the block could be read; otherwise its fault is logged as one line
      */
-    private boolean configureLogging(final Config configuration) {
+    private boolean setUpLogging() {
         try {
-            setUpLogging(configuration);
-        } catch (IllegalArgumentException e) {
+            logging.configure(configuration.block(LOGGING_BLOCK));
+        } catch (InvalidConfigurationException e) {
             LOGGER.error(e.getMessage());
             return false;
         }
         return true;
-    }
-
-    /**
-     * Applies the logging settings of a configuration, keeps its block {@code logging} as the one
-     * in force, and answers from it whether people read the console.
-     *
-     * @param configuration the configuration whose logging settings are applied
-     * @throws IllegalArgumentException if {@code logging.format} names a format the command line
-     *                                  does not know; nothing is applied then
-     */
-    private void setUpLogging(final Config configuration) {
-        if (configuration.hasPath(LOGGING_FORMAT)) {
-            setUpFormat(configuration.getString(LOGGING_FORMAT));
-        }
-        LoggingConfigurator.configure(configuration);
-        this.loggingInForce = configuration.root().get(LOGGING_BLOCK);
-        this.consoleReadByPeople = !(configuration.hasPath(LOGGING_FORMAT)
-            && MACHINE_FORMAT.equalsIgnoreCase(configuration.getString(LOGGING_FORMAT)));
-    }
-
-    /**
-     * Sets up the appender of the given format of the log.
-     *
-     * @param format the value of {@code logging.format}
-     * @throws IllegalArgumentException if the format is none the command line knows; nothing is
-     *                                  set up then
-     */
-    private static void setUpFormat(final String format) {
-        System.setProperty("evochora.logging.format", LoggingConfigurator.appenderFor(format));
-        reconfigureLogback();
-    }
-
-    private static void reconfigureLogback() {
-        try {
-            ch.qos.logback.classic.LoggerContext context = (ch.qos.logback.classic.LoggerContext) LoggerFactory.getILoggerFactory();
-            ch.qos.logback.classic.joran.JoranConfigurator configurator = new ch.qos.logback.classic.joran.JoranConfigurator();
-            configurator.setContext(context);
-            context.reset();
-            java.net.URL configUrl = CommandLineInterface.class.getClassLoader().getResource("logback.xml");
-            if (configUrl != null) {
-                configurator.doConfigure(configUrl);
-            }
-        } catch (Exception e) {
-            System.err.println("Failed to reconfigure Logback: " + e.getMessage());
-        }
     }
 
     /**

@@ -179,9 +179,6 @@ public class TopicCleaner {
         config.setJMXManagementEnabled(false);
         config.addAcceptorConfiguration(new TransportConfiguration(InVMAcceptorFactory.class.getName()));
 
-        // Suppress Artemis logging during cleanup
-        suppressArtemisLogging();
-
         EmbeddedActiveMQ broker = new EmbeddedActiveMQ();
         broker.setConfiguration(config);
         broker.start();
@@ -212,33 +209,5 @@ public class TopicCleaner {
      */
     private String extractRunId(String name) {
         return RunIds.atEndOf(name).orElse(null);
-    }
-
-    /**
-     * Suppress Artemis logging during cleanup operations.
-     * <p>
-     * Only sets levels that have not been explicitly configured (via logback.xml),
-     * matching the null-check pattern the embedded broker uses when it configures
-     * Artemis logging.
-     */
-    private void suppressArtemisLogging() {
-        ch.qos.logback.classic.Logger artemisLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.artemis");
-        if (artemisLogger.getLevel() == null) {
-            artemisLogger.setLevel(ch.qos.logback.classic.Level.ERROR);
-        }
-
-        ch.qos.logback.classic.Logger serverLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.artemis.core.server");
-        if (serverLogger.getLevel() == null) {
-            serverLogger.setLevel(ch.qos.logback.classic.Level.OFF);
-        }
-
-        // Suppress verbose audit logging
-        ch.qos.logback.classic.Logger auditLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.audit");
-        if (auditLogger.getLevel() == null) {
-            auditLogger.setLevel(ch.qos.logback.classic.Level.OFF);
-        }
     }
 }

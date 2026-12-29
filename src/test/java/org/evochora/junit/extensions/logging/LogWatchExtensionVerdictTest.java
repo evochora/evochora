@@ -1,6 +1,7 @@
 package org.evochora.junit.extensions.logging;
 
 import static org.evochora.junit.extensions.logging.LogLevel.WARN;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
 import org.junit.jupiter.api.Tag;
@@ -9,6 +10,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.platform.testkit.engine.EngineTestKit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.LoggerContext;
 
 /**
  * Tests what {@link LogWatchExtension} decides about a test from the logs the test writes.
@@ -61,6 +64,30 @@ class LogWatchExtensionVerdictTest {
     @Test
     void anErrorIsNotCoveredByAnAllowedWarn() {
         assertFails(ErrorWhereAWarnIsAllowedTestCase.class);
+    }
+
+    /** A reset of the Logback context takes every turbo filter away; the watch enters itself again. */
+    @Test
+    void anErrorAfterAResetOfLogbackFailsTheTest() {
+        assertFails(UnannouncedErrorAfterAResetTestCase.class);
+    }
+
+    @Test
+    void anExpectedErrorAfterAResetOfLogbackPasses() {
+        assertPasses(ExpectedErrorAfterAResetTestCase.class);
+    }
+
+    /** Once its test class has ended, a watch is gone and no reset brings it back. */
+    @Test
+    void theWatchOfAnEndedTestClassDoesNotComeBackWithAReset() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        TestLogging.restore();
+        int before = context.getTurboFilterList().size();
+
+        assertPasses(ExpectedErrorAfterAResetTestCase.class);
+        TestLogging.restore();
+
+        assertEquals(before, context.getTurboFilterList().size());
     }
 
     private static void assertPasses(Class<?> testCase) {
@@ -136,6 +163,25 @@ class LogWatchExtensionVerdictTest {
         @AllowLog(level = WARN, messagePattern = "a message")
         void logsAnErrorWithTheAllowedMessage() {
             LOGGER.error("a message");
+        }
+    }
+
+    @ExtendWith(LogWatchExtension.class)
+    static class UnannouncedErrorAfterAResetTestCase {
+        @Test
+        void logs() {
+            TestLogging.restore();
+            LOGGER.error("nobody announced this");
+        }
+    }
+
+    @ExtendWith(LogWatchExtension.class)
+    static class ExpectedErrorAfterAResetTestCase {
+        @Test
+        @ExpectLog(level = LogLevel.ERROR, messagePattern = "announced")
+        void logs() {
+            TestLogging.restore();
+            LOGGER.error("announced");
         }
     }
 }

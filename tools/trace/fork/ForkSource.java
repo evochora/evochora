@@ -39,20 +39,20 @@ public final class ForkSource {
         String resourceName = args[1];
         Path output = Path.of(args[2]);
 
-        Config config;
+        Config pipeline;
         try {
-            config = ConfigLoader.resolve(configFile, (level, message) -> { }).config();
+            pipeline = ConfigLoader.resolve(configFile, (level, message) -> { }).block("pipeline");
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
             System.exit(1);
             return;
         }
-        String path = ConfigUtil.joinPath("pipeline", "resources", resourceName);
-        if (!config.hasPath(path) || !config.hasPath(ConfigUtil.joinPath("pipeline", "resources", resourceName, "class-name"))) {
+        String path = ConfigUtil.joinPath("resources", resourceName);
+        if (!pipeline.hasPath(path) || !pipeline.hasPath(ConfigUtil.joinPath("resources", resourceName, "class-name"))) {
             System.err.println("no storage resource '" + resourceName + "' under pipeline.resources in " + configFile);
             System.exit(1);
         }
-        String json = config.getConfig(path).root().render(ConfigRenderOptions.concise());
+        String json = pipeline.getConfig(path).root().render(ConfigRenderOptions.concise());
         Files.writeString(output, json, StandardCharsets.UTF_8);
     }
 }

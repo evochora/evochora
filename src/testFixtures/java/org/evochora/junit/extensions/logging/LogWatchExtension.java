@@ -1,7 +1,9 @@
 package org.evochora.junit.extensions.logging;
 
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.LoggerContextListener;
 import ch.qos.logback.classic.turbo.TurboFilter;
 import ch.qos.logback.core.spi.FilterReply;
 import org.junit.jupiter.api.extension.AfterAllCallback;
@@ -38,6 +40,7 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
                 .ifPresent(timeline -> filter.recordTimeline(timeline.level(), timeline.limit()));
         filter.start();
         lc.addTurboFilter(filter);
+        lc.addListener(filter);
         store.put("filter", filter);
         store.put("rules", rules);
         // Events are already empty in a new filter, but clearEvents() ensures clean state
@@ -87,6 +90,7 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
 
         if (filter != null) {
             LoggerContext lc = (LoggerContext) LoggerFactory.getILoggerFactory();
+            lc.removeListener(filter);
             lc.getTurboFilterList().remove(filter);
             filter.stop();
         }
@@ -246,7 +250,12 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
         };
     }
 
-    private static class TestScopedTurboFilter extends TurboFilter {
+    /**
+     * The watch over the log of one test class. A reset of the Logback context, such as every call
+     * of the command line makes, takes all turbo filters away; as a listener of the context the
+     * watch learns of it and enters itself again.
+     */
+    private static class TestScopedTurboFilter extends TurboFilter implements LoggerContextListener {
         private final List<CapturedEvent> events = new CopyOnWriteArrayList<>();
         /** The timeline of the test, oldest entry first; guarded by itself. */
         private final Deque<String> timeline = new ArrayDeque<>();
@@ -262,6 +271,32 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
             this.rules = rules;
         }
 
+        @Override
+        public boolean isResetResistant() {
+            return true;
+        }
+
+        @Override
+        public void onReset(LoggerContext context) {
+            start();
+            context.addTurboFilter(this);
+        }
+
+        @Override
+        public void onStart(LoggerContext context) {
+            // The watch is entered by the extension
+        }
+
+        @Override
+        public void onStop(LoggerContext context) {
+            // A stopped context logs nothing
+        }
+
+        @Override
+        public void onLevelChange(Logger logger, Level level) {
+            // The watch sees every call, whatever level the logger has
+        }
+
         void updateRules(ValidationRules newRules) {
             this.rules = newRules;
         }
@@ -274,7 +309,7 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
          * and nothing else arrives in the same form and is passed over as well.
          */
         @Override
-        public FilterReply decide(Marker marker, ch.qos.logback.classic.Logger logger, Level level, String format, Object[] params, Throwable t) {
+        public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable t) {
             if (format == null && params == null && t == null) {
                 return FilterReply.NEUTRAL;
             }

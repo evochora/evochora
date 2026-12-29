@@ -747,7 +747,6 @@ Type org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$DataPoint is p
 Type org.evochora.cli.commands.video.overlay.GraphOverlayRenderer$GraphHistory is package-private, and no other class uses it
 Type org.evochora.cli.config.ConfigLoader$ProjectDirectory is public, and no other class uses it
 Type org.evochora.cli.console.ColorCodeMasker is public, and no other package uses it
-Type org.evochora.cli.console.ConsoleEncoder is public, and no other package uses it
 Type org.evochora.cli.console.ConsoleProfile is public, and no other package uses it
 Type org.evochora.cli.console.ConsoleSymbols is public, and no other package uses it
 Type org.evochora.cli.console.Consoles$StreamFacts is package-private, and no other class uses it

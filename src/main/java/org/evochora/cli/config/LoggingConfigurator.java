@@ -1,158 +1,169 @@
 package org.evochora.cli.config;
 
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.evochora.cli.console.ConsoleEncoder;
+import org.evochora.util.ConfigReader;
+import org.slf4j.LoggerFactory;
+
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigUtil;
+import com.typesafe.config.ConfigValueType;
+
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
-import com.typesafe.config.Config;
-import org.slf4j.LoggerFactory;
-
-import java.util.Map;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.util.ContextInitializer;
+import ch.qos.logback.core.Appender;
+import ch.qos.logback.core.CoreConstants;
+import ch.qos.logback.core.OutputStreamAppender;
+import ch.qos.logback.core.joran.spi.JoranException;
+import ch.qos.logback.core.model.AppenderModel;
+import ch.qos.logback.core.model.Model;
 
 /**
- * Configures the application's logging system based on HOCON configuration.
- * This class reads logging settings from the configuration and applies them
- * to the Logback logging framework at runtime.
- * 
- * <h2>Configuration Structure:</h2>
- * <pre>
- * logging {
- *   format = "PLAIN"  # "PLAIN", "DETAILED" or "JSON"
- *   default-level = "WARN"  # Default log level for all loggers
- *   levels {
- *     # Specific logger levels - override the default for particular components
- *     "org.evochora.datapipeline.ServiceManager" = "INFO"
- *   }
- * }
- * </pre>
+ * Sets up the logging from the block {@code logging} of the configuration, whose one owner it is.
+ * <p>
+ * The block holds the format of the log, the level of every logger that has none of its own, and the
+ * levels of single loggers by their names. Its defaults and their explanation stand in
+ * {@code reference.conf}. A format is an appender of the Logback configuration and has its name, so
+ * which formats there are is written in that file alone.
+ * <p>
+ * A set-up reads the whole block first, so that a fault in it leaves the logging as it is. Then it
+ * resets Logback and lets it configure itself from the file it finds, as at the start of the JVM:
+ * the format selects the appender while the file is read, and the reset takes every level away. The
+ * levels of the block are therefore set last.
+ * <p>
+ * An instance belongs to one call of the command line and knows the block it set the logging up
+ * from. The logging itself is one for the whole JVM.
+ * <p>
+ * <strong>Thread Safety:</strong> not thread-safe; the thread that starts the call uses it alone.
  */
 public final class LoggingConfigurator {
 
     private static final org.slf4j.Logger LOGGER = LoggerFactory.getLogger(LoggingConfigurator.class);
-    private static final String LOGGING_CONFIG_PATH = "logging";
-    private static final String FORMAT_KEY = "format";
-    private static final String DEFAULT_LEVEL_KEY = "default-level";
-    private static final String LEVELS_KEY = "levels";
+
+    /** The name the messages give the block. */
+    private static final String OWNER = "Logging";
+
+    /** The property of the Logback context by which the root logger of {@code logback.xml} selects its appender. */
+    private static final String APPENDER_PROPERTY = "evochora.logging.format";
+
+    /** The block the logging is set up from; {@code null} before the first set-up. */
+    private Config inForce;
 
     /**
-     * Configures the logging system based on the provided configuration. Every call applies the
-     * settings it is given: a setting it gives replaces what an earlier call set for it.
+     * Sets the logging up from a block {@code logging}, unless this configurator set it up from an
+     * equal block last.
      *
-     * @param config The application configuration containing logging settings.
+     * @param block the block {@code logging} of a resolved configuration; must not be null
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or
+     *         not valid; the message names the setting, and the logging stays as it is
      */
-    public static void configure(final Config config) {
-        if (!config.hasPath(LOGGING_CONFIG_PATH)) {
-            LOGGER.debug("No logging configuration found, using Logback defaults.");
+    public void configure(final Config block) {
+        if (block.equals(inForce)) {
             return;
         }
+        final Settings settings = new Settings(ConfigReader.named(OWNER, block, Settings.KEYS));
+        apply(settings);
+        this.inForce = block;
+        LOGGER.debug("Logging set up: format={}, default-level={}, levels={}",
+            settings.format, settings.defaultLevel, settings.levels);
+    }
 
+    /**
+     * Tells whether the log is written for people, which it is where the appender in force fits its
+     * lines to the console with a {@link ConsoleEncoder}.
+     *
+     * @return {@code true} if an appender of the root logger writes with a {@link ConsoleEncoder}
+     */
+    public boolean isWrittenForPeople() {
+        final LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        final Iterator<Appender<ILoggingEvent>> appenders =
+            context.getLogger(Logger.ROOT_LOGGER_NAME).iteratorForAppenders();
+        while (appenders.hasNext()) {
+            if (appenders.next() instanceof OutputStreamAppender<ILoggingEvent> console
+                    && console.getEncoder() instanceof ConsoleEncoder) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void apply(final Settings settings) {
+        final LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        context.reset();
+        context.putProperty(APPENDER_PROPERTY, settings.format);
         try {
-            final Config loggingConfig = config.getConfig(LOGGING_CONFIG_PATH);
-            final LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
-
-            // Configure format
-            configureFormat(loggingConfig, context);
-
-            // Configure default log level
-            configureDefaultLevel(loggingConfig, context);
-
-            // Configure specific logger levels
-            configureSpecificLevels(loggingConfig, context);
-
-            LOGGER.debug("Logging configuration applied successfully.");
-
-        } catch (final Exception e) {
-            LOGGER.error("Failed to configure logging, using Logback defaults.", e);
+            new ContextInitializer(context).autoConfig();
+        } catch (final JoranException e) {
+            throw new IllegalStateException("Logback cannot be configured", e);
         }
+        context.getLogger(Logger.ROOT_LOGGER_NAME).setLevel(settings.defaultLevel);
+        settings.levels.forEach((name, level) -> context.getLogger(name).setLevel(level));
     }
 
     /**
-     * Names the appender of {@code logback.xml} that writes the given format: {@code PLAIN} is
-     * date, time, level and message, {@code DETAILED} adds the thread and the logger that wrote
-     * the line, {@code JSON} is one JSON object per line.
-     *
-     * @param format the value of {@code logging.format}, in any case
-     * @return the name of the appender
-     * @throws IllegalArgumentException if the value is none of the three formats
+     * The formats of the log: the names of the appenders in the configuration Logback was set up
+     * from, in the order of the file. Logback instantiates only the appender the root logger refers
+     * to, so the others are known by the model of the file alone.
      */
-    public static String appenderFor(final String format) {
-        return switch (format.toUpperCase(java.util.Locale.ROOT)) {
-            case "PLAIN" -> "CONSOLE_PLAIN";
-            case "DETAILED" -> "CONSOLE_DETAILED";
-            case "JSON" -> "CONSOLE";
-            default -> throw new IllegalArgumentException("Unknown logging.format '" + format
-                    + "'. Accepted values: PLAIN, DETAILED, JSON");
-        };
+    private static List<String> formats() {
+        final Model file = (Model) ((LoggerContext) LoggerFactory.getILoggerFactory())
+            .getObject(CoreConstants.SAFE_JORAN_CONFIGURATION);
+        if (file == null) {
+            throw new IllegalStateException("Logback is not set up from a configuration file it could read");
+        }
+        return file.getSubModels().stream()
+            .filter(AppenderModel.class::isInstance)
+            .map(appender -> ((AppenderModel) appender).getName())
+            .toList();
     }
 
-    /**
-     * Configures the log format. A logging block without a format leaves the format as Logback
-     * has it, as a configuration without a logging block does.
-     */
-    private static void configureFormat(final Config loggingConfig, final LoggerContext context) {
-        if (!loggingConfig.hasPath(FORMAT_KEY)) {
-            return;
-        }
-        final String format = loggingConfig.getString(FORMAT_KEY);
-        final String appender = appenderFor(format);
+    /** The settings of the block {@code logging}. */
+    private static final class Settings {
 
-        // Set both context property and system property for maximum compatibility
-        context.putProperty("evochora.logging.format", appender);
-        System.setProperty("evochora.logging.format", appender);
-        LOGGER.debug("Configured logging format: {}", format);
-    }
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String FORMAT = KEYS.add("format");
+        private static final String DEFAULT_LEVEL = KEYS.add("default-level");
+        private static final String LEVELS = KEYS.add("levels");
 
+        /** The name of the appender that writes the format, as the Logback configuration writes it. */
+        private final String format;
+        private final Level defaultLevel;
 
-    /**
-     * Configures the default log level for all loggers.
-     * Skips configuration in test environment to preserve logback-test.xml settings.
-     */
-    private static void configureDefaultLevel(final Config loggingConfig, final LoggerContext context) {
-        // Skip default level configuration if logback-test.xml exists (test environment)
-        // This allows test-specific logging configuration to take precedence
-        if (LoggingConfigurator.class.getClassLoader().getResource("logback-test.xml") != null) {
-            LOGGER.debug("Skipping default level configuration (test environment detected via logback-test.xml).");
-            return;
-        }
+        /** The levels of single loggers by the names of the loggers, in alphabetical order; empty without the block. */
+        private final Map<String, Level> levels = new LinkedHashMap<>();
 
-        if (loggingConfig.hasPath(DEFAULT_LEVEL_KEY)) {
-            final String levelStr = loggingConfig.getString(DEFAULT_LEVEL_KEY);
-            final Level level = Level.toLevel(levelStr, Level.WARN);
-
-            final Logger rootLogger = context.getLogger(Logger.ROOT_LOGGER_NAME);
-            rootLogger.setLevel(level);
-
-            LOGGER.debug("Configured default log level: {}", level);
-        }
-    }
-
-    /**
-     * Configures specific logger levels as defined in the configuration.
-     */
-    private static void configureSpecificLevels(final Config loggingConfig, final LoggerContext context) {
-        if (!loggingConfig.hasPath(LEVELS_KEY)) {
-            LOGGER.debug("No specific logger levels configured.");
-            return;
-        }
-
-        final Config levelsConfig = loggingConfig.getConfig(LEVELS_KEY);
-        int configuredCount = 0;
-
-        for (final Map.Entry<String, com.typesafe.config.ConfigValue> entry : levelsConfig.root().entrySet()) {
-            final String loggerName = entry.getKey();
-            final String levelName = entry.getValue().unwrapped().toString();
-            
-            try {
-                final Level level = Level.toLevel(levelName);
-                final Logger logger = context.getLogger(loggerName);
-                logger.setLevel(level);
-                configuredCount++;
-                
-                LOGGER.debug("Configured logger '{}' to level: {}", loggerName, level);
-            } catch (final Exception e) {
-                LOGGER.warn("Failed to configure logger '{}' with level '{}': {}", loggerName, levelName, e.getMessage());
+        private Settings(final ConfigReader reader) {
+            final String formatText = reader.requiredString(FORMAT);
+            final List<String> formats = formats();
+            this.format = formats.stream().filter(name -> name.equalsIgnoreCase(formatText)).findFirst()
+                .orElseThrow(() -> reader.invalid(FORMAT,
+                    "must be one of " + String.join(", ", formats) + ", but was \"" + formatText + "\""));
+            this.defaultLevel = level(reader, DEFAULT_LEVEL);
+            for (final String logger : reader.optionalEntryNames(LEVELS).orElse(List.of())) {
+                final String key = ConfigUtil.joinPath(LEVELS, logger);
+                if (reader.optionalValue(key).filter(value -> value.valueType() == ConfigValueType.OBJECT).isPresent()) {
+                    throw reader.invalid(key, "must be a level, but was a block: the name of a logger is one key"
+                        + " in quotes, set in the configuration file or with --set");
+                }
+                levels.put(logger, level(reader, key));
             }
         }
 
-        LOGGER.debug("Configured {} specific logger levels.", configuredCount);
+        private static Level level(final ConfigReader reader, final String key) {
+            final String text = reader.requiredString(key);
+            final Level level = Level.toLevel(text, null);
+            if (level == null) {
+                throw reader.invalid(key,
+                    "must be OFF, ERROR, WARN, INFO, DEBUG, TRACE or ALL, but was \"" + text + "\"");
+            }
+            return level;
+        }
     }
 }

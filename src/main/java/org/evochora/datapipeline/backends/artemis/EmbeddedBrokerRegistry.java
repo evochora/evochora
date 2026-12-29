@@ -14,8 +14,6 @@ import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
 
-import ch.qos.logback.classic.Level;
-
 /**
  * Registry of the embedded ActiveMQ Artemis brokers running in this JVM: it starts them, stops
  * them and knows which ones run.
@@ -155,8 +153,6 @@ public final class EmbeddedBrokerRegistry {
             }
 
             try {
-                configureLogging();
-
                 log.debug("Starting Embedded ActiveMQ Artemis Broker (server-id={})...", id);
 
                 EmbeddedActiveMQ broker = new EmbeddedActiveMQ();
@@ -240,44 +236,6 @@ public final class EmbeddedBrokerRegistry {
                     brokerRegistry.remove(id);
                 }
             }
-        }
-    }
-
-    /**
-     * Configures Artemis-related loggers to reduce noise.
-     * <p>
-     * Sets default log levels for Artemis loggers only if the user hasn't explicitly
-     * configured them in the logging configuration.
-     */
-    private static void configureLogging() {
-        ch.qos.logback.classic.Logger artemisLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.artemis");
-        if (artemisLogger.getLevel() == null) {
-            artemisLogger.setLevel(Level.WARN);
-        }
-
-        ch.qos.logback.classic.Logger serverLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.artemis.core.server");
-        if (serverLogger.getLevel() == null) {
-            serverLogger.setLevel(Level.OFF);
-        }
-
-        ch.qos.logback.classic.Logger auditBaseLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.audit.base");
-        if (auditBaseLogger.getLevel() == null) {
-            auditBaseLogger.setLevel(Level.OFF);
-        }
-
-        ch.qos.logback.classic.Logger auditMessageLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.audit.message");
-        if (auditMessageLogger.getLevel() == null) {
-            auditMessageLogger.setLevel(Level.OFF);
-        }
-
-        ch.qos.logback.classic.Logger auditResourceLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("org.apache.activemq.audit.resource");
-        if (auditResourceLogger.getLevel() == null) {
-            auditResourceLogger.setLevel(Level.OFF);
         }
     }
 }

@@ -80,8 +80,8 @@ class RepositoryConfigurationsTest {
 
     /** Loads a file as the start loads it and builds the commands of its block {@code commandline}. */
     private static void buildTheCommands(File configurationFile, String file) {
-        Config commandline = ConfigLoader.resolve(configurationFile, (level, message) -> { }).config()
-            .getConfig("commandline");
+        Config commandline = ConfigLoader.resolve(configurationFile, (level, message) -> { })
+            .block("commandline");
         CommandLine root = new CommandLine(new Root());
 
         new CommandLoader(commandline, (name, settings) -> new CommandContext(name, settings,

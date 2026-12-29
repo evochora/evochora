@@ -1,0 +1,22 @@
+<configuration>
+  <!-- Two formats with names of their own, for LoggingConfiguratorTest: what counts as a format is
+       every appender of the Logback configuration in force. The first writes for people, the second
+       does not -->
+  <appender name="Chalk" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="org.evochora.cli.console.ConsoleEncoder">
+      <pattern>%msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="Slate" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+      <pattern>%msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <root level="WARN">
+    <appender-ref ref="${evochora.logging.format:-Chalk}" />
+  </root>
+
+  <statusListener class="ch.qos.logback.core.status.NopStatusListener" />
+</configuration>

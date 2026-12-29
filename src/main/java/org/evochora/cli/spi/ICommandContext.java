@@ -53,8 +53,8 @@ public interface ICommandContext {
     Config settingsWith(Config overrides);
 
     /**
-     * Tells whether the console is read by people, or by a machine that reads the log as JSON. The
-     * answer follows the configuration in force: once overrides laid over it through
+     * Tells whether people read the console, or a machine reads the log. The answer
+     * follows the configuration in force: once overrides laid over it through
      * {@link #settingsWith(Config)} changed {@code logging.format}, it answers for that format.
      *
      * @return {@code true} if people read the console

@@ -11,9 +11,11 @@
     <conversionRule conversionWord="levelHighlight"
                     converterClass="org.evochora.cli.LogLevelHighlightConverter" />
 
-    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <!-- The properties of the Logback context only select the appender below -->
+            <includeContext>false</includeContext>
             <!-- The JSON log is read by programs: the color codes a message carries are left out -->
             <decorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
                 <valueMasker class="org.evochora.cli.console.ColorCodeMasker" />
@@ -23,62 +25,28 @@
 
     <!-- ConsoleEncoder fits each line to what standard error ends in: its character set, its
          special characters, and color codes only where they are interpreted -->
-    <appender name="CONSOLE_PLAIN" class="ch.qos.logback.core.ConsoleAppender">
+    <appender name="PLAIN" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>
         <encoder class="org.evochora.cli.console.ConsoleEncoder">
             <pattern>%d{yyyy-MM-dd HH:mm:ss} %levelHighlight(%-5level) %msg%n</pattern>
         </encoder>
     </appender>
 
-    <!-- As CONSOLE_PLAIN, with the thread and the logger that wrote the line -->
-    <appender name="CONSOLE_DETAILED" class="ch.qos.logback.core.ConsoleAppender">
+    <!-- As PLAIN, with the thread and the logger that wrote the line -->
+    <appender name="DETAILED" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>
         <encoder class="org.evochora.cli.console.ConsoleEncoder">
             <pattern>%d{yyyy-MM-dd HH:mm:ss} %levelHighlight(%-5level) %-40([%thread] %logger{30}:) %msg%n</pattern>
         </encoder>
     </appender>
 
-    <!-- Suppress ALL framework logs completely -->
-    <logger name="SLF4J" level="OFF" additivity="false"/>
-    <logger name="org.slf4j" level="OFF" additivity="false"/>
-    <logger name="ch.qos.logback" level="OFF" additivity="false"/>
-    <logger name="ch.qos.logback.classic" level="OFF" additivity="false"/>
-    <logger name="ch.qos.logback.core" level="OFF" additivity="false"/>
-    <logger name="ch.qos.logback.classic.joran" level="OFF" additivity="false"/>
-
-    <!-- Suppress Javalin/Jetty completely -->
-    <logger name="io.javalin" level="OFF" additivity="false"/>
-    <logger name="org.eclipse.jetty" level="OFF" additivity="false"/>
-    <logger name="org.eclipse.jetty.server" level="OFF" additivity="false"/>
-    <logger name="org.eclipse.jetty.util" level="OFF" additivity="false"/>
-    <logger name="org.eclipse.jetty.io" level="OFF" additivity="false"/>
-    <logger name="org.eclipse.jetty.http" level="OFF" additivity="false"/>
-
-    <!-- Suppress HikariCP verbose logging (use WARN to show only errors) -->
-    <logger name="com.zaxxer.hikari" level="WARN" additivity="false"/>
-    <logger name="com.zaxxer.hikari.HikariDataSource" level="WARN" additivity="false"/>
-    <logger name="com.zaxxer.hikari.pool.HikariPool" level="WARN" additivity="false"/>
-
-    <!-- Evochora-spezifische Logger - Level wird zur Laufzeit konfiguriert -->
-    <logger name="org.evochora" additivity="false">
-        <appender-ref ref="${evochora.logging.format:-CONSOLE_PLAIN}" />
-    </logger>
-
-    <logger name="org.evochora.compiler" additivity="false">
-        <appender-ref ref="${evochora.logging.format:-CONSOLE_PLAIN}" />
-    </logger>
-
-    <logger name="org.evochora.datapipeline" additivity="false">
-        <appender-ref ref="${evochora.logging.format:-CONSOLE_PLAIN}" />
-    </logger>
-
-    <logger name="org.evochora.server" additivity="false">
-        <appender-ref ref="${evochora.logging.format:-CONSOLE_PLAIN}" />
-    </logger>
-
-    <!-- Root logger auf WARN setzen um nur wichtige Logs zu zeigen -->
+    <!-- The appenders above are the formats: logging.format names one of them, and
+         LoggingConfigurator sets its name as the property evochora.logging.format, by which every
+         logger writes to it through the root logger. All levels come from the block logging of the
+         configuration; the level here and the plain format hold from the start of the JVM until
+         that block is applied -->
     <root level="WARN">
-        <appender-ref ref="${evochora.logging.format:-CONSOLE_PLAIN}" />
+        <appender-ref ref="${evochora.logging.format:-PLAIN}" />
     </root>
 
     <!-- Status listener um Logback-Konfigurations-Logs zu unterdrücken -->

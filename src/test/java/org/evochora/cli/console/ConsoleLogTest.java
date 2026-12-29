@@ -46,24 +46,32 @@ class ConsoleLogTest {
 
     @Test
     void aLineOfThePlainLogCarriesNoColorCodeWhereNoTerminalReadsIt() throws Exception {
-        final String line = new String(encoderOf("CONSOLE_PLAIN").encode(event(READY)), StandardCharsets.UTF_8);
+        final String line = new String(encoderOf("PLAIN").encode(event(READY)), StandardCharsets.UTF_8);
         assertFalse(line.contains("\u001B"), line);
         assertTrue(line.contains("INFO   READY  >> http://localhost:8081/"), line);
     }
 
     @Test
     void aLineOfTheDetailedLogIsFittedTheSameWay() throws Exception {
-        final String line = new String(encoderOf("CONSOLE_DETAILED").encode(event(READY)), StandardCharsets.UTF_8);
+        final String line = new String(encoderOf("DETAILED").encode(event(READY)), StandardCharsets.UTF_8);
         assertFalse(line.contains("\u001B"), line);
         assertTrue(line.contains(" READY  >> http://localhost:8081/"), line);
     }
 
     @Test
     void theJsonLogCarriesNoColorCodeAndEveryCharacter() throws Exception {
-        final String line = new String(encoderOf("CONSOLE").encode(event(READY)), StandardCharsets.UTF_8);
+        final String line = new String(encoderOf("JSON").encode(event(READY)), StandardCharsets.UTF_8);
         assertFalse(line.contains("\\u001B"), line);
         assertFalse(line.contains("\u001B"), line);
         assertTrue(line.contains("\"message\":\" READY  ▶ http://localhost:8081/\""), line);
+    }
+
+    /** The property of the Logback context that selects the appender is no part of the log. */
+    @Test
+    void theJsonLogDoesNotNameTheAppender() throws Exception {
+        final String line = new String(encoderOf("JSON").encode(event("Node started.")), StandardCharsets.UTF_8);
+        assertFalse(line.contains("evochora.logging.format"), line);
+        assertTrue(line.contains("\"level\":\"INFO\""), line);
     }
 
     @Test
@@ -75,7 +83,6 @@ class ConsoleLogTest {
     }
 
     private Encoder<ILoggingEvent> encoderOf(final String appender) throws Exception {
-        // Set on the context, the property takes precedence over the system property other tests leave behind
         context.putProperty("evochora.logging.format", appender);
         final JoranConfigurator configurator = new JoranConfigurator();
         configurator.setContext(context);

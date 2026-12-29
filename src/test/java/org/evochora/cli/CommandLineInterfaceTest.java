@@ -7,21 +7,20 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import org.evochora.BuildInfo;
 import org.evochora.cli.config.ConfigLoader;
+import org.evochora.junit.extensions.logging.ExpectLog;
+import org.evochora.junit.extensions.logging.LogLevel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.ConfigFactory;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.LoggerContext;
 
 import picocli.CommandLine;
 
@@ -104,7 +103,7 @@ public class CommandLineInterfaceTest {
 
         assertEquals(0, call.exitCode());
         assertEquals(expectedVersion(), call.out().strip());
-        assertThat(call.systemErr()).doesNotContain("missing.conf");
+        assertThat(call.log()).isEmpty();
     }
 
     private static String expectedVersion() {
@@ -143,9 +142,7 @@ public class CommandLineInterfaceTest {
         assertEquals(0, call.exitCode(), call.all());
         assertThat(call.out()).contains("greeting=hello").contains("greeting=again");
         String folderLine = "Project: " + dir.toFile().getAbsolutePath();
-        assertThat(call.systemErr()).contains(folderLine).contains("Configuration: " + file.toFile().getAbsolutePath());
-        assertEquals(call.systemErr().indexOf(folderLine), call.systemErr().lastIndexOf(folderLine),
-            "named once: " + call.systemErr());
+        assertThat(call.messages()).containsExactly(folderLine, "Configuration: " + file.toFile().getAbsolutePath());
     }
 
     @Test
@@ -162,8 +159,7 @@ public class CommandLineInterfaceTest {
 
             assertEquals(0, call.exitCode(), call.all());
             assertThat(call.out()).as(String.join(" ", args)).contains("Usage: evochora");
-            assertThat(call.systemErr()).as(String.join(" ", args))
-                .doesNotContain("Project:").doesNotContain("Configuration:");
+            assertThat(call.log()).as(String.join(" ", args)).isEmpty();
         }
     }
 
@@ -175,11 +171,13 @@ public class CommandLineInterfaceTest {
 
         assertEquals(0, call.exitCode(), call.all());
         assertThat(call.out()).contains("member of greeting=hi");
-        assertThat(call.systemErr()).contains("Project: ").contains("Configuration: ");
+        assertThat(call.messages()).anyMatch(message -> message.startsWith("Project: "))
+            .anyMatch(message -> message.startsWith("Configuration: "));
     }
 
     /** A fault in the settings of a command ends every call with one line, the help included. */
     @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Command 'probe': unknown setting 'salutation'.*", occurrences = 2)
     public void aFaultOfACommandIsReportedAsOneLineAlsoForTheHelp() throws IOException {
         Path file = configuration("salutation = hello");
 
@@ -190,15 +188,13 @@ public class CommandLineInterfaceTest {
 
             assertEquals(1, call.exitCode(), call.all());
             assertThat(call.out()).isEmpty();
-            assertThat(call.systemErr()).as(String.join(" ", args))
-                .contains("Command 'probe': unknown setting 'salutation'")
-                .doesNotContain("\tat ");
-            assertThat(call.systemErr().strip().lines()).as(String.join(" ", args)).hasSize(1);
+            assertOneError(call, "Command 'probe': unknown setting 'salutation'");
         }
     }
 
     /** A fault the command finds while it is carried out is reported as one line as well. */
     @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Command 'probe': setting 'greeting' is missing.*")
     public void aFaultWhileACommandIsCarriedOutIsReportedAsOneLine() throws IOException {
         Path file = configuration("greeting = hello");
 
@@ -207,10 +203,11 @@ public class CommandLineInterfaceTest {
 
         assertEquals(1, call.exitCode(), call.all());
         assertThat(call.out()).isEqualTo("greeting=hello" + System.lineSeparator());
-        assertThat(call.systemErr()).contains("Command 'probe': setting 'greeting' is missing").doesNotContain("\tat ");
+        assertOneError(call, "Command 'probe': setting 'greeting' is missing");
     }
 
     @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Command 'broken': setting 'class-name' names .* which is not found.*")
     public void aFaultOfTheLoaderEndsTheCallWithOneLine() throws IOException {
         Path file = dir.resolve("broken.conf");
         Files.writeString(file, """
@@ -224,14 +221,12 @@ public class CommandLineInterfaceTest {
         CliCall call = CliCall.of("-c", file.toString(), "--help");
 
         assertEquals(1, call.exitCode());
-        assertThat(call.systemErr())
-            .contains("Command 'broken': setting 'class-name' names 'org.evochora.NoSuchCommand', which is not found")
-            .doesNotContain("\tat ");
-        assertThat(call.systemErr().strip().lines()).hasSize(1);
+        assertOneError(call, "Command 'broken': setting 'class-name' names 'org.evochora.NoSuchCommand', which is not found");
     }
 
     /** An {@link IllegalArgumentException} a command's constructor throws is a defect and keeps its stack trace. */
     @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "The commands of the command line cannot be built.*")
     public void aDefectInTheConstructorOfACommandIsReportedWithItsStackTrace() throws IOException {
         Path file = dir.resolve("defective.conf");
         Files.writeString(file, """
@@ -245,19 +240,22 @@ public class CommandLineInterfaceTest {
         CliCall call = CliCall.of("-c", file.toString(), "--help");
 
         assertEquals(1, call.exitCode());
-        assertThat(call.systemErr()).contains("The commands of the command line cannot be built")
-            .contains(DefectiveCommand.DEFECT).contains("\tat ");
+        assertThat(call.faults()).singleElement().satisfies(fault -> {
+            assertThat(fault.message()).startsWith("The commands of the command line cannot be built");
+            assertThat(fault.thrown()).hasStackTraceContaining(DefectiveCommand.DEFECT);
+        });
     }
 
     /** Without the block {@code commandline} there is nothing to build the commands from. */
     @Test
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Configuration: setting 'commandline' is missing.*")
     public void aMissingBlockOfTheCommandLineEndsTheCallWithOneLine() throws IOException {
         Path file = Files.writeString(dir.resolve("without.conf"), "commandline = null");
 
         CliCall call = CliCall.of("-c", file.toString(), "--help");
 
         assertEquals(1, call.exitCode());
-        assertThat(call.systemErr()).contains("Configuration: setting 'commandline' is missing").doesNotContain("\tat ");
+        assertOneError(call, "Configuration: setting 'commandline' is missing");
     }
 
     @Test
@@ -313,38 +311,40 @@ public class CommandLineInterfaceTest {
     /**
      * The logging is set up again after a reload whose block {@code logging} differs from the one
      * in force, and not after one whose block is the same. The configurator writes a line at DEBUG
-     * each time it applies the settings.
+     * each time it sets the logging up.
      */
     @Test
     public void theLoggingIsSetUpAgainOnlyAfterAReloadThatChangedIt() throws IOException {
-        Path file = dir.resolve("experiment.conf");
-        Files.writeString(file, """
-            logging {
-              format = "PLAIN"
-              levels { "org.evochora.cli.config.LoggingConfigurator" = "DEBUG" }
-            }
-            commandline {
-              commands = null
-              commands { probe { class-name = "%s", settings { greeting = hello } } }
-              help-order = [probe]
-            }
-            """.formatted(ProbeCommand.class.getName()));
-        String applied = "Logging configuration applied successfully.";
+        Path file = configuration("greeting = hello");
+        String[] call = {"-c", file.toString(), "--set",
+            "logging.levels.\"org.evochora.cli.config.LoggingConfigurator\" = DEBUG", "probe", "--override", null};
 
-        CliCall unchanged = CliCall.of("-c", file.toString(), "probe",
-            "--override", "commandline.commands.probe.settings.greeting = again");
-        CliCall changed = CliCall.of("-c", file.toString(), "probe",
-            "--override", "logging.levels.\"org.evochora.cli.ProbeLevel\" = \"TRACE\"");
+        call[6] = "commandline.commands.probe.settings.greeting = again";
+        CliCall unchanged = CliCall.of(call);
+        call[6] = "logging.default-level = ERROR";
+        CliCall changed = CliCall.of(call);
 
         assertEquals(0, unchanged.exitCode(), unchanged.all());
-        assertThat(occurrences(unchanged.systemErr(), applied)).as(unchanged.systemErr()).isEqualTo(1);
+        assertThat(setUpsAfterTheLoading(unchanged)).as(unchanged.all()).isEmpty();
         assertEquals(0, changed.exitCode(), changed.all());
-        assertThat(occurrences(changed.systemErr(), applied)).as(changed.systemErr()).isEqualTo(2);
-        assertThat(((LoggerContext) LoggerFactory.getILoggerFactory()).getLogger("org.evochora.cli.ProbeLevel").getLevel())
-            .isEqualTo(Level.TRACE);
+        assertThat(setUpsAfterTheLoading(changed)).as(changed.all()).singleElement()
+            .satisfies(setUp -> assertThat(setUp.message()).contains("default-level=ERROR"));
     }
 
-    private static int occurrences(String text, String part) {
-        return text.split(Pattern.quote(part), -1).length - 1;
+    /** The set-ups after the lines of the loading, which are written before the command is carried out. */
+    private static List<CliCall.LogEvent> setUpsAfterTheLoading(CliCall call) {
+        return call.log().stream()
+            .dropWhile(event -> !event.message().startsWith("Configuration: "))
+            .filter(event -> event.message().startsWith("Logging set up: "))
+            .toList();
+    }
+
+    /** The call logged one fault, an error in one line without a stack trace, that begins with the given text. */
+    private static void assertOneError(CliCall call, String beginning) {
+        assertThat(call.faults()).as(call.all()).singleElement().satisfies(fault -> {
+            assertThat(fault.level()).isEqualTo(Level.ERROR);
+            assertThat(fault.message()).startsWith(beginning).hasLineCount(1);
+            assertThat(fault.thrown()).isNull();
+        });
     }
 }

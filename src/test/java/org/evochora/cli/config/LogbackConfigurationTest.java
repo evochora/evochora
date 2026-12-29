@@ -25,9 +25,8 @@ class LogbackConfigurationTest {
      */
     @Test
     void theShippedConsoleAppendersWriteToStandardError() throws Exception {
-        for (String name : new String[] {"CONSOLE", "CONSOLE_PLAIN"}) {
-            // The format property names the appender the configuration attaches; set on the
-            // context, it takes precedence over the system property other tests leave behind
+        for (String name : new String[] {"JSON", "PLAIN", "DETAILED"}) {
+            // The property names the appender the configuration attaches
             final LoggerContext context = new LoggerContext();
             context.putProperty("evochora.logging.format", name);
             final JoranConfigurator configurator = new JoranConfigurator();

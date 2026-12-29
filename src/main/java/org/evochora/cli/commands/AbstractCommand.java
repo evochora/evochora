@@ -158,7 +158,7 @@ public abstract class AbstractCommand<O> implements ICommand {
     }
 
     /**
-     * Tells whether the console is read by people, or by a machine that reads the log as JSON.
+     * Tells whether people read the console, or a machine reads the log.
      *
      * @return {@code true} if people read the console
      */

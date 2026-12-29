@@ -70,7 +70,7 @@ class ShippedConfigurationTest {
     @Test
     void theShippedConfigurationBuildsItsThermodynamicPolicies() {
         Config runtimeConfig = shippedConfig()
-                .getConfig("pipeline.services.simulation-engine.settings.runtime");
+                .block("pipeline").getConfig("services.simulation-engine.settings.runtime");
 
         assertThatCode(() -> new ThermodynamicPolicyManager(
                 runtimeConfig.getConfig("thermodynamics")))
@@ -85,7 +85,7 @@ class ShippedConfigurationTest {
      */
     @Test
     void theShippedConfigurationBuildsItsSimulationPlugins() {
-        Config settings = shippedConfig().getConfig("pipeline.services.simulation-engine.settings");
+        Config settings = shippedConfig().block("pipeline").getConfig("services.simulation-engine.settings");
         ConfigReader engine = ConfigReader.ofEntry(
                 settings.withOnlyPath("plugins").withFallback(settings.withOnlyPath("plugin-order")), keys("plugins", "plugin-order"));
         Map<String, SimulationPluginDefinition.Settings> plugins =
@@ -107,7 +107,7 @@ class ShippedConfigurationTest {
     @Test
     void theShippedConfigurationBuildsItsIndexDatabase() throws Exception {
         Config settings = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:shipped-" + UUID.randomUUID() + "\"")
-                .withFallback(shippedConfig().getConfig("pipeline.resources.index-database.settings"));
+                .withFallback(shippedConfig().block("pipeline").getConfig("resources.index-database.settings"));
 
         try (H2Database database = new H2Database("index-database", settings)) {
             assertThat(database.isHealthy()).isTrue();
@@ -123,14 +123,14 @@ class ShippedConfigurationTest {
     void theShippedConfigurationKeepsTheDatabaseOnThisComputerUntilOneSettingOpensIt() {
         assertThat(h2ServerSettings(shippedConfig())).containsOnly(false);
 
-        Config opened = ConfigLoader.resolve(new File("config/evochora.conf"),
-                ConfigFactory.parseString("shared.database.reachable-from-network = true"), (level, message) -> { }).config();
+        LoadedConfiguration opened = ConfigLoader.resolve(new File("config/evochora.conf"),
+                ConfigFactory.parseString("shared.database.reachable-from-network = true"), (level, message) -> { });
         assertThat(h2ServerSettings(opened)).containsOnly(true);
     }
 
-    private static List<Boolean> h2ServerSettings(Config config) {
-        Config console = config.getConfig("node.processes.h2-console.settings");
-        Config tcpServer = config.getConfig("node.processes.h2-tcp-server.settings");
+    private static List<Boolean> h2ServerSettings(LoadedConfiguration config) {
+        Config console = config.block("node").getConfig("processes.h2-console.settings");
+        Config tcpServer = config.block("node").getConfig("processes.h2-tcp-server.settings");
         return List.of(
                 console.getBoolean("database.reachable-from-network"), console.getBoolean("allow-others"),
                 tcpServer.getBoolean("database.reachable-from-network"), tcpServer.getBoolean("tcp-allow-others"));
@@ -143,7 +143,7 @@ class ShippedConfigurationTest {
      */
     @Test
     void everyEnvironmentResolvesWithEveryRecordingProfile() {
-        Config presets = shippedConfig().getConfig("shared.presets");
+        Config presets = shippedConfig().block("shared").getConfig("presets");
         Set<String> environments = presets.getConfig("environments").root().keySet();
         Set<String> recordings = presets.getConfig("recordings").root().keySet();
         assertThat(environments).isNotEmpty();
@@ -155,7 +155,7 @@ class ShippedConfigurationTest {
                         shared.run.environment = ${shared.presets.environments.%s} { topology = "TORUS" }
                         shared.run.recording = ${shared.presets.recordings.%s}
                         """.formatted(ConfigUtil.quoteString(environment), ConfigUtil.quoteString(recording))),
-                        (level, message) -> { }).config().getConfig("pipeline.services.simulation-engine.settings");
+                        (level, message) -> { }).block("pipeline").getConfig("services.simulation-engine.settings");
                 for (String value : List.of("sampling-interval", "accumulated-delta-interval", "snapshot-interval", "chunk-interval")) {
                     assertThat(engine.getInt(value))
                             .as("%s of the environment %s with the recording %s", value, environment, recording)
@@ -172,7 +172,7 @@ class ShippedConfigurationTest {
      */
     @Test
     void everyRecordingProfileAndEveryEnvironmentEntryHoldTheSameKeys() {
-        Config presets = shippedConfig().getConfig("shared.presets");
+        Config presets = shippedConfig().block("shared").getConfig("presets");
 
         for (String kind : List.of("recordings", "environments")) {
             Config entries = presets.getConfig(kind);
@@ -198,7 +198,7 @@ class ShippedConfigurationTest {
     @Test
     void theShippedAnalyticsPluginsReadAsTheIndexerAndTheHttpServerReadThemAndCanBeBuilt() {
         Map<String, AnalyticsPluginDefinition.Settings> plugins = AnalyticsPluginDefinition.Settings.readAll(
-                ConfigReader.ofEntry(shippedConfig().getConfig("shared.analytics").withOnlyPath("plugins"), keys("plugins")), "plugins");
+                ConfigReader.ofEntry(shippedConfig().block("shared").getConfig("analytics").withOnlyPath("plugins"), keys("plugins")), "plugins");
 
         assertThat(plugins).isNotEmpty();
         plugins.forEach((name, settings) ->
@@ -213,7 +213,7 @@ class ShippedConfigurationTest {
      */
     @Test
     void theStartupSequenceNamesDefinedProcessesOnceAndTheBrokersBeforeThePipeline() {
-        Config node = shippedConfig().getConfig("node");
+        Config node = shippedConfig().block("node");
         List<String> sequence = node.getStringList("startup-sequence");
         Config processes = node.getConfig("processes");
 
@@ -249,11 +249,11 @@ class ShippedConfigurationTest {
      */
     @Test
     void theSequenceOfShowStartsTheH2ProcessesBeforeThePipeline() {
-        Config config = shippedConfig();
-        List<String> sequence = config.getStringList(
-            "commandline.commands.node.settings.commands.show.overrides.shared.run.processes");
+        LoadedConfiguration config = shippedConfig();
+        List<String> sequence = config.block("commandline").getStringList(
+            "commands.node.settings.commands.show.overrides.shared.run.processes");
 
-        assertTheH2ProcessesStandBeforeThePipeline(sequence, config.getConfig("node.processes"), "the sequence of show");
+        assertTheH2ProcessesStandBeforeThePipeline(sequence, config.block("node").getConfig("processes"), "the sequence of show");
     }
 
     /** Checks that both H2 processes are in the sequence and stand before the pipeline process. */
@@ -269,7 +269,7 @@ class ShippedConfigurationTest {
     }
 
     /** The shipped configuration, resolved through the loader a node uses. */
-    private static Config shippedConfig() {
-        return ConfigLoader.resolve(new File("config/evochora.conf"), (level, message) -> { }).config();
+    private static LoadedConfiguration shippedConfig() {
+        return ConfigLoader.resolve(new File("config/evochora.conf"), (level, message) -> { });
     }
 }

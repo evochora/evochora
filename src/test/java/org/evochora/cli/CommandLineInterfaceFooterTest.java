@@ -122,7 +122,7 @@ class CommandLineInterfaceFooterTest {
         assertThat(call.exitCode()).isEqualTo(2);
         assertThat(call.err()).contains("Missing required subcommand").contains("member");
         assertThat(lastLine(call.err())).isEqualTo("Configuration: " + file.toAbsolutePath());
-        assertThat(call.systemErr()).doesNotContain("Project:").doesNotContain("Configuration:");
+        assertThat(call.log()).isEmpty();
     }
 
     @Test
@@ -133,7 +133,8 @@ class CommandLineInterfaceFooterTest {
 
         assertThat(call.exitCode()).isZero();
         assertThat(call.out()).isEqualTo("member of greeting=hi" + System.lineSeparator());
-        assertThat(call.systemErr()).contains("Project: ").contains("Configuration: ");
+        assertThat(call.messages()).anyMatch(message -> message.startsWith("Project: "))
+            .anyMatch(message -> message.startsWith("Configuration: "));
     }
 
     /** The project directory of these tests holds no config/evochora.conf, and no file is named. */
