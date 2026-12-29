@@ -6,6 +6,10 @@
 # Layout under $CMP (default ~/bench/cmp):
 #   trees/<variant>/        the build/install/evochora tree of one clean checkout
 #   consumer-classes/       compiled tools/bench-server/consumer/*.java
+#   consumer-classes/<variant>/
+#                           the same for one variant, when the variants need different consumers
+#                           (the consumer is compiled against the tree it runs with); a variant
+#                           without its own directory uses consumer-classes/
 #   config/perf_server.conf the comparison configuration (+ the evochora.conf it includes)
 #   config/<variant>/       the same pair for one variant, when the variants need different
 #                           configurations (a config key one side does not accept); a variant
@@ -32,12 +36,13 @@ for v in "$@"; do
     log="$CMP/logs/$v.log"; mkdir -p "$CMP/logs"; rm -rf "$CMP/perf-data" "$log"
     conf="/cmp/config/perf_server.conf"; [ -f "$CMP/config/$v/perf_server.conf" ] && conf="/cmp/config/$v/perf_server.conf"
     image="$IMAGE"; [ -f "$CMP/config/$v/image" ] && image=$(cat "$CMP/config/$v/image")
+    consumer="/cmp/consumer-classes"; [ -d "$CMP/consumer-classes/$v" ] && consumer="/cmp/consumer-classes/$v"
     # An image docker run had to fetch first would leave no container to watch while it downloads,
     # and the loop below would take that for a finished run.
     docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image" > /dev/null \
         || { echo "$v FAILED image not available: $image" >> "$CMP/progress.txt"; continue; }
     docker run --rm -u "$(id -u):$(id -g)" -v "$CMP:/cmp" -w "/cmp/trees/$v" --name benchcmp "$image" \
-        java -Xms4g -Xmx4g -XX:+AlwaysPreTouch --enable-native-access=ALL-UNNAMED -cp "/cmp/consumer-classes:lib/*" \
+        java -Xms4g -Xmx4g -XX:+AlwaysPreTouch --enable-native-access=ALL-UNNAMED -cp "$consumer:lib/*" \
         org.evochora.cli.CommandLineInterface --config "$conf" node run > "$log" 2>&1 &
     for i in $(seq 1 720); do
         sleep 10
