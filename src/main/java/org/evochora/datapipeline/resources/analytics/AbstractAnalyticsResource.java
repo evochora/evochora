@@ -86,8 +86,8 @@ import com.typesafe.config.ConfigException;
  *       run at the same time share the memory limit, and many of them at once do not get slower
  *       under it but fail with DuckDB's out-of-memory error. A read holds its permit while the
  *       answer is computed; reading the returned stream needs none.</li>
- *   <li><strong>The resource around it</strong>: the wrapper for the usage type
- *       {@value #USAGE_ANALYTICS_WRITE}, the usage state, the memory estimate, the counters behind
+ *   <li><strong>The resource around it</strong>: the wrapper for the binding of a service
+ *       that writes to the store, the usage state, the memory estimate, the counters behind
  *       {@link #getMetrics()} and closing.</li>
  * </ul>
  * <p>
@@ -134,9 +134,6 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /** The longest pause before a repeat, in milliseconds, however often the pause has doubled. */
     public static final long MAX_RETRY_BACKOFF_MS = 320;
 
-    /** The usage type a service binds the store under to write to it. */
-    public static final String USAGE_ANALYTICS_WRITE = "analytics-write";
-
     /** Name of the first column of every table. */
     protected static final String TICK = "tick";
 
@@ -158,8 +155,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /** Writes and reads the descriptions of tables and cards as JSON. */
     protected final Gson gson = new Gson();
 
-    /** The settings of this store, which the writer of a binding reads as well; never null. */
-    private final Config settings;
+    /** The seconds over which the latencies, and the metrics of a binding that names no window, are averaged. */
+    private final int metricsWindowSeconds;
     private final String database;
     private final long memoryLimitBytes;
     private final int maxRetries;
@@ -198,11 +195,11 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
      */
     protected AbstractAnalyticsResource(String name, Config settings, String database) {
         super(name);
-        this.settings = Objects.requireNonNull(settings, "Resource settings cannot be null");
+        Objects.requireNonNull(settings, "Resource settings cannot be null");
         this.memoryLimitBytes = memoryLimit(settings);
         int threads = positive(settings, "threads");
         int maxConcurrentReads = positive(settings, "maxConcurrentReads");
-        int windowSeconds = positive(settings, "metricsWindowSeconds");
+        this.metricsWindowSeconds = positive(settings, "metricsWindowSeconds");
         this.maxRetries = notNegative(settings, "maxRetries");
         this.retryBackoffMs = notNegative(settings, "retryBackoffMs");
         if (retryBackoffMs > MAX_RETRY_BACKOFF_MS) {
@@ -223,8 +220,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
             closeQuietly(engine);
             throw e;
         }
-        this.writeLatency = new SlidingWindowPercentiles(windowSeconds);
-        this.readLatency = new SlidingWindowPercentiles(windowSeconds);
+        this.writeLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
+        this.readLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
         log.debug("Analytics store '{}' opened {} (memoryLimit={}, maxConcurrentReads={}, threads={}, tempDirectory={})",
             name, database,
             SimulationParameters.formatBytes(memoryLimitBytes), maxConcurrentReads, threads, tempDirectory);
@@ -1188,40 +1185,27 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     // ---------------------------------------------------------------- resource
 
     /**
-     * Hands out the wrapper for a service binding.
-     *
-     * @param context The binding; its usage type must be {@value #USAGE_ANALYTICS_WRITE}
-     * @return A {@link MonitoredAnalyticsDataWriter} that counts what the binding writes
-     * @throws IllegalArgumentException if the usage type is missing or another one
+     * {@inheritDoc}
+     * <p>
+     * Offers {@link IAnalyticsDataWriter}, answered by a {@link MonitoredAnalyticsDataWriter} that
+     * counts what the binding writes.
      */
     @Override
-    public final IWrappedResource getWrappedResource(ResourceContext context) {
-        if (context.usageType() == null) {
-            throw new IllegalArgumentException(String.format(
-                "Analytics store '%s' requires a usageType in the binding URI. Expected format: '%s:%s'",
-                resourceName, USAGE_ANALYTICS_WRITE, resourceName));
+    public final Optional<IWrappedResource> getWrappedResource(ResourceContext context) {
+        if (context.requiredInterface() != IAnalyticsDataWriter.class) {
+            return Optional.empty();
         }
-        if (!USAGE_ANALYTICS_WRITE.equals(context.usageType())) {
-            throw new IllegalArgumentException(String.format(
-                "Unsupported usage type '%s' for analytics store '%s'. Supported types: %s",
-                context.usageType(), resourceName, USAGE_ANALYTICS_WRITE));
-        }
-        return new MonitoredAnalyticsDataWriter(this, settings, context);
+        return Optional.of(new MonitoredAnalyticsDataWriter(this, context, metricsWindowSeconds));
     }
 
     /**
      * Returns the state of the store, which is the same for every use of it.
-     * <p>
-     * The store serves the binding {@value #USAGE_ANALYTICS_WRITE} and the reading process that
-     * holds the store itself alike, so the usage type, also an unknown one or none, does not change
-     * the answer, as for the database resources.
      *
-     * @param usageType The usage type; not consulted
      * @return {@link UsageState#ACTIVE} while the store has recorded no error,
      *         {@link UsageState#FAILED} otherwise
      */
     @Override
-    public final UsageState getUsageState(String usageType) {
+    public final UsageState getUsageState() {
         return isHealthy() ? UsageState.ACTIVE : UsageState.FAILED;
     }
 

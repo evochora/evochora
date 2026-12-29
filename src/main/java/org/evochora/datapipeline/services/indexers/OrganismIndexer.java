@@ -18,9 +18,12 @@ import org.evochora.datapipeline.api.contracts.Vector;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.util.ConfigReader;
@@ -52,9 +55,15 @@ import com.typesafe.config.Config;
  */
 public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements IMemoryEstimatable {
 
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports(AbstractBatchIndexer.PORTS);
+    private static final Port<IResourceSchemaAwareOrganismDataWriter> DATABASE =
+        PORTS.add("database", IResourceSchemaAwareOrganismDataWriter.class);
+
     /**
      * The settings of an {@link OrganismIndexer}, read from its {@code settings} block. Every setting is
-     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * required, except for the run to index and for {@code max-retries}, which belongs to the dead letter
+     * queue; the shipped values stand in {@code reference.conf}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -94,18 +103,19 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
      *
      * @param name      Service name
      * @param settings  The settings of the indexer, as {@link Settings} reads them
-     * @param resources Bound resources (storage, topic, metadata, database, etc.)
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range,
+     *                                       or a port the service needs is not bound
      */
-    public OrganismIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public OrganismIndexer(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private OrganismIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+    private OrganismIndexer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
         this.metadataPollIntervalMs = settings.base.metadataPollIntervalMs;
         this.metadataMaxPollDurationMs = settings.base.metadataMaxPollDurationMs;
-        this.database = getRequiredResource("database", IResourceSchemaAwareOrganismDataWriter.class);
+        this.database = required(DATABASE);
     }
 
     @Override

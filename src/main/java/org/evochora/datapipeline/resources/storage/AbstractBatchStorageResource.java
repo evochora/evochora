@@ -104,8 +104,8 @@ import com.google.protobuf.WireFormat;
  * {@link #getRaw}; an entry without content counts as no entry. The identifier is entered when the
  * storage is opened for writing; a storage that is only read gets none and is left as it was found.
  * <p>
- * <strong>Opening.</strong> The first binding for writing ({@code storage-write},
- * {@code storage-run}), or the first write where there is no such binding, opens the storage, once
+ * <strong>Opening.</strong> The first binding for writing (one that requires {@link
+ * IBatchStorageWrite} or {@link IBatchStorageRun}), or the first write where there is no such binding, opens the storage, once
  * for this resource. Only then are its location, its identifier and the folders {@code runs} and
  * {@code names} created. A storage that is configured not to be created where it is missing gets
  * neither location nor identifier: a location without an identifier holds no storage, and opening it
@@ -2055,27 +2055,14 @@ abstract class AbstractBatchStorageResource extends AbstractResource
 
 
     /**
-     * Returns the current operational state for the specified usage type.
+     * {@inheritDoc}
      * <p>
-     * All batch storage implementations return ACTIVE for the usage types "storage-read",
-     * "storage-write" and "storage-run", as batch storage is stateless and always available.
-     * <p>
-     * This method is final to ensure consistent behavior across all storage implementations.
-     *
-     * @param usageType The usage type (must be "storage-read", "storage-write" or "storage-run")
-     * @return UsageState.ACTIVE for valid usage types
-     * @throws IllegalArgumentException if usageType is null or not recognized
+     * The state is the same for reading and writing. This method is final to ensure consistent behavior
+     * across all storage implementations.
      */
     @Override
-    public final UsageState getUsageState(String usageType) {
-        if (usageType == null) {
-            throw new IllegalArgumentException("Storage requires non-null usageType");
-        }
-
-        return switch (usageType) {
-            case "storage-read", "storage-write", "storage-run" -> UsageState.ACTIVE;
-            default -> throw new IllegalArgumentException("Unknown usageType: " + usageType);
-        };
+    public final UsageState getUsageState() {
+        return isHealthy() ? UsageState.ACTIVE : UsageState.FAILED;
     }
 
     /**
@@ -2144,75 +2131,43 @@ abstract class AbstractBatchStorageResource extends AbstractResource
     // ===== IContextualResource implementation =====
 
     /**
-     * Returns a contextual wrapper for this storage resource based on usage type.
+     * {@inheritDoc}
      * <p>
-     * All batch storage implementations support the same usage types and use the same
-     * monitoring wrappers, as the wrappers operate on the standard {@link IBatchStorageRead}
-     * and {@link IBatchStorageWrite} interfaces.
-     * <p>
-     * Supported usage types:
+     * All batch storage implementations offer the same interfaces and use the same monitoring wrappers:
      * <ul>
-     *   <li>storage-write - Returns a {@link MonitoredBatchStorageWriter} that tracks write metrics</li>
-     *   <li>storage-read - Returns a {@link MonitoredBatchStorageReader} that tracks read metrics</li>
-     *   <li>storage-run - Returns a {@link MonitoredBatchStorageRun} that tracks read metrics and
+     *   <li>{@link IBatchStorageWrite} - a {@link MonitoredBatchStorageWriter} that tracks write metrics</li>
+     *   <li>{@link IBatchStorageRead} and {@link IResourceBatchStorageRead} - a {@link
+     *       MonitoredBatchStorageReader} that tracks read metrics</li>
+     *   <li>{@link IBatchStorageRun} - a {@link MonitoredBatchStorageRun} that tracks read metrics and
      *       enters the run id of a name</li>
      * </ul>
      * <p>
-     * The first binding for writing, {@code storage-write} or {@code storage-run}, opens the storage,
-     * as the class describes. A further one creates nothing: it makes sure that the storage is still
-     * at its location, which its identifier shows, and can be written. The window of the binding's
-     * metrics is resolved before.
+     * The first binding for writing, one that requires {@link IBatchStorageWrite} or {@link
+     * IBatchStorageRun}, opens the storage, as the class describes. A further one creates nothing: it
+     * makes sure that the storage is still at its location, which its identifier shows, and can be
+     * written. The settings of the binding are read before.
      *
-     * @param context The resource context containing usage type and service information
-     * @return The wrapped resource with monitoring capabilities
-     * @throws IllegalArgumentException if usageType is null or not supported, if the binding's
-     *                                  URI parameter {@code metricsWindowSeconds} is no positive
-     *                                  whole number, or if a binding for writing finds a storage
-     *                                  that cannot be written or cannot take its identifier or its
-     *                                  folders, no storage where none may be created, or a storage
-     *                                  that was opened and is no longer at its location
+     * @throws IllegalArgumentException if a binding for writing finds a storage that cannot be written
+     *                                  or cannot take its identifier or its folders, no storage where
+     *                                  none may be created, or a storage that was opened and is no
+     *                                  longer at its location
      */
     @Override
-    public final IWrappedResource getWrappedResource(ResourceContext context) {
-        if (context.usageType() == null) {
-            throw new IllegalArgumentException(String.format(
-                "Storage resource '%s' requires a usageType in the binding URI. " +
-                "Expected format: 'usageType:%s' where usageType is one of: " +
-                "storage-write, storage-read, storage-run",
-                getResourceName(), getResourceName()
-            ));
+    public final Optional<IWrappedResource> getWrappedResource(ResourceContext context) {
+        Class<?> required = context.requiredInterface();
+        if (required == IBatchStorageRead.class || required == IResourceBatchStorageRead.class) {
+            return Optional.of(new MonitoredBatchStorageReader(this, context, metricsWindowSeconds));
         }
-
-        return switch (context.usageType()) {
-            case "storage-write" -> {
-                int windowSeconds = bindingWindowSeconds(context);
-                prepareBindingForWriting();
-                yield new MonitoredBatchStorageWriter(this, context, windowSeconds);
-            }
-            case "storage-read" -> new MonitoredBatchStorageReader(this, context, bindingWindowSeconds(context));
-            case "storage-run" -> {
-                int windowSeconds = bindingWindowSeconds(context);
-                prepareBindingForWriting();
-                yield new MonitoredBatchStorageRun(this, context, windowSeconds);
-            }
-            default -> throw new IllegalArgumentException(String.format(
-                "Unsupported usage type '%s' for storage resource '%s'. " +
-                "Supported types: storage-write, storage-read, storage-run",
-                context.usageType(), getResourceName()
-            ));
-        };
-    }
-
-    /**
-     * The window over which a binding averages its metrics: the binding's URI parameter
-     * {@code metricsWindowSeconds}, or the window of this storage where the binding names none.
-     *
-     * @param context the binding
-     * @return the window in seconds
-     * @throws IllegalArgumentException if the binding's parameter is no positive whole number
-     */
-    private int bindingWindowSeconds(ResourceContext context) {
-        return context.positiveIntParameter("metricsWindowSeconds").orElse(metricsWindowSeconds);
+        IWrappedResource binding;
+        if (required == IBatchStorageWrite.class) {
+            binding = new MonitoredBatchStorageWriter(this, context, metricsWindowSeconds);
+        } else if (required == IBatchStorageRun.class) {
+            binding = new MonitoredBatchStorageRun(this, context, metricsWindowSeconds);
+        } else {
+            return Optional.empty();
+        }
+        prepareBindingForWriting();
+        return Optional.of(binding);
     }
 
     /**

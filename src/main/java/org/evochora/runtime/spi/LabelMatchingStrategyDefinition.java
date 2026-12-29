@@ -6,6 +6,7 @@ import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * The definition of the label matching strategy of a run, read from the block {@code label-matching}, and
@@ -45,7 +46,7 @@ public final class LabelMatchingStrategyDefinition {
         /** The class of the strategy. */
         private final ConfigReader.ClassName className;
 
-        /** The settings handed to the constructor of the strategy, as they stand. */
+        /** The settings handed to the constructor of the strategy, as they stand; empty where the entry has none. */
         private final Config settings;
 
         /**
@@ -57,7 +58,7 @@ public final class LabelMatchingStrategyDefinition {
          */
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
         }
     }
 

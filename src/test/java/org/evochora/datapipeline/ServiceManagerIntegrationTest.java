@@ -45,15 +45,15 @@ public class ServiceManagerIntegrationTest {
             services {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
-                resources { output = "queue-out:message-queue" }
+                resources { output { resource = message-queue } }
                 settings { interval-ms = 10, max-messages = 50, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
               consumer {
                 class-name = "org.evochora.datapipeline.services.DummyConsumerService"
                 resources {
-                  input = "queue-in:message-queue"
-                  idempotency-tracker = "tracker:consumer-idempotency-tracker"
-                  dlq = "queue-out:consumer-dlq"
+                  input { resource = message-queue }
+                  idempotency-tracker { resource = consumer-idempotency-tracker }
+                  dlq { resource = consumer-dlq }
                 }
                 settings { processing-delay-ms = 5, max-messages = 50, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
               }

@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * The definition of one resource of the pipeline, its name and its {@link Settings}, and the one
@@ -50,8 +51,8 @@ public final class ResourceDefinition {
     /**
      * The settings of a resource, read from its entry in a block of resources.
      * <p>
-     * An entry holds {@code class-name}, the class of the resource, {@code settings}, the block handed
-     * to its constructor as it stands, and optionally {@code init}, its {@link Initializer}. An entry
+     * An entry holds {@code class-name}, the class of the resource, and optionally {@code settings}, the
+     * block handed to its constructor as it stands, and {@code init}, its {@link Initializer}. An entry
      * holds no other key. The service manager reads every entry of its block {@code resources}; a
      * command reads the one entry it names and no other.
      * <p>
@@ -67,7 +68,7 @@ public final class ResourceDefinition {
         /** The class of the resource. */
         private final ConfigReader.ClassName className;
 
-        /** The settings handed to the constructor of the resource, as they stand. */
+        /** The settings handed to the constructor of the resource, as they stand; empty where the entry has none. */
         private final Config settings;
 
         /** The initializer of the resource, where its entry declares one. */
@@ -75,7 +76,7 @@ public final class ResourceDefinition {
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
             initializer = reader.optionalValue(INIT)
                 .map(_ -> new Initializer(reader.block(INIT, Initializer.KEYS)));
         }
@@ -133,7 +134,7 @@ public final class ResourceDefinition {
         /**
          * The initializer of a resource, which has to run before the class of the resource is loaded,
          * for example to set a system property that a driver reads when it is loaded. Its block holds
-         * {@code class-name} and {@code settings} and no other key.
+         * {@code class-name}, optionally {@code settings}, and no other key.
          */
         private static final class Initializer {
 
@@ -144,12 +145,12 @@ public final class ResourceDefinition {
             /** The class of the initializer, an {@link IResourceInitializer}. */
             private final ConfigReader.ClassName className;
 
-            /** The settings handed to the initializer, as they stand. */
+            /** The settings handed to the initializer, as they stand; empty where the entry has none. */
             private final Config settings;
 
             private Initializer(ConfigReader reader) {
                 className = reader.requiredClassName(CLASS_NAME);
-                settings = reader.freeBlock(SETTINGS);
+                settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
             }
         }
     }

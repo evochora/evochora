@@ -11,6 +11,7 @@ import org.evochora.datapipeline.CellStateTestHelper;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareEnvironmentDataWriter;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,8 +48,8 @@ class EnvironmentDataWriterWrapperTest {
         database = new H2Database("test-db", config);
         
         // Create wrapper
-        ResourceContext context = new ResourceContext("test-service", "port", "db-env-write", "test-db", Map.of());
-        wrapper = (EnvironmentDataWriterWrapper) database.getWrappedResource(context);
+        ResourceContext context = new ResourceContext("test-service", "port", IResourceSchemaAwareEnvironmentDataWriter.class, "test-db", ConfigFactory.empty());
+        wrapper = (EnvironmentDataWriterWrapper) database.getWrappedResource(context).orElseThrow();
         
         // Set schema
         wrapper.setSimulationRun("test-run");

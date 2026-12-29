@@ -16,6 +16,7 @@ import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.storage.CheckedConsumer;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.RawChunk;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * Unit tests for {@link MonitoredBatchStorageReader}.
@@ -42,7 +44,7 @@ class MonitoredBatchStorageReaderTest {
     void setUp() {
         mockDelegate = mock(IResourceBatchStorageRead.class);
         ResourceContext context = new ResourceContext(
-            "test-service", "port", "storage-read", "test-storage", Map.of());
+            "test-service", "port", IBatchStorageRead.class, "test-storage", ConfigFactory.empty());
         reader = new MonitoredBatchStorageReader(mockDelegate, context, 30);
     }
 

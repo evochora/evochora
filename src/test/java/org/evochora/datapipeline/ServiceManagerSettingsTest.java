@@ -39,7 +39,7 @@ class ServiceManagerSettingsTest {
             any-service-name {
                 class-name = "a.Service"
                 settings { interval = 5 }
-                resources { input = "queue-in:any-resource-name", gone = null }
+                resources { input { resource = any-resource-name }, gone = null }
             }
         }
         """);
@@ -134,7 +134,7 @@ class ServiceManagerSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"class-name", "settings", "init.class-name", "init.settings"})
+    @ValueSource(strings = {"class-name", "init.class-name"})
     void aMissingSettingOfAResourceEntryIsNamedWithTheResource(String setting) {
         assertThatThrownBy(() -> new ServiceManager(
                 COMPLETE.withoutPath("resources.any-resource-name." + setting)))
@@ -151,13 +151,12 @@ class ServiceManagerSettingsTest {
             .hasMessageStartingWith("Resource 'any-resource-name': unknown setting '" + setting + "'. Known settings: ");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"class-name", "settings", "resources"})
-    void aMissingSettingOfAServiceEntryIsNamedWithTheService(String setting) {
+    @Test
+    void aMissingClassNameOfAServiceEntryIsNamedWithTheService() {
         assertThatThrownBy(() -> new ServiceManager(
-                COMPLETE.withoutPath("services.any-service-name." + setting)))
+                COMPLETE.withoutPath("services.any-service-name.class-name")))
             .isInstanceOf(PipelineStartException.class)
-            .hasMessage("Service 'any-service-name': setting '" + setting + "' is missing");
+            .hasMessage("Service 'any-service-name': setting 'class-name' is missing");
     }
 
     @Test

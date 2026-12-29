@@ -56,7 +56,7 @@ class AnalyticsPluginDefinitionSettingsTest {
     @Test
     void anEntryThatCannotBeReadIsNamedWithTheSetting() {
         assertRejected("{ settings {} }", "analytics plugin 'x': setting 'class-name' is missing");
-        assertRejected("{ class-name = a.X }", "analytics plugin 'x': setting 'settings' is missing");
+        assertRejected("{ class-name = a.X, settings = 1 }", "analytics plugin 'x': setting 'settings' must be a block, but was 1");
         assertRejected("{ class-name = a.X, settings = 5 }",
             "analytics plugin 'x': setting 'settings' must be a block, but was 5");
         assertRejected("{ class-name = a.X, settings {}, card = wide }",

@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
  * A Data Transfer Object representing the status of a single resource.
  *
  * @param name    The name of the resource.
- * @param type    The class name of the resource implementation.
+ * @param type    The fully qualified class name of the resource implementation.
  * @param metrics A map of metrics if the resource is monitorable.
  * @param errors  A list of recent error messages.
  * @param healthy Whether the resource is healthy.
@@ -33,7 +33,7 @@ public record ResourceStatusDto(
      * @return A new ResourceStatusDto instance.
      */
     public static ResourceStatusDto from(final String name, final IResource resource) {
-        final String type = resource.getClass().getSimpleName();
+        final String type = resource.getClass().getName();
 
         final Map<String, Number> metrics;
         final List<String> errorMessages;

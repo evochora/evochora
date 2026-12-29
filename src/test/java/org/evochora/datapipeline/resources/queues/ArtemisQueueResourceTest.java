@@ -107,7 +107,7 @@ class ArtemisQueueResourceTest {
     @SuppressWarnings("unchecked")
     private IOutputQueueResource<BatchInfo> producerOf(ArtemisQueueResource<BatchInfo> sendingTo) {
         return producers.computeIfAbsent(sendingTo, target -> (IOutputQueueResource<BatchInfo>) target.getWrappedResource(
-            new ResourceContext("simulation-engine", "output", "queue-out", target.getResourceName(), Map.of())));
+            new ResourceContext("simulation-engine", "output", IOutputQueueResource.class, target.getResourceName(), ConfigFactory.empty())).orElseThrow());
     }
 
     /** The consumer the tests of a single consumer read through, made on first use. */
@@ -781,7 +781,7 @@ class ArtemisQueueResourceTest {
     private void fill(ArtemisQueueResource<BatchInfo> queue) throws InterruptedException {
         IOutputQueueResource<BatchInfo> producer = producerOf(queue);
         await().atMost(10, TimeUnit.SECONDS).until(() -> addressSizeOf(queue) >= 0);
-        while (queue.getUsageState("queue-out") != UsageState.WAITING) {
+        while (queue.getWriteUsageState() != UsageState.WAITING) {
             long sizeBefore = addressSizeOf(queue);
             producer.put(BatchInfo.newBuilder().setTickStart(0).build());
             await().atMost(10, TimeUnit.SECONDS).until(() -> addressSizeOf(queue) > sizeBefore);
@@ -806,7 +806,7 @@ class ArtemisQueueResourceTest {
     @SuppressWarnings("unchecked")
     private static IInputQueueResource<BatchInfo> consumerOf(ArtemisQueueResource<BatchInfo> queue, String service) {
         return (IInputQueueResource<BatchInfo>) queue.getWrappedResource(
-            new ResourceContext(service, "input", "queue-in", queue.getResourceName(), Map.of()));
+            new ResourceContext(service, "input", IInputQueueResource.class, queue.getResourceName(), ConfigFactory.empty())).orElseThrow();
     }
 
     private static BatchInfo chunk(long tick) {
@@ -1063,7 +1063,7 @@ class ArtemisQueueResourceTest {
         producerOf(queue).put(chunk(1));
         producerOf(queue).put(chunk(2));
         await().atMost(10, TimeUnit.SECONDS)
-            .untilAsserted(() -> assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE));
+            .untilAsserted(() -> assertThat(queue.getReadUsageState()).isEqualTo(IResource.UsageState.ACTIVE));
 
         try (StreamingBatch<BatchInfo> handedBack = reader().receiveBatch(10, 5, TimeUnit.SECONDS)) {
             assertThat(ticksOf(handedBack)).containsExactly(1L, 2L);
@@ -1073,7 +1073,7 @@ class ArtemisQueueResourceTest {
             again.commit();
         }
         await().atMost(10, TimeUnit.SECONDS)
-            .untilAsserted(() -> assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.WAITING));
+            .untilAsserted(() -> assertThat(queue.getReadUsageState()).isEqualTo(IResource.UsageState.WAITING));
     }
 
     /**
@@ -1213,11 +1213,11 @@ class ArtemisQueueResourceTest {
 
         @SuppressWarnings("unchecked")
         IOutputQueueResource<BatchInfo> producer = (IOutputQueueResource<BatchInfo>) queue.getWrappedResource(
-            new ResourceContext("engine", "port", "queue-out", "test-wrappers", Map.of()));
+            new ResourceContext("engine", "port", IOutputQueueResource.class, "test-wrappers", ConfigFactory.empty())).orElseThrow();
 
         @SuppressWarnings("unchecked")
         IInputQueueResource<BatchInfo> consumer = (IInputQueueResource<BatchInfo>) queue.getWrappedResource(
-            new ResourceContext("persistence", "port", "queue-in", "test-wrappers", Map.of()));
+            new ResourceContext("persistence", "port", IInputQueueResource.class, "test-wrappers", ConfigFactory.empty())).orElseThrow();
 
         // The binding is the object that holds the session and records its errors, so the status
         // API shows those errors at the binding
@@ -1258,15 +1258,15 @@ class ArtemisQueueResourceTest {
 
         // Empty queue: input waits for data, output has space, once the broker figures are read
         await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
-            assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.WAITING);
-            assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.ACTIVE);
+            assertThat(queue.getReadUsageState()).isEqualTo(UsageState.WAITING);
+            assertThat(queue.getWriteUsageState()).isEqualTo(UsageState.ACTIVE);
         });
 
         // Add a message: input is active, output still has space
         producerOf(queue).put(BatchInfo.newBuilder().setTickStart(1).build());
         await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
-            assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.ACTIVE);
-            assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.ACTIVE);
+            assertThat(queue.getReadUsageState()).isEqualTo(UsageState.ACTIVE);
+            assertThat(queue.getWriteUsageState()).isEqualTo(UsageState.ACTIVE);
         });
     }
 
@@ -1294,8 +1294,8 @@ class ArtemisQueueResourceTest {
         closed.close();
 
         assertThat(closed.getMetrics()).doesNotContainKeys("message_count", "address_size_bytes");
-        assertThat(closed.getUsageState("queue-in")).isEqualTo(UsageState.FAILED);
-        assertThat(closed.getUsageState("queue-out")).isEqualTo(UsageState.FAILED);
+        assertThat(closed.getReadUsageState()).isEqualTo(UsageState.FAILED);
+        assertThat(closed.getWriteUsageState()).isEqualTo(UsageState.FAILED);
         await().atMost(5, TimeUnit.SECONDS).until(() -> Thread.getAllStackTraces().keySet().stream()
             .noneMatch(thread -> thread.getName().equals("artemis-queue-figures-test-closed-figures")));
     }
@@ -1309,8 +1309,8 @@ class ArtemisQueueResourceTest {
 
         fill(queue);
 
-        assertThat(queue.getUsageState("queue-out")).isEqualTo(UsageState.WAITING);
-        assertThat(queue.getUsageState("queue-in")).isEqualTo(UsageState.ACTIVE);
+        assertThat(queue.getWriteUsageState()).isEqualTo(UsageState.WAITING);
+        assertThat(queue.getReadUsageState()).isEqualTo(UsageState.ACTIVE);
     }
 
     // =========================================================================

@@ -4,10 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.resources.RecordingResource;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
@@ -26,16 +25,18 @@ import com.typesafe.config.ConfigFactory;
 @Tag("unit")
 class ServiceDefinitionTest {
 
+    private static final ServiceBindings NO_BINDINGS = TestBindings.of(Map.of());
+
     /** A service that keeps what it was built with. */
     public static class RecordingService implements IService {
         final String name;
         final Config settings;
-        final Map<String, List<IResource>> resources;
+        final ServiceBindings bindings;
 
-        public RecordingService(String name, Config settings, Map<String, List<IResource>> resources) {
+        public RecordingService(String name, Config settings, ServiceBindings bindings) {
             this.name = name;
             this.settings = settings;
-            this.resources = resources;
+            this.bindings = bindings;
         }
 
         @Override
@@ -71,22 +72,22 @@ class ServiceDefinitionTest {
 
     /** A service whose construction fails. */
     public static class ConstructionFailingService extends RecordingService {
-        public ConstructionFailingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+        public ConstructionFailingService(String name, Config settings, ServiceBindings bindings) {
+            super(name, settings, bindings);
             throw new IllegalArgumentException("test-induced failure");
         }
     }
 
-    /** A service without the constructor {@code (String, Config, Map)}. */
+    /** A service without the constructor {@code (String, Config, ServiceBindings)}. */
     public static class ServiceWithoutConstructor extends RecordingService {
         public ServiceWithoutConstructor(String name) {
-            super(name, ConfigFactory.empty(), Map.of());
+            super(name, ConfigFactory.empty(), NO_BINDINGS);
         }
     }
 
     private static ServiceDefinition definition(String className) {
         ConfigReader reader = ConfigReader.namedWithoutKeyCheck("Pipeline", ConfigFactory.parseString("""
-            services.engine { class-name = "%s", settings { size = 3 }, resources { output = "queue-out:ticks" } }
+            services.engine { class-name = "%s", settings { size = 3 }, resources { output { resource = ticks } } }
             """.formatted(className)));
         return new ServiceDefinition("engine", ServiceDefinition.Settings.readAll(reader, "services").get("engine"));
     }
@@ -96,23 +97,22 @@ class ServiceDefinitionTest {
         ServiceDefinition definition = definition(RecordingService.class.getName());
 
         assertThat(definition.name()).isEqualTo("engine");
-        assertThat(definition.bindings()).isEqualTo(Map.of("output", "queue-out:ticks"));
+        assertThat(definition.resources()).isEqualTo(ConfigFactory.parseString("output { resource = ticks }"));
     }
 
     @Test
-    void buildsANewServiceEveryTimeWithItsNameItsSettingsAndTheResources() {
+    void buildsANewServiceEveryTimeWithItsNameItsSettingsAndTheBindings() {
         ServiceDefinition definition = definition(RecordingService.class.getName());
-        Map<String, List<IResource>> resources =
-            Map.of("output", List.of(new RecordingResource("ticks", ConfigFactory.empty())));
+        ServiceBindings bindings = TestBindings.of(Map.of("output", new RecordingResource("ticks", ConfigFactory.empty())));
 
-        IService service = definition.build(resources);
+        IService service = definition.build(bindings);
 
         assertThat(service).isInstanceOfSatisfying(RecordingService.class, built -> {
             assertThat(built.name).isEqualTo("engine");
             assertThat(built.settings.getInt("size")).isEqualTo(3);
-            assertThat(built.resources).isEqualTo(resources);
+            assertThat(built.bindings).isSameAs(bindings);
         });
-        assertThat(definition.build(resources)).isNotSameAs(service);
+        assertThat(definition.build(bindings)).isNotSameAs(service);
     }
 
     @Test
@@ -124,9 +124,9 @@ class ServiceDefinitionTest {
             + IService.class.getName();
 
         assertThatThrownBy(missing::checkClass).isInstanceOf(InvalidConfigurationException.class).hasMessage(notFound);
-        assertThatThrownBy(() -> missing.build(Map.of())).isInstanceOf(InvalidConfigurationException.class).hasMessage(notFound);
+        assertThatThrownBy(() -> missing.build(NO_BINDINGS)).isInstanceOf(InvalidConfigurationException.class).hasMessage(notFound);
         assertThatThrownBy(noService::checkClass).isInstanceOf(InvalidConfigurationException.class).hasMessage(ofTheWrongKind);
-        assertThatThrownBy(() -> noService.build(Map.of())).isInstanceOf(InvalidConfigurationException.class)
+        assertThatThrownBy(() -> noService.build(NO_BINDINGS)).isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(ofTheWrongKind);
     }
 
@@ -137,7 +137,7 @@ class ServiceDefinitionTest {
 
         assertThatThrownBy(definition::checkClass).isExactlyInstanceOf(IllegalStateException.class).hasMessage(defect)
             .hasCauseInstanceOf(NoSuchMethodException.class);
-        assertThatThrownBy(() -> definition.build(Map.of())).isExactlyInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> definition.build(NO_BINDINGS)).isExactlyInstanceOf(IllegalStateException.class)
             .hasMessage(defect);
     }
 
@@ -150,7 +150,7 @@ class ServiceDefinitionTest {
 
     @Test
     void whatTheConstructorThrowsIsInTheChainOfTheCauses() {
-        assertThatThrownBy(() -> definition(ConstructionFailingService.class.getName()).build(Map.of()))
+        assertThatThrownBy(() -> definition(ConstructionFailingService.class.getName()).build(NO_BINDINGS))
             .isExactlyInstanceOf(RuntimeException.class)
             .hasMessage("Failed to create an instance of service 'engine'")
             .satisfies(e -> assertThat(CauseChain.root(e)).isInstanceOf(IllegalArgumentException.class)

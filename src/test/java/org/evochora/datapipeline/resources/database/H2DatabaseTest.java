@@ -160,7 +160,7 @@ class H2DatabaseTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "H2 database 'test-db' cannot acquire a connection for .*")
     void testFailedConnectionAcquisition_MarksResourceFailed() {
         assertTrue(database.isHealthy(), "Fresh database should be healthy");
-        assertEquals(IResource.UsageState.ACTIVE, database.getUsageState("reader"));
+        assertEquals(IResource.UsageState.ACTIVE, database.getUsageState());
 
         // A closed pool can no longer hand out connections, which makes the database
         // unusable for every caller - the same observable condition as a dead H2 store.
@@ -171,7 +171,7 @@ class H2DatabaseTest {
         assertThrows(SQLException.class, () -> closed.createReader("SIM_TEST"));
 
         assertFalse(closed.isHealthy(), "Database that cannot hand out connections is not healthy");
-        assertEquals(IResource.UsageState.FAILED, closed.getUsageState("reader"));
+        assertEquals(IResource.UsageState.FAILED, closed.getUsageState());
         assertTrue(closed.getErrors().stream()
                 .anyMatch(error -> "CONNECTION_ACQUIRE_FAILED".equals(error.errorType())),
             "Failed acquisition must be recorded so the resource state is visible");

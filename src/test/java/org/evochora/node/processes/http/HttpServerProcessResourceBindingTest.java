@@ -28,14 +28,14 @@ class HttpServerProcessResourceBindingTest {
     void aResourceTheServiceManagerCannotGiveEndsTheStart() {
         ServiceManager serviceManager = mock(ServiceManager.class);
         when(serviceManager.getResource(eq("index-database"), any()))
-            .thenThrow(new IllegalArgumentException("Resource 'index-database' is not built in this node"));
+            .thenThrow(new IllegalArgumentException("setting 'startup.excluded-resources' excludes it"));
 
         assertThatThrownBy(() -> new HttpServerProcess("http", Map.of("service-manager", serviceManager),
                 HttpSettings.with("resource-bindings { \"" + IDatabaseReaderProvider.class.getName()
                     + "\" = \"index-database\" }")))
             .isInstanceOf(ProcessStartException.class)
             .hasMessage("resource 'index-database' cannot be bound to "
-                + IDatabaseReaderProvider.class.getName() + ": Resource 'index-database' is not built in this node");
+                + IDatabaseReaderProvider.class.getName() + ": setting 'startup.excluded-resources' excludes it");
     }
 
     @Test

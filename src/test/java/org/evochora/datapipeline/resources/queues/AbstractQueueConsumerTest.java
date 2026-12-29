@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
 import java.util.Iterator;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.Tag;
@@ -55,7 +55,7 @@ class AbstractQueueConsumerTest {
 
         StubConsumer(AbstractQueueResource<String> queue) {
             super(queue,
-                new ResourceContext("service", "input", "queue-in", "stub-queue", Map.of()));
+                new ResourceContext("service", "input", IInputQueueResource.class, "stub-queue", ConfigFactory.empty()));
         }
 
         @Override
@@ -73,7 +73,7 @@ class AbstractQueueConsumerTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
     }

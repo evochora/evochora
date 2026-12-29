@@ -10,12 +10,12 @@ import static org.mockito.Mockito.lenient;
 
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -26,6 +26,7 @@ import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
@@ -151,7 +152,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 5
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -194,7 +194,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 5
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -236,7 +235,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 300
             insert-batch-size = 5
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -266,7 +264,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 5
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -328,7 +325,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 3
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -386,7 +382,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 3
             flush-timeout-ms = 10000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -431,7 +426,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 10
             flush-timeout-ms = 300
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -480,7 +474,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 3
             flush-timeout-ms = 500
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -538,7 +531,6 @@ class DummyIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 2
             flush-timeout-ms = 60000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -577,34 +569,33 @@ class DummyIndexerIntegrationTest {
     // ========== Helper Methods ==========
     
     private DummyIndexer<?> createDummyIndexerWithBuffering(String name, Config config) {
-        // Wrap database resource with db-meta-read usage type
+        // Bind the database for reading the metadata
         ResourceContext dbContext = new ResourceContext(
             name,
             "metadata",
-            "db-meta-read",
+            IResourceSchemaAwareMetadataReader.class,
             "test-db",
-            Collections.emptyMap()
-        );
-        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext);
+            ConfigFactory.empty());
+        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext).orElseThrow();
         
-        // Wrap REAL topic resource with topic-read usage type
+        // Bind the REAL topic for reading
         ResourceContext topicContext = new ResourceContext(
             name,
             "topic",
-            "topic-read",
+            IResourceTopicReader.class,
             "batch-topic",
-            Map.of("consumerGroup", "test-buffering-" + UUID.randomUUID())  // Unique consumer group
+            ConfigFactory.parseMap(Map.of("consumer-group", "test-buffering-" + UUID.randomUUID()))  // Unique consumer group
         );
-        IResource wrappedTopic = testBatchTopic.getWrappedResource(topicContext);
+        IResource wrappedTopic = testBatchTopic.getWrappedResource(topicContext).orElseThrow();
         
-        Map<String, List<IResource>> resources = Map.of(
-            "storage", List.of(testStorage),
-            "metadata", List.of(wrappedDatabase),
-            "topic", List.of(wrappedTopic)
+        Map<String, IResource> resources = Map.of(
+            "storage", testStorage,
+            "metadata", wrappedDatabase,
+            "topic", wrappedTopic
         );
         
         // DummyIndexer uses streaming with commits by insert-batch-size
-        return new DummyIndexer<>(name, config, resources);
+        return new DummyIndexer<>(name, config, TestBindings.of(resources));
     }
     
     private List<TickDataChunk> createTestChunks(String runId, long startTick, int tickCount) {
@@ -642,13 +633,12 @@ class DummyIndexerIntegrationTest {
         ResourceContext writerContext = new ResourceContext(
             "test-sender",
             "topic",
-            "topic-write",
+            ITopicWriter.class,
             "batch-topic",
-            Collections.emptyMap()
-        );
+            ConfigFactory.empty());
         
         @SuppressWarnings("unchecked")
-        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) testBatchTopic.getWrappedResource(writerContext);
+        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) testBatchTopic.getWrappedResource(writerContext).orElseThrow();
         writer.setSimulationRun(runId);
         
         BatchInfo batchInfo = BatchInfo.newBuilder()
@@ -663,33 +653,31 @@ class DummyIndexerIntegrationTest {
     }
     
     private DummyIndexer<?> createDummyIndexerWithRealTopic(String name, Config config) {
-        // Wrap database resource with db-meta-read usage type
+        // Bind the database for reading the metadata
         ResourceContext dbContext = new ResourceContext(
             name,
             "metadata",
-            "db-meta-read",
+            IResourceSchemaAwareMetadataReader.class,
             "test-db",
-            Collections.emptyMap()
-        );
-        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext);
+            ConfigFactory.empty());
+        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext).orElseThrow();
         
-        // Wrap REAL topic resource with topic-read usage type
+        // Bind the REAL topic for reading
         ResourceContext topicContext = new ResourceContext(
             name,
             "topic",
-            "topic-read",
+            IResourceTopicReader.class,
             "batch-topic",
-            Map.of("consumerGroup", "test-consumer")
-        );
-        IResource wrappedTopic = testBatchTopic.getWrappedResource(topicContext);
+            ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer")));
+        IResource wrappedTopic = testBatchTopic.getWrappedResource(topicContext).orElseThrow();
         
-        Map<String, List<IResource>> resources = Map.of(
-            "storage", List.of(testStorage),
-            "metadata", List.of(wrappedDatabase),
-            "topic", List.of(wrappedTopic)  // REAL topic, not mock!
+        Map<String, IResource> resources = Map.of(
+            "storage", testStorage,
+            "metadata", wrappedDatabase,
+            "topic", wrappedTopic  // REAL topic, not mock!
         );
         
-        return new DummyIndexer<>(name, config, resources);
+        return new DummyIndexer<>(name, config, TestBindings.of(resources));
     }
 
     private SimulationMetadata createTestMetadata(String runId, int samplingInterval) {
@@ -711,11 +699,10 @@ class DummyIndexerIntegrationTest {
         ResourceContext dbContext = new ResourceContext(
             "test-indexer",
             "database",
-            "db-meta-write",
+            IResourceSchemaAwareMetadataWriter.class,
             "test-db",
-            Collections.emptyMap()
-        );
-        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext);
+            ConfigFactory.empty());
+        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext).orElseThrow();
         
         if (wrappedDatabase instanceof org.evochora.datapipeline.api.resources.database.IMetadataWriter metadataWriter) {
             ((IResourceSchemaAwareMetadataWriter) metadataWriter).setSimulationRun(runId);
@@ -727,23 +714,22 @@ class DummyIndexerIntegrationTest {
     }
     
     private DummyIndexer<?> createDummyIndexer(String name, Config config) {
-        // Wrap database resource with db-meta-read usage type
+        // Bind the database for reading the metadata
         ResourceContext dbContext = new ResourceContext(
             name,
-            "metadata",  // Port name must match getRequiredResource() call in DummyIndexer
-            "db-meta-read",
+            "metadata",
+            IResourceSchemaAwareMetadataReader.class,
             "test-db",
-            Collections.emptyMap()
-        );
-        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext);
+            ConfigFactory.empty());
+        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext).orElseThrow();
         
-        Map<String, List<IResource>> resources = Map.of(
-            "storage", List.of(testStorage),
-            "metadata", List.of(wrappedDatabase),  // Port name must match getRequiredResource() call
-            "topic", List.of(mockTopic)  // Mock topic for batch processing (not tested yet)
+        Map<String, IResource> resources = Map.of(
+            "storage", testStorage,
+            "metadata", wrappedDatabase,
+            "topic", mockTopic  // Mock topic for batch processing (not tested yet)
         );
         
-        return new DummyIndexer<>(name, config, resources);
+        return new DummyIndexer<>(name, config, TestBindings.of(resources));
     }
 }
 

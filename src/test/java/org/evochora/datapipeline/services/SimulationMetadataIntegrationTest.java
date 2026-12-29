@@ -300,12 +300,11 @@ class SimulationMetadataIntegrationTest {
               metadata-persistence-service {
                 class-name = "org.evochora.datapipeline.services.MetadataPersistenceService"
                 resources {
-                  input = "queue-in:context-data"
-                  storage = "storage-write:tick-storage"
-                  topic = "topic-write:metadata-topic"
+                  input { resource = context-data }
+                  storage { resource = tick-storage }
+                  topic { resource = metadata-topic }
                 }
                 settings {
-                  max-retries = 3
                   retry-backoff-ms = 100
                   max-retry-backoff-ms = 1000
                   shutdown-timeout = 5
@@ -315,8 +314,8 @@ class SimulationMetadataIntegrationTest {
               simulation-engine {
                 class-name = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {
-                  tick-data = "queue-out:raw-tick-data"
-                  metadata-output = "queue-out:context-data"
+                  tick-data { resource = raw-tick-data }
+                  metadata-output { resource = context-data }
                 }
                 settings {
                   runtime {
@@ -385,10 +384,9 @@ class SimulationMetadataIntegrationTest {
               persistence-service {
                 class-name = "org.evochora.datapipeline.services.PersistenceService"
                 resources {
-                  input = "queue-in:raw-tick-data"
-                  storage = "storage-write:tick-storage"
-                  topic = "topic-write:batch-topic"
-                  dlq = "queue-out:dlq-queue"
+                  input { resource = raw-tick-data }
+                  storage { resource = tick-storage }
+                  topic { resource = batch-topic }
                 }
                 settings {
                   max-batch-size = 100

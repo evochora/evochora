@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
@@ -45,7 +46,7 @@ class DummyWriterServiceTest {
             max-writes = 2
             run-id-prefix = "any"
             shutdown-timeout = 5
-            """), Map.of("storage", List.of(storage)));
+            """), TestBindings.of(Map.of("storage", storage)));
 
         writer.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> writer.getCurrentState() == IService.State.STOPPED);

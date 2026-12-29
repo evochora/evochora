@@ -84,7 +84,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
      * Obtains a connection from HikariCP pool and prepares all SQL statements once.
      *
      * @param parent The parent H2TopicResource.
-     * @param context The resource context (must include consumerGroup parameter).
+     * @param context The binding.
      * @throws RuntimeException if connection or statement preparation fails.
      */
     public H2TopicReaderDelegate(H2TopicResource<T> parent, ResourceContext context) {
@@ -503,13 +503,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
     }
     
     @Override
-    public UsageState getUsageState(String usageType) {
-        // Validate usage type
-        if (!"topic-read".equals(usageType)) {
-            throw new IllegalArgumentException(String.format(
-                "Reader delegate only supports 'topic-read', got: '%s'", usageType));
-        }
-        
+    public UsageState getUsageState() {
         // Check THIS delegate's state (not parent!)
         try {
             if (connection == null || connection.isClosed()) {

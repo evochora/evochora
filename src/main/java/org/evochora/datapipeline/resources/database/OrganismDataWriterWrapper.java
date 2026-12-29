@@ -44,7 +44,7 @@ public class OrganismDataWriterWrapper extends AbstractDatabaseWrapper implement
      * Creates organism data writer wrapper.
      *
      * @param db      Underlying database resource
-     * @param context Resource context (service name, usage type)
+     * @param context The binding
      */
     OrganismDataWriterWrapper(AbstractDatabaseResource db, ResourceContext context) {
         super(db, context);

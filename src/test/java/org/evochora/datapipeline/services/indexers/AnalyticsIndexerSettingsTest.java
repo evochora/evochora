@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
@@ -35,7 +35,6 @@ class AnalyticsIndexerSettingsTest {
         metadata-max-poll-duration-ms = 5000
         insert-batch-size = 3
         flush-timeout-ms = 2000
-        max-retries = 4
         poll-interval-ms = 1000
         max-poll-duration-ms = 300000
         shutdown-timeout = 5
@@ -47,29 +46,29 @@ class AnalyticsIndexerSettingsTest {
 
     @Test
     void aFaultInTheEntryOfAPluginNamesThePluginAndTheSetting() {
-        assertThatThrownBy(() -> new AnalyticsIndexer<>("test", COMPLETE.withoutPath("plugins.births.settings"), Map.of()))
+        assertThatThrownBy(() -> new AnalyticsIndexer<>("test", COMPLETE.withoutPath("plugins.births.class-name"), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("analytics plugin 'births': setting 'settings' is missing");
+            .hasMessage("analytics plugin 'births': setting 'class-name' is missing");
     }
 
     @Test
     void anIndexerMayRunNoPlugin() {
-        Map<String, List<IResource>> resources = Map.of("storage", List.of(mock(IResourceBatchStorageRead.class)),
-            "topic", List.of(mock(IResourceTopicReader.class)),
-            "metadata", List.of(mock(IResourceSchemaAwareMetadataReader.class)),
-            "analytics-output", List.of(mock(IAnalyticsDataWriter.class)));
+        Map<String, IResource> resources = Map.of("storage", mock(IResourceBatchStorageRead.class),
+            "topic", mock(IResourceTopicReader.class),
+            "metadata", mock(IResourceSchemaAwareMetadataReader.class),
+            "analytics-output", mock(IAnalyticsDataWriter.class));
 
         assertThatCode(() -> new AnalyticsIndexer<>("test",
-            ConfigFactory.parseString("plugins {}").withFallback(COMPLETE.withoutPath("plugins")), resources))
+            ConfigFactory.parseString("plugins {}").withFallback(COMPLETE.withoutPath("plugins")), TestBindings.of(resources)))
             .doesNotThrowAnyException();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"metadata-poll-interval-ms", "metadata-max-poll-duration-ms", "insert-batch-size",
-        "flush-timeout-ms", "max-retries", "poll-interval-ms", "max-poll-duration-ms",
+        "flush-timeout-ms", "poll-interval-ms", "max-poll-duration-ms",
         "shutdown-timeout", "plugins"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new AnalyticsIndexer<>("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new AnalyticsIndexer<>("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -77,7 +76,7 @@ class AnalyticsIndexerSettingsTest {
     @Test
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new AnalyticsIndexer<>("test",
-                ConfigFactory.parseString("insertBatchSize = 1").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("insertBatchSize = 1").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'insertBatchSize'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");
@@ -87,7 +86,7 @@ class AnalyticsIndexerSettingsTest {
     @CsvSource({"insert-batch-size, 0, 1", "flush-timeout-ms, 0, 1", "max-retries, -1, 0"})
     void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
         assertThatThrownBy(() -> new AnalyticsIndexer<>("test",
-                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
     }

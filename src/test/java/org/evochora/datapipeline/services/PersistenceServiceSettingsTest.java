@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
@@ -40,7 +40,7 @@ class PersistenceServiceSettingsTest {
     @ValueSource(strings = {"max-batch-size", "batch-timeout-seconds", "retry-backoff-ms", "max-retry-backoff-ms",
         "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new PersistenceService("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new PersistenceService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -48,7 +48,7 @@ class PersistenceServiceSettingsTest {
     @Test
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new PersistenceService("test",
-                ConfigFactory.parseString("maxBatchSize = 1").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("maxBatchSize = 1").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxBatchSize'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");
@@ -58,7 +58,7 @@ class PersistenceServiceSettingsTest {
     @CsvSource({"max-batch-size, 0, 1", "batch-timeout-seconds, 0, 1", "retry-backoff-ms, 0, 1", "max-retry-backoff-ms, 0, 1"})
     void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
         assertThatThrownBy(() -> new PersistenceService("test",
-                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
     }
@@ -66,17 +66,17 @@ class PersistenceServiceSettingsTest {
     @Test
     void aLongestWaitBelowTheFirstIsRejected() {
         assertThatThrownBy(() -> new PersistenceService("test",
-                ConfigFactory.parseString("max-retry-backoff-ms = 99").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("max-retry-backoff-ms = 99").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100");
     }
 
     @Test
     void aLongestWaitEqualToTheFirstIsTaken() {
-        Map<String, List<IResource>> resources = Map.of("input", List.of(mock(IInputQueueResource.class)),
-            "storage", List.of(mock(IBatchStorageWrite.class)), "topic", List.of(mock(ITopicWriter.class)));
+        Map<String, IResource> resources = Map.of("input", mock(IInputQueueResource.class),
+            "storage", mock(IBatchStorageWrite.class), "topic", mock(ITopicWriter.class));
 
         assertThatCode(() -> new PersistenceService("test",
-            ConfigFactory.parseString("max-retry-backoff-ms = 100").withFallback(COMPLETE), resources)).doesNotThrowAnyException();
+            ConfigFactory.parseString("max-retry-backoff-ms = 100").withFallback(COMPLETE), TestBindings.of(resources))).doesNotThrowAnyException();
     }
 }

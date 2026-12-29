@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class DummyWriterServiceSettingsTest {
     @ValueSource(strings = {"interval-ms", "chunks-per-write", "ticks-per-chunk", "max-writes", "run-id-prefix",
         "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new DummyWriterService("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new DummyWriterService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -41,7 +42,7 @@ class DummyWriterServiceSettingsTest {
     @Test
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new DummyWriterService("test",
-                ConfigFactory.parseString("maxWrites = 1").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("maxWrites = 1").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxWrites'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");

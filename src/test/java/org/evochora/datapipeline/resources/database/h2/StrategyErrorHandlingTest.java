@@ -28,7 +28,6 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.io.TempDir;
 
@@ -145,7 +144,7 @@ class StrategyErrorHandlingTest {
     
     private void setupTestMetadata(String runId) throws SQLException {
         try (IResourceSchemaAwareMetadataWriter writer = (IResourceSchemaAwareMetadataWriter) database.getWrappedResource(
-                new ResourceContext("test", "meta-port", "db-meta-write", "test-db", Map.of()))) {
+                new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
             
             writer.setSimulationRun(runId);
             

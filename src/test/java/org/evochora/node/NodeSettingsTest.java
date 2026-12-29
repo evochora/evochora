@@ -82,12 +82,12 @@ class NodeSettingsTest {
     }
 
     @Test
-    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'pipeline': setting 'settings' is missing")
-    void theSettingsOfAProcessAreRequired() {
-        assertThatThrownBy(() -> new Node(COMPLETE.withoutPath("processes.pipeline.settings")))
+    @ExpectLog(level = LogLevel.ERROR, messagePattern = "Process 'pipeline': setting 'class-name' is missing")
+    void theClassOfAProcessIsRequired() {
+        assertThatThrownBy(() -> new Node(COMPLETE.withoutPath("processes.pipeline.class-name")))
             .isInstanceOf(NodeStartException.class)
             .cause().isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Process 'pipeline': setting 'settings' is missing");
+            .hasMessage("Process 'pipeline': setting 'class-name' is missing");
     }
 
     @Test

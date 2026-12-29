@@ -1,13 +1,11 @@
 package org.evochora.datapipeline.resources.analytics.wrappers;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableDescription;
@@ -18,11 +16,13 @@ import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 
 /**
@@ -37,7 +37,6 @@ class MonitoredAnalyticsDataWriterTest {
     private static final String RUN = "run";
 
     /** The one setting of a store the wrapper reads. */
-    private static final Config STORE_SETTINGS = ConfigFactory.parseMap(Map.of("metricsWindowSeconds", 30));
 
     /** A writer that remembers what it was handed and fails when told to. */
     private static final class RecordingWriter extends AbstractResource implements IAnalyticsDataWriter {
@@ -67,7 +66,7 @@ class MonitoredAnalyticsDataWriterTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return failed ? UsageState.FAILED : UsageState.ACTIVE;
         }
 
@@ -77,8 +76,8 @@ class MonitoredAnalyticsDataWriterTest {
         }
     }
 
-    private static ResourceContext binding(Map<String, String> parameters) {
-        return new ResourceContext("indexer", "analytics-output", "analytics-write", "analytics-store", parameters);
+    private static ResourceContext binding(String settings) {
+        return new ResourceContext("indexer", "analytics-output", IAnalyticsDataWriter.class, "analytics-store", ConfigFactory.parseString(settings));
     }
 
     private static TableDescription table() {
@@ -97,7 +96,7 @@ class MonitoredAnalyticsDataWriterTest {
     @Test
     void everyCallReachesTheStoreAndIsCounted() throws Exception {
         RecordingWriter store = new RecordingWriter();
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_SETTINGS, binding(Map.of()));
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30);
 
         wrapper.describeTable(RUN, table(), List.of(new ManifestEntry()));
         wrapper.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9), new TickRange(10, 19)), rows(3));
@@ -117,7 +116,7 @@ class MonitoredAnalyticsDataWriterTest {
     void aFailedCallIsCountedAndPassedOnAsItCame() {
         RecordingWriter store = new RecordingWriter();
         store.failure = new IOException("store cannot be written");
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_SETTINGS, binding(Map.of()));
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30);
 
         assertThatThrownBy(() -> wrapper.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9)), rows(1)))
             .isSameAs(store.failure);
@@ -132,52 +131,45 @@ class MonitoredAnalyticsDataWriterTest {
     }
 
     @Test
-    void theWrapperIsNamedAfterTheStoreAndTheUse() {
+    void theWrapperAnswersWithTheNameOfTheStore() {
         MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(new RecordingWriter(),
-            STORE_SETTINGS, binding(Map.of()));
+            binding(""), 30);
 
-        assertThat(wrapper.getResourceName()).isEqualTo("analytics-store-analytics-write");
-        assertThat(wrapper.getContext().serviceName()).isEqualTo("indexer");
+        assertThat(wrapper.getResourceName()).isEqualTo("analytics-store");
     }
 
     @Test
     void theStateAndTheHealthAreThoseOfTheStore() {
         RecordingWriter store = new RecordingWriter();
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, STORE_SETTINGS, binding(Map.of()));
-        assertThat(wrapper.getUsageState("analytics-write")).isEqualTo(IResource.UsageState.ACTIVE);
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30);
+        assertThat(wrapper.getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
         assertThat(wrapper.isHealthy()).isTrue();
 
         store.failed = true;
 
-        assertThat(wrapper.getUsageState("analytics-write")).isEqualTo(IResource.UsageState.FAILED);
+        assertThat(wrapper.getUsageState()).isEqualTo(IResource.UsageState.FAILED);
         assertThat(wrapper.isHealthy()).isFalse();
     }
 
     @Test
-    void theWindowOfTheBindingComesBeforeThatOfTheStore() {
-        Config storeWithBadWindow = ConfigFactory.parseMap(Map.of("metricsWindowSeconds", 0));
+    void theWindowOfTheBindingComesBeforeThatOfTheStore() throws Exception {
+        MonitoredAnalyticsDataWriter ofTheStore = new MonitoredAnalyticsDataWriter(new RecordingWriter(), binding(""), 1000);
+        MonitoredAnalyticsDataWriter ofTheBinding = new MonitoredAnalyticsDataWriter(new RecordingWriter(),
+            binding("metrics-window-seconds = 500"), 1000);
 
-        assertThatCode(() -> new MonitoredAnalyticsDataWriter(new RecordingWriter(), storeWithBadWindow,
-            binding(Map.of("metricsWindowSeconds", "5")))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> new MonitoredAnalyticsDataWriter(new RecordingWriter(), storeWithBadWindow,
-            binding(Map.of())))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("metricsWindowSeconds");
+        ofTheStore.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9)), rows(1000));
+        ofTheBinding.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9)), rows(1000));
+
+        assertThat(ofTheStore.getMetrics().get("rows_per_sec").doubleValue()).isEqualTo(1);
+        assertThat(ofTheBinding.getMetrics().get("rows_per_sec").doubleValue()).isEqualTo(2);
     }
 
-    @Test
-    void aWindowGivenByNeitherTheBindingNorTheStoreIsRefused() {
-        assertThatThrownBy(() -> new MonitoredAnalyticsDataWriter(new RecordingWriter(), ConfigFactory.empty(),
-            binding(Map.of())))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("metricsWindowSeconds");
-    }
-
-    @Test
-    void aWindowThatIsNoWholeNumberIsRefused() {
-        assertThatThrownBy(() -> new MonitoredAnalyticsDataWriter(new RecordingWriter(), ConfigFactory.empty(),
-            binding(Map.of("metricsWindowSeconds", "soon"))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("soon");
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "soon"})
+    void aWindowThatIsNoPositiveWholeNumberIsRefused(String window) {
+        assertThatThrownBy(() -> new MonitoredAnalyticsDataWriter(new RecordingWriter(),
+            binding("metrics-window-seconds = " + window), 30))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessageStartingWith("setting 'metrics-window-seconds' must be ");
     }
 }

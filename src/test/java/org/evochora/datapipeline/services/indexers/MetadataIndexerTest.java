@@ -12,12 +12,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.evochora.BuildInfo;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.MetadataInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -61,7 +61,7 @@ class MetadataIndexerTest {
     @Mock
     private TopicMessage<MetadataInfo, Object> mockMessage;
 
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
     private final String testRunId = "test-run-123";
 
     @BeforeEach
@@ -79,9 +79,9 @@ class MetadataIndexerTest {
             .thenReturn(Optional.of(StoragePath.of("runs/dummy/metadata.pb")));
 
         resources = Map.of(
-            "storage", List.of((IResource) mockStorage),
-            "database", List.of((IResource) mockDatabase),
-            "topic", List.of((IResource) mockTopic)
+            "storage", (IResource) mockStorage,
+            "database", (IResource) mockDatabase,
+            "topic", (IResource) mockTopic
         );
     }
 
@@ -89,7 +89,7 @@ class MetadataIndexerTest {
     void successfulPath_processesMessageAndStops() throws Exception {
         // Arrange
         Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\"").withFallback(SETTINGS);
-        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, resources);
+        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, TestBindings.of(resources));
         
         // Mock topic message with MetadataInfo
         MetadataInfo info = MetadataInfo.newBuilder()
@@ -130,7 +130,7 @@ class MetadataIndexerTest {
     void databaseFailure_entersErrorState() throws Exception {
         // Arrange
         Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\"").withFallback(SETTINGS);
-        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, resources);
+        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, TestBindings.of(resources));
         
         // Mock topic message with MetadataInfo
         MetadataInfo info = MetadataInfo.newBuilder()
@@ -176,7 +176,7 @@ class MetadataIndexerTest {
     void topicPollTimeout_entersErrorState() throws Exception {
         // Arrange
         Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\", topic-poll-timeout-ms = 100").withFallback(SETTINGS);
-        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, resources);
+        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, TestBindings.of(resources));
         
         // Mock topic.poll() to return null (timeout)
         when(mockTopic.poll(anyLong(), any(TimeUnit.class))).thenReturn(null);
@@ -212,7 +212,7 @@ class MetadataIndexerTest {
                 topic-poll-timeout-ms = 50
                 """).withFallback(SETTINGS);
         
-        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, resources);
+        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, TestBindings.of(resources));
         
         // Act: Start indexer - should timeout and enter ERROR state
         indexer.start();

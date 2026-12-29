@@ -43,7 +43,7 @@ class ControllerDefinitionSettingsTest {
     void anEntryThatCannotBeReadIsNamedWithTheSetting() {
         assertRejected("{ path = /x, settings {} }", "controller 'x': setting 'class-name' is missing");
         assertRejected("{ class-name = a.X, settings {} }", "controller 'x': setting 'path' is missing");
-        assertRejected("{ class-name = a.X, path = /x }", "controller 'x': setting 'settings' is missing");
+        assertRejected("{ class-name = a.X, path = /x, settings = 1 }", "controller 'x': setting 'settings' must be a block, but was 1");
         assertRejected("{ class-name = a.X, path = /x, settings = 5 }",
             "controller 'x': setting 'settings' must be a block, but was 5");
         assertRejected("{ class-name = a.X, path = api, settings {} }",

@@ -70,8 +70,8 @@ class NodeForkCommandTest {
 
         Config overrides = command.overrides("20260101-12000000-a-run", "archive");
 
-        assertThat(overrides.getString("pipeline.services.simulation-engine.resources.resume-storage"))
-            .isEqualTo("storage-read:archive");
+        assertThat(overrides.getString("pipeline.services.simulation-engine.resources.resume-storage.resource"))
+            .isEqualTo("archive");
     }
 
     @Test

@@ -3,13 +3,18 @@ package org.evochora.datapipeline.services;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
 import ch.qos.logback.classic.Level;
@@ -21,7 +26,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +41,7 @@ import static org.mockito.Mockito.mock;
 public class AbstractServiceTest {
 
     private Config config;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
 
     @BeforeEach
     void setUp() {
@@ -47,12 +51,15 @@ public class AbstractServiceTest {
 
     // Test implementation of AbstractService
     private static class TestService extends AbstractService {
+        private static final Ports PORTS = new Ports();
+        private static final Port<IResource> PORT = PORTS.add("port", IResource.class);
+
         private final CountDownLatch latch = new CountDownLatch(1);
         private final AtomicBoolean wasInterrupted = new AtomicBoolean(false);
         volatile boolean isRunning = false;
 
-        protected TestService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        protected TestService(String name, Config settings, ServiceBindings bindings) {
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
         }
 
         @Override
@@ -87,9 +94,9 @@ public class AbstractServiceTest {
         private final CountDownLatch terminated = new CountDownLatch(1);
         private final Throwable defect;
 
-        protected FailingService(String name, Config settings, Map<String, List<IResource>> resources,
+        protected FailingService(String name, Config settings, ServiceBindings bindings,
                                  Throwable defect) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(new Ports()));
             this.defect = defect;
         }
 
@@ -139,8 +146,8 @@ public class AbstractServiceTest {
         private final CountDownLatch runEnded = new CountDownLatch(1);
         private final RuntimeException announcementFailure = new IllegalStateException("test-induced defect");
 
-        protected AnnouncementFailingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        protected AnnouncementFailingService(String name, Config settings, ServiceBindings bindings) {
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(new Ports()));
         }
 
         @Override
@@ -164,8 +171,8 @@ public class AbstractServiceTest {
     private static class AnnouncementErrorFailingService extends AnnouncementFailingService {
         private final LinkageError linkageFailure = new LinkageError("test-induced defect");
 
-        protected AnnouncementErrorFailingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+        protected AnnouncementErrorFailingService(String name, Config settings, ServiceBindings bindings) {
+            super(name, settings, bindings);
         }
 
         @Override
@@ -176,7 +183,7 @@ public class AbstractServiceTest {
 
     @Test
     void aStartThatFailsWithAnErrorAfterItsThreadStartedLeavesNoThreadRunning() throws InterruptedException {
-        AnnouncementErrorFailingService service = new AnnouncementErrorFailingService("announcement-error-failing", config, resources);
+        AnnouncementErrorFailingService service = new AnnouncementErrorFailingService("announcement-error-failing", config, TestBindings.of(resources));
 
         LinkageError thrown = assertThrows(LinkageError.class, service::start);
 
@@ -188,7 +195,7 @@ public class AbstractServiceTest {
 
     @Test
     void aStartThatFailsAfterItsThreadStartedLeavesNoThreadRunning() throws InterruptedException {
-        AnnouncementFailingService service = new AnnouncementFailingService("announcement-failing", config, resources);
+        AnnouncementFailingService service = new AnnouncementFailingService("announcement-failing", config, TestBindings.of(resources));
 
         RuntimeException thrown = assertThrows(RuntimeException.class, service::start);
 
@@ -222,7 +229,7 @@ public class AbstractServiceTest {
 
     @Test
     void aStopThatFailsAfterAFailedStartTravelsWithTheFailureOfTheStart() throws InterruptedException {
-        AnnouncementFailingService service = new AnnouncementFailingService("announcement-and-stop-failing", config, resources);
+        AnnouncementFailingService service = new AnnouncementFailingService("announcement-and-stop-failing", config, TestBindings.of(resources));
         LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
         StopFailureInjector injector = new StopFailureInjector(AnnouncementFailingService.class.getSimpleName());
         injector.start();
@@ -253,7 +260,7 @@ public class AbstractServiceTest {
     void anOutOfMemoryErrorFromRunIsLoggedAsOneLineWithTheHeapAndNoStackTrace() throws InterruptedException {
         RuntimeException wrapped = new IllegalStateException("chunk could not be built",
                 new OutOfMemoryError("Java heap space"));
-        FailingService service = new FailingService("failing-service", config, resources, wrapped);
+        FailingService service = new FailingService("failing-service", config, TestBindings.of(resources), wrapped);
         LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
         ErrorCallRecorder recorder = new ErrorCallRecorder();
         recorder.start();
@@ -282,7 +289,7 @@ public class AbstractServiceTest {
     }
 
     private void assertTheDefectIsLoggedAndStopsTheServiceWithError(Throwable defect) throws InterruptedException {
-        FailingService service = new FailingService("failing-service", config, resources, defect);
+        FailingService service = new FailingService("failing-service", config, TestBindings.of(resources), defect);
         LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
         ErrorCallRecorder recorder = new ErrorCallRecorder();
         recorder.start();
@@ -312,7 +319,7 @@ public class AbstractServiceTest {
 
     @Test
     void serviceStartsAndStopsCorrectly() throws InterruptedException {
-        TestService service = new TestService("test-service", config, resources);
+        TestService service = new TestService("test-service", config, TestBindings.of(resources));
         assertEquals(IService.State.STOPPED, service.getCurrentState());
 
         service.start();
@@ -330,7 +337,7 @@ public class AbstractServiceTest {
 
     @Test
     void servicePausesAndResumesCorrectly() throws InterruptedException {
-        TestService service = new TestService("test-service", config, resources);
+        TestService service = new TestService("test-service", config, TestBindings.of(resources));
         service.start();
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> 
             assertEquals(IService.State.RUNNING, service.getCurrentState()));
@@ -349,7 +356,7 @@ public class AbstractServiceTest {
 
     @Test
     void restartMethodWorksCorrectly() throws InterruptedException {
-        TestService service = new TestService("test-service", config, resources);
+        TestService service = new TestService("test-service", config, TestBindings.of(resources));
         service.start();
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> 
             assertEquals(IService.State.RUNNING, service.getCurrentState()));
@@ -365,48 +372,25 @@ public class AbstractServiceTest {
     }
 
     @Test
-    void getRequiredResourceReturnsCorrectResource() {
+    void aBoundPortGivesItsObject() {
         IResource mockResource = mock(IResource.class);
-        resources.put("testPort", Collections.singletonList(mockResource));
-        TestService service = new TestService("test-service", config, resources);
+        resources.put("port", mockResource);
+        TestService service = new TestService("test-service", config, TestBindings.of(resources));
 
-        IResource retrieved = service.getRequiredResource("testPort", IResource.class);
-        assertSame(mockResource, retrieved);
+        assertSame(mockResource, service.required(TestService.PORT));
+        assertSame(mockResource, service.optional(TestService.PORT).orElseThrow());
+        assertEquals(List.of(mockResource), List.copyOf(service.boundObjects()));
     }
 
     @Test
-    void getRequiredResourceThrowsWhenPortNotConfigured() {
-        TestService service = new TestService("test-service", config, resources);
-        assertThrows(IllegalStateException.class, () -> {
-            service.getRequiredResource("nonExistent", IResource.class);
-        });
-    }
+    void aRequiredPortThatIsNotBoundIsAFaultOfTheConfiguration() {
+        TestService service = new TestService("test-service", config, TestBindings.of(resources));
 
-    @Test
-    void getRequiredResourceThrowsWhenNoResources() {
-        resources.put("emptyPort", Collections.emptyList());
-        TestService service = new TestService("test-service", config, resources);
-        assertThrows(IllegalStateException.class, () -> {
-            service.getRequiredResource("emptyPort", IResource.class);
-        });
-    }
+        InvalidConfigurationException thrown = assertThrows(InvalidConfigurationException.class,
+            () -> service.required(TestService.PORT));
 
-    @Test
-    void getRequiredResourceThrowsWhenMultipleResources() {
-        resources.put("multiPort", List.of(mock(IResource.class), mock(IResource.class)));
-        TestService service = new TestService("test-service", config, resources);
-        assertThrows(IllegalStateException.class, () -> {
-            service.getRequiredResource("multiPort", IResource.class);
-        });
-    }
-
-    @Test
-    void getRequiredResourceThrowsWhenWrongType() {
-        resources.put("wrongTypePort", Collections.singletonList(mock(IResource.class)));
-        TestService service = new TestService("test-service", config, resources);
-        assertThrows(IllegalStateException.class, () -> {
-            service.getRequiredResource("wrongTypePort", TestResource.class);
-        });
+        assertEquals("setting 'resources.port' is missing", thrown.getMessage());
+        assertTrue(service.optional(TestService.PORT).isEmpty());
     }
 
     /**
@@ -416,8 +400,8 @@ public class AbstractServiceTest {
     private static class WaitingPhaseService extends AbstractService {
         private final CountDownLatch runningLatch = new CountDownLatch(1);
 
-        protected WaitingPhaseService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        protected WaitingPhaseService(String name, Config settings, ServiceBindings bindings) {
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(new Ports()));
         }
 
         @Override
@@ -439,9 +423,9 @@ public class AbstractServiceTest {
         private final AtomicBoolean wasInterruptedDuringProcessing = new AtomicBoolean(false);
         private final long processingDurationMs;
 
-        protected ProcessingPhaseService(String name, Config settings, Map<String, List<IResource>> resources,
+        protected ProcessingPhaseService(String name, Config settings, ServiceBindings bindings,
                                          long processingDurationMs) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(new Ports()));
             this.processingDurationMs = processingDurationMs;
         }
 
@@ -487,7 +471,7 @@ public class AbstractServiceTest {
         // the timeout of this test turns its absence into a failure rather than a hanging build.
         // A stopwatch would say the same and would fail on a stalled machine.
         Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(3600));
-        WaitingPhaseService service = new WaitingPhaseService("waiting-svc", longTimeout, resources);
+        WaitingPhaseService service = new WaitingPhaseService("waiting-svc", longTimeout, TestBindings.of(resources));
         service.start();
         assertTrue(service.runningLatch.await(2, TimeUnit.SECONDS), "Service should be running");
 
@@ -503,8 +487,8 @@ public class AbstractServiceTest {
     private static class StopDuringProcessingService extends AbstractService {
         final CountDownLatch processingLatch = new CountDownLatch(1);
 
-        StopDuringProcessingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        StopDuringProcessingService(String name, Config settings, ServiceBindings bindings) {
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(new Ports()));
         }
 
         @Override
@@ -526,7 +510,7 @@ public class AbstractServiceTest {
         // for ever and its shutdown timeout is an hour. Only the interrupt that the switch back to
         // WAITING delivers can end it: that stop() returns at all is the proof.
         Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(3600));
-        StopDuringProcessingService service = new StopDuringProcessingService("stop-during-processing", longTimeout, resources);
+        StopDuringProcessingService service = new StopDuringProcessingService("stop-during-processing", longTimeout, TestBindings.of(resources));
         service.start();
         assertTrue(service.processingLatch.await(2, TimeUnit.SECONDS), "Service should be processing");
 
@@ -539,7 +523,7 @@ public class AbstractServiceTest {
     void processingPhaseServiceGetsGracePeriod() throws InterruptedException {
         // The service enters PROCESSING, stays there until the stop request, and then writes for
         // 500ms; stop() must let that writing finish instead of interrupting it.
-        ProcessingPhaseService service = new ProcessingPhaseService("processing-svc", config, resources, 500);
+        ProcessingPhaseService service = new ProcessingPhaseService("processing-svc", config, TestBindings.of(resources), 500);
         service.start();
         assertTrue(service.processingLatch.await(2, TimeUnit.SECONDS),
             "Service should have entered the PROCESSING phase");
@@ -557,7 +541,7 @@ public class AbstractServiceTest {
     @ExpectLog(level = LogLevel.WARN, messagePattern = "ProcessingPhaseService did not stop within 0s, forcing interrupt")
     void aServiceStillProcessingAfterItsShutdownTimeoutIsInterrupted() throws InterruptedException {
         Config noTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(0));
-        ProcessingPhaseService service = new ProcessingPhaseService("processing-svc", noTimeout, resources, Long.MAX_VALUE);
+        ProcessingPhaseService service = new ProcessingPhaseService("processing-svc", noTimeout, TestBindings.of(resources), Long.MAX_VALUE);
         service.start();
         assertTrue(service.processingLatch.await(2, TimeUnit.SECONDS), "Service should be processing");
 
@@ -575,8 +559,8 @@ public class AbstractServiceTest {
         private final CountDownLatch done = new CountDownLatch(1);
         private final AtomicBoolean interruptedWhileProcessing = new AtomicBoolean(true);
 
-        protected InterruptedBeforeProcessingService(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        protected InterruptedBeforeProcessingService(String name, Config settings, ServiceBindings bindings) {
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(new Ports()));
         }
 
         @Override
@@ -591,7 +575,7 @@ public class AbstractServiceTest {
 
     @Test
     void anInterruptMeantForWaitingDoesNotReachProcessing() throws InterruptedException {
-        InterruptedBeforeProcessingService service = new InterruptedBeforeProcessingService("switching-svc", config, resources);
+        InterruptedBeforeProcessingService service = new InterruptedBeforeProcessingService("switching-svc", config, TestBindings.of(resources));
         service.start();
         assertTrue(service.done.await(2, TimeUnit.SECONDS), "Service should have switched phases");
 
@@ -601,9 +585,8 @@ public class AbstractServiceTest {
 
     @Test
     void defaultShutdownPhaseIsWaiting() {
-        TestService service = new TestService("test-service", config, resources);
+        TestService service = new TestService("test-service", config, TestBindings.of(resources));
         assertEquals(IService.ShutdownPhase.WAITING, service.getShutdownPhase());
     }
 
-    private interface TestResource extends IResource {}
 }

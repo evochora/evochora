@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.BuildInfo;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -279,13 +280,13 @@ class ForkEndToEndTest {
     private SimulationEngine newEngine(int samplingInterval, String parentRunId, long fromTick,
                                        CapturingQueue<TickDataChunk> chunks,
                                        CapturingQueue<SimulationMetadata> metadata) {
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tick-data", List.of(chunks));
-        resources.put("metadata-output", List.of(metadata));
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("tick-data", chunks);
+        resources.put("metadata-output", metadata);
         if (parentRunId != null) {
-            resources.put("resume-storage", List.of(storage));
+            resources.put("resume-storage", storage);
         }
-        return new SimulationEngine("engine", engineConfig(samplingInterval, parentRunId, fromTick), resources);
+        return new SimulationEngine("engine", engineConfig(samplingInterval, parentRunId, fromTick), TestBindings.of(resources));
     }
 
     private Config engineConfig(int samplingInterval, String parentRunId, long fromTick) {
@@ -436,7 +437,7 @@ class ForkEndToEndTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
     }

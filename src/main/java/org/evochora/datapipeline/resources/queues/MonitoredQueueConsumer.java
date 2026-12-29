@@ -11,7 +11,7 @@ import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
  * receive to that queue, and {@link AbstractQueueConsumer} counts and logs it for the binding.
  * <p>
  * The queue is shared by every service bound to it, so the consumer holds nothing of its own to
- * release. Its health includes the queue's, and its usage state is the queue's.
+ * release. Its health includes the queue's, and its usage state is the queue's for reading.
  *
  * @param <T> The type of elements consumed from the queue.
  */
@@ -60,10 +60,10 @@ public class MonitoredQueueConsumer<T> extends AbstractQueueConsumer<T> {
     /**
      * {@inheritDoc}
      * <p>
-     * The state is that of the queue.
+     * The state is that of the queue for reading.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return queue.getUsageState(usageType);
+    public UsageState getUsageState() {
+        return queue.getReadUsageState();
     }
 }

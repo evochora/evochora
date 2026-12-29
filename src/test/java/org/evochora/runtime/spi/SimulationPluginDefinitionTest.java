@@ -104,7 +104,7 @@ class SimulationPluginDefinitionTest {
     void anEntryThatCannotBeReadIsNamedWithTheSetting() {
         assertRejected("", "setting 'plugins' is missing");
         assertRejected("plugins.sun { settings {} }", "plugin 'sun': setting 'class-name' is missing");
-        assertRejected("plugins.sun { class-name = a.X }", "plugin 'sun': setting 'settings' is missing");
+        assertRejected("plugins.sun { class-name = a.X, settings = 1 }", "plugin 'sun': setting 'settings' must be a block, but was 1");
         assertRejected("plugins.sun { class-name = a.X, settings {}, rate = 1 }",
             "plugin 'sun': unknown setting 'rate'. Known settings: class-name, settings");
         assertRejected("plugins.sun = 5", "plugin 'sun': the entry must be a block, but was 5");

@@ -52,9 +52,9 @@ class RenderVideoCommandSettingsTest {
 
     @Test
     void anEntryOfTheStorageThatCannotBeReadIsNamedWithTheResource() {
-        assertThatThrownBy(() -> RenderVideoCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.settings")))
+        assertThatThrownBy(() -> RenderVideoCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.class-name")))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessage("Resource 'any-storage': setting 'settings' is missing");
+            .hasMessage("Resource 'any-storage': setting 'class-name' is missing");
     }
 
     @ParameterizedTest

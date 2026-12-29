@@ -32,9 +32,11 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.datapipeline.api.contracts.Vector;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.datapipeline.utils.delta.MutableCellState;
 import org.evochora.runtime.Config;
@@ -84,6 +86,11 @@ import com.typesafe.config.ConfigFactory;
  * Resources: {@code input} (tick chunks), {@code metadata} (the run's metadata message).</p>
  */
 public final class TraceConsumer extends AbstractService {
+
+    private static final Ports PORTS = new Ports();
+    private static final Port<IInputQueueResource<TickDataChunk>> INPUT = PORTS.add("input", IInputQueueResource.class);
+    private static final Port<IInputQueueResource<SimulationMetadata>> METADATA =
+        PORTS.add("metadata", IInputQueueResource.class);
 
     private static final Pattern LABEL_LINE = Pattern.compile(
             "^\\s*(?:EXPORT\\s+)?(?:\\.PROC\\s+([A-Za-z_][A-Za-z0-9_.]*)|([A-Za-z_][A-Za-z0-9_.]*):)");
@@ -148,11 +155,10 @@ public final class TraceConsumer extends AbstractService {
         String sourcePrefix = "";
     }
 
-    @SuppressWarnings("unchecked")
-    public TraceConsumer(String name, com.typesafe.config.Config settings, Map<String, List<IResource>> resources) {
-        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
-        this.input = (IInputQueueResource<TickDataChunk>) getRequiredResource("input", IInputQueueResource.class);
-        this.metadata = (IInputQueueResource<SimulationMetadata>) getRequiredResource("metadata", IInputQueueResource.class);
+    public TraceConsumer(String name, com.typesafe.config.Config settings, ServiceBindings bindings) {
+        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), bindings.bind(PORTS));
+        this.input = required(INPUT);
+        this.metadata = required(METADATA);
         this.outputDir = Path.of(settings.getString("outputDir"));
         this.cellSnapshotInterval = settings.hasPath("cellSnapshotInterval") ? settings.getLong("cellSnapshotInterval") : 1000L;
         if (this.cellSnapshotInterval < 1) {

@@ -12,18 +12,19 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.MetadataInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.database.H2Database;
@@ -120,9 +121,9 @@ class MetadataIndexerIntegrationTest {
         String storageKey = testStorage.writeMetadata(metadata).asString();
         
         // Send notification to topic (simulates MetadataPersistenceService)
-        ResourceContext topicWriterContext = new ResourceContext("test-persistence", "topic", "topic-write", "metadata-topic", Collections.emptyMap());
+        ResourceContext topicWriterContext = new ResourceContext("test-persistence", "topic", ITopicWriter.class, "metadata-topic", ConfigFactory.empty());
         @SuppressWarnings("unchecked")
-        ITopicWriter<MetadataInfo> topicWriter = (ITopicWriter<MetadataInfo>) testTopic.getWrappedResource(topicWriterContext);
+        ITopicWriter<MetadataInfo> topicWriter = (ITopicWriter<MetadataInfo>) testTopic.getWrappedResource(topicWriterContext).orElseThrow();
         topicWriter.setSimulationRun(runId);
         
         MetadataInfo notification = MetadataInfo.newBuilder()
@@ -133,19 +134,19 @@ class MetadataIndexerIntegrationTest {
         topicWriter.send(notification);
 
         // Manually wrap resources for indexer
-        ResourceContext dbContext = new ResourceContext("test-indexer", "database", "db-meta-write", "test-db", Collections.emptyMap());
-        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext);
+        ResourceContext dbContext = new ResourceContext("test-indexer", "database", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty());
+        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext).orElseThrow();
         
-        ResourceContext topicReaderContext = new ResourceContext("test-indexer", "topic", "topic-read", "metadata-topic", Map.of("consumerGroup", "metadata"));
-        IResource wrappedTopic = testTopic.getWrappedResource(topicReaderContext);
+        ResourceContext topicReaderContext = new ResourceContext("test-indexer", "topic", IResourceTopicReader.class, "metadata-topic", ConfigFactory.parseMap(Map.of("consumer-group", "metadata")));
+        IResource wrappedTopic = testTopic.getWrappedResource(topicReaderContext).orElseThrow();
 
         Config indexerConfig = ConfigFactory.parseString("run-id = \"" + runId + "\"").withFallback(SETTINGS);
-        Map<String, List<IResource>> resources = Map.of(
-            "storage", List.of(testStorage), 
-            "database", List.of(wrappedDatabase),
-            "topic", List.of(wrappedTopic)
+        Map<String, IResource> resources = Map.of(
+            "storage", testStorage, 
+            "database", wrappedDatabase,
+            "topic", wrappedTopic
         );
-        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, resources);
+        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, TestBindings.of(resources));
 
         indexer.start();
 
@@ -159,19 +160,19 @@ class MetadataIndexerIntegrationTest {
     @Test
     void testMetadataIndexing_ParallelMode() throws Exception {
         // Manually wrap resources for indexer
-        ResourceContext dbContext = new ResourceContext("test-indexer", "database", "db-meta-write", "test-db", Collections.emptyMap());
-        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext);
+        ResourceContext dbContext = new ResourceContext("test-indexer", "database", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty());
+        IResource wrappedDatabase = testDatabase.getWrappedResource(dbContext).orElseThrow();
         
-        ResourceContext topicReaderContext = new ResourceContext("test-indexer", "topic", "topic-read", "metadata-topic", Map.of("consumerGroup", "metadata"));
-        IResource wrappedTopic = testTopic.getWrappedResource(topicReaderContext);
+        ResourceContext topicReaderContext = new ResourceContext("test-indexer", "topic", IResourceTopicReader.class, "metadata-topic", ConfigFactory.parseMap(Map.of("consumer-group", "metadata")));
+        IResource wrappedTopic = testTopic.getWrappedResource(topicReaderContext).orElseThrow();
 
         Config indexerConfig = ConfigFactory.parseString("poll-interval-ms = 50").withFallback(SETTINGS);
-        Map<String, List<IResource>> resources = Map.of(
-            "storage", List.of(testStorage), 
-            "database", List.of(wrappedDatabase),
-            "topic", List.of(wrappedTopic)
+        Map<String, IResource> resources = Map.of(
+            "storage", testStorage, 
+            "database", wrappedDatabase,
+            "topic", wrappedTopic
         );
-        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, resources);
+        MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, TestBindings.of(resources));
         indexer.start();
 
         // Wait for indexer to be running before creating the run
@@ -187,9 +188,9 @@ class MetadataIndexerIntegrationTest {
         String storageKey = testStorage.writeMetadata(metadata).asString();
         
         // Send notification to topic (simulates MetadataPersistenceService)
-        ResourceContext topicWriterContext = new ResourceContext("test-persistence", "topic", "topic-write", "metadata-topic", Collections.emptyMap());
+        ResourceContext topicWriterContext = new ResourceContext("test-persistence", "topic", ITopicWriter.class, "metadata-topic", ConfigFactory.empty());
         @SuppressWarnings("unchecked")
-        ITopicWriter<MetadataInfo> topicWriter = (ITopicWriter<MetadataInfo>) testTopic.getWrappedResource(topicWriterContext);
+        ITopicWriter<MetadataInfo> topicWriter = (ITopicWriter<MetadataInfo>) testTopic.getWrappedResource(topicWriterContext).orElseThrow();
         topicWriter.setSimulationRun(runId);
         
         MetadataInfo notification = MetadataInfo.newBuilder()

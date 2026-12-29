@@ -15,7 +15,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -54,7 +53,7 @@ class MetadataReaderRunIdTest {
         
         // Write metadata
         try (IMetadataWriter writer = (IMetadataWriter) database.getWrappedResource(
-                new ResourceContext("test", "meta-port", "db-meta-write", "test-db", Map.of()))) {
+                new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
             
             ((IResourceSchemaAwareMetadataWriter) writer).setSimulationRun(runId);
             
@@ -74,7 +73,7 @@ class MetadataReaderRunIdTest {
 
         // Read run-id from schema (without knowing run-id in advance)
         try (IMetadataReader reader = (IMetadataReader) database.getWrappedResource(
-                new ResourceContext("test", "meta-port", "db-meta-read", "test-db", Map.of()))) {
+                new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataReader.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
             
             // Set schema directly (simulating HTTP API scenario where we know schema name)
             ((IResourceSchemaAwareMetadataReader) reader).setSimulationRun(runId);
@@ -92,7 +91,7 @@ class MetadataReaderRunIdTest {
         
         // Try to read run-id from non-existent schema
         try (IMetadataReader reader = (IMetadataReader) database.getWrappedResource(
-                new ResourceContext("test", "meta-port", "db-meta-read", "test-db", Map.of()))) {
+                new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataReader.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
             
             ((IResourceSchemaAwareMetadataReader) reader).setSimulationRun(runId);
             
@@ -116,7 +115,7 @@ class MetadataReaderRunIdTest {
         for (String runId : runIds) {
             // Write metadata
             try (IMetadataWriter writer = (IMetadataWriter) database.getWrappedResource(
-                    new ResourceContext("test", "meta-port", "db-meta-write", "test-db", Map.of()))) {
+                    new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
                 
                 ((IResourceSchemaAwareMetadataWriter) writer).setSimulationRun(runId);
                 
@@ -168,7 +167,7 @@ class MetadataReaderRunIdTest {
             
             // Verify run-id retrieval
             try (IMetadataReader reader = (IMetadataReader) database.getWrappedResource(
-                    new ResourceContext("test", "meta-port", "db-meta-read", "test-db", Map.of()))) {
+                    new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataReader.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
                 
                 ((IResourceSchemaAwareMetadataReader) reader).setSimulationRun(runId);
                 String retrievedRunId = ((IResourceSchemaAwareMetadataReader) reader).getRunIdInCurrentSchema();

@@ -39,6 +39,7 @@ import org.evochora.datapipeline.api.analytics.IAnalyticsPlugin;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.IResourceInitializer;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.resources.database.h2.IH2EnvStorageStrategy;
 import org.evochora.datapipeline.resources.database.h2.IH2OrgStorageStrategy;
 import org.evochora.node.spi.ControllerDependencies;
@@ -381,7 +382,7 @@ class MinimalVisibilityRulesTest {
                 Map.entry(IController.class, List.of(ControllerDependencies.class, Config.class)),
                 Map.entry(IResource.class, List.of(String.class, Config.class)),
                 Map.entry(IResourceInitializer.class, List.of()),
-                Map.entry(IService.class, List.of(String.class, Config.class, Map.class)),
+                Map.entry(IService.class, List.of(String.class, Config.class, ServiceBindings.class)),
                 Map.entry(IAnalyticsPlugin.class, List.of(String.class, Config.class)),
                 Map.entry(IH2EnvStorageStrategy.class, List.of(Config.class)),
                 Map.entry(IH2OrgStorageStrategy.class, List.of(Config.class)),

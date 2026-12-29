@@ -4,10 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.channels.ClosedByInterruptException;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
@@ -44,7 +44,7 @@ class MonitoredQueueConsumerTest {
 
     private static MonitoredQueueConsumer<String> consumerOf(RuntimeException failure) {
         return new MonitoredQueueConsumer<>(new FailingQueue(failure),
-                new ResourceContext("service", "input", "queue-in", "failing-queue", Map.of()));
+                new ResourceContext("service", "input", IInputQueueResource.class, "failing-queue", ConfigFactory.empty()));
     }
 
     @Test

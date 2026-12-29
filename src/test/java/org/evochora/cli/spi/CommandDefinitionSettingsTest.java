@@ -42,9 +42,9 @@ class CommandDefinitionSettingsTest {
         assertThatThrownBy(() -> readAll("commands.x { settings {} }"))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Command 'x': setting 'class-name' is missing");
-        assertThatThrownBy(() -> readAll("commands.x { class-name = a.X }"))
+        assertThatThrownBy(() -> readAll("commands.x { class-name = a.X, settings = 1 }"))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Command 'x': setting 'settings' is missing");
+            .hasMessage("Command 'x': setting 'settings' must be a block, but was 1");
         assertThatThrownBy(() -> readAll("commands.x { class-name = a.X, settings {}, resources {} }"))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Command 'x': unknown setting 'resources'. Known settings: class-name, settings");

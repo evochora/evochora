@@ -193,10 +193,10 @@ class CommandLoaderTest {
     }
 
     @Test
-    void anEntryWithoutSettingsIsAFault() {
+    void anEntryWithoutSettingsIsReadAsOneWithEmptySettings() {
         assertThatThrownBy(() -> load(commandline("probe { class-name = \"" + ProbeCommand.class.getName() + "\" }", "[]")))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessage("Command 'probe': setting 'settings' is missing");
+            .hasMessage("Command 'probe': setting 'greeting' is missing");
     }
 
     @Test

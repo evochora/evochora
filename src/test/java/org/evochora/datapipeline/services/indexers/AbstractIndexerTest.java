@@ -3,6 +3,7 @@ package org.evochora.datapipeline.services.indexers;
 import com.google.protobuf.Message;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.MetadataInfo;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.database.ISchemaAwareDatabase;
@@ -32,6 +33,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.util.ConfigReader;
 
 import static org.awaitility.Awaitility.await;
@@ -55,6 +58,12 @@ class AbstractIndexerTest {
         shutdown-timeout = 5
         """);
 
+    /** The ports of the indexers of this test: those of every indexer, and one for a database. */
+    private static final Ports PORTS_WITH_DATABASE = new Ports(AbstractIndexer.PORTS);
+    static {
+        PORTS_WITH_DATABASE.add("database", IResource.class);
+    }
+
     @Mock
     private IResourceBatchStorageRead mockStorage;
 
@@ -62,14 +71,14 @@ class AbstractIndexerTest {
     @Mock
     private IResourceTopicReader<MetadataInfo, ?> mockTopic;
 
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
 
     // A concrete implementation for testing the abstract class.
     private static class TestIndexer<T extends Message, ACK> extends AbstractIndexer<T, ACK> {
         private String indexedRunId = null;
 
-        protected TestIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        protected TestIndexer(String name, Config settings, ServiceBindings bindings) {
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS_WITH_DATABASE));
         }
 
         @Override
@@ -81,8 +90,8 @@ class AbstractIndexerTest {
     @BeforeEach
     void setUp() {
         resources = Map.of(
-            "storage", List.of(mockStorage),
-            "topic", List.of(mockTopic)
+            "storage", mockStorage,
+            "topic", mockTopic
         );
     }
 
@@ -92,7 +101,7 @@ class AbstractIndexerTest {
             .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
 
         Config config = ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS);
-        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
+        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         String runId = indexer.discoverRunId();
 
@@ -105,7 +114,7 @@ class AbstractIndexerTest {
             .thenReturn(Optional.empty());
 
         Config config = ConfigFactory.parseString("run-id = \"nonexistent-run\"").withFallback(SETTINGS);
-        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
+        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, indexer::discoverRunId);
         assertTrue(ex.getMessage().contains("nonexistent-run"));
@@ -119,7 +128,7 @@ class AbstractIndexerTest {
             .thenThrow(new IOException("Storage unavailable"));
 
         Config config = ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS);
-        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
+        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         String runId = indexer.discoverRunId();
 
@@ -129,7 +138,7 @@ class AbstractIndexerTest {
     @Test
     void discoverRunId_timestampBased_discoversRun() throws IOException, InterruptedException, TimeoutException {
         Config config = SETTINGS;
-        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
+        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         when(mockStorage.listRunIds(any(Instant.class))).thenReturn(List.of("discovered-run-id"));
 
@@ -141,7 +150,7 @@ class AbstractIndexerTest {
     @Test
     void discoverRunId_timestampBased_pollsUntilRunAppears() throws IOException, InterruptedException, TimeoutException {
         Config config = ConfigFactory.parseString("poll-interval-ms = 10").withFallback(SETTINGS);
-        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
+        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         when(mockStorage.listRunIds(any(Instant.class)))
                 .thenReturn(Collections.emptyList())
@@ -156,7 +165,7 @@ class AbstractIndexerTest {
     @Test
     void discoverRunId_timestampBased_throwsTimeoutException() throws IOException {
         Config config = ConfigFactory.parseString("max-poll-duration-ms = 50, poll-interval-ms = 10").withFallback(SETTINGS);
-        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
+        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         when(mockStorage.listRunIds(any(Instant.class))).thenReturn(Collections.emptyList());
 
@@ -170,7 +179,7 @@ class AbstractIndexerTest {
             .thenReturn(Optional.of(StoragePath.of("runs/test-run-configured/metadata.pb")));
 
         Config config = ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS);
-        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, resources);
+        TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         indexer.start();
 
@@ -198,12 +207,12 @@ class AbstractIndexerTest {
             }
             return null;
         }).when((ISchemaAwareDatabase) database).setSimulationRun(anyString());
-        Map<String, List<IResource>> withDatabase = Map.of(
-            "storage", List.of(mockStorage),
-            "topic", List.of(mockTopic),
-            "database", List.of(database));
+        Map<String, IResource> withDatabase = Map.of(
+            "storage", mockStorage,
+            "topic", mockTopic,
+            "database", database);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test",
-            ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS), withDatabase);
+            ConfigFactory.parseString("run-id = \"test-run-configured\"").withFallback(SETTINGS), TestBindings.of(withDatabase));
 
         indexer.start();
         assertTrue(schemaEntered.await(5, TimeUnit.SECONDS), "the indexer sets its schema");
@@ -223,8 +232,8 @@ class AbstractIndexerTest {
 
     /** An indexer whose indexing waits without checking for a stop, as waiting for metadata does. */
     private static class WaitingIndexer extends AbstractIndexer<MetadataInfo, Object> {
-        WaitingIndexer(Config settings, Map<String, List<IResource>> resources) {
-            super("waiting", new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        WaitingIndexer(Config settings, ServiceBindings bindings) {
+            super("waiting", new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS_WITH_DATABASE));
         }
 
         @Override
@@ -246,13 +255,13 @@ class AbstractIndexerTest {
             schemaReleased.await(5, TimeUnit.SECONDS);
             return null;
         }).when((ISchemaAwareDatabase) database).setSimulationRun(anyString());
-        Map<String, List<IResource>> withDatabase = Map.of(
-            "storage", List.of(mockStorage),
-            "topic", List.of(mockTopic),
-            "database", List.of(database));
+        Map<String, IResource> withDatabase = Map.of(
+            "storage", mockStorage,
+            "topic", mockTopic,
+            "database", database);
         // The shutdown timeout is an hour, so only an interrupt can end the indexer's wait
         WaitingIndexer indexer = new WaitingIndexer(
-            ConfigFactory.parseString("run-id = \"test-run-configured\"\nshutdown-timeout = 3600").withFallback(SETTINGS), withDatabase);
+            ConfigFactory.parseString("run-id = \"test-run-configured\"\nshutdown-timeout = 3600").withFallback(SETTINGS), TestBindings.of(withDatabase));
 
         indexer.start();
         assertTrue(schemaEntered.await(5, TimeUnit.SECONDS), "the indexer sets its schema");

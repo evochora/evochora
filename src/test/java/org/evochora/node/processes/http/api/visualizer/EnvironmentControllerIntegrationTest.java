@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 import org.evochora.datapipeline.CellStateTestHelper;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.CellHttpResponse;
@@ -33,8 +34,14 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.Vector;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareEnvironmentDataWriter;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.database.H2Database;
@@ -185,7 +192,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -282,7 +288,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -350,7 +355,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -518,7 +522,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -556,7 +559,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -624,7 +626,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -691,7 +692,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -772,33 +772,33 @@ class EnvironmentControllerIntegrationTest {
     private EnvironmentIndexer<?> createEnvironmentIndexerWithTopic(String name, Config config, H2TopicResource<BatchInfo> topic) {
         // Wrap database for metadata reading
         ResourceContext dbMetaContext = new ResourceContext(
-            name, "metadata", "db-meta-read", "test-db", Map.of());
-        IResource wrappedDbMeta = testDatabase.getWrappedResource(dbMetaContext);
+            name, "metadata", IResourceSchemaAwareMetadataReader.class, "test-db", ConfigFactory.empty());
+        IResource wrappedDbMeta = testDatabase.getWrappedResource(dbMetaContext).orElseThrow();
 
         // Wrap database for environment writing
         ResourceContext dbEnvContext = new ResourceContext(
-            name, "database", "db-env-write", "test-db", Map.of());
-        IResource wrappedDbEnv = testDatabase.getWrappedResource(dbEnvContext);
+            name, "database", IResourceSchemaAwareEnvironmentDataWriter.class, "test-db", ConfigFactory.empty());
+        IResource wrappedDbEnv = testDatabase.getWrappedResource(dbEnvContext).orElseThrow();
 
         // Wrap storage for batch reading
         ResourceContext storageContext = new ResourceContext(
-            name, "storage", "storage-read", "test-storage", Map.of());
-        IResource wrappedStorage = testStorage.getWrappedResource(storageContext);
+            name, "storage", IBatchStorageRead.class, "test-storage", ConfigFactory.empty());
+        IResource wrappedStorage = testStorage.getWrappedResource(storageContext).orElseThrow();
 
         // Wrap topic for batch notifications
         ResourceContext topicContext = new ResourceContext(
-            name, "topic", "topic-read", "batch-topic",
-            Map.of("consumerGroup", "test-consumer-" + UUID.randomUUID()));
-        IResource wrappedTopic = topic.getWrappedResource(topicContext);
+            name, "topic", IResourceTopicReader.class, "batch-topic",
+            ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer-" + UUID.randomUUID())));
+        IResource wrappedTopic = topic.getWrappedResource(topicContext).orElseThrow();
 
-        Map<String, List<IResource>> resources = Map.of(
-            "database", List.of(wrappedDbEnv),
-            "storage", List.of(wrappedStorage),
-            "topic", List.of(wrappedTopic),
-            "metadata", List.of(wrappedDbMeta)
+        Map<String, IResource> resources = Map.of(
+            "database", wrappedDbEnv,
+            "storage", wrappedStorage,
+            "topic", wrappedTopic,
+            "metadata", wrappedDbMeta
         );
 
-        return new EnvironmentIndexer<>(name, config, resources);
+        return new EnvironmentIndexer<>(name, config, TestBindings.of(resources));
     }
 
     private SimulationMetadata createMetadata(String runId, int[] worldShape, boolean isToroidal) {
@@ -824,13 +824,13 @@ class EnvironmentControllerIntegrationTest {
 
     private void indexMetadata(String runId, SimulationMetadata metadata) throws Exception {
         // Write metadata file to storage (required for run validation in AbstractIndexer)
-        ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", "storage-write", "test-storage", Map.of("simulationRunId", runId));
-        var storageWriter = (org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite) testStorage.getWrappedResource(storageWriteContext);
+        ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", IBatchStorageWrite.class, "test-storage", ConfigFactory.empty());
+        var storageWriter = (org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite) testStorage.getWrappedResource(storageWriteContext).orElseThrow();
         storageWriter.writeMetadata(metadata);
 
         // Write metadata to database
-        ResourceContext metaWriteContext = new ResourceContext("test", "metadata-port", "db-meta-write", "test-db", Map.of());
-        var metaWriter = testDatabase.getWrappedResource(metaWriteContext);
+        ResourceContext metaWriteContext = new ResourceContext("test", "metadata-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty());
+        var metaWriter = testDatabase.getWrappedResource(metaWriteContext).orElseThrow();
         var schemaAwareWriter = (org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter) metaWriter;
         schemaAwareWriter.setSimulationRun(runId);
         schemaAwareWriter.insertMetadata(metadata);
@@ -869,15 +869,15 @@ class EnvironmentControllerIntegrationTest {
         long lastTick = chunks.get(chunks.size() - 1).getLastTick();
 
         // Write chunk batch to storage
-        ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", "storage-write", "test-storage", Map.of("simulationRunId", runId));
-        var storageWriter = testStorage.getWrappedResource(storageWriteContext);
+        ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", IBatchStorageWrite.class, "test-storage", ConfigFactory.empty());
+        var storageWriter = testStorage.getWrappedResource(storageWriteContext).orElseThrow();
         var batchWriter = (org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite) storageWriter;
 
         StoragePath batchPath = batchWriter.writeChunkBatchStreaming(chunks.iterator()).path();
 
         // Send batch notification to topic (CRITICAL: Set simulation run BEFORE sending!)
-        ResourceContext topicWriteContext = new ResourceContext("test", "topic-port", "topic-write", "batch-topic", Map.of());
-        var topicWriterResource = topic.getWrappedResource(topicWriteContext);
+        ResourceContext topicWriteContext = new ResourceContext("test", "topic-port", ITopicWriter.class, "batch-topic", ConfigFactory.empty());
+        var topicWriterResource = topic.getWrappedResource(topicWriteContext).orElseThrow();
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> topicWriter = (ITopicWriter<BatchInfo>) topicWriterResource;
         
@@ -928,7 +928,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -1119,7 +1118,6 @@ class EnvironmentControllerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -1144,8 +1142,8 @@ class EnvironmentControllerIntegrationTest {
     /** Writes one organism into the run's H2 schema, the source of the body endpoint's anchor. */
     private void writeOrganism(String runId, long tick, OrganismState organism) throws Exception {
         ResourceContext context = new ResourceContext(
-            "test", "organism-port", "db-organism-write", "test-db", Map.of());
-        var writer = (IResourceSchemaAwareOrganismDataWriter) testDatabase.getWrappedResource(context);
+            "test", "organism-port", IResourceSchemaAwareOrganismDataWriter.class, "test-db", ConfigFactory.empty());
+        var writer = (IResourceSchemaAwareOrganismDataWriter) testDatabase.getWrappedResource(context).orElseThrow();
         writer.setSimulationRun(runId);
         writer.createOrganismTables();
         writer.writeOrganismTick(TickData.newBuilder()

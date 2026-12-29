@@ -16,6 +16,7 @@ import java.util.Optional;
 import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 import org.evochora.datapipeline.SimulationEngineTestSettings;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.OrganismState;
@@ -71,7 +72,7 @@ class SimulationEngineResumeTest {
     private IOutputQueueResource<TickDataChunk> mockTickDataResource;
     private IOutputQueueResource<SimulationMetadata> mockMetadataResource;
     private StorageResourceMock mockStorageResource;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
 
     @SuppressWarnings("unchecked")
     @BeforeEach
@@ -81,9 +82,9 @@ class SimulationEngineResumeTest {
         mockStorageResource = new StorageResourceMock();
 
         resources = new HashMap<>();
-        resources.put("tick-data", List.of(mockTickDataResource));
-        resources.put("metadata-output", List.of(mockMetadataResource));
-        resources.put("resume-storage", List.of(mockStorageResource));
+        resources.put("tick-data", mockTickDataResource);
+        resources.put("metadata-output", mockMetadataResource);
+        resources.put("resume-storage", mockStorageResource);
     }
 
     @Test
@@ -94,7 +95,7 @@ class SimulationEngineResumeTest {
         Config settings = createResumeSettings(TEST_RUN_ID);
 
         // Create engine in resume mode
-        SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", settings, TestBindings.of(resources));
 
         // Verify engine is in STOPPED state (not started yet)
         assertThat(engine.getCurrentState()).isEqualTo(AbstractService.State.STOPPED);
@@ -127,9 +128,18 @@ class SimulationEngineResumeTest {
             pause-ticks = []
             """).withFallback(SimulationEngineTestSettings.complete());
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, TestBindings.of(resources)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'resume.run-id' is missing, but 'enabled' is true");
+    }
+
+    @Test
+    void resumeMode_WithoutTheStorageToResumeFrom_NamesThePortAndTheSettingThatNeedsIt() {
+        resources.remove("resume-storage");
+
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", createResumeSettings(TEST_RUN_ID), TestBindings.of(resources)))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'resources.resume-storage' is missing, but setting 'resume.enabled' needs it");
     }
 
     @Test
@@ -140,7 +150,7 @@ class SimulationEngineResumeTest {
         Config settings = createResumeSettings(TEST_RUN_ID);
 
         // ResumeException is thrown by SnapshotLoader when metadata is not found
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, TestBindings.of(resources)))
             .isInstanceOf(ResumeException.class)
             .hasMessageContaining("Metadata not found");
     }
@@ -154,7 +164,7 @@ class SimulationEngineResumeTest {
             ConfigFactory.parseString(metadata.getResolvedConfigJson()).withoutPath("sampling-interval")
                 .root().render(com.typesafe.config.ConfigRenderOptions.concise())).build());
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", createResumeSettings(TEST_RUN_ID), resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", createResumeSettings(TEST_RUN_ID), TestBindings.of(resources)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("configuration recorded with run '" + TEST_RUN_ID + "': setting 'sampling-interval' is missing");
     }
@@ -165,7 +175,7 @@ class SimulationEngineResumeTest {
 
         Config settings = createForkSettings(TEST_RUN_ID, 1050, 1100, 100);
 
-        SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", settings, TestBindings.of(resources));
 
         assertThat(engine.getCurrentState()).isEqualTo(AbstractService.State.STOPPED);
     }
@@ -175,7 +185,7 @@ class SimulationEngineResumeTest {
     void forkMode_WindowOfOneTick_IsAccepted() throws IOException {
         setupValidCheckpoint(1000);
 
-        assertThatCode(() -> new SimulationEngine("test-engine", createForkSettings(TEST_RUN_ID, 1050, 1050, 100), resources))
+        assertThatCode(() -> new SimulationEngine("test-engine", createForkSettings(TEST_RUN_ID, 1050, 1050, 100), TestBindings.of(resources)))
             .doesNotThrowAnyException();
     }
 
@@ -215,7 +225,7 @@ class SimulationEngineResumeTest {
             pause-ticks = []
             """.formatted(TEST_RUN_ID)).withFallback(SimulationEngineTestSettings.complete());
 
-        SimulationEngine engine = new SimulationEngine("test-engine", settings, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", settings, TestBindings.of(resources));
 
         // The window a fork records is what its metadata announces, and the metadata is sent
         // before the first tick is simulated
@@ -241,7 +251,7 @@ class SimulationEngineResumeTest {
 
         Config settings = createForkSettings(TEST_RUN_ID, 5000, 6000, 100);
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, TestBindings.of(resources)))
             .isInstanceOf(ResumeException.class)
             .hasMessageContaining("tick 5000")
             .hasMessageContaining("covers ticks 1000 to 1099");
@@ -253,7 +263,7 @@ class SimulationEngineResumeTest {
 
         Config settings = createForkSettings(TEST_RUN_ID, 1100, 1050, 100);
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, TestBindings.of(resources)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'resume.fork.to-tick' must not be smaller than 'from-tick', but was 1050 and 1100");
     }
@@ -288,7 +298,7 @@ class SimulationEngineResumeTest {
             pause-ticks = []
             """.formatted(TEST_RUN_ID)).withFallback(SimulationEngineTestSettings.complete());
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, TestBindings.of(resources)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'resume.fork.to-tick' is missing");
     }
@@ -300,7 +310,7 @@ class SimulationEngineResumeTest {
         // The checkpoint's run records 1 × 40 × 1000 × 100 ticks per chunk; 1 × 40 × 1000 × 3 does not divide that
         Config settings = createForkSettings(TEST_RUN_ID, 1050, 1100, 3);
 
-        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, resources))
+        assertThatThrownBy(() -> new SimulationEngine("test-engine", settings, TestBindings.of(resources)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("must divide the parent's")
             .hasMessageContaining("120000")
@@ -506,7 +516,7 @@ class SimulationEngineResumeTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
 

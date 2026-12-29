@@ -4,20 +4,15 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 
 /**
- * Represents the connection between a service and a resource at a specific port.
- * <p>
- * This record contains structural information about the binding, including the
- * complete context that was used during dependency injection. Dynamic information
- * like the binding's current state is obtained by calling
- * {@code resource.getState(context.usageType())}.
+ * The binding of one port of a service, as {@link ServiceBindings} made it.
  *
- * @param context  The complete context used during dependency injection.
- * @param service  Reference to the connected service.
- * @param resource Reference to the connected resource.
+ * @param context  the binding as it was asked of the resource: the service, the port, the interface and
+ *                 the resource
+ * @param resource the object the service works with: the one the resource built for this binding, or
+ *                 the resource
  */
 public record ResourceBinding(
     ResourceContext context,
-    IService service,
     IResource resource
 ) {
 }

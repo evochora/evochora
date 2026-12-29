@@ -25,8 +25,8 @@ import java.util.Iterator;
  * <strong>Thread Safety:</strong> All write methods are thread-safe. Multiple services can write
  * concurrently as competing consumers without coordination.
  * <p>
- * <strong>Usage Pattern:</strong> This interface is injected into services via usage type
- * "storage-write:resourceName" to ensure type safety and proper metric isolation.
+ * <strong>Usage Pattern:</strong> A service gets it by binding a port that
+ * requires this interface; the metrics are those of the one binding.
  */
 public interface IBatchStorageWrite extends IResource {
 

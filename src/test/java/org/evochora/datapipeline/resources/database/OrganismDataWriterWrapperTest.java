@@ -5,6 +5,7 @@ import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.Vector;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,8 +41,8 @@ class OrganismDataWriterWrapperTest {
 
         database = new H2Database("test-db", config);
 
-        ResourceContext context = new ResourceContext("test-service", "port", "db-organism-write", "test-db", Map.of());
-        wrapper = (OrganismDataWriterWrapper) database.getWrappedResource(context);
+        ResourceContext context = new ResourceContext("test-service", "port", IResourceSchemaAwareOrganismDataWriter.class, "test-db", ConfigFactory.empty());
+        wrapper = (OrganismDataWriterWrapper) database.getWrappedResource(context).orElseThrow();
 
         wrapper.setSimulationRun("test-run");
     }

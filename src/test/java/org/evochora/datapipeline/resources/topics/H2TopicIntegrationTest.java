@@ -5,6 +5,7 @@ import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.resources.IResource.UsageState;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
@@ -101,10 +102,10 @@ class H2TopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "batch-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "batch-topic", ConfigFactory.empty())).orElseThrow();
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "poll-interval-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "batch-topic", ConfigFactory.parseMap(Map.of("consumer-group", "poll-interval-group")))).orElseThrow();
         this.topic.setSimulationRun("20250101-POLL-INTERVAL");
 
         BatchInfo message = BatchInfo.newBuilder().setStoragePath("/data/batch_001.pb").build();
@@ -141,7 +142,7 @@ class H2TopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "test-consumer-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "batch-topic", ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer-group")))).orElseThrow();
         String simulationRunId = "20250101-UNREADABLE";
         this.topic.setSimulationRun(simulationRunId);
 
@@ -178,9 +179,9 @@ class H2TopicIntegrationTest {
         this.topic.setSimulationRun("20250101-DELEGATE-CLOSE");
 
         AutoCloseable reader = (AutoCloseable) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "test-consumer-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "batch-topic", ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer-group")))).orElseThrow();
         AutoCloseable writer = (AutoCloseable) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "batch-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "batch-topic", ConfigFactory.empty())).orElseThrow();
         assertThat(this.topic.activeDelegates).containsExactlyInAnyOrder(reader, writer);
 
         reader.close();
@@ -201,10 +202,10 @@ class H2TopicIntegrationTest {
         this.topic = new H2TopicResource<>("batch-topic", config);
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "batch-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "batch-topic", ConfigFactory.empty())).orElseThrow();
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "release-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "batch-topic", ConfigFactory.parseMap(Map.of("consumer-group", "release-group")))).orElseThrow();
         this.topic.setSimulationRun("RUN-RELEASE");
         writer.send(BatchInfo.newBuilder().setTickStart(1).build());
         var received = reader.poll(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -226,11 +227,11 @@ class H2TopicIntegrationTest {
         // Use getWrappedResource() (proper API) instead of createWriterDelegate() (template method)
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "batch-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "batch-topic", ConfigFactory.empty())).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic", Map.of("consumerGroup", "test-consumer-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "batch-topic", ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer-group")))).orElseThrow();
         
         // Set simulation run (creates schema + tables, propagates to delegates)
         String simulationRunId = "20250101-TEST-RUN";
@@ -284,15 +285,15 @@ class H2TopicIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "test-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "test-topic", ConfigFactory.empty())).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerGroupA = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-a", "reader-port-a", "topic-read", "test-topic", Map.of("consumerGroup", "group-a")));
+            new ResourceContext("reader-a", "reader-port-a", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-a")))).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerGroupB = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-b", "reader-port-b", "topic-read", "test-topic", Map.of("consumerGroup", "group-b")));
+            new ResourceContext("reader-b", "reader-port-b", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-b")))).orElseThrow();
         
         this.topic.setSimulationRun("20250101-CONSUMER-GROUPS");
         
@@ -336,15 +337,15 @@ class H2TopicIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "test-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "test-topic", ConfigFactory.empty())).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader1 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-1", "reader-port-1", "topic-read", "test-topic", Map.of("consumerGroup", "workers")));
+            new ResourceContext("reader-1", "reader-port-1", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader2 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-2", "reader-port-2", "topic-read", "test-topic", Map.of("consumerGroup", "workers")));
+            new ResourceContext("reader-2", "reader-port-2", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
         
         this.topic.setSimulationRun("20250101-COMPETING");
         
@@ -397,15 +398,15 @@ class H2TopicIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "test-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "test-topic", ConfigFactory.empty())).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader1 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-1", "reader-port-1", "topic-read", "test-topic", Map.of("consumerGroup", "workers")));
+            new ResourceContext("reader-1", "reader-port-1", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader2 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-2", "reader-port-2", "topic-read", "test-topic", Map.of("consumerGroup", "workers")));
+            new ResourceContext("reader-2", "reader-port-2", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
         
         this.topic.setSimulationRun("20250101-STUCK");
         
@@ -447,15 +448,15 @@ class H2TopicIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "test-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "test-topic", ConfigFactory.empty())).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader1 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-1", "reader-port-1", "topic-read", "test-topic", Map.of("consumerGroup", "workers")));
+            new ResourceContext("reader-1", "reader-port-1", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader2 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-2", "reader-port-2", "topic-read", "test-topic", Map.of("consumerGroup", "workers")));
+            new ResourceContext("reader-2", "reader-port-2", IResourceTopicReader.class, "test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
         
         this.topic.setSimulationRun("20250101-STALE-ACK");
         
@@ -501,11 +502,11 @@ class H2TopicIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "polling-test-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "polling-test-topic", ConfigFactory.empty())).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "polling-test-topic", Map.of("consumerGroup", "polling-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "polling-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "polling-group")))).orElseThrow();
         
         BatchInfo message = BatchInfo.newBuilder()
             .setSimulationRunId("RUN-POLLING-001")
@@ -541,11 +542,11 @@ class H2TopicIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "types-test-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "types-test-topic", ConfigFactory.empty())).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> reader = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "types-test-topic", Map.of("consumerGroup", "types-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "types-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "types-group")))).orElseThrow();
         
         BatchInfo message = BatchInfo.newBuilder()
             .setSimulationRunId("test-run-789")
@@ -580,7 +581,7 @@ class H2TopicIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "replay-test-topic", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "replay-test-topic", ConfigFactory.empty())).orElseThrow();
         
         // Write 3 messages
         for (int i = 1; i <= 3; i++) {
@@ -596,7 +597,7 @@ class H2TopicIntegrationTest {
         // Group A processes all messages
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerA = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-a-service", "reader-port", "topic-read", "replay-test-topic", Map.of("consumerGroup", "group-a")));
+            new ResourceContext("reader-a-service", "reader-port", IResourceTopicReader.class, "replay-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-a")))).orElseThrow();
         
         for (int i = 0; i < 3; i++) {
             var msg = readerA.poll(5, TimeUnit.SECONDS);
@@ -610,7 +611,7 @@ class H2TopicIntegrationTest {
         // When - New consumer group B joins AFTER group A finished
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerB = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-b-service", "reader-port", "topic-read", "replay-test-topic", Map.of("consumerGroup", "group-b")));
+            new ResourceContext("reader-b-service", "reader-port", IResourceTopicReader.class, "replay-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-b")))).orElseThrow();
         
         // Then - Group B can still process all historical messages (replay functionality)
         Set<String> processedIds = new HashSet<>();
@@ -645,7 +646,7 @@ class H2TopicIntegrationTest {
         for (int i = 0; i < 3; i++) {
             @SuppressWarnings("unchecked")
             ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-                new ResourceContext("writer-service-" + i, "writer-port", "topic-write", "concurrent-test-topic", Map.of()));
+                new ResourceContext("writer-service-" + i, "writer-port", ITopicWriter.class, "concurrent-test-topic", ConfigFactory.empty())).orElseThrow();
             writers.add(writer);
         }
         
@@ -691,20 +692,20 @@ class H2TopicIntegrationTest {
         // Group A: 2 competing consumers
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerA1 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-a1-service", "reader-port", "topic-read", "concurrent-test-topic", Map.of("consumerGroup", "group-a")));
+            new ResourceContext("reader-a1-service", "reader-port", IResourceTopicReader.class, "concurrent-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-a")))).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerA2 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-a2-service", "reader-port", "topic-read", "concurrent-test-topic", Map.of("consumerGroup", "group-a")));
+            new ResourceContext("reader-a2-service", "reader-port", IResourceTopicReader.class, "concurrent-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-a")))).orElseThrow();
         
         // Group B: 2 competing consumers
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerB1 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-b1-service", "reader-port", "topic-read", "concurrent-test-topic", Map.of("consumerGroup", "group-b")));
+            new ResourceContext("reader-b1-service", "reader-port", IResourceTopicReader.class, "concurrent-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-b")))).orElseThrow();
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, AckToken> readerB2 = (ITopicReader<BatchInfo, AckToken>) this.topic.getWrappedResource(
-            new ResourceContext("reader-b2-service", "reader-port", "topic-read", "concurrent-test-topic", Map.of("consumerGroup", "group-b")));
+            new ResourceContext("reader-b2-service", "reader-port", IResourceTopicReader.class, "concurrent-test-topic", ConfigFactory.parseMap(Map.of("consumer-group", "group-b")))).orElseThrow();
         
         // Phase 3: All 4 readers consume messages concurrently
         ExecutorService readExecutor = Executors.newFixedThreadPool(4);

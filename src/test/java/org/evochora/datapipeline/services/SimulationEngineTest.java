@@ -30,6 +30,7 @@ import org.evochora.datapipeline.api.contracts.PluginState;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.runtime.model.Molecule;
 import org.evochora.datapipeline.SimulationEngineTestSettings;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.ProgramArtifact;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -61,7 +62,7 @@ import com.typesafe.config.ConfigValueFactory;
 @Tag("unit")
 class SimulationEngineTest {
 
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
     private IOutputQueueResource<TickDataChunk> mockTickDataOutput;
     private IOutputQueueResource<SimulationMetadata> mockMetadataOutput;
     private Path programFile;
@@ -80,8 +81,8 @@ class SimulationEngineTest {
         mockMetadataOutput = mock();
 
         resources = new HashMap<>();
-        resources.put("tick-data", Collections.singletonList(mockTickDataOutput));
-        resources.put("metadata-output", Collections.singletonList(mockMetadataOutput));
+        resources.put("tick-data", mockTickDataOutput);
+        resources.put("metadata-output", mockMetadataOutput);
 
         Path sourceProgram = Path.of("src/test/resources/org/evochora/datapipeline/services/simple.evo");
         programFile = tempDir.resolve("simple.evo");
@@ -150,7 +151,7 @@ class SimulationEngineTest {
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> new SimulationEngine("test", config, resources)
+                () -> new SimulationEngine("test", config, TestBindings.of(resources))
         );
         assertTrue(exception.getMessage().endsWith("program file: " + missing), exception.getMessage());
     }
@@ -162,7 +163,7 @@ class SimulationEngineTest {
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> new SimulationEngine("test", config, resources)
+                () -> new SimulationEngine("test", config, TestBindings.of(resources))
         );
         assertEquals("Failed to compile program: " + invalidProgram, exception.getMessage());
     }
@@ -171,28 +172,28 @@ class SimulationEngineTest {
     void constructor_shouldThrowException_whenRequiredResourceIsMissing() {
         resources.remove("tick-data");
         Config config = createValidConfig();
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
-                () -> new SimulationEngine("test", config, resources)
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
+                () -> new SimulationEngine("test", config, TestBindings.of(resources))
         );
-        assertEquals("Resource port 'tick-data' is not configured.", exception.getMessage());
+        assertEquals("setting 'resources.tick-data' is missing", exception.getMessage());
     }
 
     @Test
     void constructor_shouldThrowException_whenMetadataOutputIsMissing() {
         resources.remove("metadata-output");
         Config config = createValidConfig();
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
-                () -> new SimulationEngine("test", config, resources)
+        InvalidConfigurationException exception = assertThrows(
+                InvalidConfigurationException.class,
+                () -> new SimulationEngine("test", config, TestBindings.of(resources))
         );
-        assertEquals("Resource port 'metadata-output' is not configured.", exception.getMessage());
+        assertEquals("setting 'resources.metadata-output' is missing", exception.getMessage());
     }
 
     @Test
     void constructor_shouldSucceedWithValidConfiguration() {
         Config config = createValidConfig();
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
@@ -206,18 +207,18 @@ class SimulationEngineTest {
                                "placement", Map.of("positions", List.of(7, 7)))
                 ))
         );
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
     void constructor_shouldUseDeterministicSeedWhenProvided() {
         Config config = createValidConfig().withValue("seed", ConfigValueFactory.fromAnyRef(42L));
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
     void memoryEstimate_pricesTheOwnedCellVisitBuffersByTheAssumedLargestOrganism() {
-        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), TestBindings.of(resources));
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
                 new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 50_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
@@ -231,7 +232,7 @@ class SimulationEngineTest {
 
     @Test
     void estimateWorstCaseMemory_declaresTheLabelIndexForFivePercentOfTheCells() {
-        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), TestBindings.of(resources));
         SimulationParameters params = new SimulationParameters(new int[] {2048, 1152}, 1, 5, 10, 1,
                 new EstimateAssumptions(0.0001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
@@ -246,7 +247,7 @@ class SimulationEngineTest {
 
     @Test
     void estimateWorstCaseMemory_declaresTheBirthMutationRecords() {
-        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), TestBindings.of(resources));
         SimulationParameters params = new SimulationParameters(new int[] {32, 32}, 1, 5, 10, 1,
                 new EstimateAssumptions(0.01, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
 
@@ -273,7 +274,7 @@ class SimulationEngineTest {
                 "memory-estimate.avg-location-stack-depth", "memory-estimate.generation-ticks", "memory-estimate.max-cells-per-organism")) {
             Config config = createValidConfig().withoutPath(key);
             InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
-                    () -> new SimulationEngine("test-engine", config, resources));
+                    () -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
             assertEquals("setting '" + key + "' is missing", exception.getMessage());
         }
     }
@@ -282,14 +283,14 @@ class SimulationEngineTest {
         Config config = createValidConfig().withValue(setting, ConfigValueFactory.fromAnyRef(value));
         InvalidConfigurationException exception = assertThrows(
                 InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", config, resources)
+                () -> new SimulationEngine("test-engine", config, TestBindings.of(resources))
         );
         assertEquals(expectedMessage, exception.getMessage());
     }
 
     @Test
     void memoryEstimate_failsInsteadOfWrappingForAnAbsurdlyLongChunk() {
-        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", createValidConfig(), TestBindings.of(resources));
         SimulationParameters absurd = new SimulationParameters(new int[] {32768, 65504}, 1, 1, 1, Integer.MAX_VALUE,
                 new EstimateAssumptions(0.001, 0.5, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);
         assertThrows(ArithmeticException.class, () -> engine.estimateWorstCaseMemory(absurd));
@@ -300,7 +301,7 @@ class SimulationEngineTest {
         Config config = createValidConfig().withValue("memory-estimate.max-cells-per-organism", ConfigValueFactory.fromAnyRef(0));
         InvalidConfigurationException exception = assertThrows(
                 InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", config, resources)
+                () -> new SimulationEngine("test-engine", config, TestBindings.of(resources))
         );
         assertEquals("setting 'memory-estimate.max-cells-per-organism' must be at least 1, but was 0", exception.getMessage());
     }
@@ -311,7 +312,7 @@ class SimulationEngineTest {
                 "environment.topology",
                 ConfigValueFactory.fromAnyRef("BOUND")
         );
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
@@ -326,7 +327,7 @@ class SimulationEngineTest {
                         "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(10))
                 ))));
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
@@ -341,7 +342,7 @@ class SimulationEngineTest {
                         "initial-energy", 1000,
                         "placement", Map.of("positions", List.of(5, 5, 5))
                 ))));
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
@@ -350,25 +351,25 @@ class SimulationEngineTest {
                 "pause-ticks",
                 ConfigValueFactory.fromAnyRef(List.of(10L, 20L, 30L))
         );
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
     void constructor_shouldAcceptWithoutSeed() {
         Config config = createValidConfig().withoutPath("seed");
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
     void constructor_shouldAcceptCustomSamplingInterval() {
         Config config = createValidConfig().withValue("sampling-interval", ConfigValueFactory.fromAnyRef(10));
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
     void constructor_shouldAcceptWithoutPauseTicks() {
         Config config = createValidConfig().withoutPath("pause-ticks");
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     // ============ Initial Placement Tests ============
@@ -379,7 +380,7 @@ class SimulationEngineTest {
         Config config = placementConfig("BOUND", organism(program, 31, 0));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> new SimulationEngine("test-engine", config, resources));
+                () -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
         assertTrue(exception.getMessage().contains("outside the bounded environment"), exception.getMessage());
         assertTrue(exception.getMessage().contains("[32, 0]"), exception.getMessage());
     }
@@ -389,7 +390,7 @@ class SimulationEngineTest {
         Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
         Config config = placementConfig("TORUS", organism(program, 40, 0));
 
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
 
@@ -398,7 +399,7 @@ class SimulationEngineTest {
         Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
         Config config = placementConfig("TORUS", organism(program, 0, -1));
 
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
@@ -406,7 +407,7 @@ class SimulationEngineTest {
         Config config = createValidConfig().withValue("runtime.organism.max-energy", ConfigValueFactory.fromAnyRef(1000));
 
         assertEquals(1000, config.getConfigList("organisms").get(0).getInt("initial-energy"));
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
@@ -415,7 +416,7 @@ class SimulationEngineTest {
         Config config = placementConfig("TORUS", organism(program, 0, 0), organism(program, 1, 0));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> new SimulationEngine("test-engine", config, resources));
+                () -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
         assertTrue(exception.getMessage().contains("organism 2 at [1, 0]"), exception.getMessage());
         assertTrue(exception.getMessage().contains("owned by organism 1"), exception.getMessage());
     }
@@ -426,7 +427,7 @@ class SimulationEngineTest {
         Path seti = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
         Config config = placementConfig("TORUS", organism(nops, 0, 0), organism(seti, 0, 0));
 
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     @Test
@@ -434,7 +435,7 @@ class SimulationEngineTest {
         Path program = writeProgram("seti.evo", "SETI %DR0 DATA:1\n");
         Config config = placementConfig("TORUS", organism(program, 0, 0), organism(program, 0, 1));
 
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     // ============ Preprocessor Flags Tests ============
@@ -534,11 +535,11 @@ class SimulationEngineTest {
         Config unquoted = placementConfig("TORUS", organismWithDefines(program, flags("dotted.name = 4")));
 
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> new SimulationEngine("test-engine", quoted, resources));
+                () -> new SimulationEngine("test-engine", quoted, TestBindings.of(resources)));
         assertTrue(refused.getCause().getMessage().contains("Configured flag 'DOTTED.NAME' is not a valid name"),
                 refused.getCause().getMessage());
         InvalidConfigurationException noFlag = assertThrows(InvalidConfigurationException.class,
-                () -> new SimulationEngine("test-engine", unquoted, resources));
+                () -> new SimulationEngine("test-engine", unquoted, TestBindings.of(resources)));
         assertEquals("organisms[0]: setting 'defines.dotted' must be true, false or an integer, but was {\"name\":4}",
                 noFlag.getMessage());
     }
@@ -564,7 +565,7 @@ class SimulationEngineTest {
                 organismWithDefines(program, Map.of("EXTRA", true)),
                 organism(program, 0, 5));
 
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     // ============ Configured Values Tests ============
@@ -628,7 +629,7 @@ class SimulationEngineTest {
                 .withValue("organisms", ConfigValueFactory.fromAnyRef(List.of(Map.of("program", "mine/main.evo",
                         "initial-energy", 1000, "placement", Map.of("positions", List.of(0, 0))))));
 
-        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, resources));
+        assertDoesNotThrow(() -> new SimulationEngine("test-engine", config, TestBindings.of(resources)));
     }
 
     /** The programs recorded with a run of the given organisms, each moved to a separate row. */
@@ -646,7 +647,7 @@ class SimulationEngineTest {
 
     /** Runs an engine until it has recorded the metadata of its run. */
     private SimulationMetadata recordedMetadata(Config config) throws InterruptedException {
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         ArgumentCaptor<SimulationMetadata> metadata = ArgumentCaptor.forClass(SimulationMetadata.class);
 
         engine.start();
@@ -712,7 +713,7 @@ class SimulationEngineTest {
                 }
                 """).withFallback(createValidConfig());
 
-        SimulationParameters parameters = new SimulationEngine("test-engine", config, resources).getMemoryEstimationParameters();
+        SimulationParameters parameters = new SimulationEngine("test-engine", config, TestBindings.of(resources)).getMemoryEstimationParameters();
 
         assertEquals(List.of(2, 3, 4, 5), List.of(parameters.samplingInterval(), parameters.accumulatedDeltaInterval(),
                 parameters.snapshotInterval(), parameters.chunkInterval()));
@@ -758,7 +759,7 @@ class SimulationEngineTest {
     @Test
     void theEnginePausesItselfAtTheTicksOfTheSettings() {
         Config config = createValidConfig().withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(30L, 3L)));
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
 
         engine.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> engine.getCurrentState() == AbstractService.State.PAUSED);
@@ -770,7 +771,7 @@ class SimulationEngineTest {
     /** Runs an engine that puts every tick into a separate chunk until it has recorded the first. */
     private TickData firstRecordedTick(Config config) throws InterruptedException {
         SimulationEngine engine = new SimulationEngine("test-engine", ConfigFactory.parseString(
-                "accumulated-delta-interval = 1, snapshot-interval = 1, chunk-interval = 1").withFallback(config), resources);
+                "accumulated-delta-interval = 1, snapshot-interval = 1, chunk-interval = 1").withFallback(config), TestBindings.of(resources));
         ArgumentCaptor<TickDataChunk> chunks = ArgumentCaptor.forClass(TickDataChunk.class);
 
         engine.start();
@@ -784,7 +785,7 @@ class SimulationEngineTest {
     @Test
     void getMetrics_shouldReturnInitialMetrics() {
         Config config = createValidConfig();
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         
         Map<String, Number> metrics = engine.getMetrics();
         
@@ -815,7 +816,7 @@ class SimulationEngineTest {
                                "placement", Map.of("positions", List.of(5, 5)))
                 ))
         );
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         
         Map<String, Number> metrics = engine.getMetrics();
         
@@ -828,7 +829,7 @@ class SimulationEngineTest {
     @Test
     void isHealthy_shouldReturnTrueInitially() {
         Config config = createValidConfig();
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         
         assertTrue(engine.isHealthy());
     }
@@ -836,7 +837,7 @@ class SimulationEngineTest {
     @Test
     void getErrors_shouldReturnEmptyListInitially() {
         Config config = createValidConfig();
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         
         assertTrue(engine.getErrors().isEmpty());
     }
@@ -844,7 +845,7 @@ class SimulationEngineTest {
     @Test
     void clearErrors_shouldNotThrow() {
         Config config = createValidConfig();
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         
         assertDoesNotThrow(engine::clearErrors);
     }
@@ -854,7 +855,7 @@ class SimulationEngineTest {
     @Test
     void getCurrentState_shouldReturnStoppedInitially() {
         Config config = createValidConfig();
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         
         assertEquals(AbstractService.State.STOPPED, engine.getCurrentState());
     }

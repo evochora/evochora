@@ -1,7 +1,6 @@
 package org.evochora.datapipeline;
 
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -10,6 +9,8 @@ import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.services.ISimulationSource;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.FailOnLog;
@@ -64,7 +65,7 @@ class ServiceManagerMemoryEstimateTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
 
@@ -84,8 +85,8 @@ class ServiceManagerMemoryEstimateTest {
          * @param settings  The settings every service has
          * @param resources Not used
          */
-        public SimulationSource(String name, Config settings, Map<String, List<IResource>> resources) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+        public SimulationSource(String name, Config settings, ServiceBindings bindings) {
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(new Ports()));
         }
 
         @Override
@@ -131,7 +132,7 @@ class ServiceManagerMemoryEstimateTest {
             services {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
-                resources { output = "queue-out:test-queue" }
+                resources { output { resource = test-queue } }
                 settings { interval-ms = 60000, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
               }
               simulation {

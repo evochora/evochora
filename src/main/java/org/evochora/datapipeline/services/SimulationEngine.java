@@ -45,9 +45,12 @@ import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.resume.OrganismStateSerializer;
 import org.evochora.datapipeline.resume.ResumeCheckpoint;
 import org.evochora.datapipeline.resume.SimulationRestorer;
@@ -124,6 +127,14 @@ import com.typesafe.config.ConfigValueFactory;
  * </ul>
  */
 public class SimulationEngine extends AbstractService implements IMemoryEstimatable, ISimulationSource {
+
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports();
+    private static final Port<IOutputQueueResource<TickDataChunk>> TICK_DATA =
+        PORTS.add("tick-data", IOutputQueueResource.class);
+    private static final Port<IOutputQueueResource<SimulationMetadata>> METADATA_OUTPUT =
+        PORTS.add("metadata-output", IOutputQueueResource.class);
+    private static final Port<IBatchStorageRead> RESUME_STORAGE = PORTS.add("resume-storage", IBatchStorageRead.class);
 
     /**
      * The settings of the engine, read from its block. Every setting of the engine is required, unless
@@ -690,35 +701,33 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      *
      * @param name      The name of the service instance.
      * @param settings  The configuration for this service, as {@link Settings} reads it.
-     * @param resources A map of resource ports to lists of resources; {@code tick-data} and
-     *                  {@code metadata-output} are required, {@code resume-storage} additionally
-     *                  in resume mode.
-     * @throws IllegalStateException if a required resource port is missing or carries a resource
-     *                               of the wrong type.
+     * @param bindings the bindings of the service, which this constructor binds to its ports
      * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or refused as {@link
-     *                                       Settings} describes; the message names the setting
+     *                                       Settings} describes, or a port the engine needs is not
+     *                                       bound, which {@code resume-storage} is only in resume mode;
+     *                                       the message names the setting
      * @throws IllegalArgumentException if the settings do not fit the programs, the environment or the run
      *                                  they are for: a program that cannot be read or compiled or whose
      *                                  cells lie outside a bounded environment or on occupied ones,
      *                                  chunks of a fork that do not divide those of its parent, or a
      *                                  checkpoint that cannot be loaded.
      */
-    public SimulationEngine(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), settings, resources);
+    public SimulationEngine(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), settings, bindings.bind(PORTS));
     }
 
     /**
      * @param config the configuration the settings were read from, which the metadata of a new run records
      */
-    private SimulationEngine(String name, Settings settings, Config config, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+    private SimulationEngine(String name, Settings settings, Config config, BoundPorts ports) {
+        super(name, settings.base, ports);
 
         // Initialize instruction set (required for both modes)
         org.evochora.runtime.isa.Instruction.init();
 
         // Common resource initialization
-        this.tickDataOutput = initializeTickQueue();
-        this.metadataOutput = initializeMetadataQueue();
+        this.tickDataOutput = required(TICK_DATA);
+        this.metadataOutput = required(METADATA_OUTPUT);
 
         // Common configuration (intervals come from InitializedState to support resume from metadata)
         this.metricsWindowSeconds = settings.metricsWindowSeconds;
@@ -726,7 +735,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         // Mode-specific initialization
         boolean resume = settings.resume.enabled;
         InitializedState state = resume
-            ? initializeFromCheckpoint(settings)
+            ? initializeFromCheckpoint(settings, ports.required(RESUME_STORAGE, Settings.RESUME + "." + Settings.Resume.ENABLED))
             : initializeNewSimulation(settings, config);
         this.mode = !resume ? Mode.NEW : state.forkOrigin() != null ? Mode.FORK : Mode.RESUME;
         this.recordedConfig = state.recordedConfig();
@@ -776,16 +785,6 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         this.chunkEncoder = createChunkEncoder(state.resumeSnapshot());
     }
 
-    @SuppressWarnings("unchecked")
-    private IOutputQueueResource<TickDataChunk> initializeTickQueue() {
-        return (IOutputQueueResource<TickDataChunk>) getRequiredResource("tick-data", IOutputQueueResource.class);
-    }
-
-    @SuppressWarnings("unchecked")
-    private IOutputQueueResource<SimulationMetadata> initializeMetadataQueue() {
-        return (IOutputQueueResource<SimulationMetadata>) getRequiredResource("metadata-output", IOutputQueueResource.class);
-    }
-
     /**
      * Hands the configured steps of the parallelism to the simulation.
      *
@@ -819,13 +818,10 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
      * checkpoint of the chunk that holds the requested first tick and the recording settings of
      * the current configuration, and is recorded under a new run ID.
      */
-    private InitializedState initializeFromCheckpoint(Settings settings) {
+    private InitializedState initializeFromCheckpoint(Settings settings, IBatchStorageRead storageRead) {
         String parentRunId = settings.resume.runId.orElseThrow();
         Settings.Fork forkRequest = settings.resume.fork.orElse(null);
         log.debug("Initializing from checkpoint ({} mode)", forkRequest == null ? "resume" : "fork");
-
-        // Get storage resource (read-only, no write needed since we don't truncate)
-        IBatchStorageRead storageRead = (IBatchStorageRead) getRequiredResource("resume-storage", IBatchStorageRead.class);
 
         try {
             SnapshotLoader snapshotLoader = new SnapshotLoader(storageRead);

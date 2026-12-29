@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class DummyProducerServiceSettingsTest {
     @ValueSource(strings = {"interval-ms", "message-prefix", "max-messages", "metrics-window-seconds",
         "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new DummyProducerService("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new DummyProducerService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -41,7 +42,7 @@ class DummyProducerServiceSettingsTest {
     @Test
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new DummyProducerService("test",
-                ConfigFactory.parseString("maxMessages = 1").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("maxMessages = 1").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxMessages'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");
@@ -51,7 +52,7 @@ class DummyProducerServiceSettingsTest {
     @CsvSource({"metrics-window-seconds, 0, 1"})
     void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
         assertThatThrownBy(() -> new DummyProducerService("test",
-                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
     }

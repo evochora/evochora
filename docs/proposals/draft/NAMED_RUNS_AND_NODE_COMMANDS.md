@@ -494,10 +494,10 @@ leases.
   up before the node starts.
 - A third interface, `IBatchStorageRun`, extends `IBatchStorageRead` by two operations: enter a
   run id for a name unless one is entered, and return the id that is entered; and name the
-  identifier of the storage. Its usage type is `storage-run`. It extends the read interface
+  identifier of the storage. A service gets it at a port that asks for it. It extends the read interface
   because whoever enters a name reads next what the storage holds for the id, and both then come
   from one storage.
-- `AbstractBatchStorageResource` implements it and creates the wrapper for that usage type. The
+- `AbstractBatchStorageResource` implements it and creates the wrapper for a port that asks for it. The
   wrapper is general and holds no state of a service, like the two wrappers that exist.
 - The base class fixes where the entries lie, as it fixes the rest of the layout, and gets three
   abstract methods for the technology: write under a key unless the key exists, after which the
@@ -531,9 +531,9 @@ leases.
 - `RunIds` holds the rule for a name, builds an id from a start time and a name, and reads the name
   of an id. Its two patterns that expect a UUID follow.
 
-The engine has two storage ports. `runStorage`, today `resumeStorage`, is bound with `storage-run`
-in place of `storage-read`: through it the engine has the name of its run assigned and continues
-the run. `sourceStorage` is bound with `storage-read`: through it the engine reads the run that
+The engine has two storage ports. `runStorage`, today `resumeStorage`, asks for `IBatchStorageRun`
+in place of `IBatchStorageRead`: through it the engine has the name of its run assigned and continues
+the run. `sourceStorage` asks for `IBatchStorageRead`: through it the engine reads the run that
 `from-run` names. The shipped configuration binds both to the same storage. Both are optional.
 Without `runStorage` the engine starts a new run and builds its id itself, as the benchmark needs.
 With `from-run` set and `sourceStorage` not bound it does not start and says so; it never reads
@@ -547,7 +547,7 @@ recorded run and stores nothing.
   service keeps nothing but its key, which for the engine is the identifier of its storage and
   the name of its run.
 - `AbstractLeaseResource` extends `AbstractResource`, is contextual and closeable, and has one
-  usage type, `lease`. Its wrapper is `LeaseWrapper`. It creates the wrapper of a binding in a final method and closes the
+  interface for a port, `ILeaseResource`. Its wrapper is `LeaseWrapper`. It creates the wrapper of a binding in a final method and closes the
   wrappers it created when it is closed. It demands four things of an implementation: take a lease
   and return a handle for it, renew the lease of a handle and say whether it is still held, give
   the lease of a handle back, and state the interval at which a lease is renewed.
@@ -587,8 +587,15 @@ stopped.
   the node goes on.
 - An entry of a resource holds `class-name`, `settings` and, where the resource has something to set
   before its class is loaded, `init`; an entry of a service holds `class-name`, `settings` and
-  `resources`. One class reads the entry of a resource and builds the resource, for the service
+  `resources`. A block `settings` that sets nothing need not be written. One class reads the entry of a resource and builds the resource, for the service
   manager and for the commands alike. A command reads and builds only the resource it names.
+- A service class names its ports, each with the interface it works with there, and whether a port
+  has to be bound stands where the service asks for it. An entry of `resources` binds one port: it
+  names the `resource` and holds, in `settings`, what applies to this one use, such as the consumer
+  group of a service that reads from a topic. The resource builds the object that has the interface
+  the port asks for, and that object reads the settings of its binding. A binding to a port the
+  service does not have, a required port that is not bound and a resource that does not offer the
+  interface each end the start of the service with one line that names the setting.
 - An architecture test checks that only `CommandLineInterface` uses `ConfigLoader`. A test of the
   shipped configuration checks the rule for references.
 
@@ -781,6 +788,7 @@ which only tests use.
   metadata state none
 - the rule that the chunks of a fork divide those of its source run, and `ForkOrigin.last_tick`
 - the place in the service manager that reads the shape of the environment from the engine's settings
+- the binding of a port as one text with a usage type and parameters, and the usage type itself
 - the setting `enabled` of the broker processes and of the two H2 processes, the requirement of the
   pipeline process on the brokers, and the ordering of the processes by the node
 - the default of `insertBatchSize` beside its reference to the recording

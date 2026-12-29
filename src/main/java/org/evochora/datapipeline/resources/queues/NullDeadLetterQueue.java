@@ -82,7 +82,7 @@ public class NullDeadLetterQueue<T> extends AbstractResource implements IDeadLet
      * Always {@code ACTIVE}: it never waits and never fails.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
+    public UsageState getUsageState() {
         return UsageState.ACTIVE;
     }
 }

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -399,14 +400,14 @@ class SamplingNeutralityTest {
                              int snapshotInterval, int chunkInterval) throws ChunkCorruptedException {
         CapturingQueue<TickDataChunk> tickData = new CapturingQueue<>();
         CapturingQueue<SimulationMetadata> metadata = new CapturingQueue<>();
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tick-data", List.of(tickData));
-        resources.put("metadata-output", List.of(metadata));
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("tick-data", tickData);
+        resources.put("metadata-output", metadata);
 
         SimulationEngine engine = new SimulationEngine("sampling-" + samplingInterval,
                 RecordingHarness.engineConfig(programFile, samplingInterval, accumulatedDeltaInterval,
                         snapshotInterval, chunkInterval),
-                resources);
+                TestBindings.of(resources));
         RecordingHarness.runUntil(engine, tickData, COMPARED_UNTIL);
         return RecordingHarness.decode(tickData.getCaptured());
     }

@@ -355,11 +355,10 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * JvmMemoryMonitor is always active (live queries always work, background sampler
      * continuously runs if enabled).
      *
-     * @param usageType The usage type (ignored for this resource).
      * @return Always {@link UsageState#ACTIVE}.
      */
     @Override
-    public IResource.UsageState getUsageState(String usageType) {
+    public IResource.UsageState getUsageState() {
         return IResource.UsageState.ACTIVE;
     }
     

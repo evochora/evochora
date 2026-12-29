@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.typesafe.config.ConfigFactory;
 
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)
@@ -34,7 +35,7 @@ class MonitoredStorageWriterTest {
     @BeforeEach
     void setUp() {
         mockDelegate = mock(IBatchStorageWrite.class);
-        ResourceContext context = new ResourceContext("test-service", "test-port", "storage-write", "test-resource", Collections.emptyMap());
+        ResourceContext context = new ResourceContext("test-service", "test-port", IBatchStorageWrite.class, "test-resource", ConfigFactory.empty());
         monitoredWriter = new MonitoredBatchStorageWriter(mockDelegate, context, 30);
     }
 

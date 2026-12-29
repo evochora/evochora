@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,7 +78,7 @@ class SimulationEngineSettingsTest {
         "environment.shape", "environment.topology", "memory-estimate", "memory-estimate.cell-occupancy", "plugins", "plugin-order",
         "organisms", "metadata", "metadata.experiment", "metadata.version", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new SimulationEngine("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new SimulationEngine("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -229,7 +230,7 @@ class SimulationEngineSettingsTest {
     }
 
     private static void assertRejected(String changed, String message) {
-        assertThatThrownBy(() -> new SimulationEngine("test", with(changed), Map.of()))
+        assertThatThrownBy(() -> new SimulationEngine("test", with(changed), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage(message);
     }

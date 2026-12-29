@@ -29,6 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -47,6 +48,7 @@ import org.evochora.datapipeline.api.services.IService.State;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -81,15 +83,15 @@ class PersistenceServiceTest {
     private IIdempotencyTracker<Long> mockIdempotencyTracker;
 
     private PersistenceService service;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
     private Config config;
 
     @BeforeEach
     void setUp() {
         resources = new HashMap<>();
-        resources.put("input", Collections.singletonList(mockInputQueue));
-        resources.put("storage", Collections.singletonList(mockStorage));
-        resources.put("topic", Collections.singletonList(mockBatchTopic));
+        resources.put("input", mockInputQueue);
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockBatchTopic);
         // topic is optional - add it per test as needed
 
         config = ConfigFactory.parseMap(Map.of(
@@ -105,7 +107,7 @@ class PersistenceServiceTest {
 
     @Test
     void testConstructorWithRequiredResources() {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         assertNotNull(service);
         assertEquals("test-persistence", service.serviceName);
@@ -117,16 +119,16 @@ class PersistenceServiceTest {
     void testConstructorWithoutTheTopicFails() {
         resources.remove("topic");
 
-        assertThatThrownBy(() -> new PersistenceService("test-persistence", config, resources))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("'topic'");
+        assertThatThrownBy(() -> new PersistenceService("test-persistence", config, TestBindings.of(resources)))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'resources.topic' is missing");
     }
 
     @Test
     void testConstructorWithOptionalResources() {
-        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
+        resources.put("idempotency-tracker", mockIdempotencyTracker);
 
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         assertNotNull(service);
         assertTrue(service.isHealthy());
@@ -136,29 +138,29 @@ class PersistenceServiceTest {
     void testConstructorWithMissingInputResource() {
         resources.remove("input");
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> {
-            new PersistenceService("test-persistence", config, resources);
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
+            new PersistenceService("test-persistence", config, TestBindings.of(resources));
         });
 
-        assertTrue(exception.getMessage().contains("Resource port 'input' is not configured"));
+        assertEquals("setting 'resources.input' is missing", exception.getMessage());
     }
 
     @Test
     void testConstructorWithMissingStorageResource() {
         resources.remove("storage");
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> {
-            new PersistenceService("test-persistence", config, resources);
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
+            new PersistenceService("test-persistence", config, TestBindings.of(resources));
         });
 
-        assertTrue(exception.getMessage().contains("Resource port 'storage' is not configured"));
+        assertEquals("setting 'resources.storage' is missing", exception.getMessage());
     }
 
     // ========== Streaming Write Tests ==========
 
     @Test
     void testSuccessfulStreamingWrite() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(createTestBatch("sim-123", 100, 102)))
@@ -184,7 +186,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void testWriteFailureDoesNotCommit() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         StreamingBatch<TickDataChunk> spyBatch = new SpyStreamingBatch<>(createTestBatch("sim-123", 100, 102));
 
@@ -216,7 +218,7 @@ class PersistenceServiceTest {
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenThrow(new InterruptedException("test-induced end of the service"));
         service = new PersistenceService("test-persistence",
-            ConfigFactory.parseString("max-batch-size = 7, batch-timeout-seconds = 3").withFallback(config), resources);
+            ConfigFactory.parseString("max-batch-size = 7, batch-timeout-seconds = 3").withFallback(config), TestBindings.of(resources));
 
         service.start();
 
@@ -225,7 +227,7 @@ class PersistenceServiceTest {
 
     @Test
     void testEmptyBatchHandling() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(emptyBatch())
@@ -247,7 +249,7 @@ class PersistenceServiceTest {
 
     @Test
     void testMetricsAccuracy() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(createTestBatch("sim-123", 100, 102)))
@@ -273,7 +275,7 @@ class PersistenceServiceTest {
 
     @Test
     void testCurrentBatchSizeResetToZero() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(createTestBatch("sim-123", 100, 102)))
@@ -297,7 +299,7 @@ class PersistenceServiceTest {
 
     @Test
     void testGracefulShutdown() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(createTestBatch("sim-123", 100, 102)))
@@ -317,7 +319,7 @@ class PersistenceServiceTest {
 
     @Test
     void testHealthCheckReflectsServiceState() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         assertTrue(service.isHealthy());
 
@@ -345,8 +347,8 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = "Duplicate chunk detected: .*", occurrences = -1)
     void testDuplicateChunkFiltering() throws Exception {
-        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
-        service = new PersistenceService("test-persistence", config, resources);
+        resources.put("idempotency-tracker", mockIdempotencyTracker);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(createTestBatch("sim-123", 100, 102)))
@@ -393,8 +395,8 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = "Duplicate chunk detected: .*", occurrences = -1)
     void testAllDuplicatesSkipped() throws Exception {
-        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
-        service = new PersistenceService("test-persistence", config, resources);
+        resources.put("idempotency-tracker", mockIdempotencyTracker);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(createTestBatch("sim-123", 100, 102)))
@@ -422,8 +424,8 @@ class PersistenceServiceTest {
 
     @Test
     void shouldSendBatchNotificationAfterSuccessfulWrite() throws Exception {
-        resources.put("topic", Collections.singletonList(mockBatchTopic));
-        service = new PersistenceService("test-persistence", config, resources);
+        resources.put("topic", mockBatchTopic);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
         List<TickDataChunk> batch = createTestBatch("run-123", 0, 99);
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -454,8 +456,8 @@ class PersistenceServiceTest {
 
     @Test
     void shouldIncludeCorrectBatchInfoFields() throws Exception {
-        resources.put("topic", Collections.singletonList(mockBatchTopic));
-        service = new PersistenceService("test-persistence", config, resources);
+        resources.put("topic", mockBatchTopic);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
         List<TickDataChunk> batch = createTestBatch("run-abc-def", 1000, 1099);
 
         long beforeWrite = System.currentTimeMillis();
@@ -490,8 +492,8 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void shouldNotSendNotificationIfStorageWriteFails() throws Exception {
-        resources.put("topic", Collections.singletonList(mockBatchTopic));
-        service = new PersistenceService("test-persistence", config, resources);
+        resources.put("topic", mockBatchTopic);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
         List<TickDataChunk> batch = createTestBatch("run-123", 0, 99);
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -516,8 +518,8 @@ class PersistenceServiceTest {
 
     @Test
     void shouldNotCommitIfTopicSendIsInterrupted() throws Exception {
-        resources.put("topic", Collections.singletonList(mockBatchTopic));
-        service = new PersistenceService("test-persistence", config, resources);
+        resources.put("topic", mockBatchTopic);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
         List<TickDataChunk> batch = createTestBatch("run-123", 0, 99);
 
         SpyStreamingBatch<TickDataChunk> spyBatch = new SpyStreamingBatch<>(batch);
@@ -553,8 +555,8 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = ".*failed to persist batch, the queue delivers it again: Topic unavailable")
     void shouldNotCommitIfTopicSendFails() throws Exception {
-        resources.put("topic", Collections.singletonList(mockBatchTopic));
-        service = new PersistenceService("test-persistence", config, resources);
+        resources.put("topic", mockBatchTopic);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         SpyStreamingBatch<TickDataChunk> spyBatch = new SpyStreamingBatch<>(createTestBatch("run-123", 0, 99));
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -639,7 +641,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 3,
                messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
     void afterAFailedBatchTheServiceWaitsTwiceAsLongWithEveryFurtherFailure() throws Exception {
-        service = new PersistenceService("test-persistence", waiting(10, 1000), resources);
+        service = new PersistenceService("test-persistence", waiting(10, 1000), TestBindings.of(resources));
         List<Long> asked = new CopyOnWriteArrayList<>();
         List<Long> handedBack = new CopyOnWriteArrayList<>();
         // An empty batch is no success and leaves the wait as long as it was
@@ -663,7 +665,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
                messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
     void theWaitDoesNotGrowBeyondItsLongest() throws Exception {
-        service = new PersistenceService("test-persistence", waiting(1, 2), resources);
+        service = new PersistenceService("test-persistence", waiting(1, 2), TestBindings.of(resources));
 
         // Doubled without a limit, the waits would add up to more than a quarter of an hour
         serve(Collections.nCopies(20, Step.FAILS), new ArrayList<>(), new ArrayList<>());
@@ -676,7 +678,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
                messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
     void aBatchThatIsWrittenLetsTheWaitStartOver() throws Exception {
-        service = new PersistenceService("test-persistence", waiting(1, Integer.MAX_VALUE), resources);
+        service = new PersistenceService("test-persistence", waiting(1, Integer.MAX_VALUE), TestBindings.of(resources));
 
         // Doubled with every failure, the waits would add up to more than a quarter of an hour
         serve(repeated(20, Step.FAILS, Step.IS_WRITTEN), new ArrayList<>(), new ArrayList<>());
@@ -692,9 +694,9 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*", occurrences = 20,
                messagePattern = "Duplicate chunk detected: firstTick=1000000")
     void aBatchOfDuplicatesThatIsCommittedLetsTheWaitStartOver() throws Exception {
-        resources.put("idempotency-tracker", Collections.singletonList(mockIdempotencyTracker));
+        resources.put("idempotency-tracker", mockIdempotencyTracker);
         when(mockIdempotencyTracker.isProcessed(any())).thenAnswer(call -> call.getArgument(0).equals(DUPLICATE_TICK));
-        service = new PersistenceService("test-persistence", waiting(1, Integer.MAX_VALUE), resources);
+        service = new PersistenceService("test-persistence", waiting(1, Integer.MAX_VALUE), TestBindings.of(resources));
 
         serve(repeated(20, Step.FAILS, Step.HOLDS_DUPLICATES), new ArrayList<>(), new ArrayList<>());
         runToTheEnd();
@@ -710,7 +712,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = ".*failed to persist batch, the queue delivers it again: Storage unavailable")
     void aStopEndsTheWait() throws Exception {
-        service = new PersistenceService("test-persistence", waiting(Integer.MAX_VALUE, Integer.MAX_VALUE), resources);
+        service = new PersistenceService("test-persistence", waiting(Integer.MAX_VALUE, Integer.MAX_VALUE), TestBindings.of(resources));
         List<Long> asked = new CopyOnWriteArrayList<>();
         List<Long> handedBack = new CopyOnWriteArrayList<>();
         serve(List.of(Step.FAILS, Step.IS_WRITTEN), asked, handedBack);
@@ -730,7 +732,7 @@ class PersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*PersistenceService.*",
                messagePattern = ".*failed to persist batch, the queue delivers it again: .*")
     void testErrorTracking() throws Exception {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(createTestBatch("sim-123", 100, 102)))
@@ -756,7 +758,7 @@ class PersistenceServiceTest {
 
     @Test
     void testMemoryEstimateReflectsStreaming() {
-        service = new PersistenceService("test-persistence", config, resources);
+        service = new PersistenceService("test-persistence", config, TestBindings.of(resources));
 
         SimulationParameters params = new SimulationParameters(new int[] {400, 300}, 1, 5, 10, 1,
                 new EstimateAssumptions(0.001, 1.0, 0.1, 2, 8, 2, 1, 10_000, 20_000), ObjectLayout.COMPRESSED_REFERENCES, 0);

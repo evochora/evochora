@@ -19,8 +19,8 @@ import java.io.IOException;
  * <strong>Thread Safety:</strong> All methods are thread-safe, among the threads of one process as
  * among processes that use the same storage.
  * <p>
- * <strong>Usage Pattern:</strong> This interface is injected into services via usage type
- * "storage-run:resourceName".
+ * <strong>Usage Pattern:</strong> A service gets it by binding a port that
+ * requires this interface.
  */
 public interface IBatchStorageRun extends IBatchStorageRead {
 

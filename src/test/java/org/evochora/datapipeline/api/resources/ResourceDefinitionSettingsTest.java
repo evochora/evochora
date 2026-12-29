@@ -60,15 +60,15 @@ class ResourceDefinitionSettingsTest {
     void anEntryThatCannotBeReadIsNamedAsTheResourceIsWhenItIsBuilt() {
         ConfigReader reader = ConfigReader.namedWithoutKeyCheck(OWNER, ConfigFactory.parseString("""
             resources {
-              noSettings { class-name = "a.Storage" }
+              noBlock { class-name = "a.Storage", settings = 1 }
               unknownKey { class-name = "a.Storage", settings {}, colour = red }
               initWithoutClass { class-name = "a.Storage", settings {}, init { settings {} } }
             }
             """));
 
-        assertThatThrownBy(() -> ResourceDefinition.Settings.read(reader, "resources", "noSettings"))
+        assertThatThrownBy(() -> ResourceDefinition.Settings.read(reader, "resources", "noBlock"))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Resource 'noSettings': setting 'settings' is missing");
+            .hasMessage("Resource 'noBlock': setting 'settings' must be a block, but was 1");
         assertThatThrownBy(() -> ResourceDefinition.Settings.read(reader, "resources", "unknownKey"))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("Resource 'unknownKey': unknown setting 'colour'. Known settings: ");

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
@@ -26,9 +27,13 @@ import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.Vector;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
@@ -162,7 +167,6 @@ class OrganismIndexerIntegrationTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 1
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -216,30 +220,30 @@ class OrganismIndexerIntegrationTest {
 
     private OrganismIndexer<?> createOrganismIndexer(String name, Config config) {
         ResourceContext dbMetaContext = new ResourceContext(
-                name, "metadata", "db-meta-read", "test-db", Map.of());
-        IResource wrappedDbMeta = testDatabase.getWrappedResource(dbMetaContext);
+                name, "metadata", IResourceSchemaAwareMetadataReader.class, "test-db", ConfigFactory.empty());
+        IResource wrappedDbMeta = testDatabase.getWrappedResource(dbMetaContext).orElseThrow();
 
         ResourceContext dbOrgContext = new ResourceContext(
-                name, "database", "db-organism-write", "test-db", Map.of());
-        IResource wrappedDbOrg = testDatabase.getWrappedResource(dbOrgContext);
+                name, "database", IResourceSchemaAwareOrganismDataWriter.class, "test-db", ConfigFactory.empty());
+        IResource wrappedDbOrg = testDatabase.getWrappedResource(dbOrgContext).orElseThrow();
 
         ResourceContext storageContext = new ResourceContext(
-                name, "storage", "storage-read", "test-storage", Map.of());
-        IResource wrappedStorage = testStorage.getWrappedResource(storageContext);
+                name, "storage", IBatchStorageRead.class, "test-storage", ConfigFactory.empty());
+        IResource wrappedStorage = testStorage.getWrappedResource(storageContext).orElseThrow();
 
         ResourceContext topicContext = new ResourceContext(
-                name, "topic", "topic-read", "batch-topic",
-                Map.of("consumerGroup", "test-organism-" + UUID.randomUUID()));
-        IResource wrappedTopic = testBatchTopic.getWrappedResource(topicContext);
+                name, "topic", IResourceTopicReader.class, "batch-topic",
+                ConfigFactory.parseMap(Map.of("consumer-group", "test-organism-" + UUID.randomUUID())));
+        IResource wrappedTopic = testBatchTopic.getWrappedResource(topicContext).orElseThrow();
 
-        Map<String, List<IResource>> resources = Map.of(
-                "database", List.of(wrappedDbOrg),
-                "storage", List.of(wrappedStorage),
-                "topic", List.of(wrappedTopic),
-                "metadata", List.of(wrappedDbMeta)
+        Map<String, IResource> resources = Map.of(
+                "database", wrappedDbOrg,
+                "storage", wrappedStorage,
+                "topic", wrappedTopic,
+                "metadata", wrappedDbMeta
         );
 
-        return new OrganismIndexer<>(name, config, resources);
+        return new OrganismIndexer<>(name, config, TestBindings.of(resources));
     }
 
     private SimulationMetadata createMetadata(String runId) {
@@ -257,14 +261,14 @@ class OrganismIndexerIntegrationTest {
 
     private void indexMetadata(String runId, SimulationMetadata metadata) throws Exception {
         // Write metadata file to storage (required for run validation in AbstractIndexer)
-        ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", "storage-write", "test-storage", Map.of("simulationRunId", runId));
+        ResourceContext storageWriteContext = new ResourceContext("test", "storage-port", IBatchStorageWrite.class, "test-storage", ConfigFactory.empty());
         org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite batchWriter =
-            (org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite) testStorage.getWrappedResource(storageWriteContext);
+            (org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite) testStorage.getWrappedResource(storageWriteContext).orElseThrow();
         batchWriter.writeMetadata(metadata);
 
         // Write metadata to database
-        ResourceContext metaWriteContext = new ResourceContext("test", "metadata-port", "db-meta-write", "test-db", Map.of());
-        IResource wrapped = testDatabase.getWrappedResource(metaWriteContext);
+        ResourceContext metaWriteContext = new ResourceContext("test", "metadata-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty());
+        IResource wrapped = testDatabase.getWrappedResource(metaWriteContext).orElseThrow();
         IResourceSchemaAwareMetadataWriter writer = (IResourceSchemaAwareMetadataWriter) wrapped;
         writer.setSimulationRun(runId);
         writer.insertMetadata(metadata);
@@ -289,14 +293,14 @@ class OrganismIndexerIntegrationTest {
         }
         
         ResourceContext storageWriteContext = new ResourceContext(
-                "test", "storage-port", "storage-write", "test-storage", Map.of("simulationRunId", runId));
-        IResource storageWriter = testStorage.getWrappedResource(storageWriteContext);
+                "test", "storage-port", IBatchStorageWrite.class, "test-storage", ConfigFactory.empty());
+        IResource storageWriter = testStorage.getWrappedResource(storageWriteContext).orElseThrow();
         IBatchStorageWrite batchWriter = (IBatchStorageWrite) storageWriter;
 
         StoragePath batchPath = batchWriter.writeChunkBatchStreaming(chunks.iterator()).path();
 
-        ResourceContext topicWriteContext = new ResourceContext("test", "topic-port", "topic-write", "batch-topic", Map.of());
-        IResource topicWriterResource = testBatchTopic.getWrappedResource(topicWriteContext);
+        ResourceContext topicWriteContext = new ResourceContext("test", "topic-port", ITopicWriter.class, "batch-topic", ConfigFactory.empty());
+        IResource topicWriterResource = testBatchTopic.getWrappedResource(topicWriteContext).orElseThrow();
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> topicWriter = (ITopicWriter<BatchInfo>) topicWriterResource;
 

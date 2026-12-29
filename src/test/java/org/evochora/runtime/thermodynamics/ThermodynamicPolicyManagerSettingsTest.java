@@ -69,7 +69,7 @@ class ThermodynamicPolicyManagerSettingsTest {
             Arguments.of("unknown = 1", "thermodynamics: unknown setting 'unknown'. Known settings: default, overrides"),
             Arguments.of("overrides.unknown = 1",
                 "thermodynamics: unknown setting 'overrides.unknown'. Known settings: families, instructions"),
-            Arguments.of("default.settings = null", "thermodynamics.default: setting 'settings' is missing"),
+            Arguments.of("default.settings = null", "thermodynamics.default: setting 'energy' is missing"),
             Arguments.of("default.settings.energy = null", "thermodynamics.default: setting 'energy' is missing"),
             Arguments.of("overrides.instructions.some { instructions = [PEEK], settings {} }",
                 "thermodynamics.overrides.instructions.some: setting 'class-name' is missing"),

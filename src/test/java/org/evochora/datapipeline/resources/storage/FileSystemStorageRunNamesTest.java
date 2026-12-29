@@ -28,13 +28,16 @@ import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRun;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageReader;
 import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -73,8 +76,8 @@ class FileSystemStorageRunNamesTest {
             .parseString("create-if-missing = " + createIfMissing).withFallback(FileSystemStorageConfigs.settings(root)));
     }
 
-    private static ResourceContext binding(String usageType) {
-        return new ResourceContext("test-service", "storage-port", usageType, "test-storage", Map.of());
+    private static ResourceContext binding(Class<?> requiredInterface) {
+        return new ResourceContext("test-service", "storage-port", requiredInterface, "test-storage", ConfigFactory.empty());
     }
 
     // ---------------------------------------------------------------- names
@@ -234,7 +237,7 @@ class FileSystemStorageRunNamesTest {
         Files.createDirectories(dir.resolve("names"));
         Files.createFile(dir.resolve("names").resolve("name-" + NAME));
         FileSystemStorageResource storage = storage();
-        storage.getWrappedResource(binding("storage-run"));
+        storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow();
 
         Thread.currentThread().interrupt();
         try {
@@ -255,27 +258,27 @@ class FileSystemStorageRunNamesTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("Storage 'test-storage' has no identifier");
 
-        storage.getWrappedResource(binding("storage-read"));
+        storage.getWrappedResource(binding(IBatchStorageRead.class)).orElseThrow();
         assertThatThrownBy(storage::identifier).as("after a binding for reading")
             .isInstanceOf(IllegalStateException.class);
         assertThat(dir).as("a storage that is only read is left as it was found").isEmptyDirectory();
 
-        storage.getWrappedResource(binding("storage-write"));
+        storage.getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow();
         String identifier = storage.identifier();
         assertThat(identifier).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
         FileSystemStorageResource other = storage();
         assertThat(other.identifier()).isEqualTo(identifier);
-        other.getWrappedResource(binding("storage-run"));
+        other.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow();
         assertThat(other.identifier()).as("a second binding for writing keeps it").isEqualTo(identifier);
     }
 
     // ---------------------------------------------------------------- opening
 
     @ParameterizedTest
-    @ValueSource(strings = {"storage-write", "storage-run"})
-    void theFirstBindingForWritingCreatesTheFoldersOfRunsAndNames(String usageType) throws IOException {
-        storage().getWrappedResource(binding(usageType));
+    @ValueSource(classes = {IBatchStorageWrite.class, IBatchStorageRun.class})
+    void theFirstBindingForWritingCreatesTheFoldersOfRunsAndNames(Class<?> requiredInterface) throws IOException {
+        storage().getWrappedResource(binding(requiredInterface)).orElseThrow();
 
         assertThat(dir.resolve("runs")).isEmptyDirectory();
         assertThat(dir.resolve("names")).isEmptyDirectory();
@@ -287,7 +290,7 @@ class FileSystemStorageRunNamesTest {
         Files.writeString(dir.resolve("storage-id"), "an-identifier");
 
         FileSystemStorageResource storage = storage(createIfMissing);
-        storage.getWrappedResource(binding("storage-write"));
+        storage.getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow();
 
         assertThat(dir.resolve("runs")).isEmptyDirectory();
         assertThat(dir.resolve("names")).isEmptyDirectory();
@@ -310,7 +313,7 @@ class FileSystemStorageRunNamesTest {
         FileSystemStorageResource storage = storage();
         String message = "Failed to create directory: " + inTheWay;
 
-        assertThatThrownBy(() -> storage.getWrappedResource(binding("storage-run")))
+        assertThatThrownBy(() -> storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow())
             .isInstanceOf(IllegalArgumentException.class).hasMessage(message)
             .hasCauseInstanceOf(FileAlreadyExistsException.class);
         assertThatThrownBy(() -> storage.enterRunId(NAME, FIRST)).as("a write reports it as a failed write")
@@ -335,7 +338,7 @@ class FileSystemStorageRunNamesTest {
                 answers.add(executor.submit(() -> {
                     start.await();
                     if (binds) {
-                        storage.getWrappedResource(binding("storage-run"));
+                        storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow();
                     }
                     return storage.enterRunId(name, RunIds.of(Instant.EPOCH, name));
                 }));
@@ -367,9 +370,9 @@ class FileSystemStorageRunNamesTest {
         Path root = Files.createDirectory(dir.resolve("root"));
         Path drive = Files.createDirectory(dir.resolve("drive"));
         new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.settings(root))
-            .getWrappedResource(binding("storage-write"));
+            .getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow();
         FileSystemStorageResource storage = storage(root, createIfMissing);
-        storage.getWrappedResource(binding("storage-run"));
+        storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow();
 
         moveContent(root, drive);
         assertThatThrownBy(() -> storage.enterRunId(NAME, FIRST))
@@ -389,36 +392,36 @@ class FileSystemStorageRunNamesTest {
         Path root = Files.createDirectory(dir.resolve("root"));
         Path drive = Files.createDirectory(dir.resolve("drive"));
         new FileSystemStorageResource("test-storage", FileSystemStorageConfigs.settings(root))
-            .getWrappedResource(binding("storage-write"));
+            .getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow();
         FileSystemStorageResource storage = storage(root, createIfMissing);
-        storage.getWrappedResource(binding("storage-write"));
+        storage.getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow();
 
         moveContent(root, drive);
-        for (String usageType : List.of("storage-write", "storage-run")) {
-            assertThatThrownBy(() -> storage.getWrappedResource(binding(usageType)))
+        for (Class<?> requiredInterface : List.of(IBatchStorageWrite.class, IBatchStorageRun.class)) {
+            assertThatThrownBy(() -> storage.getWrappedResource(binding(requiredInterface)).orElseThrow())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Storage 'test-storage' not found at " + root);
         }
         assertThat(root).isEmptyDirectory();
 
         Files.delete(root);
-        assertThatThrownBy(() -> storage.getWrappedResource(binding("storage-write"))).as("the root itself is gone")
+        assertThatThrownBy(() -> storage.getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow()).as("the root itself is gone")
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(root).doesNotExist();
 
         Files.createDirectory(root);
         moveContent(drive, root);
-        storage.getWrappedResource(binding("storage-run"));
+        storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow();
     }
 
     @Test
     void aFurtherBindingForWritingFailsWhereTheIdentifierCannotBeRead() throws IOException {
         FileSystemStorageResource storage = storage();
-        storage.getWrappedResource(binding("storage-write"));
+        storage.getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow();
         Files.delete(dir.resolve("storage-id"));
         Files.createDirectory(dir.resolve("storage-id"));
 
-        assertThatThrownBy(() -> storage.getWrappedResource(binding("storage-run")))
+        assertThatThrownBy(() -> storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow())
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Storage 'test-storage' cannot read its identifier: ");
     }
@@ -427,7 +430,7 @@ class FileSystemStorageRunNamesTest {
     void theBindingForRunsGivesTheStorageAnIdentifier() throws IOException {
         FileSystemStorageResource storage = storage();
 
-        IBatchStorageRun run = (IBatchStorageRun) storage.getWrappedResource(binding("storage-run"));
+        IBatchStorageRun run = (IBatchStorageRun) storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow();
 
         assertThat(run.identifier()).isEqualTo(storage.identifier());
     }
@@ -439,13 +442,13 @@ class FileSystemStorageRunNamesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"storage-write", "storage-run"})
-    void aStorageThatIsNotToBeCreatedFailsWhereNoneLiesAndLeavesThePlaceAsItWas(String usageType) throws IOException {
+    @ValueSource(classes = {IBatchStorageWrite.class, IBatchStorageRun.class})
+    void aStorageThatIsNotToBeCreatedFailsWhereNoneLiesAndLeavesThePlaceAsItWas(Class<?> requiredInterface) throws IOException {
         Path missing = dir.resolve("missing");
         Path empty = Files.createDirectory(dir.resolve("empty"));
 
         for (Path root : List.of(missing, empty)) {
-            assertThatThrownBy(() -> notCreated(root).getWrappedResource(binding(usageType)))
+            assertThatThrownBy(() -> notCreated(root).getWrappedResource(binding(requiredInterface)).orElseThrow())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Storage 'test-storage' not found at " + root
                     + "; not created because create-if-missing is false");
@@ -456,13 +459,13 @@ class FileSystemStorageRunNamesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"storage-write", "storage-run"})
-    void aStorageThatIsNotToBeCreatedIsBoundWhereItLies(String usageType) throws IOException {
-        storage().getWrappedResource(binding("storage-write"));
+    @ValueSource(classes = {IBatchStorageWrite.class, IBatchStorageRun.class})
+    void aStorageThatIsNotToBeCreatedIsBoundWhereItLies(Class<?> requiredInterface) throws IOException {
+        storage().getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow();
         String identifier = storage().identifier();
 
         FileSystemStorageResource storage = notCreated(dir);
-        storage.getWrappedResource(binding(usageType));
+        storage.getWrappedResource(binding(requiredInterface)).orElseThrow();
 
         assertThat(storage.identifier()).isEqualTo(identifier);
     }
@@ -471,7 +474,7 @@ class FileSystemStorageRunNamesTest {
     void aStorageThatIsNotToBeCreatedFailsWhereItsIdentifierCannotBeRead() throws IOException {
         Files.createDirectory(dir.resolve("storage-id"));
 
-        assertThatThrownBy(() -> notCreated(dir).getWrappedResource(binding("storage-write")))
+        assertThatThrownBy(() -> notCreated(dir).getWrappedResource(binding(IBatchStorageWrite.class)).orElseThrow())
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("Storage 'test-storage' cannot read its identifier: ");
     }
@@ -480,7 +483,7 @@ class FileSystemStorageRunNamesTest {
     void aStorageThatIsNotToBeCreatedIsReadWhereNoneLies() throws IOException {
         FileSystemStorageResource storage = notCreated(dir.resolve("missing"));
 
-        storage.getWrappedResource(binding("storage-read"));
+        storage.getWrappedResource(binding(IBatchStorageRead.class)).orElseThrow();
 
         assertThat(storage.findRunId(NAME)).isEmpty();
         assertThat(dir).isEmptyDirectory();
@@ -492,14 +495,15 @@ class FileSystemStorageRunNamesTest {
     void theBindingForRunsEntersAndFindsANameAndReadsAsAReader() throws Exception {
         FileSystemStorageResource storage = storage();
 
-        IWrappedResource wrapped = storage.getWrappedResource(binding("storage-run"));
+        IWrappedResource wrapped = storage.getWrappedResource(binding(IBatchStorageRun.class)).orElseThrow();
 
         assertThat(wrapped).isInstanceOf(IBatchStorageRun.class).isInstanceOf(MonitoredBatchStorageReader.class);
+        assertThat(wrapped.getResourceName()).isEqualTo(storage.getResourceName());
         IBatchStorageRun run = (IBatchStorageRun) wrapped;
         assertThat(run.enterRunId(NAME, FIRST)).isEqualTo(FIRST);
         assertThat(run.enterRunId(NAME, SECOND)).isEqualTo(FIRST);
         assertThat(run.findRunId(NAME)).hasValue(FIRST);
-        assertThat(storage.getUsageState("storage-run")).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(storage.getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
 
         storage.writeMetadata(SimulationMetadata.newBuilder().setSimulationRunId(FIRST).setInitialSeed(1).build());
         run.readMessage(run.findMetadataPath(FIRST).orElseThrow(), SimulationMetadata.parser());
@@ -513,9 +517,9 @@ class FileSystemStorageRunNamesTest {
             FileSystemStorageConfigs.settings(missing));
 
         assertThatThrownBy(() -> storage.getWrappedResource(new ResourceContext("test-service", "storage-port",
-                "storage-run", "test-storage", Map.of("metricsWindowSeconds", "0"))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageStartingWith("metricsWindowSeconds must be a positive whole number");
+                IBatchStorageRun.class, "test-storage", ConfigFactory.parseMap(Map.of("metrics-window-seconds", "0")))).orElseThrow())
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was 0");
         assertThat(missing).doesNotExist();
     }
 

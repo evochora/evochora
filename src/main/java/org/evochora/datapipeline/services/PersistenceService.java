@@ -16,11 +16,14 @@ import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
 import org.evochora.datapipeline.api.resources.IIdempotencyTracker;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StreamingWriteResult;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
@@ -55,6 +58,14 @@ import com.typesafe.config.Config;
  * needed between instances - queue handles distribution, idempotency tracker is thread-safe.
  */
 public class PersistenceService extends AbstractService implements IMemoryEstimatable {
+
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports();
+    private static final Port<IInputQueueResource<TickDataChunk>> INPUT = PORTS.add("input", IInputQueueResource.class);
+    private static final Port<IBatchStorageWrite> STORAGE = PORTS.add("storage", IBatchStorageWrite.class);
+    private static final Port<ITopicWriter<BatchInfo>> TOPIC = PORTS.add("topic", ITopicWriter.class);
+    private static final Port<IIdempotencyTracker<Long>> IDEMPOTENCY_TRACKER =
+        PORTS.add("idempotency-tracker", IIdempotencyTracker.class);
 
     /**
      * The settings of a {@link PersistenceService}, read from its {@code settings} block. Every
@@ -135,7 +146,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
     private volatile boolean topicInitialized = false;
 
     /**
-     * Constructs a PersistenceService with the given name, settings, and resources.
+     * Constructs a PersistenceService with the given name, settings, and bindings.
      * <p>
      * <strong>Required resources:</strong>
      * <ul>
@@ -151,32 +162,21 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      *
      * @param name      the service name
      * @param settings  the service's settings, as {@link Settings} reads them
-     * @param resources the resource map
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
-     * @throws IllegalStateException         if required resources are missing
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range,
+     *                                       or a port the service needs is not bound
      */
-    public PersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public PersistenceService(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private PersistenceService(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+    private PersistenceService(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
 
-        // Required resources
-        @SuppressWarnings("unchecked")
-        IInputQueueResource<TickDataChunk> queue = (IInputQueueResource<TickDataChunk>) getRequiredResource("input", IInputQueueResource.class);
-        this.inputQueue = queue;
-
-        this.storage = getRequiredResource("storage", IBatchStorageWrite.class);
-
-        // Optional resources
-        @SuppressWarnings("unchecked")
-        ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) getRequiredResource("topic", ITopicWriter.class);
-        this.batchTopic = writer;
-
-        @SuppressWarnings("unchecked")
-        IIdempotencyTracker<Long> tracker = (IIdempotencyTracker<Long>) getOptionalResource("idempotency-tracker", IIdempotencyTracker.class).orElse(null);
-        this.idempotencyTracker = tracker;
+        this.inputQueue = required(INPUT);
+        this.storage = required(STORAGE);
+        this.batchTopic = required(TOPIC);
+        this.idempotencyTracker = optional(IDEMPOTENCY_TRACKER).orElse(null);
 
         this.maxBatchSize = settings.maxBatchSize;
         this.batchTimeoutSeconds = settings.batchTimeoutSeconds;

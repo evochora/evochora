@@ -4,14 +4,13 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,14 +49,14 @@ public class InMemoryBlockingQueueTest {
                 "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0));
         queue = new InMemoryBlockingQueue<>("test-queue", config);
 
-        ResourceContext producerContext = new ResourceContext("test-service", "out", "queue-out", "test-queue", Collections.emptyMap());
+        ResourceContext producerContext = new ResourceContext("test-service", "out", IOutputQueueResource.class, "test-queue", ConfigFactory.empty());
         @SuppressWarnings("unchecked")
-        IOutputQueueResource<String> prod = (IOutputQueueResource<String>) queue.getWrappedResource(producerContext);
+        IOutputQueueResource<String> prod = (IOutputQueueResource<String>) queue.getWrappedResource(producerContext).orElseThrow();
         producer = prod;
 
-        ResourceContext consumerContext = new ResourceContext("test-service", "in", "queue-in", "test-queue", Collections.emptyMap());
+        ResourceContext consumerContext = new ResourceContext("test-service", "in", IInputQueueResource.class, "test-queue", ConfigFactory.empty());
         @SuppressWarnings("unchecked")
-        IInputQueueResource<String> cons = (IInputQueueResource<String>) queue.getWrappedResource(consumerContext);
+        IInputQueueResource<String> cons = (IInputQueueResource<String>) queue.getWrappedResource(consumerContext).orElseThrow();
         consumer = cons;
     }
 
@@ -65,10 +64,8 @@ public class InMemoryBlockingQueueTest {
     void testContextualWrapping() {
         assertTrue(producer instanceof MonitoredQueueProducer);
         assertTrue(consumer instanceof MonitoredQueueConsumer);
-        assertThrows(IllegalArgumentException.class, () -> {
-            ResourceContext invalidContext = new ResourceContext("test-service", "invalid", "invalid-type", "test-queue", Collections.emptyMap());
-            queue.getWrappedResource(invalidContext);
-        });
+        assertEquals(Optional.empty(), queue.getWrappedResource(
+            new ResourceContext("test-service", "invalid", IResource.class, "test-queue", ConfigFactory.empty())));
     }
 
     @Test
@@ -184,9 +181,9 @@ public class InMemoryBlockingQueueTest {
 
     @Test
     void testOfferAll() throws Exception {
-        ResourceContext isolatedContext = new ResourceContext("isolated-service", "out", "queue-out", "test-queue", Collections.emptyMap());
+        ResourceContext isolatedContext = new ResourceContext("isolated-service", "out", IOutputQueueResource.class, "test-queue", ConfigFactory.empty());
         @SuppressWarnings("unchecked")
-        IOutputQueueResource<String> isolatedProducer = (IOutputQueueResource<String>) queue.getWrappedResource(isolatedContext);
+        IOutputQueueResource<String> isolatedProducer = (IOutputQueueResource<String>) queue.getWrappedResource(isolatedContext).orElseThrow();
         assertTrue(isolatedProducer instanceof MonitoredQueueProducer);
         try (MonitoredQueueProducer<String> monitoredProducer = (MonitoredQueueProducer<String>) isolatedProducer) {
             List<String> items = List.of("batch1", "batch2", "batch3", "batch4", "batch5");
@@ -227,18 +224,18 @@ public class InMemoryBlockingQueueTest {
 
     @Test
     void testUsageState() {
-        assertEquals(IResource.UsageState.WAITING, queue.getUsageState("queue-in"));
-        assertEquals(IResource.UsageState.ACTIVE, queue.getUsageState("queue-out"));
+        assertEquals(IResource.UsageState.WAITING, queue.getReadUsageState());
+        assertEquals(IResource.UsageState.ACTIVE, queue.getWriteUsageState());
 
         producer.offer("message");
 
-        assertEquals(IResource.UsageState.ACTIVE, queue.getUsageState("queue-in"));
+        assertEquals(IResource.UsageState.ACTIVE, queue.getReadUsageState());
 
         for (int i = 0; i < 9; i++) {
             producer.offer("message" + i);
         }
 
-        assertEquals(IResource.UsageState.WAITING, queue.getUsageState("queue-out"));
+        assertEquals(IResource.UsageState.WAITING, queue.getWriteUsageState());
     }
 
     @Test

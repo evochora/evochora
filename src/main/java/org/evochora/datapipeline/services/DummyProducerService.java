@@ -1,12 +1,14 @@
 package org.evochora.datapipeline.services;
 
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.contracts.SystemContracts.DummyMessage;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
@@ -19,6 +21,10 @@ import com.typesafe.config.Config;
  * It serves as a test service and a reference implementation.
  */
 public class DummyProducerService extends AbstractService {
+
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports();
+    private static final Port<IOutputQueueResource<DummyMessage>> OUTPUT = PORTS.add("output", IOutputQueueResource.class);
 
     /**
      * The settings of a {@link DummyProducerService}, read from its {@code settings} block. Every setting is
@@ -80,26 +86,22 @@ public class DummyProducerService extends AbstractService {
      *
      * @param name      The name of the service instance.
      * @param settings  The settings of the service, as {@link Settings} reads them.
-     * @param resources A map of resource ports to lists of resources; the {@code output} port is
-     *                  required.
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
-     * @throws IllegalStateException if the {@code output} port is missing, carries more than one
-     *                               resource, or carries a resource of the wrong type.
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range,
+     *                                       or a port the service needs is not bound
      */
-    public DummyProducerService(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public DummyProducerService(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private DummyProducerService(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+    private DummyProducerService(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
         this.intervalMs = settings.intervalMs;
         this.messagePrefix = settings.messagePrefix;
         this.maxMessages = settings.maxMessages;
         this.throughputCounter = new SlidingWindowCounter(settings.metricsWindowSeconds);
 
-        @SuppressWarnings("unchecked")
-        IOutputQueueResource<DummyMessage> queue = (IOutputQueueResource<DummyMessage>) getRequiredResource("output", IOutputQueueResource.class);
-        this.outputQueue = queue;
+        this.outputQueue = required(OUTPUT);
     }
 
     @Override

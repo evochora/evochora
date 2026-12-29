@@ -3,7 +3,6 @@ package org.evochora.datapipeline.services.indexers;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 
@@ -12,6 +11,9 @@ import org.evochora.datapipeline.api.resources.database.ISchemaAwareDatabase;
 import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ISimulationRunAwareTopic;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.util.ConfigReader;
 
@@ -33,6 +35,11 @@ import com.google.protobuf.Message;
  * @param <ACK> The acknowledgment token type (implementation-specific, e.g., H2's AckToken)
  */
 public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractService {
+
+    /** The ports every indexer has, with which the ports of an implementation begin. */
+    static final Ports PORTS = new Ports();
+    private static final Port<IResourceBatchStorageRead> STORAGE = PORTS.add("storage", IResourceBatchStorageRead.class);
+    private static final Port<IResourceTopicReader<?, ?>> TOPIC = PORTS.add("topic", IResourceTopicReader.class);
 
     /**
      * The settings every indexer has. They are required, except for the run to index; the shipped
@@ -107,14 +114,15 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
      *
      * @param name      resource name from the configuration
      * @param settings  the settings every indexer has
-     * @param resources the bound resources; {@code storage} and {@code topic} are required
+     * @param ports     the bound ports; {@code storage} and {@code topic} are required
+     * @throws org.evochora.util.InvalidConfigurationException if one of the two is not bound
      */
-    protected AbstractIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
-        this.storage = getRequiredResource("storage", IResourceBatchStorageRead.class);
+    protected AbstractIndexer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
+        this.storage = required(STORAGE);
         
         @SuppressWarnings("unchecked")
-        IResourceTopicReader<T, ACK> topicReader = (IResourceTopicReader<T, ACK>) getRequiredResource("topic", IResourceTopicReader.class);
+        IResourceTopicReader<T, ACK> topicReader = (IResourceTopicReader<T, ACK>) required(TOPIC);
         this.topic = topicReader;
         
         this.configuredRunId = settings.runId.orElse(null);
@@ -206,7 +214,7 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
      * Sets the schema for all schema-aware resources of this indexer.
      * <p>
      * Called automatically by discoverRunId() after run discovery.
-     * Iterates through this indexer's resources and calls setSimulationRun() on:
+     * Goes through what is bound to this indexer's ports and calls setSimulationRun() on:
      * <ul>
      *   <li>{@link ISchemaAwareDatabase} instances - creates schema if needed and sets it</li>
      *   <li>{@link ISimulationRunAwareTopic} instances - switches to schema-specific tables</li>
@@ -221,16 +229,14 @@ public abstract class AbstractIndexer<T extends Message, ACK> extends AbstractSe
      * @param runId The simulation run ID
      */
     private void setSchemaForAllDatabaseResources(String runId) throws InterruptedException {
-        for (List<IResource> resourceList : resources.values()) {
-            for (IResource resource : resourceList) {
-                if (resource instanceof ISchemaAwareDatabase) {
-                    ((ISchemaAwareDatabase) resource).setSimulationRun(runId);
-                    log.debug("Set schema for database resource: {}", resource.getResourceName());
-                }
-                if (resource instanceof ISimulationRunAwareTopic) {
-                    ((ISimulationRunAwareTopic) resource).setSimulationRun(runId);
-                    log.debug("Set simulation run for topic resource: {}", resource.getResourceName());
-                }
+        for (IResource resource : boundObjects()) {
+            if (resource instanceof ISchemaAwareDatabase database) {
+                database.setSimulationRun(runId);
+                log.debug("Set schema for database resource: {}", resource.getResourceName());
+            }
+            if (resource instanceof ISimulationRunAwareTopic boundTopic) {
+                boundTopic.setSimulationRun(runId);
+                log.debug("Set simulation run for topic resource: {}", resource.getResourceName());
             }
         }
     }

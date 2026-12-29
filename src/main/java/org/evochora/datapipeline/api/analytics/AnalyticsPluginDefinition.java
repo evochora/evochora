@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * The definition of one analytics plugin, its name and its {@link Settings}, and the one place that
@@ -40,9 +41,9 @@ public final class AnalyticsPluginDefinition {
     /**
      * The settings of an analytics plugin, read from its entry in a block of analytics plugins.
      * <p>
-     * An entry holds {@code class-name}, the class of the plugin, {@code settings}, the block handed to
-     * its constructor as it stands, and optionally {@code card}, which says where the plugin's cards stand
-     * in the analyzer, and no other key.
+     * An entry holds {@code class-name}, the class of the plugin, and optionally {@code settings}, the
+     * block handed to its constructor as it stands, and {@code card}, which says where the plugin's cards
+     * stand in the analyzer. It holds no other key.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -56,7 +57,7 @@ public final class AnalyticsPluginDefinition {
         /** The class of the plugin. */
         private final ConfigReader.ClassName className;
 
-        /** The settings handed to the constructor of the plugin, as they stand. */
+        /** The settings handed to the constructor of the plugin, as they stand; empty where the entry has none. */
         private final Config settings;
 
         /** The block {@code card}, as {@link AnalyticsPluginDefinition#card()} returns it. */
@@ -64,7 +65,7 @@ public final class AnalyticsPluginDefinition {
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
             card = reader.optional(CARD, reader::freeBlock);
         }
 

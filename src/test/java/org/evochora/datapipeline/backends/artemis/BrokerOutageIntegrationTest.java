@@ -25,6 +25,7 @@ import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
@@ -88,7 +89,7 @@ class BrokerOutageIntegrationTest {
     @SuppressWarnings("unchecked")
     private IOutputQueueResource<BatchInfo> producerOf(ArtemisQueueResource<BatchInfo> sendingTo) {
         return producers.computeIfAbsent(sendingTo, target -> (IOutputQueueResource<BatchInfo>) target.getWrappedResource(
-            new ResourceContext("simulation-engine", "output", "queue-out", target.getResourceName(), Map.of())));
+            new ResourceContext("simulation-engine", "output", IOutputQueueResource.class, target.getResourceName(), ConfigFactory.empty())).orElseThrow());
     }
 
     /** Runs the call that waits for the broker, so that the test can bring the broker back meanwhile. */
@@ -506,20 +507,20 @@ class BrokerOutageIntegrationTest {
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = readerOf(topic);
         writer.setSimulationRun("RUN");
         writer.send(chunk(1));
-        assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.ACTIVE);
-        assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(((IResource) writer).getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(((IResource) reader).getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
 
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(topic);
 
         // What the status of a service bound to the topic is taken from
-        assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.FAILED);
-        assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.FAILED);
+        assertThat(((IResource) writer).getUsageState()).isEqualTo(IResource.UsageState.FAILED);
+        assertThat(((IResource) reader).getUsageState()).isEqualTo(IResource.UsageState.FAILED);
 
         EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(brokerConfig));
         writer.send(chunk(2));
-        assertThat(((IResource) writer).getUsageState("topic-write")).isEqualTo(IResource.UsageState.ACTIVE);
-        assertThat(((IResource) reader).getUsageState("topic-read")).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(((IResource) writer).getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
+        assertThat(((IResource) reader).getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
     }
 
     @Test
@@ -528,29 +529,30 @@ class BrokerOutageIntegrationTest {
     @AllowLog(level = LogLevel.INFO, messagePattern = ".*'ask-queue'.* works again after .*")
     void aQueueAskedForItsStateWhileTheBrokerIsAwayAnswersAtOnce() throws Exception {
         ArtemisQueueResource<BatchInfo> queue = queue("ask-queue", 10);
+        IInputQueueResource<BatchInfo> consumer = consumerOf(queue);
         producerOf(queue).put(chunk(1));
         await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS).untilAsserted(() -> {
-            assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE);
+            assertThat(consumer.getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
             assertThat(queue.getMetrics()).containsKeys("message_count", "address_size_bytes");
         });
         EmbeddedBrokerRegistry.stopBroker(SERVER_ID);
         awaitDisturbanceReportedBy(queue);
 
-        Running<IResource.UsageState> asking = inBackground(() -> queue.getUsageState("queue-in"));
+        Running<IResource.UsageState> asking = inBackground(() -> consumer.getUsageState());
         assertEndsAtOnce(asking.outcome(), "asking the queue for its state");
         Running<Map<String, Number>> measuring = inBackground(queue::getMetrics);
         assertEndsAtOnce(measuring.outcome(), "asking the queue for its metrics");
         // The answers come from the figures the queue refreshes in the background; the first
         // refresh while the broker is away leaves none
         await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS).untilAsserted(() -> {
-            assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.FAILED);
+            assertThat(consumer.getUsageState()).isEqualTo(IResource.UsageState.FAILED);
             assertThat(queue.getMetrics()).describedAs("the metrics that only the broker knows")
                 .doesNotContainKeys("message_count", "address_size_bytes");
         });
 
         EmbeddedBrokerRegistry.ensureStarted(EmbeddedBrokerRegistry.readSettings(brokerConfig));
         await().atMost(10, TimeUnit.SECONDS).pollInterval(10, TimeUnit.MILLISECONDS)
-            .untilAsserted(() -> assertThat(queue.getUsageState("queue-in")).isEqualTo(IResource.UsageState.ACTIVE));
+            .untilAsserted(() -> assertThat(consumer.getUsageState()).isEqualTo(IResource.UsageState.ACTIVE));
         assertThat(queue.getMetrics()).containsKeys("message_count", "address_size_bytes");
     }
 
@@ -756,20 +758,20 @@ class BrokerOutageIntegrationTest {
     @SuppressWarnings("unchecked")
     private static IInputQueueResource<BatchInfo> consumerOf(ArtemisQueueResource<BatchInfo> queue) {
         return (IInputQueueResource<BatchInfo>) queue.getWrappedResource(
-            new ResourceContext("persistence", "input", "queue-in", queue.getResourceName(), Map.of()));
+            new ResourceContext("persistence", "input", IInputQueueResource.class, queue.getResourceName(), ConfigFactory.empty())).orElseThrow();
     }
 
     @SuppressWarnings("unchecked")
     private static ITopicWriter<BatchInfo> writerOf(ArtemisTopicResource<BatchInfo> topic) {
         return (ITopicWriter<BatchInfo>) topic.getWrappedResource(
-            new ResourceContext("writer", "output", "topic-write", topic.getResourceName(), Map.of()));
+            new ResourceContext("writer", "output", ITopicWriter.class, topic.getResourceName(), ConfigFactory.empty())).orElseThrow();
     }
 
     @SuppressWarnings("unchecked")
     private static ITopicReader<BatchInfo, jakarta.jms.Message> readerOf(ArtemisTopicResource<BatchInfo> topic) {
         return (ITopicReader<BatchInfo, jakarta.jms.Message>) topic.getWrappedResource(
-            new ResourceContext("indexer", "input", "topic-read", topic.getResourceName(),
-                Map.of("consumerGroup", "group")));
+            new ResourceContext("indexer", "input", IResourceTopicReader.class, topic.getResourceName(),
+                ConfigFactory.parseMap(Map.of("consumer-group", "group")))).orElseThrow();
     }
 
     private static BatchInfo chunk(long tick) {

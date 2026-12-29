@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.MutationEvent;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.StoredMutationEvent;
@@ -26,10 +27,12 @@ import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.database.IDatabaseReader;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
 import org.evochora.datapipeline.api.resources.database.dto.OrganismTickSummary;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.resources.database.H2Database;
 import org.evochora.datapipeline.resources.database.H2StrategyConfigs;
 import org.evochora.datapipeline.resources.database.OrganismDataWriterWrapper;
@@ -57,7 +60,7 @@ class OrganismIndexerTest {
     private H2Database database;
     private OrganismDataWriterWrapper wrapper;
     private TestOrganismIndexer<?> indexer;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -67,8 +70,8 @@ class OrganismIndexerTest {
 
         database = new H2Database("test-db", config);
 
-        ResourceContext context = new ResourceContext("test-service", "port", "db-organism-write", "test-db", Map.of());
-        wrapper = (OrganismDataWriterWrapper) database.getWrappedResource(context);
+        ResourceContext context = new ResourceContext("test-service", "port", IResourceSchemaAwareOrganismDataWriter.class, "test-db", ConfigFactory.empty());
+        wrapper = (OrganismDataWriterWrapper) database.getWrappedResource(context).orElseThrow();
 
         // Mock storage, topic, and metadata — not used by the tests, but required by AbstractBatchIndexer constructor
         IResource mockStorage = (IResource) mock(IResourceBatchStorageRead.class);
@@ -76,10 +79,10 @@ class OrganismIndexerTest {
         IResource mockMetadata = (IResource) mock(IResourceSchemaAwareMetadataReader.class);
 
         resources = Map.of(
-                "database", List.of((IResource) wrapper),
-                "storage", List.of(mockStorage),
-                "topic", List.of(mockTopic),
-                "metadata", List.of(mockMetadata)
+                "database", (IResource) wrapper,
+                "storage", mockStorage,
+                "topic", mockTopic,
+                "metadata", mockMetadata
         );
 
         indexer = indexerWithInsertBatchSize(5);
@@ -239,12 +242,11 @@ class OrganismIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = %d
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """.formatted(insertBatchSize));
-        return new TestOrganismIndexer<>("organism-indexer-test", indexerConfig, resources);
+        return new TestOrganismIndexer<>("organism-indexer-test", indexerConfig, TestBindings.of(resources));
     }
 
     private static SimulationParameters estimateParameters(double organismDensityFactor) {
@@ -302,8 +304,8 @@ class OrganismIndexerTest {
      */
     private static class TestOrganismIndexer<ACK> extends OrganismIndexer<ACK> {
 
-        TestOrganismIndexer(String name, com.typesafe.config.Config settings, Map<String, List<IResource>> resources) {
-            super(name, settings, resources);
+        TestOrganismIndexer(String name, com.typesafe.config.Config settings, ServiceBindings bindings) {
+            super(name, settings, bindings);
         }
 
         java.util.Set<ComponentType> callGetRequiredComponents() {

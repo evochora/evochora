@@ -60,7 +60,7 @@ class ConfigReaderOriginTest {
         assertThatThrownBy(() -> reader.requiredInt("block.level"))
             .hasMessage("setting 'block.level' must be an integer, but was \"high\" (" + file + ": 3)");
         assertThatThrownBy(() -> reader.block("block", keys("level", "size")))
-            .hasMessage("unknown setting 'block.colour' (" + file + ": 4). Known settings: level, size");
+            .hasMessage("unknown setting 'block.colour'. Known settings: level, size (" + file + ": 4)");
         assertThatThrownBy(() -> reader.entries("entries", name -> "Entry '" + name + "'", keys("size")))
             .hasMessage("Entry 'one': the entry must be a block, but was 1 (" + file + ": 6)");
     }

@@ -7,6 +7,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,8 +31,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>Return {@link TopicMessage} with unwrapped payload and acknowledgment token</li>
  * </ol>
  * <p>
- * <strong>Consumer Group Validation:</strong>
- * The consumer group is validated in the constructor (defense-in-depth).
+ * <strong>Consumer Group:</strong>
+ * The settings of the binding must name it, as {@code consumer-group}.
  * <p>
  * <strong>Subclass Responsibilities:</strong>
  * <ul>
@@ -48,8 +49,44 @@ import java.util.concurrent.atomic.AtomicLong;
 public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResource<T, ACK>, T extends Message, ACK> 
     extends AbstractTopicDelegate<P> implements IResourceTopicReader<T, ACK> {
     
+    /**
+     * The settings of a topic reader, read from the settings of the binding.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractTopicDelegate.Settings.KEYS);
+        private static final String CONSUMER_GROUP = KEYS.add("consumer-group");
+
+        /** The consumer group the reader belongs to; not blank. */
+        private final String consumerGroup;
+
+        /** The settings every topic delegate has. */
+        private final AbstractTopicDelegate.Settings base;
+
+        /**
+         * Reads the settings from the settings of the binding.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if the consumer group is missing or empty, or
+         *                                       a setting is of the wrong type or out of its range; the
+         *                                       message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            consumerGroup = reader.requiredString(CONSUMER_GROUP);
+            if (consumerGroup.isBlank()) {
+                throw reader.invalid(CONSUMER_GROUP, "must not be empty");
+            }
+            base = new AbstractTopicDelegate.Settings(reader);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(AbstractTopicDelegateReader.class);
     
+    /** The consumer group of this reader, from the setting {@code consumer-group} of its binding. */
+    protected final String consumerGroup;
+
     // Delegate-level metrics (O(1), tracked by abstract class)
     private final AtomicLong messagesReceived = new AtomicLong(0);
     private final AtomicLong messagesAcknowledged = new AtomicLong(0);
@@ -57,33 +94,20 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
     
     /**
      * Creates a new reader delegate.
-     * <p>
-     * <strong>Single Validation Point:</strong>
-     * The consumer group is validated here and nowhere else, so that every reader rejects a
-     * missing one in the same way.
      *
      * @param parent The parent topic resource.
-     * @param context The resource context (must include consumerGroup parameter).
-     * @throws IllegalArgumentException if consumerGroup is null or blank, or if the binding's URI
-     *                                  parameter {@code metricsWindowSeconds} is no positive whole
-     *                                  number.
+     * @param context The binding, whose settings must name the consumer group.
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected; the
+     *                                       message names the setting
      */
     protected AbstractTopicDelegateReader(P parent, ResourceContext context) {
-        super(parent, context);
+        this(parent, new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS)));
+    }
 
-        // Single validation point - ensures consistent error messages across all implementations
-        if (consumerGroup == null || consumerGroup.isBlank()) {
-            throw new IllegalArgumentException(String.format(
-                "Consumer group parameter is required for topic reader. " +
-                "Expected format: 'topic-read:%s?consumerGroup=<group-name>'",
-                parent.getResourceName()));
-        }
-        
-        // The URI parameter of the binding comes first, then the window of the topic. Allows a
-        // per-service override:
-        // input = "topic-read:tick-topic?metricsWindowSeconds=10"
-        int metricsWindow = parent.bindingWindowSeconds(context);
-        this.readThroughput = new SlidingWindowCounter(metricsWindow);
+    private AbstractTopicDelegateReader(P parent, Settings settings) {
+        super(parent, settings.base);
+        this.consumerGroup = settings.consumerGroup;
+        this.readThroughput = new SlidingWindowCounter(metricsWindowSeconds);
     }
     
     @Override
@@ -258,7 +282,7 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
         }
     }
     
-    // Note: getUsageState(String) is inherited from IResource and MUST be implemented
+    // Note: getUsageState() is inherited from IResource and MUST be implemented
     // by concrete subclasses.
     // Each implementation checks its own delegate-specific state (connection, queue, notification availability, etc.)
 }

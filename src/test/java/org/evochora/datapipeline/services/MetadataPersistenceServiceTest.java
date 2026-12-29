@@ -2,6 +2,7 @@ package org.evochora.datapipeline.services;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.MetadataInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.SystemContracts;
@@ -65,20 +66,19 @@ class MetadataPersistenceServiceTest {
     private IDeadLetterQueueResource<SystemContracts.DeadLetterMessage> mockDLQ;
 
     private MetadataPersistenceService service;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
     private Config config;
 
     @BeforeEach
     void setUp() {
         resources = new HashMap<>();
-        resources.put("input", Collections.singletonList(mockInputQueue));
-        resources.put("storage", Collections.singletonList(mockStorage));
-        resources.put("topic", Collections.singletonList(mockTopic));
+        resources.put("input", mockInputQueue);
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
 
         config = ConfigFactory.parseMap(Map.of(
             "retry-backoff-ms", 1,
             "max-retry-backoff-ms", 1,
-            "max-retries", 3,
             "shutdown-timeout", 5
         ));
     }
@@ -100,7 +100,7 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void testConstructorWithRequiredResources() {
-        service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
 
         assertNotNull(service);
         assertEquals("test-metadata-persistence", service.serviceName);
@@ -113,7 +113,7 @@ class MetadataPersistenceServiceTest {
         Config wrongType = ConfigFactory.parseMap(Map.of("max-retries", "not a number")).withFallback(config);
 
         InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () ->
-            new MetadataPersistenceService("test-metadata-persistence", wrongType, resources));
+            new MetadataPersistenceService("test-metadata-persistence", wrongType, TestBindings.of(resources)));
 
         assertEquals("setting 'max-retries' must be an integer, but was \"not a number\"", exception.getMessage());
     }
@@ -122,29 +122,42 @@ class MetadataPersistenceServiceTest {
     void aCapOfTheWaitEqualToTheFirstWaitIsAccepted() {
         Config capped = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 100)).withFallback(config);
 
-        assertDoesNotThrow(() -> new MetadataPersistenceService("test-metadata-persistence", capped, resources));
+        assertDoesNotThrow(() -> new MetadataPersistenceService("test-metadata-persistence", capped, TestBindings.of(resources)));
+    }
+
+    @Test
+    void aDeadLetterQueueAndMaxRetriesAreThereTogetherOrNotAtAll() {
+        InvalidConfigurationException withoutQueue = assertThrows(InvalidConfigurationException.class,
+            () -> new MetadataPersistenceService("test", ConfigFactory.parseString("max-retries = 3").withFallback(config),
+                TestBindings.of(resources)));
+        assertEquals("setting 'max-retries' needs setting 'resources.dlq', which is missing", withoutQueue.getMessage());
+
+        resources.put("dlq", mockDLQ);
+        InvalidConfigurationException withoutLimit = assertThrows(InvalidConfigurationException.class,
+            () -> new MetadataPersistenceService("test", config, TestBindings.of(resources)));
+        assertEquals("setting 'resources.dlq' needs setting 'max-retries', which is missing", withoutLimit.getMessage());
     }
 
     @Test
     void testConstructorWithMissingInputResource() {
         resources.remove("input");
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> {
-            new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
+            new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
         });
 
-        assertTrue(exception.getMessage().contains("Resource port 'input' is not configured"));
+        assertEquals("setting 'resources.input' is missing", exception.getMessage());
     }
 
     @Test
     void testConstructorWithMissingStorageResource() {
         resources.remove("storage");
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> {
-            new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class, () -> {
+            new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
         });
 
-        assertTrue(exception.getMessage().contains("Resource port 'storage' is not configured"));
+        assertEquals("setting 'resources.storage' is missing", exception.getMessage());
     }
 
     @Test
@@ -153,7 +166,7 @@ class MetadataPersistenceServiceTest {
         resources.remove("topic");
 
         // Topic is now optional - service should start with WARN log
-        MetadataPersistenceService service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        MetadataPersistenceService service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
 
         assertNotNull(service);
     }
@@ -162,7 +175,7 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void testSuccessfulMetadataWrite() throws Exception {
-        service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
 
         SimulationMetadata metadata = createTestMetadata("sim-123");
 
@@ -203,7 +216,7 @@ class MetadataPersistenceServiceTest {
      */
     @Test
     void theStorageIsGivenTheMetadataOfTheRunAndItsPathIsAnnounced() throws Exception {
-        service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
 
         SimulationMetadata metadata = createTestMetadata("my-simulation-run-42");
 
@@ -230,7 +243,7 @@ class MetadataPersistenceServiceTest {
     @Test
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "MetadataPersistenceService stopped with ERROR")
     void metadataWithoutARunIdEndsTheServiceInError() throws Exception {
-        service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         SimulationMetadata metadata = SimulationMetadata.newBuilder()
             .setInitialSeed(42)
@@ -262,7 +275,7 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.INFO, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata of run sim-123 was written after 2 failed attempts")
     void aWriteThatFailsTwiceIsReportedOnceAndWrittenOnTheThirdAttempt() throws Exception {
-        service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         SimulationMetadata metadata = createTestMetadata("sim-123");
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -295,7 +308,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "Metadata of run sim-stop could not be written and is tried again; .*")
     void aStopEndsTheWaitBetweenTwoAttemptsAndLeavesTheMessageUncommitted() throws Exception {
         Config longWait = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 60000, "max-retry-backoff-ms", 60000, "shutdown-timeout", 1)).withFallback(config);
-        service = new MetadataPersistenceService("test-metadata-persistence", longWait, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", longWait, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, createTestMetadata("sim-stop")));
@@ -323,9 +336,9 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata of run sim-456 given up after 2 retries and moved to the dead letter queue")
     void withADeadLetterQueueMetadataIsGivenUpAfterMoreThanMaxRetriesFailures() throws Exception {
-        resources.put("dlq", Collections.singletonList(mockDLQ));
+        resources.put("dlq", mockDLQ);
         Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
-        service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         SimulationMetadata metadata = createTestMetadata("sim-456");
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -364,9 +377,9 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.ERROR, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "MetadataPersistenceService stopped with ERROR")
     void aDeadLetterQueueThatFailsToTakeTheMetadataEndsTheServiceWithoutCommitting() throws Exception {
-        resources.put("dlq", Collections.singletonList(mockDLQ));
+        resources.put("dlq", mockDLQ);
         Config noRetry = ConfigFactory.parseMap(Map.of("max-retries", 0, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
-        service = new MetadataPersistenceService("test-metadata-persistence", noRetry, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", noRetry, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, createTestMetadata("sim-457")));
@@ -390,9 +403,9 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata without a simulation run ID handed to the dead letter queue")
     void withADeadLetterQueueMetadataWithoutARunIdIsHandedToIt() throws Exception {
-        resources.put("dlq", Collections.singletonList(mockDLQ));
+        resources.put("dlq", mockDLQ);
         Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
-        service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenReturn(batchOf(committed, SimulationMetadata.newBuilder().setInitialSeed(42).build()));
@@ -412,7 +425,7 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void testGracefulShutdownBeforeMessageReceived() throws Exception {
-        service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
 
         // Mock queue to return empty batch (simulating no message available)
         // Service will check isStopRequested() between polls
@@ -437,7 +450,7 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void testMetricsAccuracy() throws Exception {
-        service = new MetadataPersistenceService("test-metadata-persistence", config, resources);
+        service = new MetadataPersistenceService("test-metadata-persistence", config, TestBindings.of(resources));
 
         SimulationMetadata metadata = createTestMetadata("sim-metrics");
 

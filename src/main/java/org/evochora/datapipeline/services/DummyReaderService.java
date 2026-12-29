@@ -1,13 +1,15 @@
 package org.evochora.datapipeline.services;
 
 import com.typesafe.config.Config;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.util.ConfigReader;
 import java.io.IOException;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +20,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * Used for integration testing of storage resources.
  */
 public class DummyReaderService extends AbstractService {
+
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports();
+    private static final Port<IBatchStorageRead> STORAGE = PORTS.add("storage", IBatchStorageRead.class);
 
     /**
      * The settings of a {@link DummyReaderService}, read from its {@code settings} block. Every setting is
@@ -87,19 +93,17 @@ public class DummyReaderService extends AbstractService {
      *
      * @param name      The name of the service instance.
      * @param settings  The settings of the service, as {@link Settings} reads them.
-     * @param resources A map of resource ports to lists of resources; the {@code storage} port is
-     *                  required.
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type
-     * @throws IllegalStateException if the {@code storage} port is missing, carries more than one
-     *                               resource, or carries a resource of the wrong type.
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type,
+     *                                       or a port the service needs is not bound
      */
-    public DummyReaderService(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public DummyReaderService(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private DummyReaderService(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
-        this.storage = getRequiredResource("storage", IBatchStorageRead.class);
+    private DummyReaderService(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
+        this.storage = required(STORAGE);
         this.runIdPrefix = settings.runIdPrefix;
         this.intervalMs = settings.intervalMs;
         this.validateData = settings.validateData;

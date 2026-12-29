@@ -19,6 +19,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.SimulationEngineTestSettings;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -254,12 +255,12 @@ class ResumeEndToEndTest {
             CapturingQueue<TickDataChunk> tickQueue,
             CapturingQueue<SimulationMetadata> metadataQueue) {
 
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tick-data", List.of(tickQueue));
-        resources.put("metadata-output", List.of(metadataQueue));
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("tick-data", tickQueue);
+        resources.put("metadata-output", metadataQueue);
 
         Config settings = createEngineConfig(false, null);
-        return new SimulationEngine("test-engine", settings, resources);
+        return new SimulationEngine("test-engine", settings, TestBindings.of(resources));
     }
 
     private SimulationEngine createResumeEngine(
@@ -267,13 +268,13 @@ class ResumeEndToEndTest {
             CapturingQueue<TickDataChunk> tickQueue,
             CapturingQueue<SimulationMetadata> metadataQueue) {
 
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tick-data", List.of(tickQueue));
-        resources.put("metadata-output", List.of(metadataQueue));
-        resources.put("resume-storage", List.of(storage));
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("tick-data", tickQueue);
+        resources.put("metadata-output", metadataQueue);
+        resources.put("resume-storage", storage);
 
         Config settings = createEngineConfig(true, runId);
-        return new SimulationEngine("resume-engine", settings, resources);
+        return new SimulationEngine("resume-engine", settings, TestBindings.of(resources));
     }
 
     private Config createEngineConfig(boolean isResume, String runId) {
@@ -421,7 +422,7 @@ class ResumeEndToEndTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
     }

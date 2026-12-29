@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class MetadataIndexerSettingsTest {
     @ParameterizedTest
     @ValueSource(strings = {"topic-poll-timeout-ms", "poll-interval-ms", "max-poll-duration-ms", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new MetadataIndexer<>("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new MetadataIndexer<>("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -39,7 +40,7 @@ class MetadataIndexerSettingsTest {
     @Test
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new MetadataIndexer<>("test",
-                ConfigFactory.parseString("topicPollTimeoutMs = 1").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("topicPollTimeoutMs = 1").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'topicPollTimeoutMs'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");

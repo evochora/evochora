@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -47,7 +46,7 @@ class DatabaseReaderErrorHandlingTest {
      */
     private void createTestSchema(String runId) throws SQLException {
         try (IResourceSchemaAwareMetadataWriter writer = (IResourceSchemaAwareMetadataWriter) database.getWrappedResource(
-                new ResourceContext("test", "meta-port", "db-meta-write", "test-db", Map.of()))) {
+                new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
             
             writer.setSimulationRun(runId);
             
@@ -154,7 +153,7 @@ class DatabaseReaderErrorHandlingTest {
     
     private void createTestSchema(H2Database db, String runId) throws SQLException {
         try (IResourceSchemaAwareMetadataWriter writer = (IResourceSchemaAwareMetadataWriter) db.getWrappedResource(
-                new ResourceContext("test", "meta-port", "db-meta-write", "test-db", Map.of()))) {
+                new ResourceContext("test", "meta-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow()) {
 
             writer.setSimulationRun(runId);
 

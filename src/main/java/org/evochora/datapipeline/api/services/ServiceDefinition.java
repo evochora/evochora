@@ -3,16 +3,14 @@ package org.evochora.datapipeline.api.services;
 import java.lang.reflect.Constructor;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigUtil;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * The definition of one service of the pipeline, its name and its {@link Settings}, and the one place
@@ -20,8 +18,8 @@ import com.typesafe.config.ConfigUtil;
  * <p>
  * The definition reads no configuration: that is the task of its {@link Settings}. Building loads the
  * class the settings name, checks that it is an {@link IService}, and calls its constructor {@code
- * (String, Config, Map)} with the name, the settings handed on to it and the resources its ports are
- * bound to. {@link #checkClass()} does all of that but the call, so that a class that cannot be used
+ * (String, Config, ServiceBindings)} with the name, the settings handed on to it and the bindings of
+ * the service. {@link #checkClass()} does all of that but the call, so that a class that cannot be used
  * is found before any service is built.
  * <p>
  * A class name that cannot be used is the {@link org.evochora.util.InvalidConfigurationException} of the setting; a class
@@ -37,9 +35,9 @@ public final class ServiceDefinition {
     /**
      * The settings of a service, read from its entry in a block of services.
      * <p>
-     * An entry holds {@code class-name}, the class of the service, {@code settings}, the block handed
-     * to its constructor as it stands, and {@code resources}, the bindings of its ports, and no other
-     * key.
+     * An entry holds {@code class-name}, the class of the service, and optionally {@code settings}, the
+     * block handed to its constructor as it stands, and {@code resources}, the block {@link
+     * ServiceBindings} read. It holds no other key.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -48,26 +46,21 @@ public final class ServiceDefinition {
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String CLASS_NAME = KEYS.add("class-name");
         private static final String SETTINGS = KEYS.add("settings");
-        private static final String BINDINGS = KEYS.add("resources");
+        private static final String RESOURCES = KEYS.add("resources");
 
         /** The class of the service. */
         private final ConfigReader.ClassName className;
 
-        /** The settings handed to the constructor of the service, as they stand. */
+        /** The settings handed to the constructor of the service, as they stand; empty where the entry has none. */
         private final Config settings;
 
-        /** The bindings of the service, as {@link ServiceDefinition#bindings()} returns them. */
-        private final Map<String, String> bindings;
+        /** The bindings of the service, as they stand; empty where the entry has none. */
+        private final Config resources;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
-            reader.freeBlock(BINDINGS);
-            Map<String, String> bound = new LinkedHashMap<>();
-            for (String port : reader.optionalEntryNames(BINDINGS).orElseThrow()) {
-                bound.put(port, reader.requiredString(ConfigUtil.joinPath(BINDINGS, port)));
-            }
-            bindings = Collections.unmodifiableMap(bound);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
+            resources = reader.optional(RESOURCES, reader::freeBlock).orElse(ConfigFactory.empty());
         }
 
         /**
@@ -129,15 +122,12 @@ public final class ServiceDefinition {
     }
 
     /**
-     * Returns the bindings of the service's ports. A binding names a resource, with the usage before it
-     * and parameters after it where it has them, such as {@code queue-in:tick-queue}. A binding set to
-     * {@code null} is not bound and is left out.
+     * Returns the bindings of the service's ports, for the {@link ServiceBindings} that read them.
      *
-     * @return the bindings by the name of the port, in the alphabetical order of the ports,
-     *         unmodifiable; may be empty
+     * @return the block {@code resources} of the entry, as it stands; may be empty
      */
-    public Map<String, String> bindings() {
-        return settings.bindings;
+    public Config resources() {
+        return settings.resources;
     }
 
     /**
@@ -146,7 +136,7 @@ public final class ServiceDefinition {
      *
      * @throws org.evochora.util.InvalidConfigurationException if the class is not found or is no {@link IService}; the
      *                                       message names the service and the setting
-     * @throws IllegalStateException if the class has no constructor {@code (String, Config, Map)}
+     * @throws IllegalStateException if the class has no constructor {@code (String, Config, ServiceBindings)}
      */
     public void checkClass() {
         constructor();
@@ -156,17 +146,17 @@ public final class ServiceDefinition {
     /**
      * Builds the service. It is not started.
      *
-     * @param resources the resources the service works with, by the name of the port they are bound to
+     * @param bindings the bindings of the service, which its constructor binds to its ports
      * @return a new service, named by its name in the configuration
      * @throws org.evochora.util.InvalidConfigurationException if the class is not found or is no {@link IService}; the
      *                                       message names the service and the setting
-     * @throws IllegalStateException if the class has no constructor {@code (String, Config, Map)}
+     * @throws IllegalStateException if the class has no constructor {@code (String, Config, ServiceBindings)}
      * @throws RuntimeException if the constructor fails, with its failure in the chain of the causes
      */
-    public IService build(Map<String, List<IResource>> resources) {
+    public IService build(ServiceBindings bindings) {
         Constructor<? extends IService> constructor = constructor();
         try {
-            return constructor.newInstance(name, settings.settings, resources);
+            return constructor.newInstance(name, settings.settings, bindings);
         } catch (ReflectiveOperationException e) {
             throw new RuntimeException("Failed to create an instance of service '" + name + "'", e);
         }
@@ -176,7 +166,7 @@ public final class ServiceDefinition {
     private Constructor<? extends IService> constructor() {
         Class<? extends IService> type = settings.className.load(IService.class);
         try {
-            return type.getConstructor(String.class, Config.class, Map.class);
+            return type.getConstructor(String.class, Config.class, ServiceBindings.class);
         } catch (NoSuchMethodException e) {
             throw new IllegalStateException("Cannot construct the service class " + type.getName(), e);
         }

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.memory.EstimateAssumptions;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
@@ -52,7 +53,7 @@ class EnvironmentIndexerTest {
     private IResourceTopicReader<BatchInfo, Object> mockTopic;
     private IResourceSchemaAwareMetadataReader mockMetadata;
     private Config config;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
 
     @BeforeEach
     void setUp() {
@@ -68,17 +69,16 @@ class EnvironmentIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 100
             flush-timeout-ms = 1000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """);
 
         resources = Map.of(
-            "database", List.of((IResource) mockDatabase),
-            "storage", List.of((IResource) mockStorage),
-            "topic", List.of((IResource) mockTopic),
-            "metadata", List.of((IResource) mockMetadata)
+            "database", (IResource) mockDatabase,
+            "storage", (IResource) mockStorage,
+            "topic", (IResource) mockTopic,
+            "metadata", (IResource) mockMetadata
         );
     }
 
@@ -86,13 +86,13 @@ class EnvironmentIndexerTest {
 
     @Test
     void testConstructor_GetsDatabaseResource() {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
         assertThat(indexer).isNotNull();
     }
 
     @Test
     void testGetRequiredComponents_ContainsMetadataOnly() throws Exception {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
 
         Method method = AbstractBatchIndexer.class.getDeclaredMethod("getRequiredComponents");
         method.setAccessible(true);
@@ -105,7 +105,7 @@ class EnvironmentIndexerTest {
 
     @Test
     void testGetMetadata_NotLoadedYet() {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
 
         assertThatThrownBy(() -> indexer.getMetadata())
             .isInstanceOf(IllegalStateException.class)
@@ -116,7 +116,7 @@ class EnvironmentIndexerTest {
 
     @Test
     void readAndProcessChunks_noChunks_doesNotCallDatabase() throws Exception {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
         registerBatchInTracker(indexer, "batch-1");
 
         // Storage yields no chunks (consumer never called)
@@ -130,7 +130,7 @@ class EnvironmentIndexerTest {
 
     @Test
     void readAndProcessChunks_singleChunk_callsWriteRawChunk() throws Exception {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
         registerBatchInTracker(indexer, "batch-1");
 
         byte[] chunkData = new byte[]{10, 20, 30};
@@ -147,7 +147,7 @@ class EnvironmentIndexerTest {
 
     @Test
     void readAndProcessChunks_multipleChunks_callsWriteRawChunkForEach() throws Exception {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
         registerBatchInTracker(indexer, "batch-1");
 
         byte[] data1 = new byte[]{1};
@@ -177,7 +177,7 @@ class EnvironmentIndexerTest {
 
     @Test
     void commitProcessedChunks_delegatesToCommitRawChunks() throws Exception {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
 
         Method method = AbstractBatchIndexer.class.getDeclaredMethod("commitProcessedChunks");
         method.setAccessible(true);
@@ -190,7 +190,7 @@ class EnvironmentIndexerTest {
 
     @Test
     void estimateWorstCaseMemory_countsThreeSerializedChunks() {
-        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, resources);
+        EnvironmentIndexer<?> indexer = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
         SimulationParameters params = estimateParameters();
 
         List<MemoryEstimate> estimates = indexer.estimateWorstCaseMemory(params);
@@ -202,8 +202,8 @@ class EnvironmentIndexerTest {
     @Test
     void estimateWorstCaseMemory_doesNotDependOnInsertBatchSize() {
         Config smallBatches = ConfigFactory.parseString("insert-batch-size = 1").withFallback(config);
-        EnvironmentIndexer<?> large = new EnvironmentIndexer<>("test-indexer", config, resources);
-        EnvironmentIndexer<?> small = new EnvironmentIndexer<>("test-indexer", smallBatches, resources);
+        EnvironmentIndexer<?> large = new EnvironmentIndexer<>("test-indexer", config, TestBindings.of(resources));
+        EnvironmentIndexer<?> small = new EnvironmentIndexer<>("test-indexer", smallBatches, TestBindings.of(resources));
         SimulationParameters params = estimateParameters();
 
         assertThat(small.estimateWorstCaseMemory(params).get(0).estimatedBytes())

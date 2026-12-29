@@ -22,6 +22,7 @@ import org.evochora.datapipeline.api.resources.storage.RawChunk;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
+import org.evochora.util.ConfigReader;
 
 import com.google.protobuf.MessageLite;
 import com.google.protobuf.Parser;
@@ -34,8 +35,32 @@ import com.google.protobuf.Parser;
  */
 public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, IWrappedResource, IMonitorable {
 
+    /**
+     * The settings of a reader of a storage, read from the settings of the binding.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+
+        /** The seconds over which the metrics average, where the binding names them; at least 1. */
+        private final Optional<Integer> metricsWindowSeconds;
+
+        /**
+         * Reads the settings from the settings of the binding.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type or out of its
+         *                                       range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+        }
+    }
+
     private final IResourceBatchStorageRead delegate;
-    private final ResourceContext context;
 
     // Read metrics (cumulative)
     private final AtomicLong batchesRead = new AtomicLong(0);
@@ -55,17 +80,19 @@ public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, I
      * closes the delegate.
      *
      * @param delegate      the reader every call is forwarded to
-     * @param context       the binding context
-     * @param windowSeconds the seconds over which the sliding metric windows average, as the
-     *                      storage resource has resolved them for this binding
+     * @param context       the binding, whose settings may name the window of the metrics
+     * @param windowSeconds the seconds over which the sliding metric windows average where the
+     *                      binding names none
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected
      */
     public MonitoredBatchStorageReader(IResourceBatchStorageRead delegate, ResourceContext context, int windowSeconds) {
         this.delegate = delegate;
-        this.context = context;
-        
-        this.readsCounter = new SlidingWindowCounter(windowSeconds);
-        this.bytesCounter = new SlidingWindowCounter(windowSeconds);
-        this.latencyTracker = new SlidingWindowPercentiles(windowSeconds);
+
+        Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
+        int bindingWindowSeconds = settings.metricsWindowSeconds.orElse(windowSeconds);
+        this.readsCounter = new SlidingWindowCounter(bindingWindowSeconds);
+        this.bytesCounter = new SlidingWindowCounter(bindingWindowSeconds);
+        this.latencyTracker = new SlidingWindowPercentiles(bindingWindowSeconds);
     }
 
     /**
@@ -226,25 +253,13 @@ public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, I
 
     @Override
     public String getResourceName() {
-        return delegate.getResourceName() + ":" + context.serviceName();
-    }
-
-    /**
-     * Returns the binding this wrapper was created for.
-     * <p>
-     * The context names the service and usage type this instance measures for, and carries the URI
-     * parameters the metric windows were sized from.
-     *
-     * @return the binding context, never null
-     */
-    public ResourceContext getContext() {
-        return context;
+        return delegate.getResourceName();
     }
 
     @Override
-    public IResource.UsageState getUsageState(String usageType) {
+    public IResource.UsageState getUsageState() {
         // Delegate to the underlying storage resource
-        return delegate.getUsageState(usageType);
+        return delegate.getUsageState();
     }
 
     @Override

@@ -6,6 +6,7 @@ import org.evochora.datapipeline.api.contracts.TopicEnvelope;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.ConfigReader;
 
 import java.util.Map;
 import java.util.UUID;
@@ -49,18 +50,13 @@ public abstract class AbstractTopicDelegateWriter<P extends AbstractTopicResourc
      * Creates a new writer delegate.
      *
      * @param parent The parent topic resource.
-     * @param context The resource context.
-     * @throws IllegalArgumentException if the binding's URI parameter {@code metricsWindowSeconds}
-     *                                  is no positive whole number.
+     * @param context The binding.
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected; the
+     *                                       message names the setting
      */
     protected AbstractTopicDelegateWriter(P parent, ResourceContext context) {
-        super(parent, context);
-        
-        // The URI parameter of the binding comes first, then the window of the topic. Allows a
-        // per-service override:
-        // output = "topic-write:tick-topic?metricsWindowSeconds=10"
-        int metricsWindow = parent.bindingWindowSeconds(context);
-        this.writeThroughput = new SlidingWindowCounter(metricsWindow);
+        super(parent, new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS)));
+        this.writeThroughput = new SlidingWindowCounter(metricsWindowSeconds);
     }
     
     @Override
@@ -107,7 +103,7 @@ public abstract class AbstractTopicDelegateWriter<P extends AbstractTopicResourc
      */
     protected abstract void sendEnvelope(TopicEnvelope envelope) throws InterruptedException;
     
-    // Note: getUsageState(String) is inherited from IResource and MUST be implemented
+    // Note: getUsageState() is inherited from IResource and MUST be implemented
     // by concrete subclasses.
     // Each implementation checks its own delegate-specific state (connection, queue, etc.)
 }

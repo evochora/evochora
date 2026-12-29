@@ -128,9 +128,9 @@ class NodeCommandSettingsTest {
     @Test
     void anEntryOfTheStorageThatCannotBeReadIsNamedWithTheResource() {
         assertThatThrownBy(() -> NodeCommandSettings.fromConfig(OWNER,
-                COMPLETE.withoutPath("resources.\"any.storage\".settings")))
+                COMPLETE.withoutPath("resources.\"any.storage\".class-name")))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessage("Resource 'any.storage': setting 'settings' is missing");
+            .hasMessage("Resource 'any.storage': setting 'class-name' is missing");
     }
 
     @Test

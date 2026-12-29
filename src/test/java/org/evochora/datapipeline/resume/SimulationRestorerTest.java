@@ -654,7 +654,7 @@ class SimulationRestorerTest {
         assertPluginsRejected("[]", "[]", "configuration recorded with run '" + TEST_RUN_ID
                 + "': setting 'plugins' must be a block, but was a list");
         assertPluginsRejected("{ \"decay\": { \"class-name\": \"" + DecayOnDeath.class.getName() + "\" } }", "[\"decay\"]",
-                "plugin 'decay': setting 'settings' is missing");
+                "plugin 'decay': setting 'replacement' is missing");
         assertPluginsRejected("{ \"decay\": { \"class-name\": \"org.example.Missing\", \"settings\": {} } }", "[\"decay\"]",
                 "plugin 'decay': setting 'class-name' names 'org.example.Missing', which is not found");
     }

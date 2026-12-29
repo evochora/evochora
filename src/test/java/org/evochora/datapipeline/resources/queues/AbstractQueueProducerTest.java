@@ -8,11 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -42,7 +42,7 @@ class AbstractQueueProducerTest {
 
         StubProducer(AbstractQueueResource<String> queue) {
             super(queue,
-                new ResourceContext("service", "output", "queue-out", "stub-queue", Map.of()));
+                new ResourceContext("service", "output", IOutputQueueResource.class, "stub-queue", ConfigFactory.empty()));
         }
 
         private void failIfSet() throws InterruptedException {
@@ -94,7 +94,7 @@ class AbstractQueueProducerTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
     }

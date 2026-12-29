@@ -1,11 +1,12 @@
 package org.evochora.datapipeline.resources.topics;
 
 import org.evochora.datapipeline.api.resources.IWrappedResource;
-import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.topics.ISimulationRunAwareTopic;
 import org.evochora.datapipeline.resources.AbstractResource;
+import org.evochora.util.ConfigReader;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Abstract base class for all topic delegates (readers and writers).
@@ -26,8 +27,8 @@ import java.util.Map;
  * metrics plus their own delegate-specific metrics.
  * <p>
  * <strong>Consumer Group (Readers Only):</strong>
- * Reader delegates extract the consumer group from {@code context.parameters().get("consumerGroup")}.
- * Writer delegates do not use consumer groups.
+ * A reader delegate takes its consumer group from the settings of its binding, see {@link
+ * AbstractTopicDelegateReader}. Writer delegates do not use consumer groups.
  * <p>
  * <strong>Simulation Run Awareness:</strong>
  * Implements {@link ISimulationRunAwareTopic} to store the simulation run ID and provide
@@ -37,11 +38,38 @@ import java.util.Map;
  * @param <P> The parent topic resource type.
  */
 public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?>> extends AbstractResource implements IWrappedResource, ISimulationRunAwareTopic, AutoCloseable {
-    
+
+    /**
+     * The settings every topic delegate has, read from the settings of the binding.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    static final class Settings {
+
+        /** The keys of these settings, with which the keys of a reader begin. */
+        static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+
+        /** The seconds over which the metrics average, where the binding names them; at least 1. */
+        private final Optional<Integer> metricsWindowSeconds;
+
+        /**
+         * Reads the settings from the settings of the binding.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type or out of its
+         *                                       range; the message names the setting
+         */
+        Settings(ConfigReader reader) {
+            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+        }
+    }
+
     /** Topic resource this delegate belongs to; it owns the transport and the aggregate counters this delegate contributes to. */
     protected final P parent;
-    /** Consumer group taken from the binding's {@code consumerGroup} parameter; null for writer delegates, which do not use one. */
-    protected final String consumerGroup;  // Only used by readers
+
+    /** The seconds over which this delegate averages its throughput: the window of its binding, or that of the topic. */
+    final int metricsWindowSeconds;
     
     /**
      * The simulation run ID for this delegate.
@@ -53,12 +81,12 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
      * Creates a new topic delegate.
      *
      * @param parent The parent topic resource.
-     * @param context The resource context.
+     * @param settings The settings of the binding every topic delegate has.
      */
-    protected AbstractTopicDelegate(P parent, ResourceContext context) {
-        super(context.serviceName() + "-" + context.usageType());
+    AbstractTopicDelegate(P parent, Settings settings) {
+        super(parent.getResourceName());
         this.parent = parent;
-        this.consumerGroup = context.parameters().get("consumerGroup");  // May be null for writers
+        this.metricsWindowSeconds = settings.metricsWindowSeconds.orElse(parent.metricsWindowSeconds());
     }
     
     @Override

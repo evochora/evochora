@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -13,12 +13,14 @@ import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.database.IMetadataWriter;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareEnvironmentDataWriter;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareOrganismDataWriter;
 import org.evochora.datapipeline.api.resources.database.ISchemaAwareDatabase;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.typesafe.config.Config;
 
 /**
  * Abstract base class for database resources.
@@ -38,8 +40,8 @@ public abstract class AbstractDatabaseResource extends AbstractResource
 
     private static final Logger log = LoggerFactory.getLogger(AbstractDatabaseResource.class);
 
-    /** The settings of this database, which its wrappers read as well; never null. */
-    private final Config settings;
+    /** The seconds over which a wrapper averages its metrics where its binding names no window. */
+    private final int metricsWindowSeconds;
 
     /** Statements executed against this database, reported as the {@code queries_executed} metric; subclasses increment it. */
     protected final AtomicLong queriesExecuted = new AtomicLong(0);
@@ -60,40 +62,52 @@ public abstract class AbstractDatabaseResource extends AbstractResource
      * constructor.
      *
      * @param name    resource name from the configuration
-     * @param settings resource configuration; must not be null
+     * @param metricsWindowSeconds the seconds over which the metrics of this database, and those of a
+     *                             binding that names no window, are averaged
      */
-    protected AbstractDatabaseResource(String name, Config settings) {
+    protected AbstractDatabaseResource(String name, int metricsWindowSeconds) {
         super(name);
-        this.settings = Objects.requireNonNull(settings, "Resource settings cannot be null");
+        this.metricsWindowSeconds = metricsWindowSeconds;
     }
 
     /**
-     * Returns the settings of this database, for the wrappers that read from them.
+     * The window over which the metrics are averaged where a binding names none.
      *
-     * @return the settings; never null
+     * @return the window in seconds
      */
-    Config getSettings() {
-        return settings;
+    int metricsWindowSeconds() {
+        return metricsWindowSeconds;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Offers {@link IResourceSchemaAwareMetadataWriter}, {@link IResourceSchemaAwareMetadataReader},
+     * {@link IResourceSchemaAwareEnvironmentDataWriter} and {@link
+     * IResourceSchemaAwareOrganismDataWriter}.
+     */
     @Override
-    public final IWrappedResource getWrappedResource(ResourceContext context) {
-        String usageType = context.usageType();
-        IWrappedResource wrapper = switch (usageType) {
-            case "db-meta-write" -> new MetadataWriterWrapper(this, context);
-            case "db-meta-read" -> new MetadataReaderWrapper(this, context);
-            case "db-env-write" -> new EnvironmentDataWriterWrapper(this, context);
-            case "db-organism-write" -> new OrganismDataWriterWrapper(this, context);
-            default -> throw new IllegalArgumentException(
-                    "Unknown database usage type: " + usageType + ". Supported: db-meta-write, db-meta-read, db-env-write, db-organism-write");
-        };
+    public final Optional<IWrappedResource> getWrappedResource(ResourceContext context) {
+        Class<?> required = context.requiredInterface();
+        IWrappedResource wrapper;
+        if (required == IResourceSchemaAwareMetadataWriter.class) {
+            wrapper = new MetadataWriterWrapper(this, context);
+        } else if (required == IResourceSchemaAwareMetadataReader.class) {
+            wrapper = new MetadataReaderWrapper(this, context);
+        } else if (required == IResourceSchemaAwareEnvironmentDataWriter.class) {
+            wrapper = new EnvironmentDataWriterWrapper(this, context);
+        } else if (required == IResourceSchemaAwareOrganismDataWriter.class) {
+            wrapper = new OrganismDataWriterWrapper(this, context);
+        } else {
+            return Optional.empty();
+        }
         
         // Track wrapper for cleanup
         if (wrapper instanceof AutoCloseable) {
             activeWrappers.add((AutoCloseable) wrapper);
         }
         
-        return wrapper;
+        return Optional.of(wrapper);
     }
     
     /**
@@ -436,7 +450,7 @@ public abstract class AbstractDatabaseResource extends AbstractResource
     }
 
     @Override
-    public UsageState getUsageState(String usageType) {
+    public UsageState getUsageState() {
         return isHealthy() ? UsageState.ACTIVE : UsageState.FAILED;
     }
 }

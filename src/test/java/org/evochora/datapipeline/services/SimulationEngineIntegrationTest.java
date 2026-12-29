@@ -4,6 +4,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
 import org.evochora.datapipeline.SimulationEngineTestSettings;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
@@ -42,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("integration")
 class SimulationEngineIntegrationTest {
 
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
     private InMemoryBlockingQueue<TickDataChunk> tickDataQueue;
     private InMemoryBlockingQueue<SimulationMetadata> metadataQueue;
     private Config baseConfig;
@@ -69,8 +70,8 @@ class SimulationEngineIntegrationTest {
                 ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
 
         resources = new HashMap<>();
-        resources.put("tick-data", Collections.singletonList(tickDataQueue));
-        resources.put("metadata-output", Collections.singletonList(metadataQueue));
+        resources.put("tick-data", tickDataQueue);
+        resources.put("metadata-output", metadataQueue);
 
         Path sourceProgram = Path.of("src/test/resources/org/evochora/datapipeline/services/simple.evo");
         programFile = tempDir.resolve("simple.evo");
@@ -175,7 +176,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldProduceMetadataMessage() throws InterruptedException {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
         
@@ -210,7 +211,7 @@ class SimulationEngineIntegrationTest {
                 "initial-energy", 10000,
                 "placement", Map.of("positions", List.of(5, 5)),
                 "defines", Map.of("AGGRESSIVE", true, "REDUNDANCY", 2)))));
-        SimulationEngine engine = new SimulationEngine("test-engine", flaggedConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", flaggedConfig, TestBindings.of(resources));
 
         engine.start();
         await().atMost(5, TimeUnit.SECONDS)
@@ -238,7 +239,7 @@ class SimulationEngineIntegrationTest {
                         "program", "twice.evo",
                         "initial-energy", 10000,
                         "placement", Map.of("positions", List.of(5, 5))))));
-        SimulationEngine engine = new SimulationEngine("test-engine", twiceConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", twiceConfig, TestBindings.of(resources));
 
         engine.start();
         await().atMost(5, TimeUnit.SECONDS)
@@ -282,7 +283,7 @@ class SimulationEngineIntegrationTest {
                         "initial-energy", 10000,
                         "placement", Map.of("positions", List.of(5, 5)),
                         "defines", Map.of("PAD", 1)))));
-        SimulationEngine engine = new SimulationEngine("test-engine", foldedConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", foldedConfig, TestBindings.of(resources));
 
         engine.start();
         await().atMost(5, TimeUnit.SECONDS)
@@ -341,7 +342,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldProduceTickData() {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
         
@@ -357,7 +358,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldCaptureOrganismStateInTickData() throws InterruptedException {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
         
@@ -385,7 +386,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldCaptureRngStateInTickData() throws InterruptedException {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
         
@@ -411,7 +412,7 @@ class SimulationEngineIntegrationTest {
                 .withValue("sampling-interval", ConfigValueFactory.fromAnyRef(10))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(100L)));
         
-        SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -455,7 +456,7 @@ class SimulationEngineIntegrationTest {
                         "placement", Map.of("positions", List.of(5, 5))
                 ))));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, TestBindings.of(resources));
 
         engine.start();
         await().atMost(10, TimeUnit.SECONDS)
@@ -513,7 +514,7 @@ class SimulationEngineIntegrationTest {
                 .withValue("sampling-interval", ConfigValueFactory.fromAnyRef(100))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(50L)));
         
-        SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", sampledConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -533,7 +534,7 @@ class SimulationEngineIntegrationTest {
     @Test
     void engine_shouldAutoPauseAtConfiguredTick() {
         Config pauseConfig = baseConfig.withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
-        SimulationEngine engine = new SimulationEngine("test-engine", pauseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", pauseConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -554,7 +555,7 @@ class SimulationEngineIntegrationTest {
                 "pause-ticks",
                 ConfigValueFactory.fromAnyRef(List.of(12L, 25L, 40L))
         );
-        SimulationEngine engine = new SimulationEngine("test-engine", pauseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", pauseConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -573,7 +574,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldTransitionFromStoppedToRunning() {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         assertEquals(AbstractService.State.STOPPED, engine.getCurrentState());
         engine.start();
@@ -586,7 +587,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldSupportManualPause() {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
         await().atMost(2, TimeUnit.SECONDS)
@@ -614,7 +615,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldStop() {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
         await().atMost(2, TimeUnit.SECONDS)
@@ -627,7 +628,7 @@ class SimulationEngineIntegrationTest {
 
     @Test
     void engine_shouldUpdateMetricsWhileRunning() {
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -661,7 +662,7 @@ class SimulationEngineIntegrationTest {
                 ))
         );
 
-        SimulationEngine engine = new SimulationEngine("test-engine", multiOrgConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", multiOrgConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -690,7 +691,7 @@ class SimulationEngineIntegrationTest {
     @Test
     void engine_shouldRunWithoutEnergyStrategies() {
         // baseConfig already has no energy strategies
-        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", baseConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -717,7 +718,7 @@ class SimulationEngineIntegrationTest {
         ).withValue("plugin-order", ConfigValueFactory.fromAnyRef(List.of("solar")))
         .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -764,7 +765,7 @@ class SimulationEngineIntegrationTest {
         ).withValue("plugin-order", ConfigValueFactory.fromAnyRef(List.of("geyser")))
         .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(20L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -821,7 +822,7 @@ class SimulationEngineIntegrationTest {
         ).withValue("plugin-order", ConfigValueFactory.fromAnyRef(List.of("solar", "geyser")))
         .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(25L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", strategyConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -865,7 +866,7 @@ class SimulationEngineIntegrationTest {
                 ))))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(15L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", config1D, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config1D, TestBindings.of(resources));
 
         engine.start();
 
@@ -888,7 +889,7 @@ class SimulationEngineIntegrationTest {
                 ))))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(15L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", config3D, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config3D, TestBindings.of(resources));
 
         engine.start();
 
@@ -906,7 +907,7 @@ class SimulationEngineIntegrationTest {
                 .withValue("environment.topology", ConfigValueFactory.fromAnyRef("BOUND"))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(15L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", boundedConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", boundedConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -929,7 +930,7 @@ class SimulationEngineIntegrationTest {
                 ))))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(10L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", largeWorldConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", largeWorldConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -952,7 +953,7 @@ class SimulationEngineIntegrationTest {
                 ))))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(10L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", smallWorldConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", smallWorldConfig, TestBindings.of(resources));
 
         engine.start();
 
@@ -972,7 +973,7 @@ class SimulationEngineIntegrationTest {
                 ConfigValueFactory.fromAnyRef(List.of(10L)));
 
         // Run first engine
-        SimulationEngine engine1 = new SimulationEngine("test-engine-1", deterministicConfig, resources);
+        SimulationEngine engine1 = new SimulationEngine("test-engine-1", deterministicConfig, TestBindings.of(resources));
         engine1.start();
         await().atMost(10, TimeUnit.SECONDS)
                 .untilAsserted(() -> assertEquals(AbstractService.State.PAUSED, engine1.getCurrentState()));
@@ -989,7 +990,7 @@ class SimulationEngineIntegrationTest {
         try (StreamingBatch<?> _ = metadataQueue.receiveBatch(Integer.MAX_VALUE, 0, TimeUnit.MILLISECONDS)) {}
 
         // Run second engine with same seed
-        SimulationEngine engine2 = new SimulationEngine("test-engine-2", deterministicConfig, resources);
+        SimulationEngine engine2 = new SimulationEngine("test-engine-2", deterministicConfig, TestBindings.of(resources));
         engine2.start();
         await().atMost(10, TimeUnit.SECONDS)
                 .untilAsserted(() -> assertEquals(AbstractService.State.PAUSED, engine2.getCurrentState()));
@@ -1018,7 +1019,7 @@ class SimulationEngineIntegrationTest {
                 .withValue("metrics-window-seconds", ConfigValueFactory.fromAnyRef(1))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(50L)));
 
-        SimulationEngine engine = new SimulationEngine("test-engine", throughputConfig, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", throughputConfig, TestBindings.of(resources));
 
         engine.start();
 

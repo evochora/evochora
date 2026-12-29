@@ -28,23 +28,21 @@ class ServiceDefinitionSettingsTest {
     void readsEveryEntryOfABlockInAlphabeticalOrderAndLeavesOutAnEntrySetToNull() {
         Map<String, ServiceDefinition.Settings> services = readAll("""
             services {
-              writer { class-name = "a.Writer", settings {}, resources {} }
+              writer { class-name = "a.Writer" }
               engine {
                 class-name = "an.Engine"
                 settings { interval = 5 }
-                resources { output = "queue-out:ticks?window=5", input = commands, "a.port" = other, gone = null }
+                resources { output { resource = ticks }, gone = null }
               }
               gone = null
             }
             """);
 
         assertThat(services.keySet()).containsExactly("engine", "writer");
-        Map<String, String> bindings = new ServiceDefinition("engine", services.get("engine")).bindings();
-        assertThat(bindings.keySet()).as("a binding set to null is not bound")
-            .containsExactly("a.port", "input", "output");
-        assertThat(bindings).isEqualTo(
-            Map.of("a.port", "other", "input", "commands", "output", "queue-out:ticks?window=5"));
-        assertThat(new ServiceDefinition("writer", services.get("writer")).bindings()).isEmpty();
+        assertThat(new ServiceDefinition("engine", services.get("engine")).resources())
+            .as("the block is held as it stands")
+            .isEqualTo(ConfigFactory.parseString("output { resource = ticks }, gone = null"));
+        assertThat(new ServiceDefinition("writer", services.get("writer")).resources().isEmpty()).isTrue();
     }
 
     @Test
@@ -52,15 +50,12 @@ class ServiceDefinitionSettingsTest {
         assertThatThrownBy(() -> readAll("services.x { settings {}, resources {} }"))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'x': setting 'class-name' is missing");
-        assertThatThrownBy(() -> readAll("services.x { class-name = a.X, resources {} }"))
+        assertThatThrownBy(() -> readAll("services.x { class-name = a.X, settings = 1 }"))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Service 'x': setting 'settings' is missing");
-        assertThatThrownBy(() -> readAll("services.x { class-name = a.X, settings {} }"))
+            .hasMessage("Service 'x': setting 'settings' must be a block, but was 1");
+        assertThatThrownBy(() -> readAll("services.x { class-name = a.X, resources = [a] }"))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Service 'x': setting 'resources' is missing");
-        assertThatThrownBy(() -> readAll("services.x { class-name = a.X, settings {}, resources { input = [a] } }"))
-            .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Service 'x': setting 'resources.input' must be a string, but was a list");
+            .hasMessage("Service 'x': setting 'resources' must be a block, but was a list");
         assertThatThrownBy(() -> readAll("services.x { class-name = a.X, settings {}, resources {}, init {} }"))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Service 'x': unknown setting 'init'. Known settings: class-name, resources, settings");

@@ -633,9 +633,9 @@ public final class ConfigReader {
     private ConfigReader checkKeys(Keys knownKeys) {
         for (String key : new TreeSet<>(config.root().keySet())) {
             if (!knownKeys.keys.contains(key) && !key.startsWith(WRITER_KEY_PREFIX)) {
-                throw new InvalidConfigurationException(messagePrefix + "unknown setting '" + pathOf(key) + "'"
-                    + placeOf(config.root().get(key)) + ". Known settings: "
-                    + (knownKeys.keys.isEmpty() ? "none" : String.join(", ", knownKeys.keys)));
+                throw new InvalidConfigurationException(messagePrefix + "unknown setting '" + pathOf(key)
+                    + "'. Known settings: " + (knownKeys.keys.isEmpty() ? "none" : String.join(", ", knownKeys.keys))
+                    + placeOf(config.root().get(key)));
             }
         }
         return this;

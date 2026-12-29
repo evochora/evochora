@@ -9,9 +9,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -96,7 +98,7 @@ class AbstractTopicResourceTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
 
@@ -107,7 +109,7 @@ class AbstractTopicResourceTest {
     }
 
     private static WriterWithFailingSetup writerOf(TopicWithFailingSetup topic) {
-        topic.getWrappedResource(new ResourceContext("service", "port", "topic-write", "topic-under-test", Map.of()));
+        topic.getWrappedResource(new ResourceContext("service", "port", ITopicWriter.class, "topic-under-test", ConfigFactory.empty())).orElseThrow();
         return topic.writer;
     }
 
@@ -163,23 +165,33 @@ class AbstractTopicResourceTest {
     @ValueSource(strings = {"0", "-1", "soon"})
     void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) throws Exception {
         try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
-            ResourceContext binding = new ResourceContext("test-service", "port", "topic-write", "topic-under-test",
-                Map.of("metricsWindowSeconds", window));
+            ResourceContext binding = new ResourceContext("test-service", "port", ITopicWriter.class, "topic-under-test",
+                ConfigFactory.parseMap(Map.of("metrics-window-seconds", window)));
 
-            assertThatThrownBy(() -> topic.getWrappedResource(binding))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("metricsWindowSeconds must be a positive whole number in the binding "
-                    + "to resource 'topic-under-test', but is '" + window + "'.");
+            assertThatThrownBy(() -> topic.getWrappedResource(binding).orElseThrow())
+                .isInstanceOf(InvalidConfigurationException.class)
+                .hasMessageStartingWith("setting 'metrics-window-seconds' must be ");
+        }
+    }
+
+    @Test
+    void aBindingAnswersWithTheNameOfTheTopicAndNoOtherUseIsOffered() throws Exception {
+        try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
+            assertThat(writerOf(topic).getResourceName()).isEqualTo(topic.getResourceName());
+            assertThat(topic.getWrappedResource(new ResourceContext("service", "port", IInputQueueResource.class,
+                "topic-under-test", ConfigFactory.empty()))).isEmpty();
         }
     }
 
     @Test
     void aBindingTakesTheWindowItNamesOrElseTheWindowOfTheTopic() throws Exception {
         try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
-            assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
-                "topic-under-test", Map.of("metricsWindowSeconds", "10")))).isEqualTo(10);
-            assertThat(topic.bindingWindowSeconds(new ResourceContext("test-service", "port", "topic-write",
-                "topic-under-test", Map.of()))).isEqualTo(30);
+            topic.getWrappedResource(new ResourceContext("test-service", "port", ITopicWriter.class,
+                "topic-under-test", ConfigFactory.parseString("metrics-window-seconds = 10"))).orElseThrow();
+            assertThat(topic.writer.metricsWindowSeconds).isEqualTo(10);
+            topic.getWrappedResource(new ResourceContext("test-service", "port", ITopicWriter.class,
+                "topic-under-test", ConfigFactory.empty())).orElseThrow();
+            assertThat(topic.writer.metricsWindowSeconds).isEqualTo(30);
         }
     }
 }

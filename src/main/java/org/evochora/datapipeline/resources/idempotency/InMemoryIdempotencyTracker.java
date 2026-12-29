@@ -223,7 +223,7 @@ public class InMemoryIdempotencyTracker<K> extends AbstractResource implements I
     }
 
     @Override
-    public UsageState getUsageState(String usageType) {
+    public UsageState getUsageState() {
         // Always active (no state transitions)
         return UsageState.ACTIVE;
     }

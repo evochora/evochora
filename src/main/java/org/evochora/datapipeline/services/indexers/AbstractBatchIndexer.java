@@ -5,6 +5,8 @@ import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -13,13 +15,16 @@ import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IIdempotencyTracker;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.IRetryTracker;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
 import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
+import org.evochora.datapipeline.services.MaxRetries;
 import org.evochora.datapipeline.services.indexers.components.DlqComponent;
 import org.evochora.datapipeline.services.indexers.components.IdempotencyComponent;
 import org.evochora.datapipeline.services.indexers.components.MetadataReadingComponent;
@@ -54,7 +59,7 @@ import org.evochora.util.ConfigReader;
  * <p>
  * <strong>Component System:</strong> Subclasses declare which components to use via
  * {@link #getRequiredComponents()}. Components are created automatically by the
- * final {@link #createComponents(Settings)} method.
+ * final {@link #createComponents(Settings, BoundPorts)} method.
  * <p>
  * <strong>Thread Safety:</strong> This class is <strong>NOT thread-safe</strong>.
  * Each service instance must run in exactly one thread. Components are also
@@ -79,9 +84,18 @@ import org.evochora.util.ConfigReader;
  */
 public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInfo, ACK> {
 
+    /** The ports every batch indexer has, with which the ports of an implementation begin. */
+    static final Ports PORTS = new Ports(AbstractIndexer.PORTS);
+    private static final Port<IResourceSchemaAwareMetadataReader> METADATA =
+        PORTS.add("metadata", IResourceSchemaAwareMetadataReader.class);
+    private static final Port<IIdempotencyTracker<String>> IDEMPOTENCY_TRACKER =
+        PORTS.add("idempotency-tracker", IIdempotencyTracker.class);
+    private static final Port<IRetryTracker> RETRY_TRACKER = PORTS.add("retry-tracker", IRetryTracker.class);
+    private static final Port<IDeadLetterQueueResource<BatchInfo>> DLQ = PORTS.add("dlq", IDeadLetterQueueResource.class);
+
     /**
-     * The settings every batch indexer has. They are required, except for the run to index; the
-     * shipped values stand in {@code reference.conf}.
+     * The settings every batch indexer has. They are required, except for the run to index and for
+     * {@code max-retries}, which belongs to the dead letter queue; the shipped values stand in {@code reference.conf}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -109,9 +123,9 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
 
         /**
          * How often a batch may fail before it is moved to the dead letter queue, where 0 moves it at
-         * its first failure; at least 0. It has an effect only with a dead letter queue.
+         * its first failure.
          */
-        private final int maxRetries;
+        private final MaxRetries maxRetries;
 
         /** The settings every indexer has. */
         private final AbstractIndexer.Settings base;
@@ -128,7 +142,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
             metadataMaxPollDurationMs = reader.requiredInt(METADATA_MAX_POLL_DURATION_MS);
             insertBatchSize = reader.requiredInt(INSERT_BATCH_SIZE, 1);
             flushTimeoutMs = reader.requiredLong(FLUSH_TIMEOUT_MS, 1);
-            maxRetries = reader.requiredInt(MAX_RETRIES, 0);
+            maxRetries = new MaxRetries(reader, MAX_RETRIES);
             base = new AbstractIndexer.Settings(reader);
         }
     }
@@ -152,20 +166,23 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
     /**
      * Creates a new batch indexer.
      * <p>
-     * Automatically calls {@link #createComponents(Settings)} to initialize components
+     * Automatically calls {@link #createComponents(Settings, BoundPorts)} to initialize components
      * based on {@link #getRequiredComponents()}.
      *
      * @param name Service name (must not be null/blank)
      * @param settings The settings every batch indexer has
-     * @param resources Resources for this indexer (must not be null)
+     * @param ports The bound ports; what the components of {@link #getRequiredComponents()} need is required
+     * @throws org.evochora.util.InvalidConfigurationException if a required port is not bound, {@code dlq} is and
+     *                                       {@code retry-tracker} is not, or one of {@code dlq} and
+     *                                       {@code max-retries} is there without the other
      */
     protected AbstractBatchIndexer(String name,
                                    Settings settings,
-                                   Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+                                   BoundPorts ports) {
+        super(name, settings.base, ports);
 
         // Template method: Let subclass configure components
-        this.components = createComponents(settings);
+        this.components = createComponents(settings, ports);
 
         // Initialize streaming processing
         this.streamingInsertBatchSize = settings.insertBatchSize;
@@ -226,7 +243,8 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * Template method: Declare which components are OPTIONAL for this indexer.
      * <p>
      * Optional components are created only if their resources are configured. If resources
-     * are missing, the component is silently skipped (graceful degradation, no error).
+     * are missing, the component is silently skipped (graceful degradation, no error). The one
+     * exception is a dead letter queue bound without a retry tracker: the start fails.
      * <p>
      * <strong>Default:</strong> Returns empty set (no optional components).
      * <p>
@@ -270,13 +288,16 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * All components use standardized config parameters:
      * <ul>
      *   <li>Metadata: {@code metadata-poll-interval-ms}, {@code metadata-max-poll-duration-ms}</li>
-     *   <li>DLQ: {@code max-retries}</li>
+     *   <li>DLQ: {@code max-retries}, which is there exactly if the port {@code dlq} is bound</li>
      * </ul>
      *
      * @param settings the settings every batch indexer has
+     * @param ports the bound ports
      * @return component configuration (may be null if no components requested)
      */
-    private BatchIndexerComponents createComponents(Settings settings) {
+    private BatchIndexerComponents createComponents(Settings settings, BoundPorts ports) {
+        OptionalInt maxRetries = settings.maxRetries.boundTogetherWith(ports, DLQ);
+
         Set<ComponentType> required = getRequiredComponents();
         Set<ComponentType> optional = getOptionalComponents();
 
@@ -287,7 +308,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // Component 1: Metadata Reading
         // REQUIRED component - exception if resource missing
         if (required.contains(ComponentType.METADATA)) {
-            IResourceSchemaAwareMetadataReader metadataReader = getRequiredResource("metadata", IResourceSchemaAwareMetadataReader.class);
+            IResourceSchemaAwareMetadataReader metadataReader = required(METADATA);
             int pollIntervalMs = settings.metadataPollIntervalMs;
             int maxPollDurationMs = settings.metadataMaxPollDurationMs;
             builder.withMetadata(new MetadataReadingComponent(
@@ -295,7 +316,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         }
         // OPTIONAL metadata component - graceful skip if resource missing
         else if (optional.contains(ComponentType.METADATA)) {
-            getOptionalResource("metadata", IResourceSchemaAwareMetadataReader.class).ifPresent(metadataReader -> {
+            optional(METADATA).ifPresent(metadataReader -> {
                 int pollIntervalMs = settings.metadataPollIntervalMs;
                 int maxPollDurationMs = settings.metadataMaxPollDurationMs;
                 builder.withMetadata(new MetadataReadingComponent(
@@ -306,17 +327,12 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // Component 2: Idempotency
         // REQUIRED component - exception if resource missing
         if (required.contains(ComponentType.IDEMPOTENCY)) {
-            @SuppressWarnings("unchecked")
-            IIdempotencyTracker<String> tracker = (IIdempotencyTracker<String>) getRequiredResource("idempotency-tracker", IIdempotencyTracker.class);
-            builder.withIdempotency(new IdempotencyComponent(tracker, topic.getConsumerGroup()));
+            builder.withIdempotency(new IdempotencyComponent(required(IDEMPOTENCY_TRACKER), topic.getConsumerGroup()));
         }
         // OPTIONAL idempotency component - graceful skip if resource missing
         else if (optional.contains(ComponentType.IDEMPOTENCY)) {
-            getOptionalResource("idempotency-tracker", IIdempotencyTracker.class).ifPresent(rawTracker -> {
-                @SuppressWarnings("unchecked")
-                IIdempotencyTracker<String> tracker = (IIdempotencyTracker<String>) rawTracker;
-                builder.withIdempotency(new IdempotencyComponent(tracker, topic.getConsumerGroup()));
-            });
+            optional(IDEMPOTENCY_TRACKER).ifPresent(tracker ->
+                builder.withIdempotency(new IdempotencyComponent(tracker, topic.getConsumerGroup())));
         }
 
         // Component 3: Retry count
@@ -324,9 +340,9 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         RetryCountComponent retryCount = null;
         String consumerGroup = topic.getConsumerGroup();
         if (required.contains(ComponentType.RETRY_COUNT) || required.contains(ComponentType.DLQ)) {
-            retryCount = new RetryCountComponent(getRequiredResource("retry-tracker", IRetryTracker.class), consumerGroup);
+            retryCount = new RetryCountComponent(required(RETRY_TRACKER), consumerGroup);
         } else if (optional.contains(ComponentType.RETRY_COUNT) || optional.contains(ComponentType.DLQ)) {
-            retryCount = getOptionalResource("retry-tracker", IRetryTracker.class)
+            retryCount = optional(RETRY_TRACKER)
                 .map(tracker -> new RetryCountComponent(tracker, consumerGroup))
                 .orElse(null);
         }
@@ -336,21 +352,16 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // DLQ requires BOTH retry-tracker AND dlq resources to be present
         // REQUIRED component - exception if resources missing
         if (required.contains(ComponentType.DLQ)) {
-            @SuppressWarnings("unchecked")
-            IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) getRequiredResource("dlq", IDeadLetterQueueResource.class);
-            builder.withDlq(new DlqComponent<>(dlq, settings.maxRetries, this.serviceName));
+            builder.withDlq(new DlqComponent<>(required(DLQ), maxRetries.getAsInt(), this.serviceName));
         }
-        // OPTIONAL DLQ component - graceful skip if resources missing
+        // OPTIONAL DLQ component - graceful skip if the dlq is missing; a dlq without a retry-tracker is a fault
         else if (optional.contains(ComponentType.DLQ)) {
-            var dlqOpt = getOptionalResource("dlq", IDeadLetterQueueResource.class);
-            if (dlqOpt.isPresent()) {
-                if (retryCount != null) {
-                    @SuppressWarnings("unchecked")
-                    IDeadLetterQueueResource<BatchInfo> dlq = (IDeadLetterQueueResource<BatchInfo>) dlqOpt.get();
-                    builder.withDlq(new DlqComponent<>(dlq, settings.maxRetries, this.serviceName));
-                } else {
-                    log.warn("DLQ resource configured but retry-tracker missing - DLQ component not created (poison messages will rotate indefinitely)");
+            Optional<IDeadLetterQueueResource<BatchInfo>> dlq = optional(DLQ);
+            if (dlq.isPresent()) {
+                if (retryCount == null) {
+                    throw ports.invalid(DLQ, "needs setting 'resources.retry-tracker', which is missing");
                 }
+                builder.withDlq(new DlqComponent<>(dlq.get(), maxRetries.getAsInt(), this.serviceName));
             }
         }
 

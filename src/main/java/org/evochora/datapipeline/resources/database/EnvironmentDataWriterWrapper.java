@@ -52,7 +52,7 @@ public class EnvironmentDataWriterWrapper extends AbstractDatabaseWrapper implem
      * Inherits connection management and schema handling from {@link AbstractDatabaseWrapper}.
      * 
      * @param db Underlying database resource
-     * @param context Resource context (service name, usage type)
+     * @param context The binding
      */
     EnvironmentDataWriterWrapper(AbstractDatabaseResource db, ResourceContext context) {
         super(db, context);  // Parent handles connection, error tracking, metrics window, schema creation

@@ -3,6 +3,7 @@ package org.evochora.datapipeline.services;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -10,12 +11,15 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.evochora.datapipeline.api.contracts.MetadataInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.SystemContracts;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
 
@@ -66,14 +70,13 @@ import com.typesafe.config.Config;
  * metadata-persistence-service {
  *   class-name = "org.evochora.datapipeline.services.MetadataPersistenceService"
  *   resources {
- *     input = "queue-in:context-data"
- *     storage = "storage-write:tick-storage"
- *     topic = "topic-write:metadata-topic"
+ *     input { resource = metadata-queue }
+ *     storage { resource = tick-storage }
+ *     topic { resource = metadata-topic }
  *   }
  *   settings {
  *     retry-backoff-ms = 1000
  *     max-retry-backoff-ms = 60000
- *     max-retries = 3
  *     shutdown-timeout = 5
  *   }
  * }
@@ -81,9 +84,18 @@ import com.typesafe.config.Config;
  */
 public class MetadataPersistenceService extends AbstractService {
 
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports();
+    private static final Port<IInputQueueResource<SimulationMetadata>> INPUT = PORTS.add("input", IInputQueueResource.class);
+    private static final Port<IBatchStorageWrite> STORAGE = PORTS.add("storage", IBatchStorageWrite.class);
+    private static final Port<ITopicWriter<MetadataInfo>> TOPIC = PORTS.add("topic", ITopicWriter.class);
+    private static final Port<IDeadLetterQueueResource<SystemContracts.DeadLetterMessage>> DLQ =
+        PORTS.add("dlq", IDeadLetterQueueResource.class);
+
     /**
      * The settings of a {@link MetadataPersistenceService}, read from its {@code settings} block.
-     * Every setting is required; the shipped values stand in {@code reference.conf}.
+     * Every setting is required, except for {@code max-retries}, which belongs to the dead letter
+     * queue; the shipped values stand in {@code reference.conf}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -100,11 +112,8 @@ public class MetadataPersistenceService extends AbstractService {
         /** The milliseconds the wait grows to at most; not below {@code retryBackoffMs}. */
         private final int maxRetryBackoffMs;
 
-        /**
-         * How often the metadata may fail before it is given up, at least 0; it has an effect only
-         * with a dead letter queue.
-         */
-        private final int maxRetries;
+        /** How often the metadata may fail before it is handed to the dead letter queue. */
+        private final MaxRetries maxRetries;
 
         /** The settings every service has. */
         private final AbstractService.Settings base;
@@ -120,7 +129,7 @@ public class MetadataPersistenceService extends AbstractService {
         private Settings(ConfigReader reader) {
             retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 1);
             maxRetryBackoffMs = reader.requiredInt(MAX_RETRY_BACKOFF_MS, 1);
-            maxRetries = reader.requiredInt(MAX_RETRIES, 0);
+            maxRetries = new MaxRetries(reader, MAX_RETRIES);
             base = new AbstractService.Settings(reader);
 
             if (maxRetryBackoffMs < retryBackoffMs) {
@@ -139,8 +148,8 @@ public class MetadataPersistenceService extends AbstractService {
     private final IDeadLetterQueueResource<SystemContracts.DeadLetterMessage> dlq;
 
     // Configuration
-    /** How often the metadata may fail before it is given up; it has an effect only with a dead letter queue. */
-    private final int maxRetries;
+    /** How often the metadata may fail before it is given up; present exactly with a dead letter queue. */
+    private final OptionalInt maxRetries;
     private final int retryBackoffMs;
     /** The longest wait between two attempts, in milliseconds; the doubling does not exceed it. */
     private final int maxRetryBackoffMs;
@@ -155,32 +164,22 @@ public class MetadataPersistenceService extends AbstractService {
      *
      * @param name service name for identification
      * @param settings the service's settings, as {@link Settings} reads them
-     * @param resources resource map containing input queue, storage, and optional topic and DLQ
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
-     * @throws IllegalStateException if required resources are missing
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range,
+     *                                       a port the service needs is not bound, or one of {@code
+     *                                       max-retries} and {@code dlq} is there without the other
      */
-    public MetadataPersistenceService(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public MetadataPersistenceService(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private MetadataPersistenceService(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+    private MetadataPersistenceService(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
 
-        // Required resources
-        @SuppressWarnings("unchecked")
-        IInputQueueResource<SimulationMetadata> queue = (IInputQueueResource<SimulationMetadata>) getRequiredResource("input", IInputQueueResource.class);
-        this.inputQueue = queue;
-
-        this.storage = getRequiredResource("storage", IBatchStorageWrite.class);
-
-        // Optional resources
-        @SuppressWarnings("unchecked")
-        ITopicWriter<MetadataInfo> topicWriter = (ITopicWriter<MetadataInfo>) getOptionalResource("topic", ITopicWriter.class).orElse(null);
-        this.topic = topicWriter;
-
-        @SuppressWarnings("unchecked")
-        IDeadLetterQueueResource<SystemContracts.DeadLetterMessage> dlqResource = (IDeadLetterQueueResource<SystemContracts.DeadLetterMessage>) getOptionalResource("dlq", IDeadLetterQueueResource.class).orElse(null);
-        this.dlq = dlqResource;
+        this.inputQueue = required(INPUT);
+        this.storage = required(STORAGE);
+        this.topic = optional(TOPIC).orElse(null);
+        this.dlq = optional(DLQ).orElse(null);
 
         // Warn if topic is not configured
         if (this.topic == null) {
@@ -188,18 +187,23 @@ public class MetadataPersistenceService extends AbstractService {
         }
 
         // Configuration
-        this.maxRetries = settings.maxRetries;
+        this.maxRetries = settings.maxRetries.boundTogetherWith(ports, DLQ);
         this.retryBackoffMs = settings.retryBackoffMs;
         this.maxRetryBackoffMs = settings.maxRetryBackoffMs;
 
         log.debug("MetadataPersistenceService initialized: maxRetries={}, retryBackoff={}ms, maxRetryBackoff={}ms",
-            maxRetries, retryBackoffMs, maxRetryBackoffMs);
+            shownMaxRetries(), retryBackoffMs, maxRetryBackoffMs);
     }
 
     @Override
     protected void logStarted() {
         log.debug("MetadataPersistenceService started: retry=[max={}, backoff={}ms, maxBackoff={}ms], dlq={}",
-            maxRetries, retryBackoffMs, maxRetryBackoffMs, dlq != null ? "configured" : "none");
+            shownMaxRetries(), retryBackoffMs, maxRetryBackoffMs, dlq != null ? "configured" : "none");
+    }
+
+    /** The limit of the retries for a log line. */
+    private String shownMaxRetries() {
+        return maxRetries.isPresent() ? String.valueOf(maxRetries.getAsInt()) : "unlimited";
     }
 
     /**
@@ -304,7 +308,7 @@ public class MetadataPersistenceService extends AbstractService {
                     log.debug("Failed to write metadata of run {} (failure {}): {}, retrying in {}ms",
                         runId, failures, CauseChain.messages(e), backoff);
                 }
-                if (dlq != null && failures > maxRetries) {
+                if (maxRetries.isPresent() && failures > maxRetries.getAsInt()) {
                     giveUp(metadata, e);
                     return;
                 }
@@ -347,11 +351,11 @@ public class MetadataPersistenceService extends AbstractService {
     private void giveUp(SimulationMetadata metadata, Exception lastException) throws InterruptedException {
         sendToDLQ(metadata, lastException.getMessage(), lastException);
         log.warn("Metadata of run {} given up after {} retries and moved to the dead letter queue",
-            metadata.getSimulationRunId(), maxRetries);
+            metadata.getSimulationRunId(), maxRetries.getAsInt());
         recordError(
             "METADATA_MOVED_TO_DLQ",
             "Metadata given up and moved to the dead letter queue",
-            String.format("Run: %s, Retries: %d, Exception: %s", metadata.getSimulationRunId(), maxRetries,
+            String.format("Run: %s, Retries: %d, Exception: %s", metadata.getSimulationRunId(), maxRetries.getAsInt(),
                 lastException.getMessage())
         );
         metadataFailed.incrementAndGet();
@@ -388,7 +392,7 @@ public class MetadataPersistenceService extends AbstractService {
             .setMessageType("SimulationMetadata")
             .setFirstFailureTimeMs(System.currentTimeMillis())
             .setLastFailureTimeMs(System.currentTimeMillis())
-            .setRetryCount(maxRetries)
+            .setRetryCount(maxRetries.getAsInt())
             .setFailureReason(errorMessage)
             .setSourceService(serviceName)
             .setSourceQueue(sourceQueue)

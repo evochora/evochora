@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class DummyReaderServiceSettingsTest {
     @ParameterizedTest
     @ValueSource(strings = {"run-id-prefix", "interval-ms", "validate-data", "max-files", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new DummyReaderService("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new DummyReaderService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -39,7 +40,7 @@ class DummyReaderServiceSettingsTest {
     @Test
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new DummyReaderService("test",
-                ConfigFactory.parseString("maxFiles = 1").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("maxFiles = 1").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxFiles'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");

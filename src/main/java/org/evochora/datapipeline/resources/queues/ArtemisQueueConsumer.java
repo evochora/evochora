@@ -453,8 +453,8 @@ final class ArtemisQueueConsumer<T extends Message> extends AbstractQueueConsume
      * The state is that of the queue: reading waits while the queue is empty.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return queue.getUsageState(usageType);
+    public UsageState getUsageState() {
+        return queue.getReadUsageState();
     }
 
     /**

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.evochora.datapipeline.CellStateTestHelper;
 import org.evochora.datapipeline.api.contracts.DeltaType;
@@ -14,6 +13,7 @@ import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.api.resources.storage.ITickRelevance;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * Tests reading a chunk that carries deltas, with and without a narrowing relevance.
@@ -106,7 +107,7 @@ class FileSystemStorageRelevanceTest {
 
         var monitored = (org.evochora.datapipeline.api.resources.storage.IBatchStorageRead)
             storage.getWrappedResource(new org.evochora.datapipeline.api.resources.ResourceContext(
-                "test-service", "storage-port", "storage-read", "test-storage", Map.of()));
+                "test-service", "storage-port", IBatchStorageRead.class, "test-storage", ConfigFactory.empty())).orElseThrow();
 
         List<TickDataChunk> read = new ArrayList<>();
         monitored.forEachChunk(path, ChunkFieldFilter.ALL, new ITickRelevance() {

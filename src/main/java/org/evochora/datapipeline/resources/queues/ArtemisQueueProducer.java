@@ -160,8 +160,8 @@ final class ArtemisQueueProducer<T extends Message> extends AbstractQueueProduce
      * The state is that of the queue: writing waits while the queue is full.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return queue.getUsageState(usageType);
+    public UsageState getUsageState() {
+        return queue.getWriteUsageState();
     }
 
     /**

@@ -11,7 +11,7 @@ import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
  * call to that queue, and {@link AbstractQueueProducer} counts and records it for the binding.
  * <p>
  * The queue is shared by every service bound to it, so the producer holds nothing of its own to
- * release. Its health includes the queue's, and its usage state is the queue's.
+ * release. Its health includes the queue's, and its usage state is the queue's for writing.
  *
  * @param <T> The type of elements sent to the queue.
  */
@@ -100,10 +100,10 @@ public class MonitoredQueueProducer<T> extends AbstractQueueProducer<T> {
     /**
      * {@inheritDoc}
      * <p>
-     * The state is that of the queue.
+     * The state is that of the queue for writing.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return queue.getUsageState(usageType);
+    public UsageState getUsageState() {
+        return queue.getWriteUsageState();
     }
 }

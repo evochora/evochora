@@ -212,8 +212,8 @@ class SimulationToPersistenceIntegrationTest {
                     "simulation-engine", Map.of(
                         "class-name", "org.evochora.datapipeline.services.SimulationEngine",
                         "resources", Map.of(
-                            "tick-data", "queue-out:raw-tick-data",
-                            "metadata-output", "queue-out:metadata-queue"
+                            "tick-data", Map.of("resource", "raw-tick-data"),
+                            "metadata-output", Map.of("resource", "metadata-queue")
                         ),
                         "settings", Map.of(
                             "runtime", Map.of(
@@ -256,10 +256,10 @@ class SimulationToPersistenceIntegrationTest {
                     "persistence-1", Map.of(
                         "class-name", "org.evochora.datapipeline.services.PersistenceService",
                         "resources", Map.of(
-                            "input", "queue-in:raw-tick-data",
-                            "storage", "storage-write:storage-main",
-                            "topic", "topic-write:batch-topic",
-                            "idempotency-tracker", "persistence-idempotency"
+                            "input", Map.of("resource", "raw-tick-data"),
+                            "storage", Map.of("resource", "storage-main"),
+                            "topic", Map.of("resource", "batch-topic"),
+                            "idempotency-tracker", Map.of("resource", "persistence-idempotency")
                         ),
                         "settings", Map.of(
                             "max-batch-size", 50,
@@ -290,10 +290,10 @@ class SimulationToPersistenceIntegrationTest {
             ConfigFactory.parseMap(Map.of(
                 "class-name", "org.evochora.datapipeline.services.PersistenceService",
                 "resources", Map.of(
-                    "input", "queue-in:raw-tick-data",
-                    "storage", "storage-write:storage-main",
-                    "topic", "topic-write:batch-topic",
-                    "idempotency-tracker", "persistence-idempotency"
+                    "input", Map.of("resource", "raw-tick-data"),
+                    "storage", Map.of("resource", "storage-main"),
+                    "topic", Map.of("resource", "batch-topic"),
+                    "idempotency-tracker", Map.of("resource", "persistence-idempotency")
                 ),
                 "settings", Map.of(
                     "max-batch-size", 50,

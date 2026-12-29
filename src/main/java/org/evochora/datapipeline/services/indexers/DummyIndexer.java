@@ -2,12 +2,12 @@ package org.evochora.datapipeline.services.indexers;
 
 import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
-import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.util.ConfigReader;
 
 import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -32,9 +32,13 @@ import java.util.Set;
  */
 public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
 
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports(AbstractBatchIndexer.PORTS);
+
     /**
      * The settings of a {@link DummyIndexer}, read from its {@code settings} block. Every setting is
-     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * required, except for the run to index and for {@code max-retries}, which belongs to the dead letter
+     * queue; the shipped values stand in {@code reference.conf}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -65,15 +69,16 @@ public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
      *
      * @param name Service name (must not be null/blank)
      * @param settings The settings of the indexer, as {@link Settings} reads them
-     * @param resources Resources for this indexer (must not be null)
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range,
+     *                                       or a port the service needs is not bound
      */
-    public DummyIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public DummyIndexer(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private DummyIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+    private DummyIndexer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
         this.metadataPollIntervalMs = settings.base.metadataPollIntervalMs;
         this.metadataMaxPollDurationMs = settings.base.metadataMaxPollDurationMs;
     }

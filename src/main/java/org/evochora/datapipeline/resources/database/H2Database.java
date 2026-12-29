@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -99,7 +100,7 @@ public class H2Database extends AbstractDatabaseResource
      *                          created
      */
     public H2Database(String name, Config settings) {
-        super(name, settings);
+        super(name, metricsWindowSeconds(Objects.requireNonNull(settings, "Resource settings cannot be null")));
 
         final String jdbcUrl = getJdbcUrl(settings);
         final String username = settings.hasPath("username") ? settings.getString("username") : "sa";
@@ -110,12 +111,7 @@ public class H2Database extends AbstractDatabaseResource
             ? OptionalInt.of(settings.getInt("cacheSizeMb"))
             : OptionalInt.empty();
 
-        // Configuration: metricsWindowSeconds (default: 30)
-        int metricsWindowSeconds = settings.hasPath("metricsWindowSeconds")
-            ? settings.getInt("metricsWindowSeconds")
-            : 30;
-        
-        this.diskWritesCounter = new SlidingWindowCounter(metricsWindowSeconds);
+        this.diskWritesCounter = new SlidingWindowCounter(metricsWindowSeconds());
 
         // Configuration: readerConnectionWarningThresholdMs (default: 30000)
         this.readerConnectionWarningThresholdMs = settings.hasPath("readerConnectionWarningThresholdMs")
@@ -142,6 +138,11 @@ public class H2Database extends AbstractDatabaseResource
         // Opened last: nothing after it can fail and leave the pool open and its page cache claimed
         this.connectionPool = H2ConnectionPool.open(name, jdbcUrl, username, password, maxPoolSize, minIdle, cacheSizeMb);
         log.debug("H2 database '{}' connection pool started (max={}, minIdle={})", name, maxPoolSize, minIdle);
+    }
+
+    /** The window over which the metrics are averaged, 30 seconds where the settings name none. */
+    private static int metricsWindowSeconds(Config settings) {
+        return settings.hasPath("metricsWindowSeconds") ? settings.getInt("metricsWindowSeconds") : 30;
     }
 
     /**

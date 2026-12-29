@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
@@ -45,14 +46,14 @@ class DummyReaderServiceTest {
     private static final StoragePath BATCH = StoragePath.of("runs/test_run/000/000/batch_0000000000000000000_0000000000000000099.pb");
 
     private IBatchStorageRead storage;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
 
     @BeforeEach
     void setUp() throws IOException {
         storage = mock(IBatchStorageRead.class);
         when(storage.listBatchFiles(eq("test_run"), any(), anyInt()))
                 .thenReturn(new BatchFileListResult(List.of(BATCH), null, false));
-        resources = Map.of("storage", List.of(storage));
+        resources = Map.of("storage", storage);
     }
 
     /**
@@ -62,7 +63,7 @@ class DummyReaderServiceTest {
     @Test
     void aFileThatFailsOnceIsReadAgainWithoutAnError() throws Exception {
         doThrow(new IOException("not readable yet")).doNothing().when(storage).forEachChunk(eq(BATCH), any());
-        DummyReaderService reader = new DummyReaderService("reader", config(1), resources);
+        DummyReaderService reader = new DummyReaderService("reader", config(1), TestBindings.of(resources));
 
         reader.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> reader.getCurrentState() == IService.State.STOPPED);
@@ -79,7 +80,7 @@ class DummyReaderServiceTest {
                messagePattern = "Failed to read chunk batch .*: broken")
     void aFileThatFailsAgainIsAReadError() throws Exception {
         doThrow(new IOException("broken")).when(storage).forEachChunk(eq(BATCH), any());
-        DummyReaderService reader = new DummyReaderService("reader", config(1), resources);
+        DummyReaderService reader = new DummyReaderService("reader", config(1), TestBindings.of(resources));
 
         reader.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> reader.getMetrics().get("read_errors").longValue() >= 1);
@@ -108,7 +109,7 @@ class DummyReaderServiceTest {
             return null;
         }).when(storage).forEachChunk(eq(BATCH), any());
         DummyReaderService reader = new DummyReaderService("reader",
-            ConfigFactory.parseString("validate-data = " + validateData).withFallback(config(1)), resources);
+            ConfigFactory.parseString("validate-data = " + validateData).withFallback(config(1)), TestBindings.of(resources));
 
         reader.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> reader.getCurrentState() == IService.State.STOPPED);

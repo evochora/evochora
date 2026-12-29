@@ -2,7 +2,6 @@ package org.evochora.datapipeline;
 
 import java.util.AbstractMap;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -14,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -26,15 +26,14 @@ import org.evochora.datapipeline.api.services.ISimulationSource;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.ObjectLayout;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IMonitorable;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceBuildException;
-import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.ResourceDefinition;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.api.services.ResourceBinding;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.api.services.ServiceDefinition;
 import org.evochora.datapipeline.api.services.ServiceStatus;
 import org.evochora.util.CauseChain;
@@ -192,11 +191,11 @@ public class ServiceManager implements IMonitorable {
     // Services are removed only on explicit restart or during shutdown
     private final Map<String, IService> services = new ConcurrentHashMap<>();
     private final Map<String, IResource> resources = new ConcurrentHashMap<>();
-    private final Map<String, List<ResourceBinding>> serviceResourceBindings = new ConcurrentHashMap<>();
+    // The bindings of every defined service; the objects in them exist while the service has an instance
+    private final Map<String, ServiceBindings> serviceBindings = new ConcurrentHashMap<>();
     private final List<String> startupSequence;
-    // The resources that are defined and not built in this node, from startup.excluded-resources
+    // The resources that are defined and not built, from startup.excluded-resources
     private final Set<String> excludedResources;
-    private final Map<String, List<PendingBinding>> pendingBindingsMap = new ConcurrentHashMap<>();
     // Cached reference to the service that owns the current simulation run (set during startService)
     private volatile ISimulationSource simulationSource;
 
@@ -246,8 +245,7 @@ public class ServiceManager implements IMonitorable {
         log.debug("Initializing ServiceManager...");
         try {
             buildResources(settings.resources);
-            defineServices(settings.services,
-                settings.resources.stream().map(ResourceDefinition::name).collect(Collectors.toSet()));
+            defineServices(settings.services);
 
             log.debug("ServiceManager initialized with {} resources and {} services.", resources.size(), serviceDefinitions.size());
 
@@ -305,19 +303,18 @@ public class ServiceManager implements IMonitorable {
     }
 
     /**
-     * Checks every service entry and keeps the definition of the service: its class can be used to
-     * build a service, and every binding names a resource that is defined. A service of
+     * Checks every service entry and keeps the definition of the service and its bindings: its class
+     * can be used to build a service, and every binding names a resource that is defined. A service of
      * the startup sequence must, beyond that, bind only resources that are built; a service outside
      * it may bind an excluded resource, and a start of it through the API is then refused, see
      * {@link #startService(String)}.
      *
      * @param definitions the definitions of the services
-     * @param defined the names of the defined resources, the excluded ones included
      * @throws PipelineStartException if an entry cannot be used, or a service of the startup sequence
      *                                binds a resource that is not built; the message names the
      *                                service
      */
-    private void defineServices(List<ServiceDefinition> definitions, Set<String> defined) {
+    private void defineServices(List<ServiceDefinition> definitions) {
         log.debug("\u001B[34m========== Service Initialization ==========\u001B[0m");
         for (ServiceDefinition definition : definitions) {
             String serviceName = definition.name();
@@ -327,74 +324,19 @@ public class ServiceManager implements IMonitorable {
                 throw new PipelineStartException(e.getMessage(), e);
             }
 
-            List<PendingBinding> pendingBindings = new ArrayList<>();
-            for (Map.Entry<String, String> binding : definition.bindings().entrySet()) {
-                String portName = binding.getKey();
-                ResourceContext context = parseResourceUri(binding.getValue(), serviceName, portName);
-                if (!defined.contains(context.resourceName())) {
-                    throw new PipelineStartException(String.format("%s: references unknown resource '%s' for port '%s'",
-                            ServiceDefinition.Settings.ownerOf(serviceName), context.resourceName(), portName));
+            try {
+                ServiceBindings bindings = new ServiceBindings(
+                    serviceName, definition.resources(), resources, excludedResources);
+                if (startupSequence.contains(serviceName)) {
+                    bindings.requireBuiltResources();
                 }
-                // An excluded resource is not built: the binding holds no resource, and a start of
-                // the service is refused
-                IResource baseResource = resources.get(context.resourceName());
-                if (baseResource == null && startupSequence.contains(serviceName)) {
-                    throw new PipelineStartException(notBuilt(serviceName, context));
-                }
-                pendingBindings.add(new PendingBinding(context, baseResource));
+                serviceBindings.put(serviceName, bindings);
+            } catch (InvalidConfigurationException e) {
+                throw new PipelineStartException(ServiceDefinition.Settings.ownerOf(serviceName) + ": " + e.getMessage(), e);
             }
-            pendingBindingsMap.put(serviceName, pendingBindings);
             serviceDefinitions.put(serviceName, definition);
         }
     }
-
-    private ResourceContext parseResourceUri(String uri, String serviceName, String portName) {
-        String[] mainParts = uri.split(":", 2);
-
-        String usageType;
-        String resourceAndParamsStr;
-
-        if (mainParts.length == 2) {
-            // Format: "usageType:resourceName?params"
-            usageType = mainParts[0];
-            resourceAndParamsStr = mainParts[1];
-        } else {
-            // Format: "resourceName?params" (non-contextual resource)
-            usageType = null;
-            resourceAndParamsStr = uri;
-        }
-
-        String[] resourceAndParams = resourceAndParamsStr.split("\\?", 2);
-        String resourceName = resourceAndParams[0];
-        Map<String, String> params = new HashMap<>();
-        if (resourceAndParams.length > 1) {
-            Arrays.stream(resourceAndParams[1].split("&"))
-                  .map(p -> p.split("=", 2))
-                  .filter(p -> p.length == 2)
-                  .forEach(p -> params.put(p[0], p[1]));
-        }
-        return new ResourceContext(serviceName, portName, usageType, resourceName, Collections.unmodifiableMap(params));
-    }
-
-    /**
-     * Says that a service binds a resource this node does not build.
-     *
-     * @param serviceName the configured name of the service
-     * @param context the binding, which names the resource and the port
-     * @return the message, as one line
-     */
-    private static String notBuilt(String serviceName, ResourceContext context) {
-        return ServiceDefinition.Settings.ownerOf(serviceName) + ": binds resource '" + context.resourceName() + "' for port '"
-            + context.portName() + "', which this node does not build";
-    }
-
-    /**
-     * A binding of a service as its entry names it.
-     *
-     * @param context the binding: the service, the port, the usage and the resource
-     * @param baseResource the resource it binds, or {@code null} if this node does not build it
-     */
-    private record PendingBinding(ResourceContext context, IResource baseResource) {}
 
     private void applyToAllServices(Consumer<String> action, List<String> serviceNames) {
         for (String serviceName : serviceNames) {
@@ -643,19 +585,18 @@ public class ServiceManager implements IMonitorable {
      * running or paused instance is not replaced; {@link #restartService(String)} is the way to do
      * that.
      * <p>
-     * Resources are prepared before the service is constructed. For each port its configuration
-     * names, a contextual resource is asked for a wrapper made for that binding, and it is the
-     * wrapper — not the resource behind it — that the service receives and that its binding records;
-     * a resource that is not contextual is passed through as it is. Every start asks for new
-     * wrappers and nothing here hands them back: they are released when the resource behind them is
-     * closed, which happens in {@link #shutdown()}. Repeated starts of one service therefore leave
-     * one set of wrappers behind per start.
+     * The constructor of the service binds its ports through its {@link ServiceBindings}. For each port
+     * its configuration names, a contextual resource is asked for a wrapper made for that binding, and
+     * it is the wrapper — not the resource behind it — that the service receives and that its binding
+     * records; a resource that is not contextual is passed through as it is. Every start asks for new
+     * wrappers. They are closed when the instance they were made for is replaced or its start has
+     * failed, and otherwise with the resource behind them in {@link #shutdown()}.
      * <p>
      * A service that identifies itself as the source of the simulation run becomes the one the
      * manager reports through {@link #getActiveRunId()}.
      * <p>
-     * A service whose binding names a resource this node does not build, one that
-     * {@code startup.excluded-resources} names, is not started; this, insufficient memory, a program
+     * A service whose binding names a resource {@code startup.excluded-resources} excludes is not
+     * started; this, insufficient memory, a program
      * that does not compile, a checkpoint that cannot be resumed from and a rejected configuration
      * are logged with an explanation and not passed on; for a program that does not compile, each of its errors is
      * logged on a line of its own before it. Any other failure, exception or {@link Error}, is a defect and
@@ -697,10 +638,7 @@ public class ServiceManager implements IMonitorable {
                     simulationSource = null;
                 }
                 services.remove(name);
-                List<ResourceBinding> previousBindings = serviceResourceBindings.remove(name);
-                if (previousBindings != null) {
-                    closeBindings(name, previousBindings.stream().map(ResourceBinding::resource).toList());
-                }
+                closeBindings(name);
             } else {
                 // Service is still RUNNING or PAUSED
                 throw new IllegalStateException("Service '" + name + "' is already running (state: " + state + "). Use restartService() for an explicit restart.");
@@ -711,37 +649,14 @@ public class ServiceManager implements IMonitorable {
         if (definition == null) {
             throw new IllegalArgumentException("Service '" + name + "' is not defined.");
         }
-        for (PendingBinding pending : pendingBindingsMap.getOrDefault(name, Collections.emptyList())) {
-            if (pending.baseResource() == null) {
-                return Optional.of(notBuilt(name, pending.context()));
-            }
-        }
 
-        // The bindings created for this start, so that a start that fails can close them again
-        List<IResource> createdBindings = new ArrayList<>();
         try {
             log.debug("Creating a new instance for service '{}'.", name);
 
-            // The wrapped resources are created once, for both the service and its bindings
-            List<PendingBinding> pendingBindings = pendingBindingsMap.getOrDefault(name, Collections.emptyList());
-            Map<String, List<IResource>> wrappedResourcesMap = new HashMap<>();
-            Map<ResourceContext, IResource> contextToWrappedResource = new HashMap<>();
-
-            for (PendingBinding pb : pendingBindings) {
-                IResource wrappedResource = (pb.baseResource() instanceof IContextualResource)
-                        ? ((IContextualResource) pb.baseResource()).getWrappedResource(pb.context())
-                        : pb.baseResource();
-                createdBindings.add(wrappedResource);
-                wrappedResourcesMap.computeIfAbsent(pb.context().portName(), k -> new ArrayList<>()).add(wrappedResource);
-                contextToWrappedResource.put(pb.context(), wrappedResource);
-            }
-
-            IService newServiceInstance = definition.build(wrappedResourcesMap);
-
-            List<ResourceBinding> finalBindings = pendingBindings.stream()
-                    .map(pb -> new ResourceBinding(pb.context(), newServiceInstance, contextToWrappedResource.get(pb.context())))
-                    .collect(Collectors.toList());
-            serviceResourceBindings.put(name, Collections.unmodifiableList(finalBindings));
+            ServiceBindings bindings = serviceBindings.get(name);
+            bindings.requireBuiltResources();
+            // The service binds its ports in its constructor; what it bound stays in its bindings
+            IService newServiceInstance = definition.build(bindings);
 
             services.put(name, newServiceInstance);
             if (newServiceInstance instanceof ISimulationSource source) {
@@ -753,8 +668,7 @@ public class ServiceManager implements IMonitorable {
             // Clean up maps in case of a startup failure.
             clearSimulationSourceIfMatch(services.get(name));
             services.remove(name);
-            serviceResourceBindings.remove(name);
-            closeBindings(name, createdBindings);
+            closeBindings(name);
 
             // Service remains in stopped state.
             return Optional.of(outOfMemoryAtStart(name));
@@ -764,8 +678,7 @@ public class ServiceManager implements IMonitorable {
             // Clean up maps in case of a startup failure.
             clearSimulationSourceIfMatch(services.get(name));
             services.remove(name);
-            serviceResourceBindings.remove(name);
-            closeBindings(name, createdBindings);
+            closeBindings(name);
 
             // Unwrap reflection exceptions to find root cause
             Throwable cause = CauseChain.root(e);
@@ -944,11 +857,11 @@ public class ServiceManager implements IMonitorable {
      * A binding that cannot be closed is left as it is, and so is a binding that is the resource
      * itself, which every service bound to it shares and which is closed at shutdown.
      *
-     * @param serviceName the service the bindings belong to, for the log
-     * @param bindings the bindings created for that service instance
+     * @param serviceName the service the bindings belong to
      */
-    private void closeBindings(String serviceName, Collection<IResource> bindings) {
-        for (IResource binding : bindings) {
+    private void closeBindings(String serviceName) {
+        for (ResourceBinding released : serviceBindings.get(serviceName).release()) {
+            IResource binding = released.resource();
             if (!(binding instanceof AutoCloseable closeable) || resources.containsValue(binding)) {
                 continue;
             }
@@ -998,9 +911,9 @@ public class ServiceManager implements IMonitorable {
         metrics.put("services_stopped", serviceStates.getOrDefault(IService.State.STOPPED, 0L) + stoppedCount);
         metrics.put("services_error", serviceStates.getOrDefault(IService.State.ERROR, 0L));
 
-        Map<IResource.UsageState, Long> resourceStates = serviceResourceBindings.values().stream()
-                .flatMap(List::stream)
-                .map(binding -> binding.resource().getUsageState(binding.context().usageType()))
+        Map<IResource.UsageState, Long> resourceStates = serviceBindings.values().stream()
+                .flatMap(bindings -> bindings.bound().stream())
+                .map(binding -> binding.resource().getUsageState())
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
 
         metrics.put("resources_total", resources.size());
@@ -1030,9 +943,9 @@ public class ServiceManager implements IMonitorable {
     @Override
     public boolean isHealthy() {
         boolean servicesOk = services.values().stream().noneMatch(s -> s.getCurrentState() == IService.State.ERROR);
-        boolean resourcesOk = serviceResourceBindings.values().stream()
-                .flatMap(List::stream)
-                .noneMatch(b -> b.resource().getUsageState(b.context().usageType()) == IResource.UsageState.FAILED);
+        boolean resourcesOk = serviceBindings.values().stream()
+                .flatMap(bindings -> bindings.bound().stream())
+                .noneMatch(binding -> binding.resource().getUsageState() == IResource.UsageState.FAILED);
         return servicesOk && resourcesOk;
     }
 
@@ -1111,28 +1024,25 @@ public class ServiceManager implements IMonitorable {
      * @param expectedType Expected type of the resource
      * @param <T> Resource type
      * @return The resource instance, cast to expected type
-     * @throws IllegalArgumentException if the resource is not defined, is not built in this node
-     *                                  because {@code startup.excluded-resources} names it, or has
-     *                                  the wrong type; the message says which
+     * @throws IllegalArgumentException if the resource is not defined, is excluded by
+     *                                  {@code startup.excluded-resources}, or has the wrong type. The
+     *                                  message says which and does not name the resource: it goes on
+     *                                  after the words with which the caller names it, such as {@code
+     *                                  resource 'x' cannot be bound to <interface>: }
      */
     public <T> T getResource(String name, Class<T> expectedType) {
         IResource resource = resources.get(name);
 
         if (resource == null && excludedResources.contains(name)) {
-            throw new IllegalArgumentException(
-                "Resource '" + name + "' is not built in this node: startup.excluded-resources names it");
+            throw new IllegalArgumentException("setting 'startup.excluded-resources' excludes it");
         }
         if (resource == null) {
-            throw new IllegalArgumentException(
-                "Resource '" + name + "' not found. Available resources: " + resources.keySet()
-            );
+            throw new IllegalArgumentException("it is no resource of the pipeline. Resources: "
+                + String.join(", ", new TreeSet<>(resources.keySet())));
         }
 
         if (!expectedType.isInstance(resource)) {
-            throw new IllegalArgumentException(
-                "Resource '" + name + "' is " + resource.getClass().getName() +
-                " but expected " + expectedType.getName()
-            );
+            throw new IllegalArgumentException("it is a " + resource.getClass().getName());
         }
 
         return expectedType.cast(resource);
@@ -1163,7 +1073,7 @@ public class ServiceManager implements IMonitorable {
             return new ServiceStatus(IService.State.STOPPED, true, Collections.emptyMap(), Collections.emptyList(), Collections.emptyList());
         }
 
-        List<ResourceBinding> resourceBindings = serviceResourceBindings.getOrDefault(serviceName, Collections.emptyList());
+        List<ResourceBinding> resourceBindings = serviceBindings.get(serviceName).bound();
         Map<String, Number> serviceMetrics = (service instanceof IMonitorable) ? ((IMonitorable) service).getMetrics() : Collections.emptyMap();
         List<OperationalError> errors = (service instanceof IMonitorable) ? ((IMonitorable) service).getErrors() : Collections.emptyList();
         boolean healthy = (service instanceof IMonitorable) ? ((IMonitorable) service).isHealthy() : (service.getCurrentState() != IService.State.ERROR);

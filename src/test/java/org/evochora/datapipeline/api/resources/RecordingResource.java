@@ -32,7 +32,7 @@ public class RecordingResource implements IResource {
     }
 
     @Override
-    public UsageState getUsageState(String usageType) {
+    public UsageState getUsageState() {
         return UsageState.ACTIVE;
     }
 

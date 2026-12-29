@@ -76,7 +76,7 @@ class OrganismControllerDescentTest {
         runId = "run-descent-" + UUID.randomUUID();
 
         final var metaWriter = (IResourceSchemaAwareMetadataWriter) database.getWrappedResource(
-            new ResourceContext("test", "metadata-port", "db-meta-write", "test-db", Map.of()));
+            new ResourceContext("test", "metadata-port", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow();
         metaWriter.setSimulationRun(runId);
         metaWriter.insertMetadata(SimulationMetadata.newBuilder()
             .setSimulationRunId(runId)
@@ -85,7 +85,7 @@ class OrganismControllerDescentTest {
         ((AutoCloseable) metaWriter).close();
 
         final var orgWriter = (IResourceSchemaAwareOrganismDataWriter) database.getWrappedResource(
-            new ResourceContext("test", "organism-port", "db-organism-write", "test-db", Map.of()));
+            new ResourceContext("test", "organism-port", IResourceSchemaAwareOrganismDataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow();
         orgWriter.setSimulationRun(runId);
         orgWriter.createOrganismTables();
         orgWriter.writeOrganismTick(TickData.newBuilder()

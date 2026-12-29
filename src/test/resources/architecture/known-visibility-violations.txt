@@ -509,7 +509,6 @@ Method org.evochora.datapipeline.backends.h2.H2SchemaUtil.toSchemaName(java.lang
 Method org.evochora.datapipeline.resources.AbstractResource.getMaxErrors() is protected, and no other class uses it
 Method org.evochora.datapipeline.resources.analytics.AbstractAnalyticsResource.answerQuery(java.lang.String, org.evochora.datapipeline.api.analytics.TableDescription, java.lang.Long, java.lang.Long, java.lang.Long) is protected, and no other class uses it
 Method org.evochora.datapipeline.resources.analytics.AbstractAnalyticsResource.retryPauseMillis(int, long, double) is package-private, and no other class uses it
-Method org.evochora.datapipeline.resources.analytics.wrappers.MonitoredAnalyticsDataWriter.getContext() is public, and no other class uses it
 Method org.evochora.datapipeline.resources.database.AbstractDatabaseResource.closeAllWrappers() is protected, and no other class uses it
 Method org.evochora.datapipeline.resources.database.OrganismStateConverter.convertProcFrame(org.evochora.datapipeline.api.contracts.ProcFrame, java.util.Map, int) is public, and no other package uses it
 Method org.evochora.datapipeline.resources.database.OrganismStateConverter.convertRegisterValue(org.evochora.datapipeline.api.contracts.RegisterValue) is public, and no other package uses it
@@ -531,8 +530,6 @@ Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$
 Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource$TrackingIterable.getTotalTickCount() is package-private, and no other class uses it
 Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.getRaw(java.lang.String) is protected, and no other class uses it
 Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.parseBatchEndTick(java.lang.String) is protected, and no other class uses it
-Method org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageReader.getContext() is public, and no other class uses it
-Method org.evochora.datapipeline.resources.storage.wrappers.MonitoredBatchStorageWriter.getContext() is public, and no other class uses it
 Method org.evochora.datapipeline.resources.topics.AbstractTopicDelegate.getWrappedResource() is public, and no other class uses it
 Method org.evochora.datapipeline.resources.topics.AbstractTopicResource.getSimulationRunId() is public, and no other package uses it
 Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getBaseTopicName() is public, and no other package uses it
@@ -541,8 +538,6 @@ Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getTopicN
 Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.resetKnownSubscriptionsForTesting() is package-private, and no other class uses it
 Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.retryIntervalMs() is package-private, and no other class uses it
 Method org.evochora.datapipeline.services.AbstractService.getMaxErrors() is protected, and no other class uses it
-Method org.evochora.datapipeline.services.AbstractService.getResources(java.lang.String, java.lang.Class) is protected, and no other class uses it
-Method org.evochora.datapipeline.services.AbstractService.hasResource(java.lang.String) is protected, and no other class uses it
 Method org.evochora.datapipeline.services.AbstractService.restart() is public, and no other class uses it
 Method org.evochora.datapipeline.services.DummyConsumerService$RetryInfo.recordRetry() is package-private, and no other class uses it
 Method org.evochora.datapipeline.services.DummyConsumerService.processMessage(java.lang.Object) is protected, and no other class uses it

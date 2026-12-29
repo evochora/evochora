@@ -78,7 +78,7 @@ class ThermodynamicPolicyDefinitionTest {
     @Test
     void anEntryThatCannotBeReadIsNamedWithTheSetting() {
         assertRejected("{ settings {} }", "a.default: setting 'class-name' is missing");
-        assertRejected("{ class-name = a.X }", "a.default: setting 'settings' is missing");
+        assertRejected("{ class-name = a.X, settings = 1 }", "a.default: setting 'settings' must be a block, but was 1");
         assertRejected("{ class-name = a.X, settings = 5 }", "a.default: setting 'settings' must be a block, but was 5");
         assertRejected("{ class-name = a.X, settings {}, energy = 1 }",
             "a.default: unknown setting 'energy'. Known settings: class-name, settings");

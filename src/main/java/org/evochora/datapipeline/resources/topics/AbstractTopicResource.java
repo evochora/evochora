@@ -4,6 +4,7 @@ import com.google.protobuf.Message;
 import org.evochora.datapipeline.api.resources.IContextualResource;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ISimulationRunAwareTopic;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
@@ -14,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -139,15 +141,12 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
     }
 
     /**
-     * The window over which a delegate averages its throughput: the binding's URI parameter
-     * {@code metricsWindowSeconds}, or the window of this topic where the binding names none.
+     * The window over which a delegate averages its throughput where its binding names none.
      *
-     * @param context the binding
      * @return the window in seconds
-     * @throws IllegalArgumentException if the binding's parameter is no positive whole number
      */
-    int bindingWindowSeconds(ResourceContext context) {
-        return context.positiveIntParameter("metricsWindowSeconds").orElse(metricsWindowSeconds);
+    int metricsWindowSeconds() {
+        return metricsWindowSeconds;
     }
     
     /**
@@ -157,15 +156,14 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
      * <p>
      * The returned delegate MUST:
      * <ul>
-     *   <li>Extend {@link AbstractTopicDelegateReader}</li>
+     *   <li>Extend {@link AbstractTopicDelegateReader}, which reads the settings of the binding</li>
      *   <li>Implement {@link ITopicReader}</li>
      *   <li>Implement {@link AutoCloseable}</li>
-     *   <li>Extract consumer group from {@code context.parameters().get("consumerGroup")}</li>
      * </ul>
      *
-     * @param context The resource context (includes consumerGroup parameter).
+     * @param context The binding.
      * @return The reader delegate.
-     * @throws IllegalArgumentException if consumerGroup parameter is missing or invalid.
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected.
      */
     protected abstract ITopicReader<T, ACK> createReaderDelegate(ResourceContext context);
     
@@ -181,27 +179,29 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
      *   <li>Implement {@link AutoCloseable}</li>
      * </ul>
      *
-     * @param context The resource context.
+     * @param context The binding.
      * @return The writer delegate.
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected.
      */
     protected abstract ITopicWriter<T> createWriterDelegate(ResourceContext context);
     
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Offers {@link ITopicWriter}, answered by {@link #createWriterDelegate(ResourceContext)}, and
+     * {@link IResourceTopicReader}, answered by {@link #createReaderDelegate(ResourceContext)}. A
+     * delegate takes on the simulation run the topic is set up for.
+     */
     @Override
-    public final IWrappedResource getWrappedResource(ResourceContext context) {
-        if (context.usageType() == null) {
-            throw new IllegalArgumentException(String.format(
-                "Topic resource '%s' requires a usageType in the binding URI. " +
-                "Expected format: 'usageType:%s' where usageType is one of: topic-write, topic-read",
-                getResourceName(), getResourceName()));
+    public final Optional<IWrappedResource> getWrappedResource(ResourceContext context) {
+        IWrappedResource delegate;
+        if (context.requiredInterface() == ITopicWriter.class) {
+            delegate = (IWrappedResource) createWriterDelegate(context);
+        } else if (context.requiredInterface() == IResourceTopicReader.class) {
+            delegate = (IWrappedResource) createReaderDelegate(context);
+        } else {
+            return Optional.empty();
         }
-        
-        IWrappedResource delegate = switch (context.usageType()) {
-            case "topic-write" -> (IWrappedResource) createWriterDelegate(context);
-            case "topic-read" -> (IWrappedResource) createReaderDelegate(context);
-            default -> throw new IllegalArgumentException(String.format(
-                "Unsupported usage type '%s' for topic resource '%s'. Supported: topic-write, topic-read",
-                context.usageType(), getResourceName()));
-        };
         
         // Track delegate for lifecycle management
         if (delegate instanceof AutoCloseable) {
@@ -233,25 +233,20 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
         }
         
         log.debug("Created delegate for topic '{}': type={}, service={}, runId={}",
-            getResourceName(), context.usageType(), context.serviceName(), 
+            getResourceName(), context.requiredInterface().getSimpleName(), context.serviceName(), 
             simulationRunId != null ? simulationRunId : "not-set");
         
-        return delegate;
+        return Optional.of(delegate);
     }
     
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The state of the whole topic: a delegate answers for its use of it.
+     */
     @Override
-    public final UsageState getUsageState(String usageType) {
-        if (usageType == null) {
-            throw new IllegalArgumentException("UsageType cannot be null for topic '" + getResourceName() + "'");
-        }
-        
-        return switch (usageType) {
-            case "topic-write" -> getWriteUsageState();
-            case "topic-read" -> getReadUsageState();
-            default -> throw new IllegalArgumentException(String.format(
-                "Unsupported usage type '%s' for topic resource '%s'. Supported: topic-write, topic-read",
-                usageType, getResourceName()));
-        };
+    public final UsageState getUsageState() {
+        return isHealthy() ? UsageState.ACTIVE : UsageState.FAILED;
     }
     
     /**

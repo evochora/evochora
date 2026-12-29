@@ -2,6 +2,7 @@ package org.evochora.datapipeline.services;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.SystemContracts.DummyMessage;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
@@ -13,7 +14,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.concurrent.TimeUnit;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,21 +25,21 @@ import static org.mockito.Mockito.*;
 public class DummyProducerServiceTest {
 
     private IOutputQueueResource<DummyMessage> mockOutputQueue;
-    private Map<String, List<IResource>> resources;
+    private Map<String, IResource> resources;
 
     @SuppressWarnings("unchecked")
     @BeforeEach
     void setUp() {
         mockOutputQueue = mock(IOutputQueueResource.class);
         resources = new HashMap<>();
-        resources.put("output", Collections.singletonList(mockOutputQueue));
+        resources.put("output", mockOutputQueue);
     }
 
     @Test
     void testMessageSending() throws InterruptedException {
         Config config = ConfigFactory.parseString("interval-ms=10, max-messages=3, message-prefix=\"Test\", "
             + "metrics-window-seconds=30, shutdown-timeout=5");
-        DummyProducerService service = new DummyProducerService("test-producer", config, resources);
+        DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         service.start();
 
@@ -60,7 +60,7 @@ public class DummyProducerServiceTest {
     void testLifecycle() throws InterruptedException {
         Config config = ConfigFactory.parseString("interval-ms=1000, max-messages=-1, "
             + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
-        DummyProducerService service = new DummyProducerService("test-producer", config, resources);
+        DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         assertEquals(IService.State.STOPPED, service.getCurrentState());
         service.start();
@@ -78,7 +78,7 @@ public class DummyProducerServiceTest {
     void testMetrics() throws InterruptedException {
         Config config = ConfigFactory.parseString("max-messages=5, interval-ms=10, "
             + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
-        DummyProducerService service = new DummyProducerService("test-producer", config, resources);
+        DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         service.start();
 
@@ -94,7 +94,7 @@ public class DummyProducerServiceTest {
     void testMaxMessages() throws InterruptedException {
         Config config = ConfigFactory.parseString("max-messages=2, interval-ms=1, "
             + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
-        DummyProducerService service = new DummyProducerService("test-producer", config, resources);
+        DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
         service.start();
         await().atMost(5, TimeUnit.SECONDS)
             .until(() -> service.getCurrentState() == IService.State.STOPPED);
@@ -107,7 +107,7 @@ public class DummyProducerServiceTest {
     void theThroughputIsAveragedOverTheMetricsWindow(int windowSeconds) {
         Config config = ConfigFactory.parseString("max-messages=2, interval-ms=1, message-prefix=\"Message\", "
             + "shutdown-timeout=5, metrics-window-seconds=" + windowSeconds);
-        DummyProducerService service = new DummyProducerService("test-producer", config, resources);
+        DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         service.start();
         await().atMost(5, TimeUnit.SECONDS)

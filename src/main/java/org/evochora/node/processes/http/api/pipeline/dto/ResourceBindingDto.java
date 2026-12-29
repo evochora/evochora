@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
  *
  * @param portName      The name of the service port the resource is bound to.
  * @param resourceName  The name of the bound resource.
- * @param usageType     The type of usage (e.g., "INPUT", "OUTPUT").
+ * @param type          The fully qualified class name of the object the port is bound to.
  * @param metrics       Metrics specific to this binding (e.g., messages produced/consumed).
  * @param errors        Errors specific to this binding.
  * @param healthy       Whether this binding is healthy.
@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 public record ResourceBindingDto(
     String portName,
     String resourceName,
-    String usageType,
+    String type,
     Map<String, Number> metrics,
     List<String> errors,
     boolean healthy
@@ -57,7 +57,7 @@ public record ResourceBindingDto(
         return new ResourceBindingDto(
             binding.context().portName(),
             binding.context().resourceName(),
-            binding.context().usageType(),
+            binding.resource().getClass().getName(),
             metrics,
             errorMessages,
             healthy

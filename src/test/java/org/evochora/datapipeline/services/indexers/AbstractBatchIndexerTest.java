@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.services.indexers;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -47,6 +49,7 @@ import org.evochora.datapipeline.api.resources.topics.TopicMessage;
 import org.evochora.datapipeline.api.resources.IRetryTracker;
 import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.resources.idempotency.InMemoryIdempotencyTracker;
 import org.evochora.datapipeline.resources.queues.NullDeadLetterQueue;
 import org.evochora.datapipeline.resources.retry.InMemoryRetryTracker;
@@ -56,6 +59,7 @@ import org.evochora.junit.extensions.logging.FailOnLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.util.ConfigReader;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -65,6 +69,7 @@ import org.mockito.stubbing.Answer;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigValueFactory;
 
 /**
  * Unit tests for AbstractBatchIndexer.
@@ -453,21 +458,20 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 100
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """.formatted(runId));
 
-        Map<String, List<IResource>> resources = new java.util.HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        Map<String, IResource> resources = new java.util.HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
 
         AtomicInteger customReadCount = new AtomicInteger(0);
 
         StreamingTestBatchIndexer customIndexer = new StreamingTestBatchIndexer(
-                "test-override-indexer", config, resources, false, false) {
+                "test-override-indexer", config, TestBindings.of(resources), false, false) {
             @Override
             protected void readAndProcessChunks(StoragePath path, String batchId) throws Exception {
                 customReadCount.incrementAndGet();
@@ -579,18 +583,17 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 3
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """.formatted(runId));
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
-        resources.put("idempotency-tracker", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
-            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"))));
-        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
+        resources.put("idempotency-tracker", new InMemoryIdempotencyTracker<String>("index-idempotency",
+            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100")));
+        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), false, false);
         streamingIndexer.start();
 
         // A message equals another of the same message ID: both deliveries are acknowledged
@@ -628,18 +631,17 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 3
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """.formatted(runId));
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
-        resources.put("idempotency-tracker", List.of((IResource) new InMemoryIdempotencyTracker<String>("index-idempotency",
-            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100"))));
-        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
+        resources.put("idempotency-tracker", new InMemoryIdempotencyTracker<String>("index-idempotency",
+            ConfigFactory.parseString("maxKeys = 100, initialCapacity = 100")));
+        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), false, false);
         streamingIndexer.start();
 
         await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
@@ -692,16 +694,15 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 10
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """.formatted(runId));
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
-        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
+        streamingIndexer = new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), false, false);
         streamingIndexer.start();
 
         await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
@@ -789,6 +790,51 @@ class AbstractBatchIndexerTest {
             verify(mockTopic, times(1)).ack(message);
             assertEquals(0, tracker.getRetryCount("test-group:batch_r02.pb"), "the count is cleared");
         });
+    }
+
+    private static final String SETTINGS_WITHOUT_MAX_RETRIES = """
+        metadata-poll-interval-ms = 100, metadata-max-poll-duration-ms = 5000
+        insert-batch-size = 3, flush-timeout-ms = 5000
+        poll-interval-ms = 1000, max-poll-duration-ms = 300000, shutdown-timeout = 5
+        """;
+
+    /** Builds an indexer that uses every component whose port is bound. */
+    private StreamingTestBatchIndexer indexerWith(String settings, Map<String, IResource> optionalPorts) {
+        Map<String, IResource> resources = new HashMap<>(optionalPorts);
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
+        return new StreamingTestBatchIndexer("settings-and-ports", ConfigFactory.parseString(settings),
+            TestBindings.of(resources), false, false);
+    }
+
+    private static IResource newDeadLetterQueue() {
+        return new NullDeadLetterQueue<BatchInfo>("dlq", ConfigFactory.empty());
+    }
+
+    @Test
+    void aDeadLetterQueueWithoutMaxRetriesIsAFaultOfTheConfiguration() {
+        assertThatThrownBy(() -> indexerWith(SETTINGS_WITHOUT_MAX_RETRIES,
+                Map.of("dlq", newDeadLetterQueue(), "retry-tracker", newRetryTracker())))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'resources.dlq' needs setting 'max-retries', which is missing");
+    }
+
+    @Test
+    void maxRetriesWithoutADeadLetterQueueIsAFaultOfTheConfiguration() {
+        assertThatThrownBy(() -> indexerWith(SETTINGS_WITHOUT_MAX_RETRIES + "max-retries = 3",
+                Map.of("retry-tracker", newRetryTracker())))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'max-retries' needs setting 'resources.dlq', which is missing");
+    }
+
+    /** Without a retry tracker nobody counts the failures of a batch, so a dead letter queue would never be used. */
+    @Test
+    void aDeadLetterQueueWithoutARetryTrackerIsAFaultOfTheConfiguration() {
+        assertThatThrownBy(() -> indexerWith(SETTINGS_WITHOUT_MAX_RETRIES + "max-retries = 3",
+                Map.of("dlq", newDeadLetterQueue())))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'resources.dlq' needs setting 'resources.retry-tracker', which is missing");
     }
 
     /**
@@ -1053,7 +1099,6 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 0
             insert-batch-size = 3
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -1110,19 +1155,18 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 5
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """);
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
         CountDownLatch tablesEntered = new CountDownLatch(1);
         CountDownLatch tablesReleased = new CountDownLatch(1);
         AtomicReference<String> duringTables = new AtomicReference<>();
-        streamingIndexer = new StreamingTestBatchIndexer("test-tables-indexer", config, resources, false, false) {
+        streamingIndexer = new StreamingTestBatchIndexer("test-tables-indexer", config, TestBindings.of(resources), false, false) {
             @Override
             protected Set<ComponentType> getRequiredComponents() {
                 return EnumSet.noneOf(ComponentType.class);
@@ -1183,7 +1227,6 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = %d
             flush-timeout-ms = %d
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -1192,12 +1235,12 @@ class AbstractBatchIndexerTest {
     }
 
     private StreamingTestBatchIndexer createStreamingIndexer(Config config) {
-        Map<String, List<IResource>> resources = new java.util.HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        Map<String, IResource> resources = new java.util.HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
 
-        return new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        return new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), false, false);
     }
 
     private StreamingTestBatchIndexer createStreamingIndexerWithError(String runId,
@@ -1209,18 +1252,17 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 3
             flush-timeout-ms = 5000
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
             """.formatted(runId));
 
-        Map<String, List<IResource>> resources = new java.util.HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
+        Map<String, IResource> resources = new java.util.HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
 
-        return new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, throwOnProcess, throwOnCommit);
+        return new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), throwOnProcess, throwOnCommit);
     }
 
     private static IRetryTracker newRetryTracker() {
@@ -1239,22 +1281,22 @@ class AbstractBatchIndexerTest {
             metadata-max-poll-duration-ms = 5000
             insert-batch-size = 3
             flush-timeout-ms = 5000
-            max-retries = %d
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
-            """.formatted(runId, maxRetries));
+            """.formatted(runId));
 
-        Map<String, List<IResource>> resources = new java.util.HashMap<>();
-        resources.put("storage", List.of((IResource) mockStorage));
-        resources.put("topic", List.of((IResource) mockTopic));
-        resources.put("metadata", List.of((IResource) mockMetadataReader));
-        resources.put("retry-tracker", List.of((IResource) tracker));
+        Map<String, IResource> resources = new java.util.HashMap<>();
+        resources.put("storage", mockStorage);
+        resources.put("topic", mockTopic);
+        resources.put("metadata", mockMetadataReader);
+        resources.put("retry-tracker", tracker);
         if (dlq != null) {
-            resources.put("dlq", List.of((IResource) dlq));
+            config = config.withValue("max-retries", ConfigValueFactory.fromAnyRef(maxRetries));
+            resources.put("dlq", dlq);
         }
 
-        return new StreamingTestBatchIndexer("test-streaming-indexer", config, resources, false, false);
+        return new StreamingTestBatchIndexer("test-streaming-indexer", config, TestBindings.of(resources), false, false);
     }
 
     private SimulationMetadata createTestMetadata(String runId) {
@@ -1307,9 +1349,9 @@ class AbstractBatchIndexerTest {
         private final boolean throwOnProcessChunk;
         private final boolean throwOnCommit;
 
-        StreamingTestBatchIndexer(String name, Config settings, Map<String, List<IResource>> resources,
+        StreamingTestBatchIndexer(String name, Config settings, ServiceBindings bindings,
                                   boolean throwOnProcessChunk, boolean throwOnCommit) {
-            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+            super(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(AbstractBatchIndexer.PORTS));
             this.throwOnProcessChunk = throwOnProcessChunk;
             this.throwOnCommit = throwOnCommit;
         }

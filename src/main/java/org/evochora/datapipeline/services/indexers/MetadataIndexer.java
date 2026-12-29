@@ -3,12 +3,14 @@ package org.evochora.datapipeline.services.indexers;
 import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.contracts.MetadataInfo;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.utils.BuildRevisionCheck;
 import org.evochora.util.ConfigReader;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -26,6 +28,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * @param <ACK> The acknowledgment token type (implementation-specific, e.g., H2's AckToken)
  */
 public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
+
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports(AbstractIndexer.PORTS);
+    private static final Port<IResourceSchemaAwareMetadataWriter> DATABASE =
+        PORTS.add("database", IResourceSchemaAwareMetadataWriter.class);
 
     /**
      * The settings of a {@link MetadataIndexer}, read from its {@code settings} block. Every setting is
@@ -69,19 +76,17 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
      *
      * @param name      The name of the service instance.
      * @param settings  The settings of the indexer, as {@link Settings} reads them.
-     * @param resources A map of resource ports to lists of resources; the {@code database} port
-     *                  is required in addition to the ports required by the base class.
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type
-     * @throws IllegalStateException if the {@code database} port is missing, carries more than
-     *                               one resource, or carries a resource of the wrong type.
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or of the wrong type,
+     *                                       or a port the service needs is not bound
      */
-    public MetadataIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public MetadataIndexer(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private MetadataIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
-        this.database = getRequiredResource("database", IResourceSchemaAwareMetadataWriter.class);
+    private MetadataIndexer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
+        this.database = required(DATABASE);
         this.topicPollTimeoutMs = settings.topicPollTimeoutMs;
     }
 

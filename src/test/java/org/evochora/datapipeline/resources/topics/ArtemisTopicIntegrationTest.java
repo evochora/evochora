@@ -24,6 +24,7 @@ import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.resources.IResource.UsageState;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
@@ -35,6 +36,7 @@ import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
+import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -181,9 +183,9 @@ class ArtemisTopicIntegrationTest {
     @DisplayName("The memory estimate counts the limits the topic sets at the broker, the read-back limit once per consumer group")
     void theEstimateCountsTheLimitsInForceOncePerConsumerGroup() {
         this.topic = newTopic("estimated-topic", sharedConfig);
-        topic.getWrappedResource(readerOf("estimated-topic", "environment-indexer-1", "environment"));
-        topic.getWrappedResource(readerOf("estimated-topic", "environment-indexer-2", "environment"));
-        topic.getWrappedResource(readerOf("estimated-topic", "organism-indexer-1", "organism"));
+        topic.getWrappedResource(readerOf("estimated-topic", "environment-indexer-1", "environment")).orElseThrow();
+        topic.getWrappedResource(readerOf("estimated-topic", "environment-indexer-2", "environment")).orElseThrow();
+        topic.getWrappedResource(readerOf("estimated-topic", "organism-indexer-1", "organism")).orElseThrow();
 
         MemoryEstimate estimate = topic.estimateWorstCaseMemory(null).getFirst();
 
@@ -196,7 +198,7 @@ class ArtemisTopicIntegrationTest {
     @DisplayName("The memory estimate of a topic with one consumer group names it in the singular")
     void theEstimateNamesASingleConsumerGroupInTheSingular() {
         this.topic = newTopic("single-group-topic", sharedConfig);
-        topic.getWrappedResource(readerOf("single-group-topic", "environment-indexer-1", "environment"));
+        topic.getWrappedResource(readerOf("single-group-topic", "environment-indexer-1", "environment")).orElseThrow();
 
         MemoryEstimate estimate = topic.estimateWorstCaseMemory(null).getFirst();
 
@@ -207,7 +209,7 @@ class ArtemisTopicIntegrationTest {
     @DisplayName("A topic on the broker of another node reports no memory of this JVM")
     void aTopicOnTheBrokerOfAnotherNodeReportsNoMemory() {
         this.topic = newTopic("remote-estimated-topic", overNetwork.withFallback(sharedConfig));
-        topic.getWrappedResource(readerOf("remote-estimated-topic", "environment-indexer-1", "environment"));
+        topic.getWrappedResource(readerOf("remote-estimated-topic", "environment-indexer-1", "environment")).orElseThrow();
 
         assertThat(topic.estimateWorstCaseMemory(null)).isEmpty();
     }
@@ -255,7 +257,7 @@ class ArtemisTopicIntegrationTest {
 
     /** The binding of a reader of the given service to a topic, for the given consumer group. */
     private static ResourceContext readerOf(String topicName, String serviceName, String consumerGroup) {
-        return new ResourceContext(serviceName, "topic", "topic-read", topicName, Map.of("consumerGroup", consumerGroup));
+        return new ResourceContext(serviceName, "topic", IResourceTopicReader.class, topicName, ConfigFactory.parseMap(Map.of("consumer-group", consumerGroup)));
     }
 
     @Test
@@ -280,12 +282,11 @@ class ArtemisTopicIntegrationTest {
      * readers that both lost it would share one subscription and take each other's messages — each
      * processing part of the stream, both reporting healthy, and a run ending up partially indexed
      * with nothing reported anywhere. The realistic way to lose it is copying: the configuration
-     * provides for paired indexer instances, and a copied block with the parameter line dropped
+     * provides for paired indexer instances, and a copied block with the setting dropped
      * parses cleanly.
      * <p>
-     * {@code AbstractTopicDelegateReader} rejects it, and calls itself the only place where this is
-     * validated. That was untested, which is what this test is for: the guarantee is load-bearing for
-     * the integrity of an indexed run, so it should not rest on a comment alone.
+     * {@code AbstractTopicDelegateReader} rejects it, for every kind of topic: the integrity of an
+     * indexed run depends on it.
      */
     @Test
     @DisplayName("Should reject a reader that has no consumer group")
@@ -293,10 +294,9 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("no-group-topic", sharedConfig);
 
         assertThatThrownBy(() -> this.topic.getWrappedResource(
-                new ResourceContext("environment-indexer-2", "topic", "topic-read", "no-group-topic", Map.of())))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("consumerGroup")
-            .hasMessageContaining("no-group-topic");
+                new ResourceContext("environment-indexer-2", "topic", IResourceTopicReader.class, "no-group-topic", ConfigFactory.empty())).orElseThrow())
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'consumer-group' is missing");
     }
 
     /**
@@ -308,10 +308,10 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("blank-group-topic", sharedConfig);
 
         assertThatThrownBy(() -> this.topic.getWrappedResource(
-                new ResourceContext("organism-indexer-1", "topic", "topic-read", "blank-group-topic",
-                        Map.of("consumerGroup", "   "))))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("consumerGroup");
+                new ResourceContext("organism-indexer-1", "topic", IResourceTopicReader.class, "blank-group-topic",
+                        ConfigFactory.parseMap(Map.of("consumer-group", "   ")))).orElseThrow())
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'consumer-group' must not be empty");
     }
 
     /** A call into the topic that may throw, run on a thread of its own. */
@@ -356,7 +356,7 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("interrupt-read-topic", sharedConfig);
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "interrupt-read-topic", Map.of("consumerGroup", "interrupt-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "interrupt-read-topic", ConfigFactory.parseMap(Map.of("consumer-group", "interrupt-group")))).orElseThrow();
         this.topic.setSimulationRun("RUN-INTERRUPT-READ");
 
         Throwable outcome = interruptOnceWaitingForAMessage(() -> reader.poll(30, TimeUnit.SECONDS));
@@ -373,11 +373,11 @@ class ArtemisTopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer-service", "writer-port", "topic-write", "batch-topic-artemis", Map.of()));
+            new ResourceContext("writer-service", "writer-port", ITopicWriter.class, "batch-topic-artemis", ConfigFactory.empty())).orElseThrow();
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("reader-service", "reader-port", "topic-read", "batch-topic-artemis", Map.of("consumerGroup", "test-consumer-group")));
+            new ResourceContext("reader-service", "reader-port", IResourceTopicReader.class, "batch-topic-artemis", ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer-group")))).orElseThrow();
 
         this.topic.setSimulationRun("20250101-TEST-RUN");
 
@@ -413,10 +413,10 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("held-message-test", sharedConfig);
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "held-message-test", Map.of()));
+            new ResourceContext("writer", "w", ITopicWriter.class, "held-message-test", ConfigFactory.empty())).orElseThrow();
         @SuppressWarnings("unchecked")
         ArtemisTopicReaderDelegate<BatchInfo> reader = (ArtemisTopicReaderDelegate<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("indexer", "i", "topic-read", "held-message-test", Map.of("consumerGroup", "held-group")));
+            new ResourceContext("indexer", "i", IResourceTopicReader.class, "held-message-test", ConfigFactory.parseMap(Map.of("consumer-group", "held-group")))).orElseThrow();
         this.topic.setSimulationRun("RUN-HELD");
         writer.send(BatchInfo.newBuilder().setTickStart(1).build());
         writer.send(BatchInfo.newBuilder().setTickStart(2).build());
@@ -449,10 +449,10 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("released-message-test", sharedConfig);
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "released-message-test", Map.of()));
+            new ResourceContext("writer", "w", ITopicWriter.class, "released-message-test", ConfigFactory.empty())).orElseThrow();
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("indexer", "i", "topic-read", "released-message-test", Map.of("consumerGroup", "released-group")));
+            new ResourceContext("indexer", "i", IResourceTopicReader.class, "released-message-test", ConfigFactory.parseMap(Map.of("consumer-group", "released-group")))).orElseThrow();
         this.topic.setSimulationRun("RUN-RELEASED");
         writer.send(BatchInfo.newBuilder().setTickStart(1).build());
         writer.send(BatchInfo.newBuilder().setTickStart(2).build());
@@ -481,10 +481,10 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("nothing-held-test", sharedConfig);
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "nothing-held-test", Map.of()));
+            new ResourceContext("writer", "w", ITopicWriter.class, "nothing-held-test", ConfigFactory.empty())).orElseThrow();
         @SuppressWarnings("unchecked")
         ArtemisTopicReaderDelegate<BatchInfo> reader = (ArtemisTopicReaderDelegate<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("indexer", "i", "topic-read", "nothing-held-test", Map.of("consumerGroup", "acked-group")));
+            new ResourceContext("indexer", "i", IResourceTopicReader.class, "nothing-held-test", ConfigFactory.parseMap(Map.of("consumer-group", "acked-group")))).orElseThrow();
         this.topic.setSimulationRun("RUN-NOTHING-HELD");
         writer.send(BatchInfo.newBuilder().setTickStart(1).build());
 
@@ -504,15 +504,15 @@ class ArtemisTopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "writer", "topic-write", "test", Map.of()));
+            new ResourceContext("writer", "writer", ITopicWriter.class, "test", ConfigFactory.empty())).orElseThrow();
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader1 = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("r1", "p1", "topic-read", "test", Map.of("consumerGroup", "workers")));
+            new ResourceContext("r1", "p1", IResourceTopicReader.class, "test", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader2 = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("r2", "p2", "topic-read", "test", Map.of("consumerGroup", "workers")));
+            new ResourceContext("r2", "p2", IResourceTopicReader.class, "test", ConfigFactory.parseMap(Map.of("consumer-group", "workers")))).orElseThrow();
 
         this.topic.setSimulationRun("RUN-COMPETING");
 
@@ -543,10 +543,10 @@ class ArtemisTopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "writer", "topic-write", "test", Map.of()));
+            new ResourceContext("writer", "writer", ITopicWriter.class, "test", ConfigFactory.empty())).orElseThrow();
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader1 = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("r1", "p1", "topic-read", "test", Map.of("consumerGroup", "backlog-workers")));
+            new ResourceContext("r1", "p1", IResourceTopicReader.class, "test", ConfigFactory.parseMap(Map.of("consumer-group", "backlog-workers")))).orElseThrow();
         this.topic.setSimulationRun("RUN-BACKLOG");
 
         // The backlog stands before either consumer reads, and the second consumer comes after it
@@ -556,7 +556,7 @@ class ArtemisTopicIntegrationTest {
         }
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader2 = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("r2", "p2", "topic-read", "test", Map.of("consumerGroup", "backlog-workers")));
+            new ResourceContext("r2", "p2", IResourceTopicReader.class, "test", ConfigFactory.parseMap(Map.of("consumer-group", "backlog-workers")))).orElseThrow();
 
         // A consumer that fetched ahead would hold the whole backlog before the second one came
         int consumed1 = 0;
@@ -589,15 +589,15 @@ class ArtemisTopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "writer", "topic-write", "test", Map.of()));
+            new ResourceContext("writer", "writer", ITopicWriter.class, "test", ConfigFactory.empty())).orElseThrow();
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> groupA = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("r1", "p1", "topic-read", "test", Map.of("consumerGroup", "group-A")));
+            new ResourceContext("r1", "p1", IResourceTopicReader.class, "test", ConfigFactory.parseMap(Map.of("consumer-group", "group-A")))).orElseThrow();
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> groupB = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("r2", "p2", "topic-read", "test", Map.of("consumerGroup", "group-B")));
+            new ResourceContext("r2", "p2", IResourceTopicReader.class, "test", ConfigFactory.parseMap(Map.of("consumer-group", "group-B")))).orElseThrow();
 
         this.topic.setSimulationRun("RUN-PUBSUB");
 
@@ -621,7 +621,7 @@ class ArtemisTopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> reader = (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-            new ResourceContext("r1", "p1", "topic-read", "test", Map.of("consumerGroup", "group-A")));
+            new ResourceContext("r1", "p1", IResourceTopicReader.class, "test", ConfigFactory.parseMap(Map.of("consumer-group", "group-A")))).orElseThrow();
         this.topic.setSimulationRun("RUN-UNREADABLE");
         // The first poll creates the subscription, so that it exists when the message is sent
         assertThat(reader.poll(200, TimeUnit.MILLISECONDS)).isNull();
@@ -669,7 +669,7 @@ class ArtemisTopicIntegrationTest {
             };
             @SuppressWarnings("unchecked")
             ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-                new ResourceContext("writer", "w", "topic-write", "failed-subscription-test", Map.of()));
+                new ResourceContext("writer", "w", ITopicWriter.class, "failed-subscription-test", ConfigFactory.empty())).orElseThrow();
             this.topic.setSimulationRun("TEST-RUN-FAILED-SUBSCRIPTION");
             for (int i = 1; i <= 3; i++) {
                 writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-FAILED-SUBSCRIPTION").setTickStart(i).build());
@@ -678,8 +678,8 @@ class ArtemisTopicIntegrationTest {
             @SuppressWarnings("unchecked")
             ITopicReader<BatchInfo, jakarta.jms.Message> group =
                 (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                    new ResourceContext("indexer", "i", "topic-read", "failed-subscription-test",
-                        Map.of("consumerGroup", "group")));
+                    new ResourceContext("indexer", "i", IResourceTopicReader.class, "failed-subscription-test",
+                        ConfigFactory.parseMap(Map.of("consumer-group", "group")))).orElseThrow();
 
             Set<Long> received = new HashSet<>();
             for (int i = 0; i < 3; i++) {
@@ -703,7 +703,7 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("no-group-yet-test", sharedConfig);
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "no-group-yet-test", Map.of()));
+            new ResourceContext("writer", "w", ITopicWriter.class, "no-group-yet-test", ConfigFactory.empty())).orElseThrow();
         this.topic.setSimulationRun("TEST-RUN-NO-GROUP");
         for (int i = 1; i <= 5; i++) {
             writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-NO-GROUP").setTickStart(i).build());
@@ -712,8 +712,8 @@ class ArtemisTopicIntegrationTest {
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> firstGroup =
             (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                new ResourceContext("indexer", "i", "topic-read", "no-group-yet-test",
-                    Map.of("consumerGroup", "first-group")));
+                new ResourceContext("indexer", "i", IResourceTopicReader.class, "no-group-yet-test",
+                    ConfigFactory.parseMap(Map.of("consumer-group", "first-group")))).orElseThrow();
 
         Set<Long> received = new HashSet<>();
         for (int i = 0; i < 5; i++) {
@@ -732,13 +732,13 @@ class ArtemisTopicIntegrationTest {
         this.topic = newTopic("network-retention-test", overNetwork.withFallback(sharedConfig));
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "network-retention-test", Map.of()));
+            new ResourceContext("writer", "w", ITopicWriter.class, "network-retention-test", ConfigFactory.empty())).orElseThrow();
         // The broker retains what it routed: a consumer group has to exist when the messages are sent
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> present =
             (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                new ResourceContext("indexer-present", "p", "topic-read", "network-retention-test",
-                    Map.of("consumerGroup", "group-present")));
+                new ResourceContext("indexer-present", "p", IResourceTopicReader.class, "network-retention-test",
+                    ConfigFactory.parseMap(Map.of("consumer-group", "group-present")))).orElseThrow();
         this.topic.setSimulationRun("TEST-RUN-NETWORK");
         for (int i = 1; i <= 3; i++) {
             writer.send(BatchInfo.newBuilder().setSimulationRunId("TEST-RUN-NETWORK")
@@ -755,8 +755,8 @@ class ArtemisTopicIntegrationTest {
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> joiningLater =
             (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                new ResourceContext("indexer", "i", "topic-read", "network-retention-test",
-                    Map.of("consumerGroup", "group-later")));
+                new ResourceContext("indexer", "i", IResourceTopicReader.class, "network-retention-test",
+                    ConfigFactory.parseMap(Map.of("consumer-group", "group-later")))).orElseThrow();
 
         Set<Long> received = new HashSet<>();
         for (int i = 0; i < 3; i++) {
@@ -790,15 +790,15 @@ class ArtemisTopicIntegrationTest {
             ConfigFactory.parseString("broker-url = \"vm://5\"").withFallback(sharedConfig));
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "no-retention-test", Map.of()));
+            new ResourceContext("writer", "w", ITopicWriter.class, "no-retention-test", ConfigFactory.empty())).orElseThrow();
         this.topic.setSimulationRun("RUN");
         writer.send(BatchInfo.newBuilder().setSimulationRunId("RUN").setTickStart(1).build());
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> late =
             (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                new ResourceContext("indexer", "i", "topic-read", "no-retention-test",
-                    Map.of("consumerGroup", "late-group")));
+                new ResourceContext("indexer", "i", IResourceTopicReader.class, "no-retention-test",
+                    ConfigFactory.parseMap(Map.of("consumer-group", "late-group")))).orElseThrow();
         assertThat(late.poll(200, TimeUnit.MILLISECONDS))
             .describedAs("the message sent before the group subscribed").isNull();
         assertThat(this.topic.getErrors()).extracting(error -> error.errorType()).contains("NO_RETENTION_JOURNAL");
@@ -819,13 +819,13 @@ class ArtemisTopicIntegrationTest {
 
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) this.topic.getWrappedResource(
-            new ResourceContext("writer", "w", "topic-write", "retention-test", Map.of()));
+            new ResourceContext("writer", "w", ITopicWriter.class, "retention-test", ConfigFactory.empty())).orElseThrow();
 
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> groupA =
             (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                new ResourceContext("indexer-a", "a", "topic-read", "retention-test",
-                    Map.of("consumerGroup", "group-A")));
+                new ResourceContext("indexer-a", "a", IResourceTopicReader.class, "retention-test",
+                    ConfigFactory.parseMap(Map.of("consumer-group", "group-A")))).orElseThrow();
 
         this.topic.setSimulationRun("TEST-RUN-RETENTION");
 
@@ -858,8 +858,8 @@ class ArtemisTopicIntegrationTest {
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, jakarta.jms.Message> groupB =
             (ITopicReader<BatchInfo, jakarta.jms.Message>) this.topic.getWrappedResource(
-                new ResourceContext("indexer-b", "b", "topic-read", "retention-test",
-                    Map.of("consumerGroup", "group-B")));
+                new ResourceContext("indexer-b", "b", IResourceTopicReader.class, "retention-test",
+                    ConfigFactory.parseMap(Map.of("consumer-group", "group-B")))).orElseThrow();
 
         // Group B should receive ALL 3 historical messages via replay
         Set<Long> processedByB = new HashSet<>();

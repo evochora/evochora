@@ -6,6 +6,7 @@ import org.evochora.datapipeline.SimulationEngineTestSettings;
 import org.evochora.datapipeline.ServiceManager;
 import org.evochora.datapipeline.api.contracts.BatchInfo;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicReader;
 import org.evochora.datapipeline.api.resources.topics.TopicMessage;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
@@ -93,8 +94,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, ?> reader = (ITopicReader<BatchInfo, ?>) topicResource.getWrappedResource(
-            new ResourceContext("test-reader", "reader-port", "topic-read", "batch-topic", 
-                Map.of("consumerGroup", "test-consumer")));
+            new ResourceContext("test-reader", "reader-port", IResourceTopicReader.class, "batch-topic", 
+                ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer")))).orElseThrow();
         
         // Then - Read notification from topic
         TopicMessage<BatchInfo, ?> message = reader.poll(5, TimeUnit.SECONDS);
@@ -144,8 +145,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
         
         @SuppressWarnings("unchecked")
         ITopicReader<BatchInfo, ?> reader = (ITopicReader<BatchInfo, ?>) topicResource.getWrappedResource(
-            new ResourceContext("test-reader", "reader-port", "topic-read", "batch-topic", 
-                Map.of("consumerGroup", "test-consumer")));
+            new ResourceContext("test-reader", "reader-port", IResourceTopicReader.class, "batch-topic", 
+                ConfigFactory.parseMap(Map.of("consumer-group", "test-consumer")))).orElseThrow();
         
         // Then - Read at least 2 notifications from topic (one from each persistence instance)
         TopicMessage<BatchInfo, ?> msg1 = reader.poll(5, TimeUnit.SECONDS);
@@ -227,8 +228,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               simulation-engine {
                 class-name = "org.evochora.datapipeline.services.SimulationEngine"
                 resources {
-                  tick-data = "queue-out:raw-tick-data"
-                  metadata-output = "queue-out:context-data"
+                  tick-data { resource = raw-tick-data }
+                  metadata-output { resource = context-data }
                 }
                 settings {
                   runtime {
@@ -283,9 +284,9 @@ class PersistenceServiceBatchNotificationIntegrationTest {
               persistence-1 {
                 class-name = "org.evochora.datapipeline.services.PersistenceService"
                 resources {
-                  input = "queue-in:raw-tick-data"
-                  storage = "storage-write:tick-storage"
-                  topic = "topic-write:batch-topic"
+                  input { resource = raw-tick-data }
+                  storage { resource = tick-storage }
+                  topic { resource = batch-topic }
                 }
                 settings {
                   max-batch-size = 100
@@ -314,9 +315,9 @@ class PersistenceServiceBatchNotificationIntegrationTest {
             ConfigFactory.parseMap(Map.of(
                 "class-name", "org.evochora.datapipeline.services.PersistenceService",
                 "resources", Map.of(
-                    "input", "queue-in:raw-tick-data",
-                    "storage", "storage-write:tick-storage",
-                    "topic", "topic-write:batch-topic"
+                    "input", Map.of("resource", "raw-tick-data"),
+                    "storage", Map.of("resource", "tick-storage"),
+                    "topic", Map.of("resource", "batch-topic")
                 ),
                 "settings", Map.of(
                     "max-batch-size", 50,

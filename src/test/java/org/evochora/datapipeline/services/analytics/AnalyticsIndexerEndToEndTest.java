@@ -11,13 +11,13 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
 import org.evochora.datapipeline.api.analytics.TableDescription;
@@ -38,9 +38,11 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsCatalog;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsParquet;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataWriter;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.resources.topics.IResourceTopicReader;
 import org.evochora.datapipeline.api.resources.topics.ITopicWriter;
 import org.evochora.datapipeline.api.services.IService;
 import org.evochora.datapipeline.resources.analytics.AnalyticsStoreSettings;
@@ -141,7 +143,7 @@ class AnalyticsIndexerEndToEndTest {
         for (int c = 0; c < 4; c++) {
             chunks.add(writeBatch(chunk(runId, c * 25L * STEP, 25, STEP)));
         }
-        AnalyticsIndexer<?> indexer = start(runId, 2, POPULATION_PLUGIN, store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> indexer = start(runId, 2, POPULATION_PLUGIN, store.getWrappedResource(binding()).orElseThrow());
 
         // Committed as (c1, c2) and (c3, c4)
         for (StoragePath chunk : chunks) {
@@ -162,13 +164,13 @@ class AnalyticsIndexerEndToEndTest {
     void aChunkDeliveredAgainWhosePluginNowReturnsNoRowLeavesNoRowOfIt() throws Exception {
         String runId = newRun(STEP);
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
-        AnalyticsIndexer<?> first = start(runId, 1, counted(""), store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> first = start(runId, 1, counted(""), store.getWrappedResource(binding()).orElseThrow());
         announce(runId, chunk);
         await().atMost(10, TimeUnit.SECONDS).until(() -> ticks(runId, "counted").size() == 5);
         stop(first);
 
         // A build whose plugin returns nothing for these recorded ticks indexes the chunk again
-        AnalyticsIndexer<?> second = start(runId, 1, counted("skipMultiplesOf = 10"), store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> second = start(runId, 1, counted("skipMultiplesOf = 10"), store.getWrappedResource(binding()).orElseThrow());
         announce(runId, chunk);
         await().atMost(10, TimeUnit.SECONDS).until(() -> batchesProcessed(second) >= 1);
 
@@ -181,7 +183,7 @@ class AnalyticsIndexerEndToEndTest {
     void theTablesAndCardsOfEveryPluginAreDescribedAtTheStart() throws Exception {
         String runId = newRun(STEP);
 
-        start(runId, 1, POPULATION_PLUGIN + "," + counted(""), store.getWrappedResource(binding()));
+        start(runId, 1, POPULATION_PLUGIN + "," + counted(""), store.getWrappedResource(binding()).orElseThrow());
 
         await().atMost(10, TimeUnit.SECONDS).until(() -> store.readCatalog(runId).tables().size() == 2);
         AnalyticsCatalog catalog = store.readCatalog(runId);
@@ -198,7 +200,7 @@ class AnalyticsIndexerEndToEndTest {
     void theRowsOfATableAreThoseThePluginReturned() throws Exception {
         String runId = newRun(STEP);
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
-        start(runId, 1, counted(""), store.getWrappedResource(binding()));
+        start(runId, 1, counted(""), store.getWrappedResource(binding()).orElseThrow());
 
         announce(runId, chunk);
 
@@ -221,7 +223,7 @@ class AnalyticsIndexerEndToEndTest {
                 class-name = "org.evochora.datapipeline.services.analytics.WrongTickTestPlugin"
                 settings { analysis-interval = 1, step = %d }
             }""".formatted(STEP);
-        AnalyticsIndexer<?> indexer = start(runId, 1, POPULATION_PLUGIN + "," + wrong, store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> indexer = start(runId, 1, POPULATION_PLUGIN + "," + wrong, store.getWrappedResource(binding()).orElseThrow());
 
         announce(runId, chunk);
 
@@ -244,7 +246,7 @@ class AnalyticsIndexerEndToEndTest {
         String runId = newRun(STEP);
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
         AnalyticsIndexer<?> indexer = start(runId, 1, POPULATION_PLUGIN + "," + counted("rowsPerRecording = 2"),
-            store.getWrappedResource(binding()));
+            store.getWrappedResource(binding()).orElseThrow());
 
         announce(runId, chunk);
 
@@ -264,13 +266,13 @@ class AnalyticsIndexerEndToEndTest {
     void aChunkDeliveredAgainWhilePluginNowFailsKeepsTheRowsWrittenTheFirstTime() throws Exception {
         String runId = newRun(STEP);
         StoragePath chunk = writeBatch(chunk(runId, 0, 5, STEP));
-        AnalyticsIndexer<?> first = start(runId, 1, counted(""), store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> first = start(runId, 1, counted(""), store.getWrappedResource(binding()).orElseThrow());
         announce(runId, chunk);
         await().atMost(10, TimeUnit.SECONDS).until(() -> ticks(runId, "counted").size() == 5);
         stop(first);
 
         // A build whose plugin now fails for these recorded ticks indexes the chunk again
-        AnalyticsIndexer<?> second = start(runId, 1, counted("rowsPerRecording = 2"), store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> second = start(runId, 1, counted("rowsPerRecording = 2"), store.getWrappedResource(binding()).orElseThrow());
         announce(runId, chunk);
         await().atMost(10, TimeUnit.SECONDS).until(() -> hasError(second, "BATCH_PROCESSING_FAILED"));
 
@@ -287,7 +289,7 @@ class AnalyticsIndexerEndToEndTest {
         // Two chunks per commit, and a plugin that fails for every recorded tick, those of the
         // first batch among them, beside a sound one
         AnalyticsIndexer<?> indexer = indexer(runId, 2, POPULATION_PLUGIN + "," + counted("rowsPerRecording = 2"),
-            store.getWrappedResource(binding()), FLUSH_TIMEOUT_MS);
+            store.getWrappedResource(binding()).orElseThrow(), FLUSH_TIMEOUT_MS);
         indexer.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> indexer.getCurrentState() == IService.State.RUNNING);
 
@@ -310,7 +312,7 @@ class AnalyticsIndexerEndToEndTest {
         // A run recording every tick, and a plugin taking every hundredth recorded tick
         String runId = newRun(1);
         StoragePath batch = writeBatch(chunk(runId, 1, 10, 1));
-        AnalyticsIndexer<?> indexer = start(runId, 1, population(100), store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> indexer = start(runId, 1, population(100), store.getWrappedResource(binding()).orElseThrow());
 
         announce(runId, batch);
 
@@ -324,7 +326,7 @@ class AnalyticsIndexerEndToEndTest {
     void aBatchWithARelevantTickIsProcessed() throws Exception {
         String runId = newRun(1);
         StoragePath batch = writeBatch(chunk(runId, 0, 10, 1));
-        AnalyticsIndexer<?> indexer = start(runId, 1, population(100), store.getWrappedResource(binding()));
+        AnalyticsIndexer<?> indexer = start(runId, 1, population(100), store.getWrappedResource(binding()).orElseThrow());
 
         announce(runId, batch);
 
@@ -436,7 +438,7 @@ class AnalyticsIndexerEndToEndTest {
     }
 
     private static ResourceContext binding() {
-        return new ResourceContext("indexer", "analytics-output", "analytics-write", "analytics-store", Map.of());
+        return new ResourceContext("indexer", "analytics-output", IAnalyticsDataWriter.class, "analytics-store", ConfigFactory.empty());
     }
 
     private static String newRunId() {
@@ -455,7 +457,7 @@ class AnalyticsIndexerEndToEndTest {
             .build();
         testStorage.writeMetadata(metadata);
         IResource wrapped = testDatabase.getWrappedResource(
-            new ResourceContext("test-indexer", "database", "db-meta-write", "test-db", Collections.emptyMap()));
+            new ResourceContext("test-indexer", "database", IResourceSchemaAwareMetadataWriter.class, "test-db", ConfigFactory.empty())).orElseThrow();
         var writer = (org.evochora.datapipeline.api.resources.database.IMetadataWriter) wrapped;
         ((IResourceSchemaAwareMetadataWriter) writer).setSimulationRun(runId);
         writer.insertMetadata(metadata);
@@ -510,7 +512,7 @@ class AnalyticsIndexerEndToEndTest {
     private void announce(String runId, StoragePath batch) throws Exception {
         @SuppressWarnings("unchecked")
         ITopicWriter<BatchInfo> writer = (ITopicWriter<BatchInfo>) testBatchTopic.getWrappedResource(
-            new ResourceContext("test-sender", "topic", "topic-write", "batch-topic", Collections.emptyMap()));
+            new ResourceContext("test-sender", "topic", ITopicWriter.class, "batch-topic", ConfigFactory.empty())).orElseThrow();
         writer.setSimulationRun(runId);
         long[] range = batchRange(batch);
         writer.send(BatchInfo.newBuilder()
@@ -541,7 +543,6 @@ class AnalyticsIndexerEndToEndTest {
             metadata-max-poll-duration-ms = 10000
             insert-batch-size = %d
             flush-timeout-ms = %d
-            max-retries = 3
             poll-interval-ms = 1000
             max-poll-duration-ms = 300000
             shutdown-timeout = 5
@@ -549,14 +550,14 @@ class AnalyticsIndexerEndToEndTest {
             """.formatted(runId, insertBatchSize, flushTimeoutMs, plugins));
         String name = "indexer-" + UUID.randomUUID();
         IResource metadata = testDatabase.getWrappedResource(
-            new ResourceContext(name, "metadata", "db-meta-read", "test-db", Collections.emptyMap()));
-        IResource topic = testBatchTopic.getWrappedResource(new ResourceContext(name, "topic", "topic-read",
-            "batch-topic", Map.of("consumerGroup", "test-analytics-" + UUID.randomUUID())));
-        AnalyticsIndexer<?> indexer = new AnalyticsIndexer<>(name, config, Map.of(
-            "storage", List.of(testStorage),
-            "metadata", List.of(metadata),
-            "topic", List.of(topic),
-            "analytics-output", List.of(analyticsOutput)));
+            new ResourceContext(name, "metadata", IResourceSchemaAwareMetadataReader.class, "test-db", ConfigFactory.empty())).orElseThrow();
+        IResource topic = testBatchTopic.getWrappedResource(new ResourceContext(name, "topic", IResourceTopicReader.class,
+            "batch-topic", ConfigFactory.parseMap(Map.of("consumer-group", "test-analytics-" + UUID.randomUUID())))).orElseThrow();
+        AnalyticsIndexer<?> indexer = new AnalyticsIndexer<>(name, config, TestBindings.of(Map.of(
+            "storage", testStorage,
+            "metadata", metadata,
+            "topic", topic,
+            "analytics-output", analyticsOutput)));
         indexers.add(indexer);
         return indexer;
     }
@@ -627,7 +628,7 @@ class AnalyticsIndexerEndToEndTest {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
 

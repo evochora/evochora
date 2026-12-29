@@ -55,12 +55,11 @@ class CommandLoaderSettingsTest {
         assertThat(settings.getString("resources.r.class-name")).isEqualTo("a.Resource");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"class-name", "settings"})
-    void aMissingSettingOfAnEntryIsNamedWithTheCommand(String setting) {
-        assertThatThrownBy(() -> CommandLoader.settingsOf(withInspect(ENTRY.withoutPath(setting)), "inspect"))
+    @Test
+    void aMissingClassNameOfAnEntryIsNamedWithTheCommand() {
+        assertThatThrownBy(() -> CommandLoader.settingsOf(withInspect(ENTRY.withoutPath("class-name")), "inspect"))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessage("Command 'inspect': setting '" + setting + "' is missing");
+            .hasMessage("Command 'inspect': setting 'class-name' is missing");
     }
 
     @Test

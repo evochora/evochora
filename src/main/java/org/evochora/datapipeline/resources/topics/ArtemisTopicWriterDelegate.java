@@ -41,7 +41,7 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
      * The broker is not asked here. The writer's connection is opened when it first sends.
      *
      * @param parent the Artemis topic resource the writer sends to
-     * @param context the binding context (service name, usage type, parameters)
+     * @param context the binding
      */
     public ArtemisTopicWriterDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
@@ -112,11 +112,11 @@ public class ArtemisTopicWriterDelegate<T extends Message> extends AbstractTopic
     /**
      * {@inheritDoc}
      * <p>
-     * The state is that of the topic.
+     * The state is that of the topic for writing.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return parent.getUsageState(usageType);
+    public UsageState getUsageState() {
+        return parent.getWriteUsageState();
     }
 
     @Override

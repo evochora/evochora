@@ -2,7 +2,6 @@ package org.evochora.datapipeline.services;
 
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -10,9 +9,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.evochora.datapipeline.api.contracts.SystemContracts;
 import org.evochora.datapipeline.api.contracts.SystemContracts.DummyMessage;
 import org.evochora.datapipeline.api.resources.IIdempotencyTracker;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IDeadLetterQueueResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
@@ -35,6 +37,13 @@ import com.typesafe.config.Config;
  * @param <T> The type of messages consumed from the input queue
  */
 public class DummyConsumerService<T> extends AbstractService {
+
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports();
+    private static final Port<IInputQueueResource<?>> INPUT = PORTS.add("input", IInputQueueResource.class);
+    private static final Port<IIdempotencyTracker<Integer>> IDEMPOTENCY_TRACKER =
+        PORTS.add("idempotency-tracker", IIdempotencyTracker.class);
+    private static final Port<IDeadLetterQueueResource<?>> DLQ = PORTS.add("dlq", IDeadLetterQueueResource.class);
 
     /**
      * The settings of a {@link DummyConsumerService}, read from its {@code settings} block. Every setting is
@@ -112,19 +121,16 @@ public class DummyConsumerService<T> extends AbstractService {
      *
      * @param name      The name of the service instance.
      * @param settings  The settings of the service, as {@link Settings} reads them.
-     * @param resources A map of resource ports to lists of resources; the {@code input} port is
-     *                  required, {@code idempotency-tracker} and {@code dlq} are optional.
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
-     * @throws IllegalStateException if the {@code input} port is missing, or if any of the three
-     *                               ports carries more than one resource or a resource of the
-     *                               wrong type.
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range,
+     *                                       or a port the service needs is not bound
      */
-    public DummyConsumerService(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public DummyConsumerService(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private DummyConsumerService(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
+    private DummyConsumerService(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
         this.processingDelayMs = settings.processingDelayMs;
         this.logReceivedMessages = settings.logReceivedMessages;
         this.maxMessages = settings.maxMessages;
@@ -133,12 +139,11 @@ public class DummyConsumerService<T> extends AbstractService {
 
         // Get required resources
         @SuppressWarnings("unchecked")
-        IInputQueueResource<T> queue = (IInputQueueResource<T>) getRequiredResource("input", IInputQueueResource.class);
+        IInputQueueResource<T> queue = (IInputQueueResource<T>) required(INPUT);
         this.inputQueue = queue;
 
         // Get optional resources
-        @SuppressWarnings("unchecked")
-        IIdempotencyTracker<Integer> tracker = (IIdempotencyTracker<Integer>) getOptionalResource("idempotency-tracker", IIdempotencyTracker.class)
+        this.idempotencyTracker = optional(IDEMPOTENCY_TRACKER)
                 .map(t -> {
                     logger.debug("Idempotency tracker configured for service '{}'", name);
                     return t;
@@ -147,10 +152,9 @@ public class DummyConsumerService<T> extends AbstractService {
                     logger.debug("No idempotency tracker configured for service '{}' - duplicate detection disabled", name);
                     return null;
                 });
-        this.idempotencyTracker = tracker;
 
         @SuppressWarnings("unchecked")
-        IDeadLetterQueueResource<T> dlq = (IDeadLetterQueueResource<T>) getOptionalResource("dlq", IDeadLetterQueueResource.class)
+        IDeadLetterQueueResource<T> dlq = (IDeadLetterQueueResource<T>) optional(DLQ)
                 .map(d -> {
                     String dlqName = d.getResourceName();
                     logger.debug("Dead Letter Queue configured for service '{}': {}", name, dlqName);

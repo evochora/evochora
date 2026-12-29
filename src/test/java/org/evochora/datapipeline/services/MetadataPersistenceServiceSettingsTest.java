@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -24,14 +25,13 @@ class MetadataPersistenceServiceSettingsTest {
     private static final Config COMPLETE = ConfigFactory.parseString("""
         retry-backoff-ms = 100
         max-retry-backoff-ms = 60000
-        max-retries = 3
         shutdown-timeout = 5
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"retry-backoff-ms", "max-retry-backoff-ms", "max-retries", "shutdown-timeout"})
+    @ValueSource(strings = {"retry-backoff-ms", "max-retry-backoff-ms", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
-        assertThatThrownBy(() -> new MetadataPersistenceService("test", COMPLETE.withoutPath(setting), Map.of()))
+        assertThatThrownBy(() -> new MetadataPersistenceService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' is missing");
     }
@@ -39,7 +39,7 @@ class MetadataPersistenceServiceSettingsTest {
     @Test
     void anUnknownSettingIsNamed() {
         assertThatThrownBy(() -> new MetadataPersistenceService("test",
-                ConfigFactory.parseString("maxRetries = 1").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("maxRetries = 1").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxRetries'. Known settings: ")
             .hasMessageContaining("shutdown-timeout");
@@ -49,7 +49,7 @@ class MetadataPersistenceServiceSettingsTest {
     @CsvSource({"retry-backoff-ms, 0, 1", "max-retry-backoff-ms, 0, 1", "max-retries, -1, 0"})
     void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
         assertThatThrownBy(() -> new MetadataPersistenceService("test",
-                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
     }
@@ -57,7 +57,7 @@ class MetadataPersistenceServiceSettingsTest {
     @Test
     void aLongestWaitBelowTheFirstIsRejected() {
         assertThatThrownBy(() -> new MetadataPersistenceService("test",
-                ConfigFactory.parseString("max-retry-backoff-ms = 99").withFallback(COMPLETE), Map.of()))
+                ConfigFactory.parseString("max-retry-backoff-ms = 99").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100");
     }

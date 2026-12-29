@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigUtil;
 
 /**
@@ -39,8 +40,8 @@ public final class SimulationPluginDefinition {
     /**
      * The settings of a plugin of the simulation, read from its entry in a block of plugins.
      * <p>
-     * An entry holds {@code class-name}, the class of the plugin, and {@code settings}, the block handed
-     * to its constructor as it stands, and no other key.
+     * An entry holds {@code class-name}, the class of the plugin, and optionally {@code settings}, the
+     * block handed to its constructor as it stands, and no other key.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -55,12 +56,12 @@ public final class SimulationPluginDefinition {
         /** The class of the plugin. */
         private final ConfigReader.ClassName className;
 
-        /** The settings handed to the constructor of the plugin, as they stand. */
+        /** The settings handed to the constructor of the plugin, as they stand; empty where the entry has none. */
         private final Config settings;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
         }
 
         /**

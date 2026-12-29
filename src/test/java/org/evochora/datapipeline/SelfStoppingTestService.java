@@ -1,10 +1,7 @@
 package org.evochora.datapipeline;
 
-import java.util.List;
-import java.util.Map;
-
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 
 import com.typesafe.config.Config;
 
@@ -23,9 +20,9 @@ public class SelfStoppingTestService implements IService {
      *
      * @param name The service's name
      * @param settings Its settings, unused
-     * @param resources Its resources, unused
+     * @param bindings Its bindings, unused
      */
-    public SelfStoppingTestService(String name, Config settings, Map<String, List<IResource>> resources) {
+    public SelfStoppingTestService(String name, Config settings, ServiceBindings bindings) {
         this.name = name;
     }
 

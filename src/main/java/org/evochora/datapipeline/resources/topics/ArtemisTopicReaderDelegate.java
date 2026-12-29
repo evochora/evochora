@@ -88,7 +88,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
      * Creates a new Artemis reader delegate.
      *
      * @param parent  The parent resource managing this delegate
-     * @param context Resource context with consumer group configuration
+     * @param context The binding
      */
     public ArtemisTopicReaderDelegate(ArtemisTopicResource<T> parent, ResourceContext context) {
         super(parent, context);
@@ -485,11 +485,11 @@ public class ArtemisTopicReaderDelegate<T extends Message>
     /**
      * {@inheritDoc}
      * <p>
-     * The state is that of the topic.
+     * The state is that of the topic for reading.
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return parent.getUsageState(usageType);
+    public UsageState getUsageState() {
+        return parent.getReadUsageState();
     }
 
     @Override

@@ -2,8 +2,10 @@ package org.evochora.datapipeline.services;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,6 +15,8 @@ import org.evochora.datapipeline.api.resources.IMonitorable;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.services.IService;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
@@ -78,14 +82,8 @@ public abstract class AbstractService implements IService, IMonitorable {
      */
     protected final String serviceName;
 
-    /**
-     * The resources wired to this service, keyed by port name. A port maps to a list because
-     * it may carry more than one resource; the arity a service expects is enforced by
-     * {@link #getRequiredResource(String, Class)}, {@link #getOptionalResource(String, Class)}
-     * and {@link #getResources(String, Class)}, which subclasses should use instead of reading
-     * the map directly. The map is taken as given at construction and never modified here.
-     */
-    protected final Map<String, List<IResource>> resources;
+    /** The ports of this service with the objects they are bound to. */
+    private final BoundPorts ports;
     private final AtomicReference<State> currentState = new AtomicReference<>(State.STOPPED);
     private final Object pauseLock = new Object();
     private Thread serviceThread;
@@ -139,15 +137,15 @@ public abstract class AbstractService implements IService, IMonitorable {
     }
 
     /**
-     * Constructs an AbstractService with its settings and resources.
+     * Constructs an AbstractService with its settings and its bound ports.
      *
      * @param name      The name of the service instance.
      * @param settings  The settings every service has.
-     * @param resources A map of resource ports to lists of resources.
+     * @param ports     The bound ports of the service, which the public constructor of the service gets by binding its list of ports.
      */
-    protected AbstractService(String name, Settings settings, Map<String, List<IResource>> resources) {
+    protected AbstractService(String name, Settings settings, BoundPorts ports) {
         this.serviceName = name;
-        this.resources = resources;
+        this.ports = ports;
         this.shutdownTimeoutSeconds = settings.shutdownTimeoutSeconds;
     }
 
@@ -536,94 +534,35 @@ public abstract class AbstractService implements IService, IMonitorable {
     }
 
     /**
-     * Gets a single required resource for a given port, ensuring it matches the expected type.
-     * <p>
-     * <strong>Type Safety:</strong> While this method accepts any Class{@code <T>}, it is intended for
-     * resource and capability interfaces. The runtime cast ensures type safety. Typically used
-     * with IResource implementations or capability interfaces (e.g., IMetadataReader).
+     * Returns the object bound to a port this service cannot work without.
      *
-     * @param portName     The name of the resource port.
-     * @param expectedType The class of the expected resource type.
-     * @param <T>          The expected type of the resource.
-     * @return The single resource instance.
-     * @throws IllegalStateException if the port is not configured, has no resources,
-     *                               has more than one resource, or if the resource is of the wrong type.
+     * @param <T>  The type the service works with at the port.
+     * @param port The port, one of the list the service has bound.
+     * @return The object.
+     * @throws org.evochora.util.InvalidConfigurationException if the port is not bound; the message names the port
      */
-    protected <T> T getRequiredResource(String portName, Class<T> expectedType) {
-        List<IResource> resourceList = resources.get(portName);
-        if (resourceList == null) {
-            throw new IllegalStateException("Resource port '" + portName + "' is not configured.");
-        }
-        if (resourceList.isEmpty()) {
-            throw new IllegalStateException("Resource port '" + portName + "' has no configured resources, but exactly one is required.");
-        }
-        if (resourceList.size() > 1) {
-            throw new IllegalStateException("Resource port '" + portName + "' has " + resourceList.size() + " resources, but exactly one is required.");
-        }
-        IResource resource = resourceList.get(0);
-        if (!expectedType.isInstance(resource)) {
-            throw new IllegalStateException("Resource at port '" + portName + "' is of type " + resource.getClass().getName() + ", but expected type is " + expectedType.getName());
-        }
-        return expectedType.cast(resource);
+    protected final <T> T required(Port<T> port) {
+        return ports.required(port);
     }
 
     /**
-     * Gets a list of all resources for a given port, ensuring they all match the expected type.
+     * Returns the object bound to a port this service can work without.
      *
-     * @param portName     The name of the resource port.
-     * @param expectedType The class of the expected resource type.
-     * @param <T>          The expected type of the resources.
-     * @return A list of resource instances, which may be empty if the port is not configured.
-     * @throws IllegalStateException if any resource is not of the expected type.
+     * @param <T>  The type the service works with at the port.
+     * @param port The port, one of the list the service has bound.
+     * @return The object, or an empty value if the port is not bound.
      */
-    protected <T> List<T> getResources(String portName, Class<T> expectedType) {
-        List<IResource> resourceList = resources.getOrDefault(portName, java.util.Collections.emptyList());
-        return resourceList.stream()
-                .map(resource -> {
-                    if (!expectedType.isInstance(resource)) {
-                        throw new IllegalStateException("Resource at port '" + portName + "' is of type " + resource.getClass().getName() + ", but expected type is " + expectedType.getName());
-                    }
-                    return expectedType.cast(resource);
-                })
-                .collect(java.util.stream.Collectors.toList());
+    protected final <T> Optional<T> optional(Port<T> port) {
+        return ports.optional(port);
     }
 
     /**
-     * Gets a single optional resource for a given port, ensuring it matches the expected type.
-     * <p>
-     * <strong>Type Safety:</strong> While this method accepts any Class{@code <T>}, it is intended for
-     * resource and capability interfaces. The runtime cast ensures type safety. Typically used
-     * with IResource implementations or capability interfaces (e.g., IMetadataReader).
+     * Returns the objects bound to all ports of this service.
      *
-     * @param portName     The name of the resource port.
-     * @param expectedType The class of the expected resource type.
-     * @param <T>          The expected type of the resource.
-     * @return An Optional containing the single resource instance, or empty if not configured.
-     * @throws IllegalStateException if the port has more than one resource or if the resource is of the wrong type.
+     * @return The objects, unmodifiable; may be empty.
      */
-    protected <T> java.util.Optional<T> getOptionalResource(String portName, Class<T> expectedType) {
-        List<IResource> resourceList = resources.get(portName);
-        if (resourceList == null || resourceList.isEmpty()) {
-            return java.util.Optional.empty();
-        }
-        if (resourceList.size() > 1) {
-            throw new IllegalStateException("Resource port '" + portName + "' has " + resourceList.size() + " resources, but exactly one is required for optional resources.");
-        }
-        IResource resource = resourceList.get(0);
-        if (!expectedType.isInstance(resource)) {
-            throw new IllegalStateException("Resource at port '" + portName + "' is of type " + resource.getClass().getName() + ", but expected type is " + expectedType.getName());
-        }
-        return java.util.Optional.of(expectedType.cast(resource));
-    }
-
-    /**
-     * Checks if a resource port has at least one resource configured.
-     *
-     * @param portName The name of the resource port.
-     * @return {@code true} if the port has one or more resources, {@code false} otherwise.
-     */
-    protected boolean hasResource(String portName) {
-        return resources.containsKey(portName) && !resources.get(portName).isEmpty();
+    protected final Collection<IResource> boundObjects() {
+        return ports.objects();
     }
 
     /**

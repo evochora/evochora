@@ -22,11 +22,14 @@ import org.evochora.datapipeline.api.delta.ICellStateSource;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.api.resources.storage.ITickRelevance;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.utils.delta.DeltaCodec;
 import org.evochora.util.CauseChain;
@@ -83,9 +86,15 @@ import com.typesafe.config.Config;
  */
 public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements IMemoryEstimatable {
 
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports(AbstractBatchIndexer.PORTS);
+    private static final Port<IAnalyticsDataWriter> ANALYTICS_OUTPUT =
+        PORTS.add("analytics-output", IAnalyticsDataWriter.class);
+
     /**
      * The settings of an {@link AnalyticsIndexer}, read from its {@code settings} block. Every setting is
-     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * required, except for the run to index and for {@code max-retries}, which belongs to the dead letter
+     * queue; the shipped values stand in {@code reference.conf}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -160,20 +169,20 @@ public class AnalyticsIndexer<ACK> extends AbstractBatchIndexer<ACK> implements 
      *
      * @param name Service name
      * @param settings The settings of the indexer, as {@link Settings} reads them
-     * @param resources Resource map (must contain "analytics-output", an {@link IAnalyticsDataWriter})
+     * @param bindings the bindings of the service, which this constructor binds to its ports
      * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range, or a
      *                                       plugin cannot be built from its entry; the message names the
      *                                       setting, or the plugin and the setting
      * @throws RuntimeException if a plugin fails to be built for another cause, as
      *                          {@link AnalyticsPluginDefinition#build()} says
      */
-    public AnalyticsIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public AnalyticsIndexer(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private AnalyticsIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
-        this.analyticsOutput = getRequiredResource("analytics-output", IAnalyticsDataWriter.class);
+    private AnalyticsIndexer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
+        this.analyticsOutput = required(ANALYTICS_OUTPUT);
         this.plugins = settings.plugins.stream().map(AnalyticsPluginDefinition::build).toList();
     }
 

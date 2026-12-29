@@ -3,11 +3,10 @@ package org.evochora.datapipeline.services;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.concurrent.TimeUnit;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.SystemContracts.DummyMessage;
 import org.evochora.datapipeline.api.resources.IIdempotencyTracker;
 import org.evochora.datapipeline.api.resources.IResource;
@@ -37,15 +36,15 @@ public class EndToEndServiceTest {
         Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);
 
-        Map<String, List<IResource>> producerResources = new HashMap<>();
-        producerResources.put("output", Collections.singletonList(queue));
-        DummyProducerService producer = new DummyProducerService("test-producer", producerConfig, producerResources);
+        Map<String, IResource> producerResources = new HashMap<>();
+        producerResources.put("output", queue);
+        DummyProducerService producer = new DummyProducerService("test-producer", producerConfig, TestBindings.of(producerResources));
 
-        Map<String, List<IResource>> consumerResources = new HashMap<>();
-        consumerResources.put("input", Collections.singletonList(queue));
-        consumerResources.put("dlq", Collections.singletonList(dlq));
-        consumerResources.put("idempotency-tracker", Collections.singletonList(idempotencyTracker));
-        DummyConsumerService<DummyMessage> consumer = new DummyConsumerService<>("test-consumer", consumerConfig, consumerResources);
+        Map<String, IResource> consumerResources = new HashMap<>();
+        consumerResources.put("input", queue);
+        consumerResources.put("dlq", dlq);
+        consumerResources.put("idempotency-tracker", idempotencyTracker);
+        DummyConsumerService<DummyMessage> consumer = new DummyConsumerService<>("test-consumer", consumerConfig, TestBindings.of(consumerResources));
 
         consumer.start();
         producer.start();
@@ -76,15 +75,15 @@ public class EndToEndServiceTest {
         Config trackerConfig = ConfigFactory.parseString("maxKeys=1000\ninitialCapacity=100");
         IIdempotencyTracker<Integer> idempotencyTracker = new InMemoryIdempotencyTracker<>("e2e-tracker", trackerConfig);
 
-        Map<String, List<IResource>> producerResources = new HashMap<>();
-        producerResources.put("output", Collections.singletonList(queue));
-        DummyProducerService producer = new DummyProducerService("test-producer", producerConfig, producerResources);
+        Map<String, IResource> producerResources = new HashMap<>();
+        producerResources.put("output", queue);
+        DummyProducerService producer = new DummyProducerService("test-producer", producerConfig, TestBindings.of(producerResources));
 
-        Map<String, List<IResource>> consumerResources = new HashMap<>();
-        consumerResources.put("input", Collections.singletonList(queue));
-        consumerResources.put("dlq", Collections.singletonList(dlq));
-        consumerResources.put("idempotency-tracker", Collections.singletonList(idempotencyTracker));
-        DummyConsumerService<DummyMessage> consumer = new DummyConsumerService<>("test-consumer", consumerConfig, consumerResources);
+        Map<String, IResource> consumerResources = new HashMap<>();
+        consumerResources.put("input", queue);
+        consumerResources.put("dlq", dlq);
+        consumerResources.put("idempotency-tracker", idempotencyTracker);
+        DummyConsumerService<DummyMessage> consumer = new DummyConsumerService<>("test-consumer", consumerConfig, TestBindings.of(consumerResources));
 
         consumer.start();
         producer.start();

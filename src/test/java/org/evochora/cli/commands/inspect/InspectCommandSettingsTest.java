@@ -52,9 +52,9 @@ class InspectCommandSettingsTest {
 
     @Test
     void anEntryOfTheStorageThatCannotBeReadIsNamedWithTheResource() {
-        assertThatThrownBy(() -> InspectCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.settings")))
+        assertThatThrownBy(() -> InspectCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.class-name")))
             .isInstanceOf(CommandConfigurationException.class)
-            .hasMessage("Resource 'any-storage': setting 'settings' is missing");
+            .hasMessage("Resource 'any-storage': setting 'class-name' is missing");
     }
 
     @ParameterizedTest

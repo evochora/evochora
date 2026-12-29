@@ -31,8 +31,8 @@ import java.util.Optional;
  * <strong>Thread Safety:</strong> All methods are thread-safe. Multiple services can read
  * concurrently without coordination.
  * <p>
- * <strong>Usage Pattern:</strong> This interface is injected into services via usage type
- * "storage-read:resourceName" to ensure type safety and proper metric isolation.
+ * <strong>Usage Pattern:</strong> A service gets it by binding a port that
+ * requires this interface; the metrics are those of the one binding.
  *
  * <h2>Implementor contract</h2>
  * Implementations must provide these 8 abstract methods:

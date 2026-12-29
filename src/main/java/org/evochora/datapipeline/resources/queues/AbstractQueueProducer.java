@@ -2,6 +2,7 @@ package org.evochora.datapipeline.resources.queues;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -11,9 +12,10 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.queues.IOutputQueueResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.ConfigReader;
 
 /**
- * Base class of the object a queue hands to one service that binds to it with {@code queue-out}.
+ * Base class of the object a queue hands to one service that binds to it in order to write to it.
  * <p>
  * Every method of {@link IOutputQueueResource} is final: it hands the element or elements to the
  * implementation's matching protected method and counts what the queue accepted as
@@ -21,20 +23,45 @@ import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
  * recorded as an error of this binding, with the service and the queue, and passed on unchanged;
  * an interrupt is passed on without a record.
  * <p>
- * The throughput is averaged over the binding's URI parameter {@code metricsWindowSeconds}, or
- * over the window of the queue where the binding does not set it.
+ * The throughput is averaged over the binding's setting {@code metrics-window-seconds}, or over the
+ * window of the queue where the binding does not set it.
  * <p>
  * <strong>Thread Safety:</strong> the counters, the metrics, the health and {@link #close()} may
  * be used by several threads at once. Whether several threads may send through one binding at
  * once is for the implementation to say.
  * <p>
  * An implementation fills the protected element methods, {@link #release()},
- * {@link #getUsageState(String)} and, where it has more to report, {@link #isHealthy()}.
+ * {@link #getUsageState()} and, where it has more to report, {@link #isHealthy()}.
  *
  * @param <T> the type of the elements sent to the queue
  */
 public abstract class AbstractQueueProducer<T> extends AbstractResource
         implements IOutputQueueResource<T>, IWrappedResource, AutoCloseable {
+
+    /**
+     * The settings of a queue producer, read from the settings of the binding.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+
+        /** The seconds over which the metrics average, where the binding names them; at least 1. */
+        private final Optional<Integer> metricsWindowSeconds;
+
+        /**
+         * Reads the settings from the settings of the binding.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type or out of its
+         *                                       range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+        }
+    }
 
     private final AbstractQueueResource<T> queue;
     private final ResourceContext context;
@@ -47,14 +74,16 @@ public abstract class AbstractQueueProducer<T> extends AbstractResource
      *
      * @param queue   the queue the producer writes to, which it tells when it is closed
      * @param context the binding this producer serves
-     * @throws IllegalArgumentException if the binding's URI parameter {@code metricsWindowSeconds}
-     *                                  is no positive whole number
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected; the
+     *                                       message names the setting
      */
     protected AbstractQueueProducer(AbstractQueueResource<T> queue, ResourceContext context) {
         super(queue.getResourceName());
         this.queue = queue;
         this.context = context;
-        this.throughputCounter = new SlidingWindowCounter(queue.bindingWindowSeconds(context));
+        Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
+        this.throughputCounter = new SlidingWindowCounter(
+            settings.metricsWindowSeconds.orElse(queue.metricsWindowSeconds()));
     }
 
     /**

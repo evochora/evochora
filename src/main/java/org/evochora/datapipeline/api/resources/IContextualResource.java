@@ -1,21 +1,26 @@
 package org.evochora.datapipeline.api.resources;
 
+import java.util.Optional;
+
 /**
- * An interface for resources that can provide specialized implementations based on their usage context.
+ * A resource that builds an object of its implementation for every binding of a service.
  * <p>
- * When a resource implements this interface, the ServiceManager will call
- * {@link #getWrappedResource(ResourceContext)} to get the object that should be
- * injected into the resource binding, rather than injecting the resource itself. This allows
- * a single resource definition to provide different functionalities based on which
- * service and port it is connected to.
+ * A service bound to such a resource works with that object and never with the resource behind it. The
+ * object measures for the one binding, and holds what belongs to it alone, such as a connection.
  */
-public interface    IContextualResource extends IResource {
+public interface IContextualResource extends IResource {
 
     /**
-     * Returns the wrapped resource object that should be injected into a service.
+     * Builds the object for a binding.
+     * <p>
+     * The object serves exactly the interface the binding requires, not one that offers more. It reads
+     * the settings of the binding.
      *
-     * @param context The context describing how the resource is being used.
-     * @return The {@link IWrappedResource} object to be injected.
+     * @param context the binding
+     * @return the object, which has the required interface, or an empty value if this resource does not
+     *         offer that interface to a service
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected
+     * @throws RuntimeException if the object cannot be built for another cause
      */
-    IWrappedResource getWrappedResource(ResourceContext context);
+    Optional<IWrappedResource> getWrappedResource(ResourceContext context);
 }

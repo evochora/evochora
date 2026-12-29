@@ -204,7 +204,7 @@ public class InMemoryRetryTracker extends AbstractResource implements IRetryTrac
     }
     
     @Override
-    public UsageState getUsageState(String usageType) {
+    public UsageState getUsageState() {
         // Always active (no state transitions)
         return UsageState.ACTIVE;
     }

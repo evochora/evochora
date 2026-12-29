@@ -491,7 +491,7 @@ final class RecordingHarness {
         }
 
         @Override
-        public UsageState getUsageState(String usageType) {
+        public UsageState getUsageState() {
             return UsageState.ACTIVE;
         }
     }

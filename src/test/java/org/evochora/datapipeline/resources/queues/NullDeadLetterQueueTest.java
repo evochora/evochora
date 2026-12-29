@@ -49,6 +49,6 @@ class NullDeadLetterQueueTest {
         assertThat(dlq).isNotInstanceOf(IMemoryEstimatable.class);
         assertThat(dlq.isHealthy()).isTrue();
         assertThat(dlq.getErrors()).isEmpty();
-        assertThat(dlq.getUsageState("dlq")).isEqualTo(UsageState.ACTIVE);
+        assertThat(dlq.getUsageState()).isEqualTo(UsageState.ACTIVE);
     }
 }

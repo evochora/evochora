@@ -16,11 +16,11 @@ package org.evochora.datapipeline.api.resources;
 public interface IResource {
 
     /**
-     * The operational state of a resource for a specific usage context.
+     * The operational state of a resource, or of the object it built for one binding.
      */
     enum UsageState {
         /**
-         * The resource is functioning normally for this usage type.
+         * The resource is functioning normally.
          */
         ACTIVE,
         /**
@@ -28,21 +28,21 @@ public interface IResource {
          */
         WAITING,
         /**
-         * The resource has an error for this usage type.
+         * The resource has an error.
          */
         FAILED
     }
 
     /**
-     * Returns the current state of the resource for a specific usage context.
+     * Returns the current state.
      * <p>
-     * Different usage types may have different states. For example, a queue might
-     * be WAITING for input (empty) but ACTIVE for output (has space).
+     * The object a resource built for a binding answers for the use it was built for: with the same
+     * queue, one that reads may be WAITING because the queue is empty while one that writes is ACTIVE. A
+     * resource answers for the whole of it.
      *
-     * @param usageType The usage type (e.g., "queue-in", "storage-readonly")
-     * @return The current UsageState for this usage context
+     * @return the current state
      */
-    UsageState getUsageState(String usageType);
+    UsageState getUsageState();
 
     /**
      * Returns the unique name of this resource instance as defined in the configuration.

@@ -19,7 +19,9 @@ import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.analytics.AnalyticsParquet;
+import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.datapipeline.resources.analytics.wrappers.MonitoredAnalyticsDataWriter;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.Tag;
@@ -214,25 +216,23 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     @Test
     void anIndexerGetsTheCountingWrapperAndNoOtherUseIsHandedOut() {
         try (DuckDbAnalyticsResource store = open(dir.resolve("analytics.duckdb"), Map.of())) {
-            ResourceContext write = new ResourceContext("indexer", "analytics-output", "analytics-write",
-                "analytics-store", Map.of());
+            ResourceContext write = new ResourceContext("indexer", "analytics-output", IAnalyticsDataWriter.class,
+                "analytics-store", ConfigFactory.empty());
 
-            assertThat(store.getWrappedResource(write)).isInstanceOf(MonitoredAnalyticsDataWriter.class);
-            assertThatThrownBy(() -> store.getWrappedResource(
-                new ResourceContext("indexer", "analytics-output", null, "analytics-store", Map.of())))
-                .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> store.getWrappedResource(
-                new ResourceContext("indexer", "analytics-output", "storage-read", "analytics-store", Map.of())))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("storage-read");
+            assertThat(store.getWrappedResource(write).orElseThrow()).isInstanceOf(MonitoredAnalyticsDataWriter.class);
+            assertThat(store.getWrappedResource(new ResourceContext("indexer", "analytics-output",
+                IBatchStorageRead.class, "analytics-store", ConfigFactory.empty()))).isEmpty();
         }
     }
 
     @Test
     void theStateIsTheSameForEveryUse() {
         try (DuckDbAnalyticsResource store = open(dir.resolve("analytics.duckdb"), Map.of())) {
-            assertThat(store.getUsageState("analytics-write")).isEqualTo(IResource.UsageState.ACTIVE);
-            assertThat(store.getUsageState(null)).isEqualTo(IResource.UsageState.ACTIVE);
+            IResource written = store.getWrappedResource(new ResourceContext("indexer", "analytics-output",
+                IAnalyticsDataWriter.class, "analytics-store", ConfigFactory.empty())).orElseThrow();
+
+            assertThat(store.getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
+            assertThat(written.getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
         }
     }
 

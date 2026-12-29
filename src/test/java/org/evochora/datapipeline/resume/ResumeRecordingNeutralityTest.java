@@ -10,11 +10,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.IResource;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageConfigs;
 import org.evochora.datapipeline.resources.storage.FileSystemStorageResource;
 import org.evochora.datapipeline.resume.RecordingHarness.CapturingQueue;
@@ -109,7 +111,7 @@ class ResumeRecordingNeutralityTest {
         CapturingQueue<TickDataChunk> referenceChunks = new CapturingQueue<>();
         CapturingQueue<SimulationMetadata> referenceMetadata = new CapturingQueue<>();
         RecordingHarness.runUntil(new SimulationEngine("uninterrupted", config,
-                resources(referenceChunks, referenceMetadata, false)), referenceChunks, COMPARED_UNTIL);
+                bindings(referenceChunks, referenceMetadata, false)), referenceChunks, COMPARED_UNTIL);
         Recording reference = RecordingHarness.decode(referenceChunks.getCaptured());
 
         List<TickDataChunk> persisted = upToFirstSnapshotWithADeath(referenceChunks.getCaptured());
@@ -128,7 +130,7 @@ class ResumeRecordingNeutralityTest {
                 }
                 """.formatted(runId)).withFallback(config);
         RecordingHarness.runUntil(new SimulationEngine("resumed", resumeConfig,
-                resources(resumedChunks, new CapturingQueue<>(), true)), resumedChunks, COMPARED_UNTIL);
+                bindings(resumedChunks, new CapturingQueue<>(), true)), resumedChunks, COMPARED_UNTIL);
         Recording resumed = RecordingHarness.decode(resumedChunks.getCaptured());
 
         long checkpointTick = persisted.get(persisted.size() - 1).getFirstTick();
@@ -198,15 +200,15 @@ class ResumeRecordingNeutralityTest {
         }
     }
 
-    private Map<String, List<IResource>> resources(CapturingQueue<TickDataChunk> tickData,
-                                                   CapturingQueue<SimulationMetadata> metadata,
-                                                   boolean resume) {
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tick-data", List.of(tickData));
-        resources.put("metadata-output", List.of(metadata));
+    private ServiceBindings bindings(CapturingQueue<TickDataChunk> tickData,
+                                     CapturingQueue<SimulationMetadata> metadata,
+                                     boolean resume) {
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("tick-data", tickData);
+        resources.put("metadata-output", metadata);
         if (resume) {
-            resources.put("resume-storage", List.of(storage));
+            resources.put("resume-storage", storage);
         }
-        return resources;
+        return TestBindings.of(resources);
     }
 }

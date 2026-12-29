@@ -56,7 +56,7 @@ class DummyWriterReaderIntegrationTest {
             services {
               "dummy-writer" {
                 class-name = "org.evochora.datapipeline.services.DummyWriterService"
-                resources { storage = "storage-write:storage-main" }
+                resources { storage { resource = storage-main } }
                 settings {
                   interval-ms = 1
                   chunks-per-write = %d
@@ -68,7 +68,7 @@ class DummyWriterReaderIntegrationTest {
               }
               "dummy-reader" {
                 class-name = "org.evochora.datapipeline.services.DummyReaderService"
-                resources { storage = "storage-read:storage-main" }
+                resources { storage { resource = storage-main } }
                 settings {
                   run-id-prefix = "integration_test"
                   interval-ms = 10 // Polls frequently

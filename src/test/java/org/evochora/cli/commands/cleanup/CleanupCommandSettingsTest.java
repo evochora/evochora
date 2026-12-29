@@ -49,9 +49,9 @@ class CleanupCommandSettingsTest {
 
     @Test
     void anEntryOfTheResourcesThatCannotBeReadIsNamedWithTheResource() {
-        assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.settings")))
+        assertThatThrownBy(() -> CleanupCommandSettings.fromConfig(OWNER, COMPLETE.withoutPath("resources.any-storage.class-name")))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Resource 'any-storage': setting 'settings' is missing");
+            .hasMessage("Resource 'any-storage': setting 'class-name' is missing");
     }
 
     @ParameterizedTest

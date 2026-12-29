@@ -2,16 +2,18 @@ package org.evochora.datapipeline.services.indexers;
 
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
 import org.evochora.datapipeline.api.memory.MemoryEstimate;
 import org.evochora.datapipeline.api.memory.SimulationParameters;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareEnvironmentDataWriter;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
+import org.evochora.datapipeline.api.services.ServiceBindings.BoundPorts;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.runtime.model.EnvironmentProperties;
 import org.evochora.util.ConfigReader;
@@ -59,9 +61,15 @@ import com.typesafe.config.Config;
  */
 public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implements IMemoryEstimatable {
 
+    /** The ports of this service. */
+    private static final Ports PORTS = new Ports(AbstractBatchIndexer.PORTS);
+    private static final Port<IResourceSchemaAwareEnvironmentDataWriter> DATABASE =
+        PORTS.add("database", IResourceSchemaAwareEnvironmentDataWriter.class);
+
     /**
      * The settings of an {@link EnvironmentIndexer}, read from its {@code settings} block. Every setting is
-     * required, except for the run to index; the shipped values stand in {@code reference.conf}.
+     * required, except for the run to index and for {@code max-retries}, which belongs to the dead letter
+     * queue; the shipped values stand in {@code reference.conf}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -96,16 +104,17 @@ public class EnvironmentIndexer<ACK> extends AbstractBatchIndexer<ACK> implement
      *
      * @param name Service name (must not be null/blank)
      * @param settings The settings of the indexer, as {@link Settings} reads them
-     * @param resources Resources for this indexer (must not be null)
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range
+     * @param bindings the bindings of the service, which this constructor binds to its ports
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown or out of its range,
+     *                                       or a port the service needs is not bound
      */
-    public EnvironmentIndexer(String name, Config settings, Map<String, List<IResource>> resources) {
-        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), resources);
+    public EnvironmentIndexer(String name, Config settings, ServiceBindings bindings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)), bindings.bind(PORTS));
     }
 
-    private EnvironmentIndexer(String name, Settings settings, Map<String, List<IResource>> resources) {
-        super(name, settings.base, resources);
-        this.database = getRequiredResource("database", IResourceSchemaAwareEnvironmentDataWriter.class);
+    private EnvironmentIndexer(String name, Settings settings, BoundPorts ports) {
+        super(name, settings.base, ports);
+        this.database = required(DATABASE);
     }
 
     @Override

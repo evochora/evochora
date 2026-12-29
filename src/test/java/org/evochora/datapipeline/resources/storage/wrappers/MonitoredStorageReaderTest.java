@@ -8,6 +8,7 @@ import org.evochora.datapipeline.api.resources.storage.IResourceBatchStorageRead
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -16,7 +17,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.typesafe.config.ConfigFactory;
 
 @Tag("unit")
 @ExtendWith(LogWatchExtension.class)
@@ -35,7 +36,7 @@ class MonitoredStorageReaderTest {
     @BeforeEach
     void setUp() {
         mockDelegate = mock(IResourceBatchStorageRead.class);
-        ResourceContext context = new ResourceContext("test-service", "test-port", "storage-read", "test-resource", Collections.emptyMap());
+        ResourceContext context = new ResourceContext("test-service", "test-port", IBatchStorageRead.class, "test-resource", ConfigFactory.empty());
         monitoredReader = new MonitoredBatchStorageReader(mockDelegate, context, 30);
     }
 

@@ -6,6 +6,7 @@ import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 
 /**
  * The definition of one thermodynamic policy, its owner and its {@link Settings}, and the one place that
@@ -31,8 +32,8 @@ public final class ThermodynamicPolicyDefinition {
     /**
      * The settings of a thermodynamic policy, read from its entry in the configuration.
      * <p>
-     * An entry holds {@code class-name}, the class of the policy, and {@code settings}, the block handed to
-     * its constructor as it stands. An entry that holds more, such as the instructions the policy is for,
+     * An entry holds {@code class-name}, the class of the policy, and optionally {@code settings}, the block
+     * handed to its constructor as it stands. An entry that holds more, such as the instructions the policy is for,
      * is read by a type whose keys begin with {@link #KEYS}.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
@@ -47,7 +48,7 @@ public final class ThermodynamicPolicyDefinition {
         /** The class of the policy. */
         private final ConfigReader.ClassName className;
 
-        /** The settings handed to the constructor of the policy, as they stand. */
+        /** The settings handed to the constructor of the policy, as they stand; empty where the entry has none. */
         private final Config settings;
 
         /**
@@ -59,7 +60,7 @@ public final class ThermodynamicPolicyDefinition {
          */
         public Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
         }
     }
 

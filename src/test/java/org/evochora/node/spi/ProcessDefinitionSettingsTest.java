@@ -50,9 +50,9 @@ class ProcessDefinitionSettingsTest {
         assertThatThrownBy(() -> readAll("processes.x { settings {} }"))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'x': setting 'class-name' is missing");
-        assertThatThrownBy(() -> readAll("processes.x { class-name = a.X }"))
+        assertThatThrownBy(() -> readAll("processes.x { class-name = a.X, settings = 1 }"))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("Process 'x': setting 'settings' is missing");
+            .hasMessage("Process 'x': setting 'settings' must be a block, but was 1");
         assertThatThrownBy(() -> readAll("processes.x { class-name = a.X, settings {}, require { y = [z] } }"))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("Process 'x': setting 'require.y' must be a string, but was a list");

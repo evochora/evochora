@@ -1,10 +1,10 @@
 package org.evochora.datapipeline.resources.database;
 
-import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.TestMetadataHelper;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.database.IResourceSchemaAwareMetadataReader;
 import org.evochora.datapipeline.utils.MetadataConfigHelper;
 import org.evochora.datapipeline.api.resources.database.MetadataNotFoundException;
 import org.evochora.junit.extensions.logging.ExpectLog;
@@ -17,7 +17,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-import java.util.Collections;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,15 +46,15 @@ class MetadataReaderWrapperTest {
         MockitoAnnotations.openMocks(this);
         
         // Setup mock database
-        Config config = ConfigFactory.parseString("metricsWindowSeconds = 5");
-        when(mockDatabase.getSettings()).thenReturn(config);
+        when(mockDatabase.metricsWindowSeconds()).thenReturn(5);
+        when(mockDatabase.getResourceName()).thenReturn("test-db");
         
         // Mock connection
         mockConnection = new Object();
         when(mockDatabase.acquireDedicatedConnection()).thenReturn(mockConnection);
         
         // Create context
-        context = new ResourceContext("test-service", "metadata", "db-meta-read", "test-db", Collections.emptyMap());
+        context = new ResourceContext("test-service", "metadata", IResourceSchemaAwareMetadataReader.class, "test-db", ConfigFactory.empty());
         
         // Create wrapper
         wrapper = new MetadataReaderWrapper(mockDatabase, context);

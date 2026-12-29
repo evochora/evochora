@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigUtil;
 
 /**
@@ -37,8 +38,8 @@ public final class ControllerDefinition {
      * The settings of a controller, read from its entry in a block of controllers.
      * <p>
      * An entry holds {@code class-name}, the class of the controller, {@code path}, the path its routes
-     * are nested under, and {@code settings}, the block handed to its constructor as it stands, and no
-     * other key.
+     * are nested under, and optionally {@code settings}, the block handed to its constructor as it
+     * stands, and no other key.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -55,7 +56,7 @@ public final class ControllerDefinition {
         /** The path the routes of the controller are nested under; it begins with a slash. */
         private final String path;
 
-        /** The settings handed to the constructor of the controller, as they stand. */
+        /** The settings handed to the constructor of the controller, as they stand; empty where the entry has none. */
         private final Config settings;
 
         private Settings(ConfigReader reader) {
@@ -64,7 +65,7 @@ public final class ControllerDefinition {
             if (!path.startsWith("/")) {
                 throw reader.invalid(PATH, "must begin with '/', but was " + path);
             }
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
         }
 
         /**

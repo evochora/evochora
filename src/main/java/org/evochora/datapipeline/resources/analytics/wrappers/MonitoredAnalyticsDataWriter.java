@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.analytics.ManifestEntry;
@@ -16,8 +17,7 @@ import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
-
-import com.typesafe.config.Config;
+import org.evochora.util.ConfigReader;
 
 /**
  * The writing side of an analytics store as one service binding sees it: every call goes to the
@@ -37,20 +37,40 @@ import com.typesafe.config.Config;
  * A failed call is counted and its exception passed on as it came. The store under the wrapper
  * logs and records its own failures, so the wrapper adds no log line of its own.
  * <p>
- * The length of the sliding window comes from the binding's URI parameter
- * {@code metricsWindowSeconds}, else from the store's setting of that name, which every analytics
- * store requires.
+ * The length of the sliding window comes from the binding's setting {@code metrics-window-seconds},
+ * else from the store.
  * <p>
  * <strong>Thread Safety:</strong> Thread-safe as far as the store underneath is; the counters are
  * atomic.
  */
 public class MonitoredAnalyticsDataWriter extends AbstractResource implements IAnalyticsDataWriter, IWrappedResource {
 
-    /** Name of the URI parameter and of the store setting that sets the length of the metric window. */
-    private static final String METRICS_WINDOW_SECONDS = "metricsWindowSeconds";
+    /**
+     * The settings of the writing side of a binding, read from the settings of the binding.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+
+        /** The seconds over which the metrics average, where the binding names them; at least 1. */
+        private final Optional<Integer> metricsWindowSeconds;
+
+        /**
+         * Reads the settings from the settings of the binding.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type or out of its
+         *                                       range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+        }
+    }
 
     private final IAnalyticsDataWriter delegate;
-    private final ResourceContext context;
 
     private final AtomicLong rowsWritten = new AtomicLong();
     private final AtomicLong tickRangesReplaced = new AtomicLong();
@@ -65,44 +85,19 @@ public class MonitoredAnalyticsDataWriter extends AbstractResource implements IA
      * Wraps the writing side of an analytics store for one service binding.
      *
      * @param delegate      The store every call is forwarded to
-     * @param storeSettings The settings of the store, consulted for {@code metricsWindowSeconds}
-     *                      when the binding does not name it
-     * @param context       The binding; its usage type is appended to the store's name to name the
-     *                      wrapper
-     * @throws NullPointerException     if an argument is null
-     * @throws IllegalArgumentException if the window length is given by neither the binding nor the
-     *                                  store, or is not a positive whole number
+     * @param context       The binding, whose settings may name the window of the metrics
+     * @param windowSeconds The seconds over which the metrics average where the binding names none
+     * @throws NullPointerException if the store is null
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected
      */
-    public MonitoredAnalyticsDataWriter(IAnalyticsDataWriter delegate, Config storeSettings, ResourceContext context) {
-        super(Objects.requireNonNull(delegate, "delegate").getResourceName() + "-"
-            + Objects.requireNonNull(context, "context").usageType());
+    public MonitoredAnalyticsDataWriter(IAnalyticsDataWriter delegate, ResourceContext context, int windowSeconds) {
+        super(Objects.requireNonNull(delegate, "delegate").getResourceName());
         this.delegate = delegate;
-        this.context = context;
 
-        int windowSeconds = metricsWindowSeconds(Objects.requireNonNull(storeSettings, "storeSettings"), context);
-        this.rowsCounter = new SlidingWindowCounter(windowSeconds);
-        this.writeLatency = new SlidingWindowPercentiles(windowSeconds);
-    }
-
-    private static int metricsWindowSeconds(Config storeSettings, ResourceContext context) {
-        String parameter = context.parameters() == null ? null : context.parameters().get(METRICS_WINDOW_SECONDS);
-        int seconds;
-        if (parameter != null) {
-            try {
-                seconds = Integer.parseInt(parameter.trim());
-            } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("Binding parameter " + METRICS_WINDOW_SECONDS
-                    + " must be a whole number, got '" + parameter + "'", e);
-            }
-        } else if (storeSettings.hasPath(METRICS_WINDOW_SECONDS)) {
-            seconds = storeSettings.getInt(METRICS_WINDOW_SECONDS);
-        } else {
-            throw new IllegalArgumentException("Neither the binding nor the settings of its store give " + METRICS_WINDOW_SECONDS);
-        }
-        if (seconds < 1) {
-            throw new IllegalArgumentException(METRICS_WINDOW_SECONDS + " must be at least 1, got " + seconds);
-        }
-        return seconds;
+        Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
+        int bindingWindowSeconds = settings.metricsWindowSeconds.orElse(windowSeconds);
+        this.rowsCounter = new SlidingWindowCounter(bindingWindowSeconds);
+        this.writeLatency = new SlidingWindowPercentiles(bindingWindowSeconds);
     }
 
     /**
@@ -155,23 +150,13 @@ public class MonitoredAnalyticsDataWriter extends AbstractResource implements IA
     }
 
     /**
-     * Returns the binding this wrapper counts for.
+     * Returns the state of the store, as the store reports it.
      *
-     * @return The binding context
-     */
-    public ResourceContext getContext() {
-        return context;
-    }
-
-    /**
-     * Returns the state of the store for the usage type, as the store reports it.
-     *
-     * @param usageType The usage type
      * @return The state the store reports
      */
     @Override
-    public UsageState getUsageState(String usageType) {
-        return delegate.getUsageState(usageType);
+    public UsageState getUsageState() {
+        return delegate.getUsageState();
     }
 
     /**

@@ -68,7 +68,7 @@ public class H2TopicWriterDelegate<T extends Message> extends AbstractTopicDeleg
      * Obtains a connection from HikariCP pool and prepares the INSERT statement once.
      *
      * @param parent The parent H2TopicResource.
-     * @param context The resource context.
+     * @param context The binding.
      * @throws RuntimeException if connection or statement preparation fails.
      */
     public H2TopicWriterDelegate(H2TopicResource<T> parent, ResourceContext context) {
@@ -170,13 +170,7 @@ public class H2TopicWriterDelegate<T extends Message> extends AbstractTopicDeleg
     }
     
     @Override
-    public UsageState getUsageState(String usageType) {
-        // Validate usage type
-        if (!"topic-write".equals(usageType)) {
-            throw new IllegalArgumentException(String.format(
-                "Writer delegate only supports 'topic-write', got: '%s'", usageType));
-        }
-        
+    public UsageState getUsageState() {
         // Check THIS delegate's state (not parent!)
         // UsageState reflects the health of THIS specific service-to-resource connection
         try {

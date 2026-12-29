@@ -63,7 +63,7 @@ class LabelMatchingStrategyDefinitionTest {
     @Test
     void aBlockThatCannotBeReadIsNamedWithTheSetting() {
         assertRejected("{ settings {} }", "label-matching: setting 'class-name' is missing");
-        assertRejected("{ class-name = a.X }", "label-matching: setting 'settings' is missing");
+        assertRejected("{ class-name = a.X, settings = 1 }", "label-matching: setting 'settings' must be a block, but was 1");
         assertRejected("{ class-name = a.X, settings = 5 }", "label-matching: setting 'settings' must be a block, but was 5");
         assertRejected("{ class-name = a.X, settings {}, tolerance = 1 }",
             "label-matching: unknown setting 'tolerance'. Known settings: class-name, settings");

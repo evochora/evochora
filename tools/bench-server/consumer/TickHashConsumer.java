@@ -12,9 +12,11 @@ import java.util.concurrent.TimeUnit;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.contracts.TickDelta;
-import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.api.resources.queues.IInputQueueResource;
 import org.evochora.datapipeline.api.resources.queues.StreamingBatch;
+import org.evochora.datapipeline.api.services.Ports;
+import org.evochora.datapipeline.api.services.Ports.Port;
+import org.evochora.datapipeline.api.services.ServiceBindings;
 import org.evochora.datapipeline.services.AbstractService;
 import org.evochora.util.ConfigReader;
 
@@ -39,6 +41,9 @@ import com.typesafe.config.Config;
  */
 public final class TickHashConsumer extends AbstractService {
 
+    private static final Ports PORTS = new Ports();
+    private static final Port<IInputQueueResource<TickDataChunk>> INPUT = PORTS.add("input", IInputQueueResource.class);
+
     private final IInputQueueResource<TickDataChunk> input;
     private final Path dumpDir;
 
@@ -52,10 +57,9 @@ public final class TickHashConsumer extends AbstractService {
     private long settledOrganisms = 0;
     private boolean accountingWarned = false;
 
-    @SuppressWarnings("unchecked")
-    public TickHashConsumer(String name, Config settings, Map<String, List<IResource>> resources) {
-        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), resources);
-        this.input = (IInputQueueResource<TickDataChunk>) getRequiredResource("input", IInputQueueResource.class);
+    public TickHashConsumer(String name, Config settings, ServiceBindings bindings) {
+        super(name, new Settings(ConfigReader.ofEntryWithoutKeyCheck(settings)), bindings.bind(PORTS));
+        this.input = required(INPUT);
         if (settings.hasPath("dumpDir")) {
             this.dumpDir = Path.of(settings.getString("dumpDir"));
             try {

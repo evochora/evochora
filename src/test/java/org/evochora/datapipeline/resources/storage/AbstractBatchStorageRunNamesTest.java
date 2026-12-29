@@ -11,12 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.NoSuchFileException;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.TreeMap;
 
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.api.resources.OperationalError;
 import org.evochora.datapipeline.api.resources.ResourceContext;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageRun;
 import org.evochora.datapipeline.utils.RunIds;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
 import org.evochora.junit.extensions.logging.ExpectLog;
@@ -311,7 +311,7 @@ class AbstractBatchStorageRunNamesTest {
             }
         };
 
-        storage.getWrappedResource(new ResourceContext("test-service", "port", "storage-run", "memory", Map.of()));
+        storage.getWrappedResource(new ResourceContext("test-service", "port", IBatchStorageRun.class, "memory", ConfigFactory.empty())).orElseThrow();
 
         assertThat(storage.identifier()).isEqualTo(identifier);
         assertThat(storage.getErrors()).isEmpty();

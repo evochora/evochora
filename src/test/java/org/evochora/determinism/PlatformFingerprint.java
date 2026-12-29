@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.TickData;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -90,13 +91,13 @@ public final class PlatformFingerprint {
                 ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
         InMemoryBlockingQueue<SimulationMetadata> metadata = new InMemoryBlockingQueue<>("fingerprint-metadata",
                 ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
-        Map<String, List<IResource>> resources = Map.of(
-                "tick-data", List.of(tickData),
-                "metadata-output", List.of(metadata));
+        Map<String, IResource> resources = Map.of(
+                "tick-data", tickData,
+                "metadata-output", metadata);
 
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         List<String> lines = new ArrayList<>();
-        SimulationEngine engine = new SimulationEngine("platform-fingerprint", config, resources);
+        SimulationEngine engine = new SimulationEngine("platform-fingerprint", config, TestBindings.of(resources));
         engine.start();
         try {
             boolean paused = false;

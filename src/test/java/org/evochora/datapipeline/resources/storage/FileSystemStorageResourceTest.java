@@ -34,6 +34,7 @@ import org.evochora.datapipeline.api.resources.ResourceContext;
 import org.evochora.datapipeline.api.resources.storage.BatchFileListResult;
 import org.evochora.datapipeline.api.resources.storage.ChunkFieldFilter;
 import org.evochora.datapipeline.api.resources.storage.IBatchStorageRead;
+import org.evochora.datapipeline.api.resources.storage.IBatchStorageWrite;
 import org.evochora.datapipeline.api.resources.storage.StoragePath;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
@@ -327,7 +328,7 @@ class FileSystemStorageResourceTest {
 
         FileSystemStorageResource readOnly = new FileSystemStorageResource("test-storage", config);
         readOnly.getWrappedResource(new ResourceContext(
-            "test-service", "storage-port", "storage-read", "test-storage", Map.of()));
+            "test-service", "storage-port", IBatchStorageRead.class, "test-storage", ConfigFactory.empty())).orElseThrow();
 
         assertFalse(Files.exists(missing),
             "Building the storage and asking for a reader must leave the filesystem untouched: " + missing);
@@ -351,23 +352,22 @@ class FileSystemStorageResourceTest {
         FileSystemStorageResource resource = new FileSystemStorageResource("test-storage",
             FileSystemStorageConfigs.settings(missing.toAbsolutePath()));
 
-        for (String usageType : List.of("storage-read", "storage-write")) {
-            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
-                () -> resource.getWrappedResource(new ResourceContext("test-service", "storage-port", usageType,
-                    "test-storage", Map.of("metricsWindowSeconds", window))));
-            assertEquals("metricsWindowSeconds must be a positive whole number in the binding "
-                + "to resource 'test-storage', but is '" + window + "'.", thrown.getMessage());
+        for (Class<?> requiredInterface : List.of(IBatchStorageRead.class, IBatchStorageWrite.class)) {
+            InvalidConfigurationException thrown = assertThrows(InvalidConfigurationException.class,
+                () -> resource.getWrappedResource(new ResourceContext("test-service", "storage-port", requiredInterface,
+                    "test-storage", ConfigFactory.parseMap(Map.of("metrics-window-seconds", window)))).orElseThrow());
+            assertTrue(thrown.getMessage().startsWith("setting 'metrics-window-seconds' must be "), thrown.getMessage());
         }
         assertFalse(Files.exists(missing), "A writer that is refused must not prepare the storage: " + missing);
     }
 
     @Test
     void testBindingWindow_NamedOrMissing_IsAccepted() {
-        for (String usageType : List.of("storage-read", "storage-write")) {
-            assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", usageType,
-                "test-storage", Map.of("metricsWindowSeconds", "10"))));
-            assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", usageType,
-                "test-storage", Map.of())));
+        for (Class<?> requiredInterface : List.of(IBatchStorageRead.class, IBatchStorageWrite.class)) {
+            assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", requiredInterface,
+                "test-storage", ConfigFactory.parseMap(Map.of("metrics-window-seconds", "10")))).orElseThrow());
+            assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", requiredInterface,
+                "test-storage", ConfigFactory.empty())).orElseThrow());
         }
     }
 
@@ -386,7 +386,7 @@ class FileSystemStorageResourceTest {
     /** Asks the storage for a writer, as a service that writes to it does when it is built. */
     private static void requestWriter(FileSystemStorageResource resource) {
         resource.getWrappedResource(new ResourceContext(
-            "test-service", "storage-port", "storage-write", "test-storage", Map.of()));
+            "test-service", "storage-port", IBatchStorageWrite.class, "test-storage", ConfigFactory.empty())).orElseThrow();
     }
 
     @Test

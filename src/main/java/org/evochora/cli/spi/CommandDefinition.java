@@ -9,6 +9,7 @@ import org.evochora.util.ConfigReader;
 import org.evochora.util.InvalidConfigurationException;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigUtil;
 
 /**
@@ -31,8 +32,8 @@ public final class CommandDefinition {
     /**
      * The settings of a command, read from its entry in a block of commands.
      * <p>
-     * An entry holds {@code class-name}, the class of the command, and {@code settings}, the block the
-     * command reads, taken as it stands, and no other key.
+     * An entry holds {@code class-name}, the class of the command, and optionally {@code settings}, the
+     * block the command reads, taken as it stands, and no other key.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -45,12 +46,12 @@ public final class CommandDefinition {
         /** The class of the command. */
         private final ConfigReader.ClassName className;
 
-        /** The settings the command reads, as they stand. */
+        /** The settings the command reads, as they stand; empty where the entry has none. */
         private final Config settings;
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
         }
 
         /**

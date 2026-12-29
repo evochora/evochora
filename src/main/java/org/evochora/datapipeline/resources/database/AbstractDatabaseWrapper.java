@@ -3,10 +3,12 @@ package org.evochora.datapipeline.resources.database;
 import org.evochora.datapipeline.api.resources.*;
 import org.evochora.datapipeline.api.resources.database.ISchemaAwareDatabase;
 import org.evochora.datapipeline.api.resources.database.IConnectionManageable;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Abstract base class for all database capability wrappers.
@@ -32,12 +34,37 @@ import java.util.Map;
 public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.resources.AbstractResource
         implements ISchemaAwareDatabase, IWrappedResource, AutoCloseable, IConnectionManageable {
     
+    /**
+     * The settings of a database wrapper, read from the settings of the binding.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+
+        /** The seconds over which the metrics average, where the binding names them; at least 1. */
+        private final Optional<Integer> metricsWindowSeconds;
+
+        /**
+         * Reads the settings from the settings of the binding.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is of the wrong type or out of its
+         *                                       range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(AbstractDatabaseWrapper.class);
     
     // Core dependencies
     /** Database resource this wrapper borrows its connection from and forwards schema and write operations to. */
     protected final AbstractDatabaseResource database;
-    /** Binding this wrapper was created for: service name, usage type and URI parameters. */
+    /** The binding this wrapper was created for. */
     protected final ResourceContext context;
     
     // Connection caching (lazy acquisition, smart release)
@@ -47,8 +74,8 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
     // Metrics window config (inherited from database resource)
     /**
      * Length in seconds of the sliding windows subclasses size their latency and throughput metrics
-     * with. Taken from the binding's {@code metricsWindowSeconds} URI parameter, otherwise from the
-     * database resource setting of that name, otherwise the value this constructor falls back to.
+     * with. Taken from the binding's setting {@code metrics-window-seconds}, or the window of the
+     * database where the binding names none.
      */
     protected final int metricsWindowSeconds;
     
@@ -59,20 +86,16 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
      * This reduces connection pool pressure during indexer initialization.
      *
      * @param db Underlying database resource
-     * @param context Resource context (service name, usage type)
+     * @param context The binding
+     * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected
      */
     protected AbstractDatabaseWrapper(AbstractDatabaseResource db, ResourceContext context) {
-        super(db.getResourceName() + "-" + context.usageType());
+        super(db.getResourceName());
         this.database = db;
         this.context = context;
         
-        // Configuration hierarchy: URI parameter > Resource setting > Default
-        // Allows per-service override: database = "db-meta-read:indexDatabase?metricsWindowSeconds=30"
-        this.metricsWindowSeconds = context.parameters().containsKey("metricsWindowSeconds")
-            ? Integer.parseInt(context.parameters().get("metricsWindowSeconds"))
-            : (db.getSettings().hasPath("metricsWindowSeconds")
-                ? db.getSettings().getInt("metricsWindowSeconds")
-                : 30);
+        Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
+        this.metricsWindowSeconds = settings.metricsWindowSeconds.orElse(db.metricsWindowSeconds());
     }
     
     /**
@@ -220,13 +243,8 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
     // ========== IWrappedResource Implementation (DRY!) ==========
     
     @Override
-    public String getResourceName() {
-        return database.getResourceName();
-    }
-    
-    @Override
-    public IResource.UsageState getUsageState(String usageType) {
-        return database.getUsageState(usageType);
+    public IResource.UsageState getUsageState() {
+        return database.getUsageState();
     }
     
     // ========== AutoCloseable Implementation (DRY!) ==========

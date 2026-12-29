@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigUtil;
 
 /**
@@ -37,9 +38,9 @@ public final class ProcessDefinition {
     /**
      * The settings of a process, read from its entry in a block of processes.
      * <p>
-     * An entry holds {@code class-name}, the class of the process, {@code settings}, the block handed
-     * to its constructor as it stands, and optionally {@code require}, the processes whose services it
-     * is handed, and no other key.
+     * An entry holds {@code class-name}, the class of the process, and optionally {@code settings}, the
+     * block handed to its constructor as it stands, and {@code require}, the processes whose services it
+     * is handed. It holds no other key.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -53,7 +54,7 @@ public final class ProcessDefinition {
         /** The class of the process. */
         private final ConfigReader.ClassName className;
 
-        /** The settings handed to the constructor of the process, as they stand. */
+        /** The settings handed to the constructor of the process, as they stand; empty where the entry has none. */
         private final Config settings;
 
         /** The processes it requires, as {@link ProcessDefinition#requires()} returns them. */
@@ -61,7 +62,7 @@ public final class ProcessDefinition {
 
         private Settings(ConfigReader reader) {
             className = reader.requiredClassName(CLASS_NAME);
-            settings = reader.freeBlock(SETTINGS);
+            settings = reader.optional(SETTINGS, reader::freeBlock).orElse(ConfigFactory.empty());
             Map<String, String> required = new LinkedHashMap<>();
             for (String localName : reader.optionalEntryNames(REQUIRE).orElse(List.of())) {
                 required.put(localName, reader.requiredString(ConfigUtil.joinPath(REQUIRE, localName)));

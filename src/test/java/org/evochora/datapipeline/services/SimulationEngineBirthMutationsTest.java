@@ -3,6 +3,7 @@ package org.evochora.datapipeline.services;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import org.evochora.datapipeline.SimulationEngineTestSettings;
+import org.evochora.datapipeline.TestBindings;
 import org.evochora.datapipeline.api.contracts.OrganismState;
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
 import org.evochora.datapipeline.api.contracts.SimulationPlugin;
@@ -23,7 +24,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,9 +84,9 @@ class SimulationEngineBirthMutationsTest {
                 ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
         InMemoryBlockingQueue<SimulationMetadata> metadataQueue = new InMemoryBlockingQueue<>("meta-test",
                 ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-bytes-per-item", 0)));
-        Map<String, List<IResource>> resources = new HashMap<>();
-        resources.put("tick-data", Collections.singletonList(tickDataQueue));
-        resources.put("metadata-output", Collections.singletonList(metadataQueue));
+        Map<String, IResource> resources = new HashMap<>();
+        resources.put("tick-data", tickDataQueue);
+        resources.put("metadata-output", metadataQueue);
 
         Config config = ConfigFactory.parseMap(Map.of(
                 "sampling-interval", 1,
@@ -126,7 +126,7 @@ class SimulationEngineBirthMutationsTest {
                 }
                 """)).withFallback(SimulationEngineTestSettings.complete());
 
-        SimulationEngine engine = new SimulationEngine("test-engine", config, resources);
+        SimulationEngine engine = new SimulationEngine("test-engine", config, TestBindings.of(resources));
         engine.start();
         try {
             await().atMost(10, TimeUnit.SECONDS)
