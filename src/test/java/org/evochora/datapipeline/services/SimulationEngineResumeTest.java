@@ -110,7 +110,7 @@ class SimulationEngineResumeTest {
                 enabled = true
             }
             sampling-interval = 1
-            shutdown-timeout = 5
+            shutdown-timeout = 5s
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5
@@ -125,7 +125,7 @@ class SimulationEngineResumeTest {
             accumulated-delta-interval = 40
             snapshot-interval = 1000
             chunk-interval = 100
-            metrics-window-seconds = 1
+            metrics-window = 1s
             pause-ticks = []
             """).withFallback(SimulationEngineTestSettings.complete());
 
@@ -207,7 +207,7 @@ class SimulationEngineResumeTest {
                 }
             }
             sampling-interval = 1
-            shutdown-timeout = 5
+            shutdown-timeout = 5s
             memory-estimate {
                 organism-density-factor = 0.0002
                 cell-occupancy = 0.25
@@ -222,7 +222,7 @@ class SimulationEngineResumeTest {
             accumulated-delta-interval = 40
             snapshot-interval = 1
             chunk-interval = 1
-            metrics-window-seconds = 1
+            metrics-window = 1s
             pause-ticks = []
             """.formatted(TEST_RUN_ID)).withFallback(SimulationEngineTestSettings.complete());
 
@@ -281,7 +281,7 @@ class SimulationEngineResumeTest {
                 fork { from-tick = 1050 }
             }
             sampling-interval = 1
-            shutdown-timeout = 5
+            shutdown-timeout = 5s
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5
@@ -296,7 +296,7 @@ class SimulationEngineResumeTest {
             accumulated-delta-interval = 40
             snapshot-interval = 1000
             chunk-interval = 100
-            metrics-window-seconds = 1
+            metrics-window = 1s
             pause-ticks = []
             """.formatted(TEST_RUN_ID)).withFallback(SimulationEngineTestSettings.complete());
 
@@ -436,7 +436,7 @@ class SimulationEngineResumeTest {
                 run-id = "%s"
             }
             sampling-interval = 1
-            shutdown-timeout = 5
+            shutdown-timeout = 5s
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5
@@ -451,7 +451,7 @@ class SimulationEngineResumeTest {
             accumulated-delta-interval = 40
             snapshot-interval = 1000
             chunk-interval = 100
-            metrics-window-seconds = 1
+            metrics-window = 1s
             pause-ticks = []
             """.formatted(runId)).withFallback(SimulationEngineTestSettings.complete());
     }
@@ -467,7 +467,7 @@ class SimulationEngineResumeTest {
                 }
             }
             sampling-interval = 1
-            shutdown-timeout = 5
+            shutdown-timeout = 5s
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5
@@ -482,7 +482,7 @@ class SimulationEngineResumeTest {
             accumulated-delta-interval = 40
             snapshot-interval = 1000
             chunk-interval = %d
-            metrics-window-seconds = 1
+            metrics-window = 1s
             pause-ticks = []
             """.formatted(runId, fromTick, toTick, chunkInterval)).withFallback(SimulationEngineTestSettings.complete());
     }

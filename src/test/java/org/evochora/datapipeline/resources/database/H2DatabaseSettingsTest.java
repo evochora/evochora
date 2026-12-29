@@ -23,8 +23,8 @@ class H2DatabaseSettingsTest {
         .withFallback(H2DatabaseConfigs.settingsWithoutChunks());
 
     @ParameterizedTest
-    @ValueSource(strings = {"jdbc-url", "username", "password", "max-pool-size", "min-idle", "metrics-window-seconds",
-        "metadata-cache-size", "reader-connection-warning-threshold-ms", "environment-strategy", "organism-strategy"})
+    @ValueSource(strings = {"jdbc-url", "username", "password", "max-pool-size", "min-idle", "metrics-window",
+        "metadata-cache-size", "reader-connection-warning-threshold", "environment-strategy", "organism-strategy"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new H2Database("index-database", COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -42,9 +42,9 @@ class H2DatabaseSettingsTest {
     @CsvSource({
         "max-pool-size, 0, at least 1",
         "min-idle, -1, at least 0",
-        "metrics-window-seconds, 0, at least 1",
+        "metrics-window, 0, at least 1s",
         "metadata-cache-size, -1, at least 0",
-        "reader-connection-warning-threshold-ms, -1, at least 0",
+        "reader-connection-warning-threshold, -1ms, at least 0ms",
         "cache-size, 0, at least 1MiB",
         "cache-size, 64MB, a multiple of 1MiB",
         "cache-size, 4TiB, at most 2097151MiB"})

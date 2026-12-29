@@ -65,13 +65,13 @@ class EnvironmentIndexerTest {
         mockMetadata = mock(IResourceSchemaAwareMetadataReader.class);
 
         config = ConfigFactory.parseString("""
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 100
-            flush-timeout-ms = 1000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 1000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """);
 
         resources = Map.of(

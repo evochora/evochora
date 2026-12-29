@@ -96,10 +96,10 @@ class PersistenceServiceTest {
 
         config = ConfigFactory.parseMap(Map.of(
             "max-batch-size", 100,
-            "batch-timeout-seconds", 2,
-            "retry-backoff-ms", 1,
-            "max-retry-backoff-ms", 1,
-            "shutdown-timeout", 5
+            "batch-timeout", "2s",
+            "retry-backoff", "1ms",
+            "max-retry-backoff", "1ms",
+            "shutdown-timeout", "5s"
         ));
     }
 
@@ -218,11 +218,11 @@ class PersistenceServiceTest {
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
             .thenThrow(new InterruptedException("test-induced end of the service"));
         service = new PersistenceService("test-persistence",
-            ConfigFactory.parseString("max-batch-size = 7, batch-timeout-seconds = 3").withFallback(config), TestBindings.of(resources));
+            ConfigFactory.parseString("max-batch-size = 7, batch-timeout = 3s").withFallback(config), TestBindings.of(resources));
 
         service.start();
 
-        verify(mockInputQueue, timeout(5000)).receiveBatch(7, 3, TimeUnit.SECONDS);
+        verify(mockInputQueue, timeout(5000)).receiveBatch(7, 3000, TimeUnit.MILLISECONDS);
     }
 
     @Test
@@ -587,12 +587,12 @@ class PersistenceServiceTest {
 
     /** The settings of the service with one of them set to another value. */
     private Config waiting(String setting, int milliseconds) {
-        return ConfigFactory.parseMap(Map.of(setting, milliseconds)).withFallback(config);
+        return ConfigFactory.parseMap(Map.of(setting, milliseconds + "ms")).withFallback(config);
     }
 
     private Config waiting(int retryBackoffMs, int maxRetryBackoffMs) {
-        return waiting("retry-backoff-ms", retryBackoffMs)
-            .withValue("max-retry-backoff-ms", ConfigValueFactory.fromAnyRef(maxRetryBackoffMs));
+        return waiting("retry-backoff", retryBackoffMs)
+            .withValue("max-retry-backoff", ConfigValueFactory.fromAnyRef(maxRetryBackoffMs + "ms"));
     }
 
     /**

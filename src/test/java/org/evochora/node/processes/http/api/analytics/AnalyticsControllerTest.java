@@ -195,7 +195,7 @@ class AnalyticsControllerTest {
     void theManifestIsServedFromTheCacheWhileItsTimeToLiveLasts() throws Exception {
         store.describeTable(RUN, POP, List.of(card("pop", "pop")));
 
-        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl-seconds", 60))), (server, client) -> {
+        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl", "60s"))), (server, client) -> {
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).doesNotContain("\"id\":\"deaths\"");
             store.describeTable(RUN, DEATHS, List.of(card("deaths", "deaths")));
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).doesNotContain("\"id\":\"deaths\"");
@@ -204,7 +204,7 @@ class AnalyticsControllerTest {
 
     @Test
     void aManifestWithoutCardsIsNotCached() throws Exception {
-        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl-seconds", 60))), (server, client) -> {
+        JavalinTest.test(app(ConfigFactory.parseMap(Map.of("analytics-manifest-cache-ttl", "60s"))), (server, client) -> {
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).contains("\"metrics\":[]");
             store.describeTable(RUN, POP, List.of(card("pop", "pop")));
             assertThat(client.get("/api/manifest?runId=" + RUN).body().string()).contains("\"id\":\"pop\"");
@@ -303,10 +303,10 @@ class AnalyticsControllerTest {
 
     @Test
     void aFaultOfTheSettingsNamesTheSetting() {
-        assertRejected("", "setting 'analytics-manifest-cache-ttl-seconds' is missing");
+        assertRejected("", "setting 'analytics-manifest-cache-ttl' is missing");
         assertRejected("analyticsManifestCacheTtlSeconds = 30", "unknown setting 'analyticsManifestCacheTtlSeconds'. "
-            + "Known settings: analytics-manifest-cache-ttl-seconds, page-order, pages, plugins");
-        String ttl = "analytics-manifest-cache-ttl-seconds = 30, ";
+            + "Known settings: analytics-manifest-cache-ttl, page-order, pages, plugins");
+        String ttl = "analytics-manifest-cache-ttl = 30s, ";
         assertRejected(ttl + "pages {}, page-order = []", "setting 'plugins' is missing");
         assertRejected(ttl + "plugins {}, page-order = []", "setting 'pages' is missing");
         assertRejected(ttl + "plugins {}, pages {}", "setting 'page-order' is missing");
@@ -336,7 +336,7 @@ class AnalyticsControllerTest {
         ControllerDependencies dependencies = new ControllerDependencies(Map.of(IAnalyticsDataReader.class, store));
         AnalyticsController controller = new AnalyticsController(dependencies,
             settings.withFallback(ConfigFactory.parseString(
-                "analytics-manifest-cache-ttl-seconds = 30, plugins {}, pages {}, page-order = []")));
+                "analytics-manifest-cache-ttl = 30s, plugins {}, pages {}, page-order = []")));
         return JavalinFactory.create(config -> controller.registerRoutes(config.routes, "/api"));
     }
 

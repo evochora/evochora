@@ -46,7 +46,7 @@ class MetadataReaderWrapperTest {
         MockitoAnnotations.openMocks(this);
         
         // Setup mock database
-        when(mockDatabase.metricsWindowSeconds()).thenReturn(5);
+        when(mockDatabase.metricsWindowMs()).thenReturn(5000L);
         when(mockDatabase.getResourceName()).thenReturn("test-db");
         
         // Mock connection

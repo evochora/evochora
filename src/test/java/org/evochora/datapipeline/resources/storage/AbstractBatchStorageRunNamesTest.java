@@ -348,8 +348,8 @@ class AbstractBatchStorageRunNamesTest {
             super("memory", new Settings(ConfigReader.ofEntry(ConfigFactory.parseString("""
                 compression { enabled = false }
                 folder-structure { levels = [1000] }
-                metrics-window-seconds = 1
-                name-entry-timeout-ms = %d
+                metrics-window = 1s
+                name-entry-timeout = %dms
                 create-if-missing = true
                 """.formatted(nameEntryTimeoutMs)), Settings.KEYS)));
         }

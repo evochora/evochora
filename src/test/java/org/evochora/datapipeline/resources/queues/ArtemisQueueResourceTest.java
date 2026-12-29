@@ -140,7 +140,7 @@ class ArtemisQueueResourceTest {
                 port = %d
             }
             data-directory = "%s"
-            data-directory-lock-timeout-ms = 5000
+            data-directory-lock-timeout = 5000ms
             persistence-enabled = true
             force-writes-to-disk = true
             journal-retention {
@@ -157,10 +157,10 @@ class ArtemisQueueResourceTest {
             username = "tester"
             password = "secret"
             max-size = 100000
-            coalescing-delay-ms = 0
+            coalescing-delay = 0
             producer-window-size = 0
-            metrics-window-seconds = 30
-            metrics-refresh-interval-ms = 10
+            metrics-window = 30s
+            metrics-refresh-interval = 10ms
             estimated-item-size = 0
             compression { enabled = false }
             empty-on-start = true
@@ -944,7 +944,7 @@ class ArtemisQueueResourceTest {
     @DisplayName("After the first chunk a consumer waits for more to join the batch")
     void afterTheFirstChunkAConsumerWaitsForMoreToJoinTheBatch() throws Exception {
         queue = newQueue("test-coalescing",
-            ConfigFactory.parseString("coalescing-delay-ms = 500").withFallback(baseConfig));
+            ConfigFactory.parseString("coalescing-delay = 500ms").withFallback(baseConfig));
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
 
@@ -962,7 +962,7 @@ class ArtemisQueueResourceTest {
     @DisplayName("A batch that is full after its first chunk does not wait for more")
     void aBatchThatIsFullDoesNotWaitForMore() throws Exception {
         queue = newQueue("test-coalescing-full",
-            ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig));
+            ConfigFactory.parseString("coalescing-delay = 60000ms").withFallback(baseConfig));
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 1, outcome);
 
@@ -981,7 +981,7 @@ class ArtemisQueueResourceTest {
     @DisplayName("A stop during the coalescing delay hands back the chunk already taken")
     void aStopDuringTheCoalescingDelayHandsBackWhatWasTaken() throws Exception {
         queue = newQueue("test-stop-coalescing",
-            ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig));
+            ConfigFactory.parseString("coalescing-delay = 60000ms").withFallback(baseConfig));
         IInputQueueResource<BatchInfo> other = consumerOf(queue, "persistence-2");
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread receiver = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);
@@ -1083,7 +1083,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("Consumers in the broker's process and over the network take one at a time")
     void consumersInProcessAndOverTheNetworkTakeOneAtATime() throws Exception {
-        Config waitingForMore = ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig);
+        Config waitingForMore = ConfigFactory.parseString("coalescing-delay = 60000ms").withFallback(baseConfig);
         queue = newQueue("test-network-turn", waitingForMore);
         ArtemisQueueResource<BatchInfo> remote =
             newQueue("test-network-turn", overNetwork.withFallback(waitingForMore));
@@ -1113,7 +1113,7 @@ class ArtemisQueueResourceTest {
     @Test
     @DisplayName("A resource that joins while a consumer is taking does not let a second consumer take beside it")
     void aResourceJoiningWhileAConsumerTakesDoesNotLetASecondOneTake() throws Exception {
-        Config waitingForMore = ConfigFactory.parseString("coalescing-delay-ms = 60000").withFallback(baseConfig);
+        Config waitingForMore = ConfigFactory.parseString("coalescing-delay = 60000ms").withFallback(baseConfig);
         queue = newQueue("test-join-while-taking", waitingForMore);
         AtomicReference<Object> outcome = new AtomicReference<>();
         Thread taking = receiveInBackground(consumerOf(queue, "persistence-1"), 10, outcome);

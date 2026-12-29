@@ -96,7 +96,7 @@ class MonitoredAnalyticsDataWriterTest {
     @Test
     void everyCallReachesTheStoreAndIsCounted() throws Exception {
         RecordingWriter store = new RecordingWriter();
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30);
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30_000);
 
         wrapper.describeTable(RUN, table(), List.of(new ManifestEntry()));
         wrapper.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9), new TickRange(10, 19)), rows(3));
@@ -116,7 +116,7 @@ class MonitoredAnalyticsDataWriterTest {
     void aFailedCallIsCountedAndPassedOnAsItCame() {
         RecordingWriter store = new RecordingWriter();
         store.failure = new IOException("store cannot be written");
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30);
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30_000);
 
         assertThatThrownBy(() -> wrapper.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9)), rows(1)))
             .isSameAs(store.failure);
@@ -133,7 +133,7 @@ class MonitoredAnalyticsDataWriterTest {
     @Test
     void theWrapperAnswersWithTheNameOfTheStore() {
         MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(new RecordingWriter(),
-            binding(""), 30);
+            binding(""), 30_000);
 
         assertThat(wrapper.getResourceName()).isEqualTo("analytics-store");
     }
@@ -141,7 +141,7 @@ class MonitoredAnalyticsDataWriterTest {
     @Test
     void theStateAndTheHealthAreThoseOfTheStore() {
         RecordingWriter store = new RecordingWriter();
-        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30);
+        MonitoredAnalyticsDataWriter wrapper = new MonitoredAnalyticsDataWriter(store, binding(""), 30_000);
         assertThat(wrapper.getUsageState()).isEqualTo(IResource.UsageState.ACTIVE);
         assertThat(wrapper.isHealthy()).isTrue();
 
@@ -153,9 +153,9 @@ class MonitoredAnalyticsDataWriterTest {
 
     @Test
     void theWindowOfTheBindingComesBeforeThatOfTheStore() throws Exception {
-        MonitoredAnalyticsDataWriter ofTheStore = new MonitoredAnalyticsDataWriter(new RecordingWriter(), binding(""), 1000);
+        MonitoredAnalyticsDataWriter ofTheStore = new MonitoredAnalyticsDataWriter(new RecordingWriter(), binding(""), 1_000_000);
         MonitoredAnalyticsDataWriter ofTheBinding = new MonitoredAnalyticsDataWriter(new RecordingWriter(),
-            binding("metrics-window-seconds = 500"), 1000);
+            binding("metrics-window = 500s"), 1_000_000);
 
         ofTheStore.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9)), rows(1000));
         ofTheBinding.replaceRows(RUN, "vitals", List.of(new TickRange(0, 9)), rows(1000));
@@ -168,8 +168,8 @@ class MonitoredAnalyticsDataWriterTest {
     @ValueSource(strings = {"0", "-1", "soon"})
     void aWindowThatIsNoPositiveWholeNumberIsRefused(String window) {
         assertThatThrownBy(() -> new MonitoredAnalyticsDataWriter(new RecordingWriter(),
-            binding("metrics-window-seconds = " + window), 30))
+            binding("metrics-window = " + window), 30_000))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageStartingWith("setting 'metrics-window-seconds' must be ");
+            .hasMessageStartingWith("setting 'metrics-window' must be ");
     }
 }

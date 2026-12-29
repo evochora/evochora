@@ -1,6 +1,7 @@
 package org.evochora.datapipeline.services;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.contracts.SystemContracts.DummyMessage;
@@ -35,13 +36,13 @@ public class DummyProducerService extends AbstractService {
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
-        private static final String INTERVAL_MS = KEYS.add("interval-ms");
+        private static final String MESSAGE_INTERVAL = KEYS.add("message-interval");
         private static final String MESSAGE_PREFIX = KEYS.add("message-prefix");
         private static final String MAX_MESSAGES = KEYS.add("max-messages");
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
         /** The milliseconds between two messages. */
-        private final long intervalMs;
+        private final long messageIntervalMs;
 
         /** What the content of every message begins with. */
         private final String messagePrefix;
@@ -49,8 +50,8 @@ public class DummyProducerService extends AbstractService {
         /** The messages after which the service stops; -1 for no limit. */
         private final long maxMessages;
 
-        /** The seconds over which the throughput metric is averaged; at least 1. */
-        private final int metricsWindowSeconds;
+        /** The milliseconds over which the throughput metric is averaged; whole seconds, at least one. */
+        private final long metricsWindowMs;
 
         /** The settings every service has. */
         private final AbstractService.Settings base;
@@ -63,10 +64,11 @@ public class DummyProducerService extends AbstractService {
          *                                       its range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            intervalMs = reader.requiredLong(INTERVAL_MS);
+            messageIntervalMs = reader.requiredDuration(MESSAGE_INTERVAL, 0);
             messagePrefix = reader.requiredString(MESSAGE_PREFIX);
             maxMessages = reader.requiredLong(MAX_MESSAGES);
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 1000,
+                SlidingWindowCounter.MAX_WINDOW_MS);
             base = new AbstractService.Settings(reader);
         }
     }
@@ -74,7 +76,7 @@ public class DummyProducerService extends AbstractService {
     private static final Logger logger = LoggerFactory.getLogger(DummyProducerService.class);
 
     private final IOutputQueueResource<DummyMessage> outputQueue;
-    private final long intervalMs;
+    private final long messageIntervalMs;
     private final String messagePrefix;
     private final long maxMessages;
 
@@ -96,10 +98,10 @@ public class DummyProducerService extends AbstractService {
 
     private DummyProducerService(String name, Settings settings, BoundPorts ports) {
         super(name, settings.base, ports);
-        this.intervalMs = settings.intervalMs;
+        this.messageIntervalMs = settings.messageIntervalMs;
         this.messagePrefix = settings.messagePrefix;
         this.maxMessages = settings.maxMessages;
-        this.throughputCounter = new SlidingWindowCounter(settings.metricsWindowSeconds);
+        this.throughputCounter = new SlidingWindowCounter(settings.metricsWindowMs);
 
         this.outputQueue = required(OUTPUT);
     }
@@ -132,8 +134,8 @@ public class DummyProducerService extends AbstractService {
                 recordError("SEND_ERROR", "Failed to send message", String.format("Message counter: %d", messageCounter));
             }
 
-            if (intervalMs > 0) {
-                Thread.sleep(intervalMs);
+            if (messageIntervalMs > 0) {
+                Thread.sleep(messageIntervalMs);
             }
         }
         if (maxMessages != -1 && messageCounter >= maxMessages) {

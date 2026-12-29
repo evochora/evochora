@@ -8,10 +8,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -145,6 +148,119 @@ class ConfigReaderTest {
         assertFault(() -> sizes.requiredBytes("fraction", 0), "setting 'fraction" + fault + "1.5");
         assertFault(() -> sizes.requiredBytes("flag", 0), "setting 'flag" + fault + "true");
         assertFault(() -> sizes.requiredBytes("list", 0), "setting 'list" + fault + "a list");
+    }
+
+    @Test
+    void aDurationIsReadWithAUnitAsMilliseconds() {
+        ConfigReader times = times("""
+            seconds = 30s
+            milliseconds = 500ms
+            micros = 2000us
+            words = 5 minutes
+            days = 2d
+            none = 0
+            text = "0"
+            """);
+
+        assertThat(times.requiredDuration("seconds", 1)).isEqualTo(30_000);
+        assertThat(times.requiredDuration("milliseconds", 500, 500)).isEqualTo(500);
+        assertThat(times.requiredDuration("micros", 1)).isEqualTo(2);
+        assertThat(times.requiredDuration("words", 1)).isEqualTo(300_000);
+        assertThat(times.requiredDuration("days", 1)).isEqualTo(172_800_000);
+        assertThat(times.requiredDuration("none", 0)).isZero();
+        assertThat(times.requiredDuration("text", 0)).isZero();
+        assertThat(times.requiredDuration("none", TimeUnit.SECONDS, 0)).isZero();
+        assertThat(times.requiredDuration("seconds", TimeUnit.SECONDS, 30_000, 30_000)).isEqualTo(30_000);
+        assertFault(() -> times.requiredDuration("absent", 0), "setting 'absent' is missing");
+    }
+
+    @Test
+    void aValueThatIsNoDurationFailsNamingIt() {
+        ConfigReader times = times("""
+            word = soon
+            unit = 5 fortnights
+            fraction = 1.5 fortnights
+            flag = true
+            list = [1s]
+            """);
+
+        String fault = "' must be a duration, but was ";
+        assertFault(() -> times.requiredDuration("word", 0), "setting 'word" + fault + "\"soon\"");
+        assertFault(() -> times.requiredDuration("unit", 0), "setting 'unit" + fault + "\"5 fortnights\"");
+        assertFault(() -> times.requiredDuration("fraction", 0), "setting 'fraction" + fault + "\"1.5 fortnights\"");
+        assertFault(() -> times.requiredDuration("flag", 0), "setting 'flag" + fault + "true");
+        assertFault(() -> times.requiredDuration("list", 0), "setting 'list" + fault + "a list");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"15", "-1", "1.5", "\"15\""})
+    void aNumberWithoutAUnitOtherThanZeroIsNoDuration(String number) {
+        ConfigReader times = times("time = " + number);
+
+        assertFault(() -> times.requiredDuration("time", 0),
+            "setting 'time' must be a duration with a unit, but was " + number.replace("\"", ""));
+        assertFault(() -> times.requiredDuration("time", TimeUnit.SECONDS, 0),
+            "setting 'time' must be a duration with a unit, but was " + number.replace("\"", ""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1.5s", "1.0s", "1e3ms"})
+    void aDurationIsWrittenAsAWholeNumber(String duration) {
+        assertFault(() -> times("time = " + duration).requiredDuration("time", 0),
+            "setting 'time' must be a whole number with a unit, but was " + duration);
+    }
+
+    @Test
+    void aDurationIsAWholeNumberOfMilliseconds() {
+        ConfigReader times = times("time = 500us");
+
+        assertFault(() -> times.requiredDuration("time", 1),
+            "setting 'time' must be a whole number of milliseconds, but was 500us");
+        assertFault(() -> times.requiredDuration("time", TimeUnit.SECONDS, 1000),
+            "setting 'time' must be a whole number of milliseconds, but was 500us");
+    }
+
+    @Test
+    void aDurationOutOfItsBoundsFailsNamingItAsItIsWritten() {
+        ConfigReader times = times("none = 0, long = 30d, negative = -3s");
+
+        assertFault(() -> times.requiredDuration("none", 1), "setting 'none' must be at least 1ms, but was 0");
+        assertFault(() -> times.requiredDuration("negative", 0), "setting 'negative' must be at least 0ms, but was -3s");
+        assertFault(() -> times.requiredDuration("long", 0, Integer.MAX_VALUE),
+            "setting 'long' must be at most 2147483647ms, but was 30d");
+    }
+
+    @Test
+    void aDurationOfWholeSecondsNamesItsBoundsInSeconds() {
+        ConfigReader times = times("half = 500ms, more = 1500ms, long = 11s");
+
+        assertFault(() -> times.requiredDuration("half", TimeUnit.SECONDS, 1000),
+            "setting 'half' must be at least 1s, but was 500ms");
+        assertFault(() -> times.requiredDuration("more", TimeUnit.SECONDS, 1000, 1000),
+            "setting 'more' must be a whole number of seconds, but was 1500ms");
+        assertFault(() -> times.requiredDuration("long", TimeUnit.SECONDS, 0, 10_000),
+            "setting 'long' must be at most 10s, but was 11s");
+    }
+
+    /** The library would cut such a duration down without a word, or say that it is none. */
+    @ParameterizedTest
+    @ValueSource(strings = {"106752d", "300000d", "9223372036855ms", "99999999999999999999s"})
+    void aDurationThatNoLongHoldsInNanosecondsIsTooLong(String duration) {
+        ConfigReader times = times("time = " + duration + ", negative = -" + duration);
+
+        assertFault(() -> times.requiredDuration("time", 0),
+            "setting 'time' must be at most 9223372036854ms, but was " + duration);
+        assertFault(() -> times.requiredDuration("time", TimeUnit.SECONDS, 0),
+            "setting 'time' must be at most 9223372036s, but was " + duration);
+        assertFault(() -> times.requiredDuration("time", 0, 1000),
+            "setting 'time' must be at most 1000ms, but was " + duration);
+        assertFault(() -> times.requiredDuration("negative", 0),
+            "setting 'negative' must be at least 0ms, but was -" + duration);
+    }
+
+    @Test
+    void theLongestDurationIsTaken() {
+        assertThat(times("time = 9223372036854ms").requiredDuration("time", 0)).isEqualTo(9_223_372_036_854L);
     }
 
     @Test
@@ -803,6 +919,14 @@ class ConfigReaderTest {
 
     private static ConfigReader reader(String settings) {
         return ConfigReader.namedWithoutKeyCheck("Resource 'storage'", ConfigFactory.parseString(settings));
+    }
+
+    /** The reader of a block that knows every key it holds, and {@code absent}. */
+    private static ConfigReader times(String settings) {
+        Config block = ConfigFactory.parseString(settings);
+        ConfigReader.Keys known = keys("absent");
+        block.root().keySet().forEach(known::add);
+        return ConfigReader.ofEntry(block, known);
     }
 
     /** Asserts that a call fails for a fault of the configuration with exactly the given message. */

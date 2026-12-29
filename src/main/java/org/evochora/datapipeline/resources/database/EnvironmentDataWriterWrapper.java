@@ -58,11 +58,11 @@ public class EnvironmentDataWriterWrapper extends AbstractDatabaseWrapper implem
         super(db, context);  // Parent handles connection, error tracking, metrics window, schema creation
         
         // Initialize throughput trackers with sliding window
-        this.chunkThroughput = new SlidingWindowCounter(metricsWindowSeconds);
-        this.batchThroughput = new SlidingWindowCounter(metricsWindowSeconds);
+        this.chunkThroughput = new SlidingWindowCounter(metricsWindowMs);
+        this.batchThroughput = new SlidingWindowCounter(metricsWindowMs);
         
         // Initialize latency tracker with sliding window
-        this.writeLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
+        this.writeLatency = new SlidingWindowPercentiles(metricsWindowMs);
     }
 
     @Override

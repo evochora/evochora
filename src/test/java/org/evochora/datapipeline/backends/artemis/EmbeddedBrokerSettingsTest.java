@@ -35,13 +35,13 @@ class EmbeddedBrokerSettingsTest {
         }
         persistence-enabled = true
         data-directory = "/data/topic"
-        data-directory-lock-timeout-ms = 2500
+        data-directory-lock-timeout = 2500ms
         force-writes-to-disk = true
         max-disk-usage = 90
         journal-retention {
             enabled = true
             directory = "/data/topic/history"
-            period-days = 7
+            max-age = 7d
             max-size = 5000000000
         }
         """);
@@ -57,15 +57,15 @@ class EmbeddedBrokerSettingsTest {
         assertThat(settings.forceWritesToDisk()).isTrue();
         assertThat(settings.maxDiskUsage()).isEqualTo(90);
         assertThat(settings.journalRetention())
-            .isEqualTo(new EmbeddedBrokerSettings.JournalRetention("/data/topic/history", 7, 5_000_000_000L));
+            .isEqualTo(new EmbeddedBrokerSettings.JournalRetention("/data/topic/history", 604_800_000, 5_000_000_000L));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
         "username", "password", "network.enabled", "network.host", "network.port",
-        "persistence-enabled", "data-directory", "data-directory-lock-timeout-ms", "force-writes-to-disk",
+        "persistence-enabled", "data-directory", "data-directory-lock-timeout", "force-writes-to-disk",
         "max-disk-usage",
-        "journal-retention.enabled", "journal-retention.directory", "journal-retention.period-days",
+        "journal-retention.enabled", "journal-retention.directory", "journal-retention.max-age",
         "journal-retention.max-size"})
     void aMissingSettingFailsNamingTheBrokerAndTheSetting(String setting) {
         assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(COMPLETE.withoutPath(setting)))
@@ -79,6 +79,14 @@ class EmbeddedBrokerSettingsTest {
                 ConfigFactory.parseString("journal-retention.max-size = -1").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessage("setting 'journal-retention.max-size' must be at least 0, but was -1");
+    }
+
+    @Test
+    void aNegativeAgeOfTheKeptMessagesIsRejected() {
+        assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(
+                ConfigFactory.parseString("journal-retention.max-age = -1d").withFallback(COMPLETE)))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'journal-retention.max-age' must be at least 0ms, but was -1d");
     }
 
     @Test
@@ -155,7 +163,7 @@ class EmbeddedBrokerSettingsTest {
 
     @Test
     void aBrokerWithoutPersistenceNeedsNoDataDirectoryAndForcesNothing() {
-        Config inMemory = COMPLETE.withoutPath("data-directory").withoutPath("data-directory-lock-timeout-ms")
+        Config inMemory = COMPLETE.withoutPath("data-directory").withoutPath("data-directory-lock-timeout")
             .withoutPath("force-writes-to-disk").withoutPath("journal-retention").withoutPath("network")
             .withFallback(ConfigFactory.parseString("journal-retention { enabled = false }, network { enabled = false }"))
             .withValue("persistence-enabled", ConfigFactory.parseString("v = false").getValue("v"));
@@ -172,11 +180,11 @@ class EmbeddedBrokerSettingsTest {
     @Test
     void aWaitForTheDataDirectoryBelowOneMillisecondIsRejected() {
         Config noWait = COMPLETE
-            .withValue("data-directory-lock-timeout-ms", ConfigFactory.parseString("v = 0").getValue("v"));
+            .withValue("data-directory-lock-timeout", ConfigFactory.parseString("v = 0").getValue("v"));
 
         assertThatThrownBy(() -> EmbeddedBrokerSettings.fromConfig(noWait))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'data-directory-lock-timeout-ms' must be at least 1, but was 0");
+            .hasMessage("setting 'data-directory-lock-timeout' must be at least 1ms, but was 0");
     }
 
     @Test

@@ -7,6 +7,7 @@ import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
@@ -20,8 +21,8 @@ import com.typesafe.config.ConfigFactory;
 class JvmMemoryMonitorSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        window-seconds = 30
-        sample-interval-seconds = 5
+        metrics-window = 30s
+        sample-interval = 5s
         gc-time-warn-threshold = 0.25
         """);
 
@@ -29,13 +30,13 @@ class JvmMemoryMonitorSettingsTest {
     void readsEverySetting() {
         JvmMemoryMonitorSettings settings = JvmMemoryMonitorSettings.fromConfig(COMPLETE);
 
-        assertThat(settings.windowSeconds()).isEqualTo(30);
-        assertThat(settings.sampleIntervalSeconds()).isEqualTo(5);
+        assertThat(settings.metricsWindowMs()).isEqualTo(30_000);
+        assertThat(settings.sampleIntervalMs()).isEqualTo(5000);
         assertThat(settings.gcTimeWarnThreshold()).isEqualTo(0.25);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"window-seconds", "sample-interval-seconds", "gc-time-warn-threshold"})
+    @ValueSource(strings = {"metrics-window", "sample-interval", "gc-time-warn-threshold"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -43,12 +44,23 @@ class JvmMemoryMonitorSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"window-seconds", "sample-interval-seconds"})
-    void aNegativeValueIsRejected(String setting) {
+    @CsvSource({"metrics-window, -1s, 0s", "sample-interval, -1ms, 0ms"})
+    void aNegativeValueIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
-                ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
+                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
+            .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
+    }
+
+    @Test
+    void theWindowTakesOnlyWholeSecondsAndTheSampleIntervalMilliseconds() {
+        assertThatThrownBy(() -> JvmMemoryMonitorSettings.fromConfig(
+                ConfigFactory.parseString("metrics-window = 1500ms").withFallback(COMPLETE)))
+            .isInstanceOf(InvalidConfigurationException.class)
+            .hasMessage("setting 'metrics-window' must be a whole number of seconds, but was 1500ms");
+        assertThat(JvmMemoryMonitorSettings.fromConfig(
+                ConfigFactory.parseString("sample-interval = 1500ms").withFallback(COMPLETE)).sampleIntervalMs())
+            .isEqualTo(1500);
     }
 
     @ParameterizedTest

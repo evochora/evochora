@@ -6,6 +6,7 @@ import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
@@ -20,14 +21,14 @@ class InMemoryBlockingQueueSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         capacity = 10
-        metrics-window-seconds = 30
-        coalescing-delay-ms = 500
+        metrics-window = 30s
+        coalescing-delay = 500ms
         disable-timestamps = true
         estimated-item-size = 1024
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"capacity", "metrics-window-seconds", "coalescing-delay-ms", "disable-timestamps",
+    @ValueSource(strings = {"capacity", "metrics-window", "coalescing-delay", "disable-timestamps",
         "estimated-item-size"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue", COMPLETE.withoutPath(setting)))
@@ -45,12 +46,12 @@ class InMemoryBlockingQueueSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"coalescing-delay-ms", "estimated-item-size"})
-    void aNegativeValueIsRejected(String setting) {
+    @CsvSource({"coalescing-delay, -1ms, 0ms", "estimated-item-size, -1, 0"})
+    void aNegativeValueIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> new InMemoryBlockingQueue<>("metadata-queue",
-                ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
+                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
+            .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
     }
 
     @Test
@@ -59,6 +60,6 @@ class InMemoryBlockingQueueSettingsTest {
                 ConfigFactory.parseString("coalescingDelayMs = 1").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'coalescingDelayMs'. Known settings: ")
-            .hasMessageContaining("metrics-window-seconds");
+            .hasMessageContaining("metrics-window");
     }
 }

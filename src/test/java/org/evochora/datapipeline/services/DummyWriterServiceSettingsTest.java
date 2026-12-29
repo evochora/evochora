@@ -22,16 +22,16 @@ import com.typesafe.config.ConfigFactory;
 class DummyWriterServiceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        interval-ms = 50
+        write-interval = 50ms
         chunks-per-write = 10
         ticks-per-chunk = 20
         max-writes = 7
         run-id-prefix = "test"
-        shutdown-timeout = 5
+        shutdown-timeout = 5s
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"interval-ms", "chunks-per-write", "ticks-per-chunk", "max-writes", "run-id-prefix",
+    @ValueSource(strings = {"write-interval", "chunks-per-write", "ticks-per-chunk", "max-writes", "run-id-prefix",
         "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new DummyWriterService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))

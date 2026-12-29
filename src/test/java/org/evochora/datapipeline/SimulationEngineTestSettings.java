@@ -48,7 +48,7 @@ public final class SimulationEngineTestSettings {
         accumulated-delta-interval = 5
         snapshot-interval = 10
         chunk-interval = 1
-        metrics-window-seconds = 1
+        metrics-window = 1s
         environment { shape = [32, 32], topology = "TORUS" }
         memory-estimate {
           organism-density-factor = 0.0001
@@ -65,7 +65,7 @@ public final class SimulationEngineTestSettings {
         plugin-order = []
         organisms = [{ program = "never-compiled.evo", initial-energy = 1000, placement { positions = [0, 0] } }]
         metadata { experiment = "test", version = "1" }
-        shutdown-timeout = 5
+        shutdown-timeout = 5s
         """);
 
     private SimulationEngineTestSettings() {

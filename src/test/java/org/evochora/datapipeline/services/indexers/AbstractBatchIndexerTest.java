@@ -190,7 +190,7 @@ class AbstractBatchIndexerTest {
             .thenAnswer(emptyPoll());
         storedChunks.put(StoragePath.of(batchInfo.getStoragePath()), chunks);
 
-        // When: flush-timeout-ms=200 so the remainder chunk commits quickly on timeout
+        // When: flush-timeout=200ms so the remainder chunk commits quickly on timeout
         streamingIndexer = createStreamingIndexer(runId, 3, 200);
         streamingIndexer.start();
 
@@ -339,7 +339,7 @@ class AbstractBatchIndexerTest {
 
     @Test
     void testStreamingTimeoutBasedCommit() throws Exception {
-        // Given: 2 chunks, insert-batch-size=100 (never reached), flush-timeout-ms=100
+        // Given: 2 chunks, insert-batch-size=100 (never reached), flush-timeout=100ms
         // No commit during processing → timeout triggers commit → ACK
         String runId = "test-run-s07";
         SimulationMetadata metadata = createTestMetadata(runId);
@@ -369,7 +369,7 @@ class AbstractBatchIndexerTest {
     @Test
     void testStreamingTimeoutCommitBoundsPendingChunkAgeUnderSparseStream() throws Exception {
         // Given: one-chunk batches arriving every 50ms, insert-batch-size=100 (never reached),
-        // flush-timeout-ms=300. The topic is never silent for 300ms while the stream flows.
+        // flush-timeout=300ms. The topic is never silent for 300ms while the stream flows.
         String runId = "test-run-s10";
         SimulationMetadata metadata = createTestMetadata(runId);
         int streamLength = 20;
@@ -454,13 +454,13 @@ class AbstractBatchIndexerTest {
 
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 100
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
 
         Map<String, IResource> resources = new java.util.HashMap<>();
@@ -524,7 +524,7 @@ class AbstractBatchIndexerTest {
         TopicMessage<BatchInfo, String> during = new TopicMessage<>(
             duringBatch, System.currentTimeMillis(), "msg-p01b", "test-consumer", "ack-p01b");
         lenient().when(mockMetadataReader.getMetadata(runId)).thenReturn(createTestMetadata(runId));
-        // One chunk stays pending: insert-batch-size 3 is not reached, flush-timeout-ms not either
+        // One chunk stays pending: insert-batch-size 3 is not reached, flush-timeout not either
         storedChunks.put(StoragePath.of(beforeBatch.getStoragePath()), createTestChunks(runId, 0, 1));
         storedChunks.put(StoragePath.of(duringBatch.getStoragePath()), createTestChunks(runId, 1, 3));
         java.util.concurrent.atomic.AtomicBoolean published = new java.util.concurrent.atomic.AtomicBoolean();
@@ -579,13 +579,13 @@ class AbstractBatchIndexerTest {
 
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 3
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         Map<String, IResource> resources = new HashMap<>();
         resources.put("storage", mockStorage);
@@ -627,13 +627,13 @@ class AbstractBatchIndexerTest {
 
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 3
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         Map<String, IResource> resources = new HashMap<>();
         resources.put("storage", mockStorage);
@@ -690,13 +690,13 @@ class AbstractBatchIndexerTest {
         // unacknowledged when the second one arrives
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 10
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         Map<String, IResource> resources = new HashMap<>();
         resources.put("storage", mockStorage);
@@ -793,9 +793,9 @@ class AbstractBatchIndexerTest {
     }
 
     private static final String SETTINGS_WITHOUT_MAX_RETRIES = """
-        metadata-poll-interval-ms = 100, metadata-max-poll-duration-ms = 5000
-        insert-batch-size = 3, flush-timeout-ms = 5000
-        poll-interval-ms = 1000, max-poll-duration-ms = 300000, shutdown-timeout = 5
+        metadata-poll-interval = 100ms, metadata-max-poll-duration = 5000ms
+        insert-batch-size = 3, flush-timeout = 5000ms
+        poll-interval = 1000ms, max-poll-duration = 300000ms, shutdown-timeout = 5s
         """;
 
     /** Builds an indexer that uses every component whose port is bound. */
@@ -1069,7 +1069,7 @@ class AbstractBatchIndexerTest {
             .thenReturn(finished)
             .thenReturn(failed)
             .thenAnswer(emptyPoll());
-        // One chunk stays pending: insert-batch-size 3 is not reached, flush-timeout-ms not either
+        // One chunk stays pending: insert-batch-size 3 is not reached, flush-timeout not either
         storedChunks.put(StoragePath.of(finishedBatch.getStoragePath()), createTestChunks(runId, 0, 1));
         doThrow(new IOException("Storage read failed"))
             .when(mockStorage).forEachChunk(eq(StoragePath.of(failedBatch.getStoragePath())), any(), any());
@@ -1095,13 +1095,13 @@ class AbstractBatchIndexerTest {
         when(mockMetadataReader.getMetadata("test-run-m01")).thenThrow(new MetadataNotFoundException("test-induced absence"));
         streamingIndexer = createStreamingIndexer(ConfigFactory.parseString("""
             run-id = "test-run-m01"
-            metadata-poll-interval-ms = 1
-            metadata-max-poll-duration-ms = 0
+            metadata-poll-interval = 1ms
+            metadata-max-poll-duration = 0
             insert-batch-size = 3
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """));
 
         streamingIndexer.start();
@@ -1151,13 +1151,13 @@ class AbstractBatchIndexerTest {
     void aStopDoesNotInterruptTheIndexerWhileItPreparesItsTables() throws Exception {
         Config config = ConfigFactory.parseString("""
             run-id = "test-run-tables"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 5
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """);
         Map<String, IResource> resources = new HashMap<>();
         resources.put("storage", mockStorage);
@@ -1223,13 +1223,13 @@ class AbstractBatchIndexerTest {
     private StreamingTestBatchIndexer createStreamingIndexer(String runId, int insertBatchSize, long flushTimeoutMs) {
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = %d
-            flush-timeout-ms = %d
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = %dms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId, insertBatchSize, flushTimeoutMs));
         return createStreamingIndexer(config);
     }
@@ -1248,13 +1248,13 @@ class AbstractBatchIndexerTest {
                                                                       boolean throwOnCommit) {
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 3
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
 
         Map<String, IResource> resources = new java.util.HashMap<>();
@@ -1277,13 +1277,13 @@ class AbstractBatchIndexerTest {
                                                             IDeadLetterQueueResource<BatchInfo> dlq, int maxRetries) {
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 3
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
 
         Map<String, IResource> resources = new java.util.HashMap<>();

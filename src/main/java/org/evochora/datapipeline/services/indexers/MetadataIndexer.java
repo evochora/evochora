@@ -43,10 +43,10 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractIndexer.Settings.KEYS);
-        private static final String TOPIC_POLL_TIMEOUT_MS = KEYS.add("topic-poll-timeout-ms");
+        private static final String TOPIC_POLL_TIMEOUT = KEYS.add("topic-poll-timeout");
 
         /** The milliseconds the indexer waits for the metadata notification before it fails. */
-        private final int topicPollTimeoutMs;
+        private final long topicPollTimeoutMs;
 
         /** The settings every indexer has. */
         private final AbstractIndexer.Settings base;
@@ -55,17 +55,17 @@ public class MetadataIndexer<ACK> extends AbstractIndexer<MetadataInfo, ACK> {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
-         *                                       message names the setting
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out
+         *                                       of its range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            topicPollTimeoutMs = reader.requiredInt(TOPIC_POLL_TIMEOUT_MS);
+            topicPollTimeoutMs = reader.requiredDuration(TOPIC_POLL_TIMEOUT, 0);
             base = new AbstractIndexer.Settings(reader);
         }
     }
 
     private final IResourceSchemaAwareMetadataWriter database;
-    private final int topicPollTimeoutMs;
+    private final long topicPollTimeoutMs;
     
     // Metrics
     private final AtomicLong metadataIndexed = new AtomicLong(0);

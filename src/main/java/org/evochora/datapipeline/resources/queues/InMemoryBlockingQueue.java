@@ -43,7 +43,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
         private static final ConfigReader.Keys KEYS =
             new ConfigReader.Keys(AbstractQueueResource.Settings.KEYS);
         private static final String CAPACITY = KEYS.add("capacity");
-        private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
+        private static final String COALESCING_DELAY = KEYS.add("coalescing-delay");
         private static final String DISABLE_TIMESTAMPS = KEYS.add("disable-timestamps");
         private static final String ESTIMATED_ITEM_SIZE = KEYS.add("estimated-item-size");
 
@@ -54,7 +54,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
          * The milliseconds a consumer waits for further elements after the first one of a batch, when
          * no other element waits; 0 for no wait.
          */
-        private final int coalescingDelayMs;
+        private final long coalescingDelayMs;
 
         /** Whether the queue leaves its throughput uncounted. */
         private final boolean disableTimestamps;
@@ -77,7 +77,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
          */
         private Settings(ConfigReader reader) {
             capacity = reader.requiredInt(CAPACITY, 1);
-            coalescingDelayMs = reader.requiredInt(COALESCING_DELAY_MS, 0);
+            coalescingDelayMs = reader.requiredDuration(COALESCING_DELAY, 0);
             disableTimestamps = reader.requiredBoolean(DISABLE_TIMESTAMPS);
             estimatedBytesPerItem = reader.requiredBytes(ESTIMATED_ITEM_SIZE, 0);
             base = new AbstractQueueResource.Settings(reader);
@@ -91,7 +91,7 @@ public class InMemoryBlockingQueue<T> extends AbstractQueueResource<T> implement
     // Lock to ensure receiveBatch is atomic across competing consumers
     // This GUARANTEES non-overlapping consecutive batch ranges
     private final Object drainLock = new Object();
-    private final int coalescingDelayMs;
+    private final long coalescingDelayMs;
 
     // Bytes per element for the memory estimate; 0 takes SimulationParameters.estimateBytesPerChunk().
     // Set for queues that hold no chunks, such as one that holds SimulationMetadata.

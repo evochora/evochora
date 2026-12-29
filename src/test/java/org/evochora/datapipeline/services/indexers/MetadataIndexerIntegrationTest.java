@@ -54,10 +54,10 @@ class MetadataIndexerIntegrationTest {
 
     /** The settings the indexer requires. */
     private static final Config SETTINGS = ConfigFactory.parseString("""
-        topic-poll-timeout-ms = 30000
-        poll-interval-ms = 1000
-        max-poll-duration-ms = 300000
-        shutdown-timeout = 5
+        topic-poll-timeout = 30000ms
+        poll-interval = 1000ms
+        max-poll-duration = 300000ms
+        shutdown-timeout = 5s
         """);
 
     private H2Database testDatabase;
@@ -89,7 +89,7 @@ class MetadataIndexerIntegrationTest {
         String topicJdbcUrl = "jdbc:h2:mem:test-metadata-topic-" + UUID.randomUUID();
         Config topicConfig = ConfigFactory.parseString(
             "jdbc-url = \"" + topicJdbcUrl + "\"\n" +
-            "poll-interval-ms = 10"
+            "poll-interval = 10ms"
         ).withFallback(H2TopicConfigs.settings());
         testTopic = new H2TopicResource<>("metadata-topic", topicConfig);
     }
@@ -164,7 +164,7 @@ class MetadataIndexerIntegrationTest {
         ResourceContext topicReaderContext = new ResourceContext("test-indexer", "topic", IResourceTopicReader.class, "metadata-topic", ConfigFactory.parseMap(Map.of("consumer-group", "metadata")));
         IResource wrappedTopic = testTopic.getWrappedResource(topicReaderContext).orElseThrow();
 
-        Config indexerConfig = ConfigFactory.parseString("poll-interval-ms = 50").withFallback(SETTINGS);
+        Config indexerConfig = ConfigFactory.parseString("poll-interval = 50ms").withFallback(SETTINGS);
         Map<String, IResource> resources = Map.of(
             "storage", testStorage, 
             "database", wrappedDatabase,

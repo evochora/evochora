@@ -48,10 +48,10 @@ class MetadataIndexerTest {
 
     /** The settings the indexer requires. */
     private static final Config SETTINGS = ConfigFactory.parseString("""
-        topic-poll-timeout-ms = 30000
-        poll-interval-ms = 1000
-        max-poll-duration-ms = 300000
-        shutdown-timeout = 5
+        topic-poll-timeout = 30000ms
+        poll-interval = 1000ms
+        max-poll-duration = 300000ms
+        shutdown-timeout = 5s
         """);
 
     private IResourceBatchStorageRead mockStorage;
@@ -175,7 +175,7 @@ class MetadataIndexerTest {
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "MetadataIndexer stopped with ERROR")
     void topicPollTimeout_entersErrorState() throws Exception {
         // Arrange
-        Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\", topic-poll-timeout-ms = 100").withFallback(SETTINGS);
+        Config config = ConfigFactory.parseString("run-id = \"" + testRunId + "\", topic-poll-timeout = 100ms").withFallback(SETTINGS);
         MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", config, TestBindings.of(resources));
         
         // Mock topic.poll() to return null (timeout)
@@ -209,7 +209,7 @@ class MetadataIndexerTest {
         
         Config indexerConfig = ConfigFactory.parseString("""
                 run-id = "test-run-123"
-                topic-poll-timeout-ms = 50
+                topic-poll-timeout = 50ms
                 """).withFallback(SETTINGS);
         
         MetadataIndexer<?> indexer = new MetadataIndexer<>("test-indexer", indexerConfig, TestBindings.of(resources));

@@ -49,9 +49,9 @@ public class OrganismDataWriterWrapper extends AbstractDatabaseWrapper implement
     OrganismDataWriterWrapper(AbstractDatabaseResource db, ResourceContext context) {
         super(db, context);
 
-        this.organismThroughput = new SlidingWindowCounter(metricsWindowSeconds);
-        this.batchThroughput = new SlidingWindowCounter(metricsWindowSeconds);
-        this.writeLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
+        this.organismThroughput = new SlidingWindowCounter(metricsWindowMs);
+        this.batchThroughput = new SlidingWindowCounter(metricsWindowMs);
+        this.writeLatency = new SlidingWindowPercentiles(metricsWindowMs);
     }
 
     @Override

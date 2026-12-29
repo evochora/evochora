@@ -37,7 +37,7 @@ class AbstractQueueProducerTest {
         private int acceptedOfAll;
 
         StubProducer() {
-            this(new NullQueue<>("stub-queue", ConfigFactory.parseString("metrics-window-seconds = 30")));
+            this(new NullQueue<>("stub-queue", ConfigFactory.parseString("metrics-window = 30s")));
         }
 
         StubProducer(AbstractQueueResource<String> queue) {
@@ -179,7 +179,7 @@ class AbstractQueueProducerTest {
     @Test
     void aBindingOfAnUnhealthyQueueIsUnhealthy() throws Exception {
         NullQueue<String> unhealthyQueue =
-            new NullQueue<>("stub-queue", ConfigFactory.parseString("metrics-window-seconds = 30")) {
+            new NullQueue<>("stub-queue", ConfigFactory.parseString("metrics-window = 30s")) {
                 @Override
                 public boolean isHealthy() {
                     return false;

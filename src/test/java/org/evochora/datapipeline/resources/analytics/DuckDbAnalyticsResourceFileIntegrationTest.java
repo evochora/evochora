@@ -144,7 +144,7 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     @Test
     void aMissingSettingIsRefusedWithItsName() {
         for (String setting : List.of("database", "temp-directory", "memory-limit", "max-concurrent-reads", "threads",
-                "metrics-window-seconds", "max-retries", "retry-backoff-ms")) {
+                "metrics-window", "max-retries", "retry-backoff")) {
             Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
                 dir.resolve("tmp"));
             settings.remove(setting);
@@ -159,12 +159,12 @@ class DuckDbAnalyticsResourceFileIntegrationTest {
     void aRetryBackoffAboveTheLongestPauseIsRefused() {
         Map<String, Object> settings = AnalyticsStoreSettings.duckDb(dir.resolve("analytics.duckdb").toString(),
             dir.resolve("tmp"));
-        settings.put("retry-backoff-ms", DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1);
+        settings.put("retry-backoff", DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1 + "ms");
 
         assertThatThrownBy(() -> new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(settings)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'retry-backoff-ms' must be at most " + DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS
-                + ", but was " + (DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1));
+            .hasMessage("setting 'retry-backoff' must be at most " + DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS
+                + "ms, but was " + (DuckDbAnalyticsResource.MAX_RETRY_BACKOFF_MS + 1) + "ms");
     }
 
     @ParameterizedTest

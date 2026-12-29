@@ -35,7 +35,7 @@ import com.typesafe.config.ConfigFactory;
 @Tag("unit")
 class AbstractQueueResourceTest {
 
-    private static final Config SETTINGS = ConfigFactory.parseString("metrics-window-seconds = 30");
+    private static final Config SETTINGS = ConfigFactory.parseString("metrics-window = 30s");
 
     private final NullQueue<String> queue = new NullQueue<>("test-queue", SETTINGS);
 
@@ -58,24 +58,24 @@ class AbstractQueueResourceTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "soon"})
     void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) {
-        NullQueue<String> queue = new NullQueue<>("test-queue", ConfigFactory.parseString("metrics-window-seconds = 30"));
+        NullQueue<String> queue = new NullQueue<>("test-queue", ConfigFactory.parseString("metrics-window = 30s"));
         ResourceContext binding = new ResourceContext("test-service", "port", IOutputQueueResource.class, "test-queue",
-            ConfigFactory.parseMap(Map.of("metrics-window-seconds", window)));
+            ConfigFactory.parseMap(Map.of("metrics-window", window)));
 
         assertThatThrownBy(() -> queue.getWrappedResource(binding).orElseThrow())
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessageStartingWith("setting 'metrics-window-seconds' must be ");
+            .hasMessageStartingWith("setting 'metrics-window' must be ");
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, -1})
-    void theMetricsWindowHasToBePositive(int seconds) {
-        Config settings = ConfigFactory.parseString("metrics-window-seconds = " + seconds);
+    @ValueSource(strings = {"0", "-1s", "500ms"})
+    void theMetricsWindowHasToBePositive(String window) {
+        Config settings = ConfigFactory.parseString("metrics-window = " + window);
 
         assertThatThrownBy(() -> new NullQueue<String>("test-queue", settings))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
-                + seconds);
+            .hasMessage("setting 'metrics-window' must be at least 1s, but was "
+                + window);
     }
 
     @Test

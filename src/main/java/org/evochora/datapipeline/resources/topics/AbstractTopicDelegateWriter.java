@@ -56,7 +56,7 @@ public abstract class AbstractTopicDelegateWriter<P extends AbstractTopicResourc
      */
     protected AbstractTopicDelegateWriter(P parent, ResourceContext context) {
         super(parent, new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS)));
-        this.writeThroughput = new SlidingWindowCounter(metricsWindowSeconds);
+        this.writeThroughput = new SlidingWindowCounter(metricsWindowMs);
     }
     
     @Override

@@ -120,13 +120,13 @@ class ArtemisTopicIntegrationTest {
                 port = %d
             }
             data-directory = "%s"
-            data-directory-lock-timeout-ms = 5000
+            data-directory-lock-timeout = 5000ms
             persistence-enabled = true
             force-writes-to-disk = true
             journal-retention {
                 enabled = true
                 directory = "%s/history"
-                period-days = 0
+                max-age = 0
                 max-size = 0
             }
             max-disk-usage = -1
@@ -139,14 +139,14 @@ class ArtemisTopicIntegrationTest {
             broker-url = "vm://0"
             username = "tester"
             password = "secret"
-            claim-timeout = 300
+            claim-timeout = 300s
             consumer-window-size = 1048576
-            redelivery-delay-ms = 100
+            redelivery-delay = 100ms
             redelivery-multiplier = 1.0
-            max-redelivery-delay-ms = 100
+            max-redelivery-delay = 100ms
             max-size = 20971520
             page-size = 10485760
-            metrics-window-seconds = 30
+            metrics-window = 30s
             """);
     }
 
@@ -218,9 +218,9 @@ class ArtemisTopicIntegrationTest {
     @DisplayName("The address of a run has the rules the topic's settings give it")
     void theAddressOfARunHasTheRulesOfTheTopicsSettings() throws Exception {
         this.topic = newTopic("ruled-topic", ConfigFactory.parseString("""
-            redelivery-delay-ms = 70
+            redelivery-delay = 70ms
             redelivery-multiplier = 1.5
-            max-redelivery-delay-ms = 900
+            max-redelivery-delay = 900ms
             max-size = 5000000
             page-size = 200000
             """).withFallback(sharedConfig));
@@ -780,7 +780,7 @@ class ArtemisTopicIntegrationTest {
             password = "secret"
             network { enabled = false }
             data-directory = "%s"
-            data-directory-lock-timeout-ms = 5000
+            data-directory-lock-timeout = 5000ms
             persistence-enabled = true
             force-writes-to-disk = false
             journal-retention { enabled = false }

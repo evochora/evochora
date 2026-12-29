@@ -39,14 +39,14 @@ public class DummyWriterService extends AbstractService {
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
-        private static final String INTERVAL_MS = KEYS.add("interval-ms");
+        private static final String WRITE_INTERVAL = KEYS.add("write-interval");
         private static final String CHUNKS_PER_WRITE = KEYS.add("chunks-per-write");
         private static final String TICKS_PER_CHUNK = KEYS.add("ticks-per-chunk");
         private static final String MAX_WRITES = KEYS.add("max-writes");
         private static final String RUN_ID_PREFIX = KEYS.add("run-id-prefix");
 
         /** The milliseconds between two write cycles. */
-        private final int intervalMs;
+        private final long writeIntervalMs;
 
         /** The chunks written per cycle. */
         private final int chunksPerWrite;
@@ -67,11 +67,11 @@ public class DummyWriterService extends AbstractService {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
-         *                                       message names the setting
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out
+         *                                       of its range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            intervalMs = reader.requiredInt(INTERVAL_MS);
+            writeIntervalMs = reader.requiredDuration(WRITE_INTERVAL, 0);
             chunksPerWrite = reader.requiredInt(CHUNKS_PER_WRITE);
             ticksPerChunk = reader.requiredInt(TICKS_PER_CHUNK);
             maxWrites = reader.requiredInt(MAX_WRITES);
@@ -81,7 +81,7 @@ public class DummyWriterService extends AbstractService {
     }
 
     private final IBatchStorageWrite storage;
-    private final int intervalMs;
+    private final long writeIntervalMs;
     private final int chunksPerWrite;
     private final int ticksPerChunk;
     private final int maxWrites;
@@ -109,7 +109,7 @@ public class DummyWriterService extends AbstractService {
     private DummyWriterService(String name, Settings settings, BoundPorts ports) {
         super(name, settings.base, ports);
         this.storage = required(STORAGE);
-        this.intervalMs = settings.intervalMs;
+        this.writeIntervalMs = settings.writeIntervalMs;
         this.chunksPerWrite = settings.chunksPerWrite;
         this.ticksPerChunk = settings.ticksPerChunk;
         this.maxWrites = settings.maxWrites;
@@ -162,7 +162,7 @@ public class DummyWriterService extends AbstractService {
             }
 
             writeCount++;
-            Thread.sleep(intervalMs);
+            Thread.sleep(writeIntervalMs);
         }
     }
 

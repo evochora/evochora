@@ -89,8 +89,8 @@ public class OrganismIndexer<ACK> extends AbstractBatchIndexer<ACK> implements I
     private static final Logger log = LoggerFactory.getLogger(OrganismIndexer.class);
 
     private final IResourceSchemaAwareOrganismDataWriter database;
-    private final int metadataPollIntervalMs;
-    private final int metadataMaxPollDurationMs;
+    private final long metadataPollIntervalMs;
+    private final long metadataMaxPollDurationMs;
 
     /**
      * The world the run took place in, needed to turn the flat index of a mutated cell into a

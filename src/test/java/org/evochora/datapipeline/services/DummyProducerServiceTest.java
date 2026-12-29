@@ -37,8 +37,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testMessageSending() throws InterruptedException {
-        Config config = ConfigFactory.parseString("interval-ms=10, max-messages=3, message-prefix=\"Test\", "
-            + "metrics-window-seconds=30, shutdown-timeout=5");
+        Config config = ConfigFactory.parseString("message-interval=10ms, max-messages=3, message-prefix=\"Test\", "
+            + "metrics-window=30s, shutdown-timeout=5s");
         DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         service.start();
@@ -58,8 +58,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testLifecycle() throws InterruptedException {
-        Config config = ConfigFactory.parseString("interval-ms=1000, max-messages=-1, "
-            + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
+        Config config = ConfigFactory.parseString("message-interval=1000ms, max-messages=-1, "
+            + "message-prefix=\"Message\", metrics-window=30s, shutdown-timeout=5s");
         DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         assertEquals(IService.State.STOPPED, service.getCurrentState());
@@ -76,8 +76,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testMetrics() throws InterruptedException {
-        Config config = ConfigFactory.parseString("max-messages=5, interval-ms=10, "
-            + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
+        Config config = ConfigFactory.parseString("max-messages=5, message-interval=10ms, "
+            + "message-prefix=\"Message\", metrics-window=30s, shutdown-timeout=5s");
         DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         service.start();
@@ -92,8 +92,8 @@ public class DummyProducerServiceTest {
 
     @Test
     void testMaxMessages() throws InterruptedException {
-        Config config = ConfigFactory.parseString("max-messages=2, interval-ms=1, "
-            + "message-prefix=\"Message\", metrics-window-seconds=30, shutdown-timeout=5");
+        Config config = ConfigFactory.parseString("max-messages=2, message-interval=1ms, "
+            + "message-prefix=\"Message\", metrics-window=30s, shutdown-timeout=5s");
         DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
         service.start();
         await().atMost(5, TimeUnit.SECONDS)
@@ -105,8 +105,8 @@ public class DummyProducerServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {1000, 4000})
     void theThroughputIsAveragedOverTheMetricsWindow(int windowSeconds) {
-        Config config = ConfigFactory.parseString("max-messages=2, interval-ms=1, message-prefix=\"Message\", "
-            + "shutdown-timeout=5, metrics-window-seconds=" + windowSeconds);
+        Config config = ConfigFactory.parseString("max-messages=2, message-interval=1ms, message-prefix=\"Message\", "
+            + "shutdown-timeout=5s, metrics-window=" + windowSeconds + "s");
         DummyProducerService service = new DummyProducerService("test-producer", config, TestBindings.of(resources));
 
         service.start();

@@ -4,6 +4,7 @@ import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.api.resources.database.IDatabaseReaderProvider;
 import org.evochora.datapipeline.api.resources.database.OrganismNotFoundException;
@@ -241,7 +242,8 @@ public abstract class VisualizerBaseController implements IController {
         }
 
         // Set Cache-Control header with max-age
-        ctx.header("Cache-Control", String.format("public, max-age=%d, must-revalidate", config.settings.maxAge));
+        ctx.header("Cache-Control", String.format("public, max-age=%d, must-revalidate",
+            TimeUnit.MILLISECONDS.toSeconds(config.settings.maxAgeMs)));
         return false; // Normal response should continue
     }
 
@@ -251,7 +253,7 @@ public abstract class VisualizerBaseController implements IController {
      * {@link #read(ConfigReader, String)} reads it from the block a controller has for the endpoint
      * under its {@code http-cache}:
      * <pre>
-     * ticks { enabled = true, max-age = 60, use-etag = true }
+     * ticks { enabled = true, max-age = 60s, use-etag = true }
      * </pre>
      * <p>
      * <strong>Thread Safety:</strong> immutable.
@@ -273,8 +275,8 @@ public abstract class VisualizerBaseController implements IController {
             /** Whether the answers may be cached. */
             private final boolean enabled;
 
-            /** The seconds an answer may be cached; counts only while caching is enabled. */
-            private final int maxAge;
+            /** The milliseconds an answer may be cached, whole seconds; counts only while caching is enabled. */
+            private final long maxAgeMs;
 
             /** Whether answers carry an ETag; counts only while caching is enabled. */
             private final boolean useETag;
@@ -283,12 +285,12 @@ public abstract class VisualizerBaseController implements IController {
              * Reads the settings.
              *
              * @param reader the reader of the block
-             * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
-             *                                       message names the setting
+             * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or
+             *                                       out of its range; the message names the setting
              */
             private Settings(final ConfigReader reader) {
                 enabled = reader.requiredBoolean(ENABLED);
-                maxAge = reader.requiredInt(MAX_AGE);
+                maxAgeMs = reader.requiredDuration(MAX_AGE, TimeUnit.SECONDS, 0);
                 useETag = reader.requiredBoolean(USE_ETAG);
             }
         }

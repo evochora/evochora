@@ -46,7 +46,7 @@ import org.evochora.util.ConfigReader;
  * <p>
  * <strong>Streaming Processing:</strong> Chunks are processed one at a time via
  * {@link #processChunk}. Commits are triggered every {@code insert-batch-size} chunks, or once
- * the oldest uncommitted chunk has waited {@code flush-timeout-ms}. That age is checked before
+ * the oldest uncommitted chunk has waited {@code flush-timeout}. That age is checked before
  * every poll, so a batch that is already being processed finishes first. Each parsed chunk
  * is GC-eligible immediately after {@code processChunk}
  * returns. Peak heap usage is O(chunkSize), not O(n &times; chunkSize).
@@ -103,17 +103,17 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
 
         /** The keys of these settings, with which the keys of an implementation begin. */
         static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractIndexer.Settings.KEYS);
-        private static final String METADATA_POLL_INTERVAL_MS = KEYS.add("metadata-poll-interval-ms");
-        private static final String METADATA_MAX_POLL_DURATION_MS = KEYS.add("metadata-max-poll-duration-ms");
+        private static final String METADATA_POLL_INTERVAL = KEYS.add("metadata-poll-interval");
+        private static final String METADATA_MAX_POLL_DURATION = KEYS.add("metadata-max-poll-duration");
         private static final String INSERT_BATCH_SIZE = KEYS.add("insert-batch-size");
-        private static final String FLUSH_TIMEOUT_MS = KEYS.add("flush-timeout-ms");
+        private static final String FLUSH_TIMEOUT = KEYS.add("flush-timeout");
         private static final String MAX_RETRIES = KEYS.add("max-retries");
 
         /** The milliseconds between two looks into the database while the indexer waits for the metadata. */
-        final int metadataPollIntervalMs;
+        final long metadataPollIntervalMs;
 
         /** The milliseconds the indexer waits for the metadata before it fails. */
-        final int metadataMaxPollDurationMs;
+        final long metadataMaxPollDurationMs;
 
         /** The chunks after which the indexer commits; at least 1. */
         private final int insertBatchSize;
@@ -138,10 +138,10 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
          *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
-            metadataPollIntervalMs = reader.requiredInt(METADATA_POLL_INTERVAL_MS);
-            metadataMaxPollDurationMs = reader.requiredInt(METADATA_MAX_POLL_DURATION_MS);
+            metadataPollIntervalMs = reader.requiredDuration(METADATA_POLL_INTERVAL, 1);
+            metadataMaxPollDurationMs = reader.requiredDuration(METADATA_MAX_POLL_DURATION, 0);
             insertBatchSize = reader.requiredInt(INSERT_BATCH_SIZE, 1);
-            flushTimeoutMs = reader.requiredLong(FLUSH_TIMEOUT_MS, 1);
+            flushTimeoutMs = reader.requiredDuration(FLUSH_TIMEOUT, 1);
             maxRetries = new MaxRetries(reader, MAX_RETRIES);
             base = new AbstractIndexer.Settings(reader);
         }
@@ -287,7 +287,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * <p>
      * All components use standardized config parameters:
      * <ul>
-     *   <li>Metadata: {@code metadata-poll-interval-ms}, {@code metadata-max-poll-duration-ms}</li>
+     *   <li>Metadata: {@code metadata-poll-interval}, {@code metadata-max-poll-duration}</li>
      *   <li>DLQ: {@code max-retries}, which is there exactly if the port {@code dlq} is bound</li>
      * </ul>
      *
@@ -309,16 +309,16 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
         // REQUIRED component - exception if resource missing
         if (required.contains(ComponentType.METADATA)) {
             IResourceSchemaAwareMetadataReader metadataReader = required(METADATA);
-            int pollIntervalMs = settings.metadataPollIntervalMs;
-            int maxPollDurationMs = settings.metadataMaxPollDurationMs;
+            long pollIntervalMs = settings.metadataPollIntervalMs;
+            long maxPollDurationMs = settings.metadataMaxPollDurationMs;
             builder.withMetadata(new MetadataReadingComponent(
                 metadataReader, pollIntervalMs, maxPollDurationMs));
         }
         // OPTIONAL metadata component - graceful skip if resource missing
         else if (optional.contains(ComponentType.METADATA)) {
             optional(METADATA).ifPresent(metadataReader -> {
-                int pollIntervalMs = settings.metadataPollIntervalMs;
-                int maxPollDurationMs = settings.metadataMaxPollDurationMs;
+                long pollIntervalMs = settings.metadataPollIntervalMs;
+                long maxPollDurationMs = settings.metadataMaxPollDurationMs;
                 builder.withMetadata(new MetadataReadingComponent(
                     metadataReader, pollIntervalMs, maxPollDurationMs));
             });
@@ -449,7 +449,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
 
     /**
      * Commits the pending chunks and acknowledges the batches that are finished with them: when
-     * the oldest of them has reached {@code flush-timeout-ms}, before a failed batch is released,
+     * the oldest of them has reached {@code flush-timeout}, before a failed batch is released,
      * and when the indexer is paused.
      * <p>
      * A failed commit is logged and recorded here and goes no further; what it leaves behind is
@@ -790,7 +790,7 @@ public abstract class AbstractBatchIndexer<ACK> extends AbstractIndexer<BatchInf
      * Commits processed chunks and acknowledges completed batches.
      * <p>
      * Called when the uncommitted chunk count reaches {@code insert-batch-size}, when the oldest
-     * uncommitted chunk has waited {@code flush-timeout-ms}, or during shutdown. After committing,
+     * uncommitted chunk has waited {@code flush-timeout}, or during shutdown. After committing,
      * drains all fully completed batches from the tracker and ACKs their topic messages.
      * <p>
      * A failed commit discards every pending chunk and every batch the tracker holds, whichever

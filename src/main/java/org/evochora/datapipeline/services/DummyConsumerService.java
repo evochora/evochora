@@ -54,10 +54,10 @@ public class DummyConsumerService<T> extends AbstractService {
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
-        private static final String PROCESSING_DELAY_MS = KEYS.add("processing-delay-ms");
+        private static final String PROCESSING_DELAY = KEYS.add("processing-delay");
         private static final String LOG_RECEIVED_MESSAGES = KEYS.add("log-received-messages");
         private static final String MAX_MESSAGES = KEYS.add("max-messages");
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
         private static final String MAX_RETRIES = KEYS.add("max-retries");
 
         /** The milliseconds the service waits for every message, as if it were working on it. */
@@ -69,8 +69,8 @@ public class DummyConsumerService<T> extends AbstractService {
         /** The messages after which the service stops; -1 for no limit. */
         private final long maxMessages;
 
-        /** The seconds over which the throughput metric is averaged; at least 1. */
-        private final int metricsWindowSeconds;
+        /** The milliseconds over which the throughput metric is averaged; whole seconds, at least one. */
+        private final long metricsWindowMs;
 
         /** The attempts at a message after which it is given up. */
         private final int maxRetries;
@@ -86,10 +86,11 @@ public class DummyConsumerService<T> extends AbstractService {
          *                                       its range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            processingDelayMs = reader.requiredLong(PROCESSING_DELAY_MS);
+            processingDelayMs = reader.requiredDuration(PROCESSING_DELAY, 0);
             logReceivedMessages = reader.requiredBoolean(LOG_RECEIVED_MESSAGES);
             maxMessages = reader.requiredLong(MAX_MESSAGES);
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 1000,
+                SlidingWindowCounter.MAX_WINDOW_MS);
             maxRetries = reader.requiredInt(MAX_RETRIES);
             base = new AbstractService.Settings(reader);
         }
@@ -135,7 +136,7 @@ public class DummyConsumerService<T> extends AbstractService {
         this.logReceivedMessages = settings.logReceivedMessages;
         this.maxMessages = settings.maxMessages;
         this.maxRetries = settings.maxRetries;
-        this.throughputCounter = new SlidingWindowCounter(settings.metricsWindowSeconds);
+        this.throughputCounter = new SlidingWindowCounter(settings.metricsWindowMs);
 
         // Get required resources
         @SuppressWarnings("unchecked")

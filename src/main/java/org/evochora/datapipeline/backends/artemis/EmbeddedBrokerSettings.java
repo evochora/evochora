@@ -34,7 +34,7 @@ import com.typesafe.config.Config;
  */
 record EmbeddedBrokerSettings(int serverId, String username, String password, Network network,
                              boolean persistenceEnabled, String dataDirectory,
-                             int dataDirectoryLockTimeoutMs, boolean forceWritesToDisk, int maxDiskUsage,
+                             long dataDirectoryLockTimeoutMs, boolean forceWritesToDisk, int maxDiskUsage,
                              JournalRetention journalRetention) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
@@ -43,7 +43,7 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
     private static final String PASSWORD = KEYS.add("password");
     private static final String PERSISTENCE_ENABLED = KEYS.add("persistence-enabled");
     private static final String DATA_DIRECTORY = KEYS.add("data-directory");
-    private static final String DATA_DIRECTORY_LOCK_TIMEOUT_MS = KEYS.add("data-directory-lock-timeout-ms");
+    private static final String DATA_DIRECTORY_LOCK_TIMEOUT = KEYS.add("data-directory-lock-timeout");
     private static final String FORCE_WRITES_TO_DISK = KEYS.add("force-writes-to-disk");
     private static final String MAX_DISK_USAGE = KEYS.add("max-disk-usage");
     private static final String NETWORK = KEYS.add("network");
@@ -58,8 +58,8 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
      *                                       journal retention or the network is enabled for a broker
      *                                       without persistence or for one that does not force its
      *                                       writes to disk, if the wait for the lock on the data
-     *                                       directory is below 1, or if the size of the kept messages
-     *                                       is negative; the message names the setting
+     *                                       directory is below 1 ms, or if the age or the size of the
+     *                                       kept messages is negative; the message names the setting
      */
     static EmbeddedBrokerSettings fromConfig(Config config) {
         ConfigReader reader = ConfigReader.ofEntry(config, KEYS);
@@ -67,7 +67,7 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
 
         boolean persistenceEnabled = reader.requiredBoolean(PERSISTENCE_ENABLED);
         String dataDirectory = persistenceEnabled ? reader.requiredString(DATA_DIRECTORY) : null;
-        int dataDirectoryLockTimeoutMs = persistenceEnabled ? reader.requiredInt(DATA_DIRECTORY_LOCK_TIMEOUT_MS, 1) : 0;
+        long dataDirectoryLockTimeoutMs = persistenceEnabled ? reader.requiredDuration(DATA_DIRECTORY_LOCK_TIMEOUT, 1) : 0;
         boolean forceWritesToDisk = persistenceEnabled && reader.requiredBoolean(FORCE_WRITES_TO_DISK);
         String broker = " (broker " + SERVER_ID + "=" + serverId + ")";
         JournalRetention journalRetention = JournalRetention.read(reader);
@@ -133,15 +133,15 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
      * joins later can replay them: the {@code journal-retention} block.
      *
      * @param directory the directory the kept messages are written to
-     * @param periodDays the days a message is kept; 0 for no limit
+     * @param maxAgeMs the milliseconds a message is kept; 0 for no limit
      * @param maxSizeBytes the bytes the kept messages may take; 0 for no limit
      */
-    record JournalRetention(String directory, int periodDays, long maxSizeBytes) {
+    record JournalRetention(String directory, long maxAgeMs, long maxSizeBytes) {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String ENABLED = KEYS.add("enabled");
         private static final String DIRECTORY = KEYS.add("directory");
-        private static final String PERIOD_DAYS = KEYS.add("period-days");
+        private static final String MAX_AGE = KEYS.add("max-age");
         private static final String MAX_SIZE = KEYS.add("max-size");
         private static final String ENABLED_PATH = JOURNAL_RETENTION + "." + ENABLED;
 
@@ -150,7 +150,7 @@ record EmbeddedBrokerSettings(int serverId, String username, String password, Ne
             if (!block.requiredBoolean(ENABLED)) {
                 return null;
             }
-            return new JournalRetention(block.requiredString(DIRECTORY), block.requiredInt(PERIOD_DAYS),
+            return new JournalRetention(block.requiredString(DIRECTORY), block.requiredDuration(MAX_AGE, 0),
                 block.requiredBytes(MAX_SIZE, 0));
         }
     }

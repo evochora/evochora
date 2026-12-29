@@ -23,14 +23,14 @@ class MetadataIndexerSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         run-id = "20260101-run"
-        topic-poll-timeout-ms = 30000
-        poll-interval-ms = 1000
-        max-poll-duration-ms = 300000
-        shutdown-timeout = 5
+        topic-poll-timeout = 30000ms
+        poll-interval = 1000ms
+        max-poll-duration = 300000ms
+        shutdown-timeout = 5s
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"topic-poll-timeout-ms", "poll-interval-ms", "max-poll-duration-ms", "shutdown-timeout"})
+    @ValueSource(strings = {"topic-poll-timeout", "poll-interval", "max-poll-duration", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new MetadataIndexer<>("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)

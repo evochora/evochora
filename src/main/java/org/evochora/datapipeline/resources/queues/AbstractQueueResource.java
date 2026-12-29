@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import org.evochora.datapipeline.api.resources.IContextualResource;
@@ -50,13 +51,13 @@ abstract class AbstractQueueResource<T> extends AbstractResource implements ICon
 
         /** The keys of these settings, with which the keys of an implementation begin. */
         static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
         /**
-         * The seconds over which the throughput metric is averaged, where a binding names no window of
+         * The milliseconds over which the throughput metric is averaged, where a binding names no window of
          * its own; at least 1.
          */
-        private final int metricsWindowSeconds;
+        private final long metricsWindowMs;
 
         /**
          * Reads these settings from the block of an implementation.
@@ -66,13 +67,14 @@ abstract class AbstractQueueResource<T> extends AbstractResource implements ICon
          *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 1000,
+                SlidingWindowCounter.MAX_WINDOW_MS);
         }
     }
 
     private static final Logger log = LoggerFactory.getLogger(AbstractQueueResource.class);
 
-    private final int metricsWindowSeconds;
+    private final long metricsWindowMs;
 
     /** Messages the implementation counts, reported as {@code throughput_per_sec}. */
     private final SlidingWindowCounter throughput;
@@ -88,17 +90,17 @@ abstract class AbstractQueueResource<T> extends AbstractResource implements ICon
      */
     protected AbstractQueueResource(String name, Settings settings) {
         super(name);
-        this.metricsWindowSeconds = settings.metricsWindowSeconds;
-        this.throughput = new SlidingWindowCounter(metricsWindowSeconds);
+        this.metricsWindowMs = settings.metricsWindowMs;
+        this.throughput = new SlidingWindowCounter(metricsWindowMs);
     }
 
     /**
      * The window over which a binding of this queue averages its throughput where it names none.
      *
-     * @return the window in seconds
+     * @return the window in milliseconds
      */
-    int metricsWindowSeconds() {
-        return metricsWindowSeconds;
+    long metricsWindowMs() {
+        return metricsWindowMs;
     }
 
     /**

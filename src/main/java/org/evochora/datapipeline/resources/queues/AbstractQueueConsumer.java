@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
  * passes the failure on. A failure that follows from an interrupt is logged at DEBUG, any other at
  * ERROR. The log lines are written under the logger of the concrete class.
  * <p>
- * The throughput is averaged over the binding's setting {@code metrics-window-seconds}, or over the
+ * The throughput is averaged over the binding's setting {@code metrics-window}, or over the
  * window of the queue where the binding does not set it.
  * <p>
  * <strong>Thread Safety:</strong> the counters, the metrics, the health and {@link #close()} may
@@ -49,10 +49,10 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
-        /** The seconds over which the metrics average, where the binding names them; at least 1. */
-        private final Optional<Integer> metricsWindowSeconds;
+        /** The milliseconds over which the metrics average, where the binding names them; whole seconds, at least one. */
+        private final Optional<Long> metricsWindowMs;
 
         /**
          * Reads the settings from the settings of the binding.
@@ -62,7 +62,8 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
          *                                       range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+            metricsWindowMs = reader.optional(METRICS_WINDOW,
+                key -> reader.requiredDuration(key, TimeUnit.SECONDS, 1000, SlidingWindowCounter.MAX_WINDOW_MS));
         }
     }
 
@@ -88,7 +89,7 @@ public abstract class AbstractQueueConsumer<T> extends AbstractResource
         this.context = context;
         Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
         this.throughputCounter = new SlidingWindowCounter(
-            settings.metricsWindowSeconds.orElse(queue.metricsWindowSeconds()));
+            settings.metricsWindowMs.orElse(queue.metricsWindowMs()));
     }
 
     /**

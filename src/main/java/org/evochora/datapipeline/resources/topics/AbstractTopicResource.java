@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -72,13 +73,13 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
 
         /** The keys of these settings, with which the keys of an implementation begin. */
         static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
         /**
-         * The seconds over which the throughput metrics are averaged, where a binding names no window
-         * of its own; at least 1.
+         * The milliseconds over which the throughput metrics are averaged, where a binding names no window
+         * of its own; whole seconds, at least one.
          */
-        private final int metricsWindowSeconds;
+        private final long metricsWindowMs;
 
         /**
          * Reads these settings from the block of an implementation.
@@ -88,9 +89,13 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
          *                                       its range; the message names the setting
          */
         Settings(ConfigReader reader) {
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 1000,
+                SlidingWindowCounter.MAX_WINDOW_MS);
         }
     }
+
+    /** The longest claim timeout in milliseconds: the H2 topic hands its seconds to the database as an int. */
+    static final long MAX_CLAIM_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(Integer.MAX_VALUE);
 
     private static final Logger log = LoggerFactory.getLogger(AbstractTopicResource.class);
     
@@ -124,8 +129,8 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
     /** Sliding-window counter of claims; the {@code read_throughput_per_sec} metric reports its rate over the topic's metrics window. */
     protected final SlidingWindowCounter readThroughput;
 
-    /** The seconds over which the throughput metrics are averaged, where a binding names no window of its own. */
-    private final int metricsWindowSeconds;
+    /** The milliseconds over which the throughput metrics are averaged, where a binding names no window of its own. */
+    private final long metricsWindowMs;
     
     /**
      * Creates the part every topic resource shares.
@@ -135,18 +140,18 @@ abstract class AbstractTopicResource<T extends Message, ACK> extends AbstractRes
      */
     protected AbstractTopicResource(String name, Settings settings) {
         super(name);
-        this.metricsWindowSeconds = settings.metricsWindowSeconds;
-        this.writeThroughput = new SlidingWindowCounter(metricsWindowSeconds);
-        this.readThroughput = new SlidingWindowCounter(metricsWindowSeconds);
+        this.metricsWindowMs = settings.metricsWindowMs;
+        this.writeThroughput = new SlidingWindowCounter(metricsWindowMs);
+        this.readThroughput = new SlidingWindowCounter(metricsWindowMs);
     }
 
     /**
      * The window over which a delegate averages its throughput where its binding names none.
      *
-     * @return the window in seconds
+     * @return the window in milliseconds
      */
-    int metricsWindowSeconds() {
-        return metricsWindowSeconds;
+    long metricsWindowMs() {
+        return metricsWindowMs;
     }
     
     /**

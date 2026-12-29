@@ -52,20 +52,20 @@ public abstract class AbstractService implements IService, IMonitorable {
         private static final String SHUTDOWN_TIMEOUT = KEYS.add("shutdown-timeout");
 
         /**
-         * The seconds a stop waits for the service's thread to end before it interrupts it whatever it
+         * The milliseconds a stop waits for the service's thread to end before it interrupts it whatever it
          * is doing.
          */
-        private final int shutdownTimeoutSeconds;
+        private final long shutdownTimeoutMs;
 
         /**
          * Reads these settings from the block of an implementation.
          *
          * @param reader the reader of the block
-         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, no duration or negative; the
          *                                       message names the setting
          */
         public Settings(ConfigReader reader) {
-            shutdownTimeoutSeconds = reader.requiredInt(SHUTDOWN_TIMEOUT);
+            shutdownTimeoutMs = reader.requiredDuration(SHUTDOWN_TIMEOUT, 0);
         }
     }
 
@@ -87,7 +87,7 @@ public abstract class AbstractService implements IService, IMonitorable {
     private final AtomicReference<State> currentState = new AtomicReference<>(State.STOPPED);
     private final Object pauseLock = new Object();
     private Thread serviceThread;
-    private final int shutdownTimeoutSeconds;
+    private final long shutdownTimeoutMs;
     
     /**
      * Flag indicating that a graceful shutdown has been requested.
@@ -146,7 +146,7 @@ public abstract class AbstractService implements IService, IMonitorable {
     protected AbstractService(String name, Settings settings, BoundPorts ports) {
         this.serviceName = name;
         this.ports = ports;
-        this.shutdownTimeoutSeconds = settings.shutdownTimeoutSeconds;
+        this.shutdownTimeoutMs = settings.shutdownTimeoutMs;
     }
 
     @Override
@@ -210,7 +210,6 @@ public abstract class AbstractService implements IService, IMonitorable {
 
             if (serviceThread != null) {
                 try {
-                    long totalTimeoutMs = shutdownTimeoutSeconds * 1000L;
                     long startTime = System.currentTimeMillis();
                     long pollIntervalMs = 50;
 
@@ -227,14 +226,14 @@ public abstract class AbstractService implements IService, IMonitorable {
 
                     // Wait for thread termination (full timeout as grace period for PROCESSING)
                     while (serviceThread.isAlive()
-                            && (System.currentTimeMillis() - startTime) < totalTimeoutMs) {
+                            && (System.currentTimeMillis() - startTime) < shutdownTimeoutMs) {
                         serviceThread.join(pollIntervalMs);
                     }
 
                     // Force interrupt if thread did not terminate within timeout
                     if (serviceThread.isAlive()) {
-                        log.warn("{} did not stop within {}s, forcing interrupt",
-                            this.getClass().getSimpleName(), shutdownTimeoutSeconds);
+                        log.warn("{} did not stop within {}ms, forcing interrupt",
+                            this.getClass().getSimpleName(), shutdownTimeoutMs);
                         serviceThread.interrupt();
 
                         // Brief wait for forced termination
@@ -246,8 +245,8 @@ public abstract class AbstractService implements IService, IMonitorable {
                 }
 
                 if (serviceThread.isAlive()) {
-                    log.error("{} thread did not stop within {} seconds! Forcing ERROR state.",
-                        this.getClass().getSimpleName(), shutdownTimeoutSeconds);
+                    log.error("{} thread did not stop within {}ms! Forcing ERROR state.",
+                        this.getClass().getSimpleName(), shutdownTimeoutMs);
                     currentState.set(State.ERROR);
                     return;
                 }

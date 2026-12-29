@@ -2,6 +2,7 @@ package org.evochora.datapipeline.utils.monitoring;
 
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -26,17 +27,17 @@ import java.util.concurrent.atomic.AtomicLong;
  * <strong>Usage Examples:</strong>
  * <pre>
  * // Track operations per second (sum-based)
- * SlidingWindowCounter opsCounter = new SlidingWindowCounter(5);  // 5-second window
+ * SlidingWindowCounter opsCounter = new SlidingWindowCounter(5000);  // 5-second window
  * opsCounter.recordCount();  // O(1) - increment for current second
  * double opsPerSec = opsCounter.getRate();  // Average over last 5 seconds
  * 
  * // Track bytes per second (sum-based)
- * SlidingWindowCounter bytesCounter = new SlidingWindowCounter(5);
+ * SlidingWindowCounter bytesCounter = new SlidingWindowCounter(5000);
  * bytesCounter.recordSum(1024);  // O(1) - add 1024 bytes
  * double bytesPerSec = bytesCounter.getRate();
  * 
  * // Track heap usage with max/min/avg (value-based)
- * SlidingWindowCounter heapCounter = new SlidingWindowCounter(60);
+ * SlidingWindowCounter heapCounter = new SlidingWindowCounter(60000);
  * heapCounter.recordValue(2048.5);  // O(1) - record current heap MB
  * double maxHeap = heapCounter.getWindowMax();  // Max over last 60 seconds
  * double avgHeap = heapCounter.getWindowAverage();  // Avg over last 60 seconds
@@ -87,6 +88,9 @@ public class SlidingWindowCounter {
         }
     }
 
+    /** The longest window in milliseconds: its seconds are counted in an int. */
+    public static final long MAX_WINDOW_MS = TimeUnit.SECONDS.toMillis(Integer.MAX_VALUE);
+
     private final ConcurrentHashMap<Long, BucketStats> buckets = new ConcurrentHashMap<>();
     private final int windowSeconds;
     private final int maxBuckets;
@@ -94,15 +98,28 @@ public class SlidingWindowCounter {
     /**
      * Creates a new SlidingWindowCounter with the specified window size.
      *
-     * @param windowSeconds The size of the sliding window in seconds (typically 5)
-     * @throws IllegalArgumentException if windowSeconds &lt;= 0
+     * @param windowMs The size of the sliding window in milliseconds: a whole number of seconds, at least
+     *                 one and at most {@link #MAX_WINDOW_MS}
+     * @throws IllegalArgumentException if {@code windowMs} is not such a number
      */
-    public SlidingWindowCounter(int windowSeconds) {
-        if (windowSeconds <= 0) {
-            throw new IllegalArgumentException("Window size must be positive, got: " + windowSeconds);
-        }
-        this.windowSeconds = windowSeconds;
+    public SlidingWindowCounter(long windowMs) {
+        this.windowSeconds = windowSeconds(windowMs);
         this.maxBuckets = windowSeconds + 5;  // Buffer to prevent constant cleanup
+    }
+
+    /**
+     * Returns the seconds of a window, which is counted in one bucket per second.
+     *
+     * @param windowMs The size of the window in milliseconds
+     * @return The size of the window in seconds
+     * @throws IllegalArgumentException if {@code windowMs} is no whole number of seconds, less than one
+     *                                  second or more than {@link #MAX_WINDOW_MS}
+     */
+    static int windowSeconds(long windowMs) {
+        if (windowMs <= 0 || windowMs > MAX_WINDOW_MS || windowMs % 1000 != 0) {
+            throw new IllegalArgumentException("Window size must be a positive whole number of seconds, got: " + windowMs + "ms");
+        }
+        return (int) TimeUnit.MILLISECONDS.toSeconds(windowMs);
     }
 
     /**

@@ -283,10 +283,10 @@ class ResumeEndToEndTest {
             accumulated-delta-interval = %d
             snapshot-interval = %d
             chunk-interval = %d
-            metrics-window-seconds = 1
+            metrics-window = 1s
             pause-ticks = []
             seed = 42
-            shutdown-timeout = 5
+            shutdown-timeout = 5s
             memory-estimate {
                 organism-density-factor = 0.0001
                 cell-occupancy = 0.5

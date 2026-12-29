@@ -6,6 +6,7 @@ import org.evochora.util.InvalidConfigurationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.typesafe.config.Config;
@@ -28,9 +29,9 @@ class ArtemisQueueResourceSettingsTest {
         queue-name = "chunks"
         max-size = 100000
         producer-window-size = 0
-        coalescing-delay-ms = 500
-        metrics-window-seconds = 30
-        metrics-refresh-interval-ms = 5000
+        coalescing-delay = 500ms
+        metrics-window = 30s
+        metrics-refresh-interval = 5000ms
         estimated-item-size = 0
         compression {
             enabled = true
@@ -42,7 +43,7 @@ class ArtemisQueueResourceSettingsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"broker-url", "username", "password", "queue-name", "max-size",
-        "producer-window-size", "coalescing-delay-ms", "metrics-window-seconds", "metrics-refresh-interval-ms",
+        "producer-window-size", "coalescing-delay", "metrics-window", "metrics-refresh-interval",
         "estimated-item-size", "compression.enabled", "compression.codec", "compression.level", "empty-on-start"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue", COMPLETE.withoutPath(setting)))
@@ -76,22 +77,22 @@ class ArtemisQueueResourceSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, -1})
-    void aRefreshIntervalHasToBePositive(int millis) {
+    @ValueSource(strings = {"0", "-1ms"})
+    void aRefreshIntervalHasToBePositive(String interval) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
-                ConfigFactory.parseString("metrics-refresh-interval-ms = " + millis).withFallback(COMPLETE)))
+                ConfigFactory.parseString("metrics-refresh-interval = " + interval).withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'metrics-refresh-interval-ms' must be at least 1, but was "
-                + millis);
+            .hasMessage("setting 'metrics-refresh-interval' must be at least 1ms, but was "
+                + interval);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"producer-window-size", "coalescing-delay-ms", "estimated-item-size"})
-    void aNegativeValueIsRejected(String setting) {
+    @CsvSource({"producer-window-size, -1, 0", "coalescing-delay, -1ms, 0ms", "estimated-item-size, -1, 0"})
+    void aNegativeValueIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> new ArtemisQueueResource<>("tick-queue",
-                ConfigFactory.parseString(setting + " = -1").withFallback(COMPLETE)))
+                ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting '" + setting + "' must be at least 0, but was -1");
+            .hasMessage("setting '" + setting + "' must be at least " + bound + ", but was " + value);
     }
 
     @Test
@@ -100,7 +101,7 @@ class ArtemisQueueResourceSettingsTest {
                 ConfigFactory.parseString("maxSizeBytes = 1").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'maxSizeBytes'. Known settings: ")
-            .hasMessageContaining("metrics-window-seconds");
+            .hasMessageContaining("metrics-window");
     }
 
     @Test

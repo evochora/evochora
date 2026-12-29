@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
 import org.evochora.datapipeline.utils.compression.ICompressionCodec;
@@ -44,7 +45,7 @@ import com.typesafe.config.Config;
  * An entry that is written only where it does not exist, such as the run id of a name, is created
  * exclusively under its final name and forced to disk before it is closed. An entry found without
  * content is being written by another caller, or was abandoned by one that failed; it counts as
- * abandoned once {@code name-entry-timeout-ms} has passed without content appearing, and is then
+ * abandoned once {@code name-entry-timeout} has passed without content appearing, and is then
  * replaced.
  */
 public class FileSystemStorageResource extends AbstractBatchStorageResource {
@@ -313,7 +314,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * Creates the file exclusively, writes the bytes, forces them to disk and closes it; then this
      * call wrote. Where the file exists, it is read: with content, this call did not write. Without
      * content, it is read again at the interval {@link #waitForEntry} waits, until it has content or
-     * {@code name-entry-timeout-ms} is over; then it is removed, with one
+     * {@code name-entry-timeout} is over; then it is removed, with one
      * warning, and created anew. Whether the file has content is decided by reading it, never by
      * the size its attributes state.
      * <p>
@@ -390,7 +391,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
     }
 
     /**
-     * Reads a file until it has content or {@code name-entry-timeout-ms} is over.
+     * Reads a file until it has content or {@code name-entry-timeout} is over.
      *
      * @return {@link EntryState#PRESENT} if it has content at the first read,
      *         {@link EntryState#FILLED} if it has content only at a later one,
@@ -399,7 +400,7 @@ public class FileSystemStorageResource extends AbstractBatchStorageResource {
      * @throws java.io.InterruptedIOException if the thread is interrupted while it waits
      */
     private EntryState awaitContent(String key, Path file) throws IOException {
-        long deadline = System.nanoTime() + nameEntryTimeoutMs * 1_000_000L;
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(nameEntryTimeoutMs);
         boolean firstRead = true;
         while (true) {
             try {

@@ -55,8 +55,8 @@ log.info("Simulation started: run={}, environment=[{}, {}], seed={}, sampling={}
 
 // Good - lifecycle of one part (DEBUG)
 log.debug("Closed resource: {}", resourceName);
-log.debug("PersistenceService started: batch=[size={}, timeout={}s], idempotency={}",
-    maxBatchSize, batchTimeoutSeconds, idempotencyTracker != null ? "enabled" : "disabled");
+log.debug("PersistenceService started: batch=[size={}, timeout={}ms], idempotency={}",
+    maxBatchSize, batchTimeoutMs, idempotencyTracker != null ? "enabled" : "disabled");
 
 // Good - Service operation (DEBUG)
 log.debug("Successfully wrote batch {} with {} ticks", storageKey, batch.size());

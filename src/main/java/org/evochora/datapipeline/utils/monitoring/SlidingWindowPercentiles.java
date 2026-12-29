@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <strong>Usage Example:</strong>
  * <pre>
  * // Track latency percentiles over 5-second window
- * SlidingWindowPercentiles latency = new SlidingWindowPercentiles(5);
+ * SlidingWindowPercentiles latency = new SlidingWindowPercentiles(5000);
  * 
  * // Recording (O(1))
  * long startNanos = System.nanoTime();
@@ -46,14 +46,12 @@ public class SlidingWindowPercentiles {
     /**
      * Creates a new SlidingWindowPercentiles tracker with default latency buckets.
      *
-     * @param windowSeconds The size of the sliding window in seconds (typically 5)
-     * @throws IllegalArgumentException if windowSeconds &lt;= 0
+     * @param windowMs The size of the sliding window in milliseconds: a whole number of seconds, at least
+     *                 one and at most {@link SlidingWindowCounter#MAX_WINDOW_MS}
+     * @throws IllegalArgumentException if {@code windowMs} is not such a number
      */
-    public SlidingWindowPercentiles(int windowSeconds) {
-        if (windowSeconds <= 0) {
-            throw new IllegalArgumentException("Window size must be positive, got: " + windowSeconds);
-        }
-        this.windowSeconds = windowSeconds;
+    public SlidingWindowPercentiles(long windowMs) {
+        this.windowSeconds = SlidingWindowCounter.windowSeconds(windowMs);
         this.maxBuckets = windowSeconds + 5;  // Buffer to prevent constant cleanup
     }
 

@@ -470,7 +470,8 @@ six that exist adopt the check and kebab-case: those of the embedded broker, the
 the Artemis topic, the in-memory queue, the null queue and the memory monitor. The engine reads
 all its settings before it compiles anything and has no default left in its code. The key that
 names the class of an entry is `class-name` everywhere. A size is written with a unit, such as
-`256MB` or `20MiB`, and its key names none.
+`256MB` or `20MiB`, and its key names none. A time is written as a whole number with a unit, such as
+`30s` or `500ms`, and its key names none; only `0` stands without a unit.
 
 For the blocks it covers, this is a part of
 [#228](https://github.com/evochora/evochora/issues/228).
@@ -558,7 +559,7 @@ recorded run and stores nothing.
   extends `AbstractResource`, so that a lost lease is recorded as an error of the binding.
 - `ArtemisLeaseResource` with its `Settings` is the first implementation, in
   `datapipeline.resources.lease`. It uses the classes of `datapipeline.backends.artemis`. Its
-  settings are `broker-url`, `username`, `password`, `renew-interval-ms` and `holder-timeout-ms`,
+  settings are `broker-url`, `username`, `password`, `renew-interval` and `holder-timeout`,
   the time after which the lease of a holder that died is free. The shipped configuration defines
   it as the resource `run-lease`.
 
@@ -619,7 +620,7 @@ stopped.
 - A start ends with one line where it waited, was skipped or came with a stack trace before: a
   port that cannot be opened, of the HTTP server, the H2 console or the H2 TCP server, with the
   reason the library gives; the data directory of an embedded broker that another node holds,
-  after the time its setting `data-directory-lock-timeout-ms` says; a fault in the settings of a
+  after the time its setting `data-directory-lock-timeout` says; a fault in the settings of a
   process; a resource the HTTP server cannot bind.
 
 ### The resources a node builds

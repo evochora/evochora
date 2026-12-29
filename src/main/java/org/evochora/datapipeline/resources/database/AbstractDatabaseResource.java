@@ -40,8 +40,8 @@ public abstract class AbstractDatabaseResource extends AbstractResource
 
     private static final Logger log = LoggerFactory.getLogger(AbstractDatabaseResource.class);
 
-    /** The seconds over which a wrapper averages its metrics where its binding names no window. */
-    private final int metricsWindowSeconds;
+    /** The milliseconds over which a wrapper averages its metrics where its binding names no window. */
+    private final long metricsWindowMs;
 
     /** Statements executed against this database, reported as the {@code queries_executed} metric; subclasses increment it. */
     protected final AtomicLong queriesExecuted = new AtomicLong(0);
@@ -62,21 +62,21 @@ public abstract class AbstractDatabaseResource extends AbstractResource
      * constructor.
      *
      * @param name    resource name from the configuration
-     * @param metricsWindowSeconds the seconds over which the metrics of this database, and those of a
+     * @param metricsWindowMs the milliseconds over which the metrics of this database, and those of a
      *                             binding that names no window, are averaged
      */
-    protected AbstractDatabaseResource(String name, int metricsWindowSeconds) {
+    protected AbstractDatabaseResource(String name, long metricsWindowMs) {
         super(name);
-        this.metricsWindowSeconds = metricsWindowSeconds;
+        this.metricsWindowMs = metricsWindowMs;
     }
 
     /**
      * The window over which the metrics are averaged where a binding names none.
      *
-     * @return the window in seconds
+     * @return the window in milliseconds
      */
-    int metricsWindowSeconds() {
-        return metricsWindowSeconds;
+    long metricsWindowMs() {
+        return metricsWindowMs;
     }
 
     /**

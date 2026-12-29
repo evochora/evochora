@@ -73,7 +73,7 @@ public class OrganismController extends VisualizerBaseController {
 
         private static final ConfigReader.Keys DESCENT_KEYS = new ConfigReader.Keys();
         private static final String ATTRIBUTION_ARRAYS = DESCENT_KEYS.add("attribution-arrays");
-        private static final String KEEP_IDLE_MINUTES = DESCENT_KEYS.add("keep-idle-minutes");
+        private static final String ANCESTRY_IDLE_TIMEOUT = DESCENT_KEYS.add("ancestry-idle-timeout");
 
         private static final ConfigReader.Keys HTTP_CACHE_KEYS = new ConfigReader.Keys();
         private static final String ORGANISMS = HTTP_CACHE_KEYS.add("organisms");
@@ -96,8 +96,8 @@ public class OrganismController extends VisualizerBaseController {
         /** How many roots of a run keep their organism-to-line array. */
         private final int attributionArrays;
 
-        /** After how many minutes without a request the ancestry of a run may be dropped. */
-        private final int keepIdleMinutes;
+        /** After how many milliseconds without a request the ancestry of a run may be dropped. */
+        private final long ancestryIdleTimeoutMs;
 
         /**
          * Reads the settings of the controller.
@@ -114,7 +114,7 @@ public class OrganismController extends VisualizerBaseController {
             ticksCache = CacheConfig.read(httpCache, TICKS);
             final ConfigReader descent = reader.block(DESCENT, DESCENT_KEYS);
             attributionArrays = descent.requiredInt(ATTRIBUTION_ARRAYS, 0);
-            keepIdleMinutes = descent.requiredInt(KEEP_IDLE_MINUTES, 0);
+            ancestryIdleTimeoutMs = descent.requiredDuration(ANCESTRY_IDLE_TIMEOUT, 0);
         }
     }
 
@@ -139,7 +139,7 @@ public class OrganismController extends VisualizerBaseController {
         super(dependencies);
         this.settings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
         this.ancestryIndexes = new AncestryIndexes(databaseProvider, this.settings.attributionArrays,
-            this.settings.keepIdleMinutes);
+            this.settings.ancestryIdleTimeoutMs);
     }
 
     /**

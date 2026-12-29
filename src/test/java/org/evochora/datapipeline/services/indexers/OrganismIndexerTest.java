@@ -238,13 +238,13 @@ class OrganismIndexerTest {
 
     private TestOrganismIndexer<?> indexerWithInsertBatchSize(int insertBatchSize) {
         var indexerConfig = ConfigFactory.parseString("""
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = %d
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(insertBatchSize));
         return new TestOrganismIndexer<>("organism-indexer-test", indexerConfig, TestBindings.of(resources));
     }

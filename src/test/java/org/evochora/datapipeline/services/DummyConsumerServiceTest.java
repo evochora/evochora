@@ -67,7 +67,7 @@ public class DummyConsumerServiceTest {
     @Test
     void testMessageReceiving() throws InterruptedException {
         Config config = ConfigFactory.parseString("max-messages=2, "
-            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
+            + "processing-delay=0, log-received-messages=false, metrics-window=30s, max-retries=3, shutdown-timeout=5s");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources));
 
         // Use unique IDs for idempotency tracking
@@ -89,7 +89,7 @@ public class DummyConsumerServiceTest {
     @Test
     void testLifecycle() throws InterruptedException {
         Config config = ConfigFactory.parseString("max-messages=-1, "
-            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
+            + "processing-delay=0, log-received-messages=false, metrics-window=30s, max-retries=3, shutdown-timeout=5s");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources));
 
         // Make the mock return empty batch (no message) - service will poll and check isStopRequested
@@ -111,7 +111,7 @@ public class DummyConsumerServiceTest {
     @Test
     void testMetrics() throws InterruptedException {
         Config config = ConfigFactory.parseString("max-messages=3, "
-            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
+            + "processing-delay=0, log-received-messages=false, metrics-window=30s, max-retries=3, shutdown-timeout=5s");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources));
 
         // Use unique IDs to avoid idempotency filtering
@@ -136,7 +136,7 @@ public class DummyConsumerServiceTest {
     @Test
     void testMaxMessages() throws InterruptedException {
         Config config = ConfigFactory.parseString("max-messages=2, "
-            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
+            + "processing-delay=0, log-received-messages=false, metrics-window=30s, max-retries=3, shutdown-timeout=5s");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources));
         // Use unique IDs so messages aren't filtered as duplicates
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -151,7 +151,7 @@ public class DummyConsumerServiceTest {
     @Test
     void testIdempotency_duplicatesAreFiltered() throws InterruptedException {
         Config config = ConfigFactory.parseString("max-messages=3, "
-            + "processing-delay-ms=0, log-received-messages=false, metrics-window-seconds=30, max-retries=3, shutdown-timeout=5");
+            + "processing-delay=0, log-received-messages=false, metrics-window=30s, max-retries=3, shutdown-timeout=5s");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources));
 
         // Send same ID twice - second one should be filtered
@@ -180,8 +180,8 @@ public class DummyConsumerServiceTest {
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Message ID=1 sent to Dead Letter Queue after \\d attempts")
     void maxRetriesDecidesHowOftenAFailingMessageIsTriedBeforeItGoesToTheDeadLetterQueue(int maxRetries, long retried,
             long movedToTheDeadLetterQueue) throws InterruptedException {
-        Config config = ConfigFactory.parseString("max-messages=-1, processing-delay-ms=0, log-received-messages=false, "
-            + "metrics-window-seconds=30, shutdown-timeout=5, max-retries=" + maxRetries);
+        Config config = ConfigFactory.parseString("max-messages=-1, processing-delay=0, log-received-messages=false, "
+            + "metrics-window=30s, shutdown-timeout=5s, max-retries=" + maxRetries);
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources)) {
             @Override
             protected void processMessage(DummyMessage message) {
@@ -208,8 +208,8 @@ public class DummyConsumerServiceTest {
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Failed to process message ID=1", occurrences = 3)
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Message ID=1 sent to Dead Letter Queue after 3 attempts")
     void aMessageWhoseCommitKeepsFailingGoesToTheDeadLetterQueue() throws InterruptedException {
-        Config config = ConfigFactory.parseString("max-messages=-1, processing-delay-ms=0, log-received-messages=false, "
-            + "metrics-window-seconds=30, shutdown-timeout=5, max-retries=3");
+        Config config = ConfigFactory.parseString("max-messages=-1, processing-delay=0, log-received-messages=false, "
+            + "metrics-window=30s, shutdown-timeout=5s, max-retries=3");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources));
         DummyMessage message = DummyMessage.newBuilder().setId(1).build();
         StreamingBatch<DummyMessage> uncommitted = new StreamingBatch<>() {
@@ -236,8 +236,8 @@ public class DummyConsumerServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {1000, 4000})
     void theThroughputIsAveragedOverTheMetricsWindow(int windowSeconds) throws InterruptedException {
-        Config config = ConfigFactory.parseString("max-messages=2, processing-delay-ms=0, log-received-messages=false, "
-            + "max-retries=3, shutdown-timeout=5, metrics-window-seconds=" + windowSeconds);
+        Config config = ConfigFactory.parseString("max-messages=2, processing-delay=0, log-received-messages=false, "
+            + "max-retries=3, shutdown-timeout=5s, metrics-window=" + windowSeconds + "s");
         DummyConsumerService<DummyMessage> service = new DummyConsumerService<>("test-consumer", config, TestBindings.of(resources));
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
                 .thenReturn(batchOf(DummyMessage.newBuilder().setId(1).build()))

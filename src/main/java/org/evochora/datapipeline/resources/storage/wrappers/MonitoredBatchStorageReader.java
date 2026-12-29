@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.evochora.datapipeline.api.resources.storage.CheckedConsumer;
 import org.evochora.datapipeline.api.contracts.TickDataChunk;
@@ -43,10 +44,10 @@ public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, I
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
-        /** The seconds over which the metrics average, where the binding names them; at least 1. */
-        private final Optional<Integer> metricsWindowSeconds;
+        /** The milliseconds over which the metrics average, where the binding names them; whole seconds, at least one. */
+        private final Optional<Long> metricsWindowMs;
 
         /**
          * Reads the settings from the settings of the binding.
@@ -56,7 +57,8 @@ public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, I
          *                                       range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+            metricsWindowMs = reader.optional(METRICS_WINDOW,
+                key -> reader.requiredDuration(key, TimeUnit.SECONDS, 1000, SlidingWindowCounter.MAX_WINDOW_MS));
         }
     }
 
@@ -81,18 +83,18 @@ public class MonitoredBatchStorageReader implements IResourceBatchStorageRead, I
      *
      * @param delegate      the reader every call is forwarded to
      * @param context       the binding, whose settings may name the window of the metrics
-     * @param windowSeconds the seconds over which the sliding metric windows average where the
+     * @param windowMs the milliseconds over which the sliding metric windows average where the
      *                      binding names none
      * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected
      */
-    public MonitoredBatchStorageReader(IResourceBatchStorageRead delegate, ResourceContext context, int windowSeconds) {
+    public MonitoredBatchStorageReader(IResourceBatchStorageRead delegate, ResourceContext context, long windowMs) {
         this.delegate = delegate;
 
         Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
-        int bindingWindowSeconds = settings.metricsWindowSeconds.orElse(windowSeconds);
-        this.readsCounter = new SlidingWindowCounter(bindingWindowSeconds);
-        this.bytesCounter = new SlidingWindowCounter(bindingWindowSeconds);
-        this.latencyTracker = new SlidingWindowPercentiles(bindingWindowSeconds);
+        long bindingWindowMs = settings.metricsWindowMs.orElse(windowMs);
+        this.readsCounter = new SlidingWindowCounter(bindingWindowMs);
+        this.bytesCounter = new SlidingWindowCounter(bindingWindowMs);
+        this.latencyTracker = new SlidingWindowPercentiles(bindingWindowMs);
     }
 
     /**

@@ -23,15 +23,15 @@ import com.typesafe.config.ConfigFactory;
 class DummyProducerServiceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        interval-ms = 50
+        message-interval = 50ms
         message-prefix = "Test"
         max-messages = 100
-        metrics-window-seconds = 30
-        shutdown-timeout = 5
+        metrics-window = 30s
+        shutdown-timeout = 5s
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"interval-ms", "message-prefix", "max-messages", "metrics-window-seconds",
+    @ValueSource(strings = {"message-interval", "message-prefix", "max-messages", "metrics-window",
         "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new DummyProducerService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
@@ -49,8 +49,8 @@ class DummyProducerServiceSettingsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"metrics-window-seconds, 0, 1"})
-    void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
+    @CsvSource({"metrics-window, 0, 1s"})
+    void aValueBelowItsBoundIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> new DummyProducerService("test",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)

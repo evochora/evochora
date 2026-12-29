@@ -21,8 +21,8 @@ public class MetadataReadingComponent {
     private static final Logger log = LoggerFactory.getLogger(MetadataReadingComponent.class);
     
     private final IResourceSchemaAwareMetadataReader metadataReader;
-    private final int pollIntervalMs;
-    private final int maxPollDurationMs;
+    private final long pollIntervalMs;
+    private final long maxPollDurationMs;
     
     private SimulationMetadata metadata;
     
@@ -34,8 +34,8 @@ public class MetadataReadingComponent {
      * @param maxPollDurationMs Maximum time to wait for metadata (milliseconds)
      */
     public MetadataReadingComponent(IResourceSchemaAwareMetadataReader metadataReader, 
-                                   int pollIntervalMs, 
-                                   int maxPollDurationMs) {
+                                   long pollIntervalMs, 
+                                   long maxPollDurationMs) {
         this.metadataReader = metadataReader;
         this.pollIntervalMs = pollIntervalMs;
         this.maxPollDurationMs = maxPollDurationMs;

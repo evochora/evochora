@@ -1,14 +1,18 @@
 package org.evochora.util;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.typesafe.config.Config;
@@ -17,6 +21,7 @@ import com.typesafe.config.ConfigObject;
 import com.typesafe.config.ConfigOrigin;
 import com.typesafe.config.ConfigRenderOptions;
 import com.typesafe.config.ConfigValue;
+import com.typesafe.config.ConfigValueFactory;
 import com.typesafe.config.ConfigValueType;
 
 /**
@@ -76,6 +81,12 @@ public final class ConfigReader {
 
     /** A size that ends in the letters of a unit; whether there is such a unit, the configuration library decides. */
     private static final Pattern SIZE_WITH_UNIT = Pattern.compile(".*\\d\\s*[A-Za-z]+\\s*");
+
+    /** A duration that is a whole number with a unit; whether there is such a unit, the configuration library decides. */
+    private static final Pattern WHOLE_DURATION = Pattern.compile("([+-]?\\d+)\\s*([A-Za-z]+)");
+
+    /** The longest duration in milliseconds: the library reads a duration as a long of nanoseconds. */
+    private static final long LONGEST_DURATION_MS = TimeUnit.NANOSECONDS.toMillis(Long.MAX_VALUE);
 
     /** What every message begins with: the owner with a colon, or nothing for a reader without one. */
     private final String messagePrefix;
@@ -281,6 +292,100 @@ public final class ConfigReader {
         long value = requiredBytes(key, min);
         if (value > max) {
             throw invalid(key, "must be at most " + max + ", but was " + config.getString(key));
+        }
+        return value;
+    }
+
+    /**
+     * Reads a required duration that has a lower bound, written as a whole number with a unit, such as
+     * {@code 30s}, {@code 500ms} or {@code 5 minutes}. Only {@code 0} may stand without a unit. No
+     * duration may be longer than a {@code long} holds in nanoseconds, so that the value can be converted
+     * to any unit.
+     *
+     * @param key the key of the setting
+     * @param min the shortest duration the setting may have, in milliseconds
+     * @return the duration in milliseconds
+     * @throws InvalidConfigurationException if the setting is missing, no duration, a number without a
+     *                                       unit other than {@code 0}, no whole number, no whole number of
+     *                                       milliseconds, shorter than {@code min} or too long; the
+     *                                       message names the setting and the duration as it is written
+     *                                       and, for one out of bounds, the bound
+     */
+    public long requiredDuration(String key, long min) {
+        return requiredDuration(key, min, LONGEST_DURATION_MS);
+    }
+
+    /**
+     * Reads a required duration that has a lower and an upper bound, written as {@link
+     * #requiredDuration(String, long)} reads it.
+     *
+     * @param key the key of the setting
+     * @param min the shortest duration the setting may have, in milliseconds
+     * @param max the longest duration the setting may have, in milliseconds
+     * @return the duration in milliseconds
+     * @throws InvalidConfigurationException if the setting is missing, no duration, a number without a
+     *                                       unit other than {@code 0}, no whole number, no whole number of
+     *                                       milliseconds, shorter than {@code min} or longer than {@code
+     *                                       max}; the message names the setting and the duration as it is
+     *                                       written and, for one out of bounds, the bound
+     */
+    public long requiredDuration(String key, long min, long max) {
+        return requiredDuration(key, TimeUnit.MILLISECONDS, min, max);
+    }
+
+    /**
+     * Reads a required duration that has a lower bound and must be a whole number of a longer unit than
+     * milliseconds, for a value that is used where nothing shorter can be expressed. It is written as
+     * {@link #requiredDuration(String, long)} reads it; the messages give the bound in that unit.
+     *
+     * @param key the key of the setting
+     * @param wholeUnit the unit the duration must be a whole number of: {@link TimeUnit#SECONDS}
+     * @param min the shortest duration the setting may have, in milliseconds
+     * @return the duration in milliseconds
+     * @throws InvalidConfigurationException if {@link #requiredDuration(String, long)} refuses the setting
+     *                                       or it is no whole number of {@code wholeUnit}; the message
+     *                                       names the setting and the duration as it is written
+     */
+    public long requiredDuration(String key, TimeUnit wholeUnit, long min) {
+        return requiredDuration(key, wholeUnit, min, LONGEST_DURATION_MS);
+    }
+
+    /**
+     * Reads a required duration that has a lower and an upper bound and must be a whole number of a longer
+     * unit than milliseconds, as {@link #requiredDuration(String, TimeUnit, long)} reads it.
+     *
+     * @param key the key of the setting
+     * @param wholeUnit the unit the duration must be a whole number of: {@link TimeUnit#SECONDS}
+     * @param min the shortest duration the setting may have, in milliseconds
+     * @param max the longest duration the setting may have, in milliseconds
+     * @return the duration in milliseconds
+     * @throws InvalidConfigurationException if {@link #requiredDuration(String, long, long)} refuses the
+     *                                       setting or it is no whole number of {@code wholeUnit}; the
+     *                                       message names the setting and the duration as it is written
+     */
+    public long requiredDuration(String key, TimeUnit wholeUnit, long min, long max) {
+        String symbol = switch (wholeUnit) {
+            case MILLISECONDS -> "ms";
+            case SECONDS -> "s";
+            default -> throw new IllegalArgumentException("A duration is read in whole milliseconds or seconds, not in "
+                + wholeUnit);
+        };
+        long nanos = nanos(key);
+        String written = ", but was " + config.getString(key);
+        // The library cuts a duration that is too long down to one of these two
+        boolean cut = nanos == Long.MAX_VALUE || nanos == Long.MIN_VALUE;
+        if (!cut && nanos % TimeUnit.MILLISECONDS.toNanos(1) != 0) {
+            throw invalid(key, "must be a whole number of milliseconds" + written);
+        }
+        long value = TimeUnit.NANOSECONDS.toMillis(nanos);
+        if (value < min) {
+            throw invalid(key, "must be at least " + wholeUnit.convert(min, TimeUnit.MILLISECONDS) + symbol + written);
+        }
+        if (!cut && nanos % wholeUnit.toNanos(1) != 0) {
+            throw invalid(key, "must be a whole number of " + wholeUnit.name().toLowerCase(Locale.ROOT) + written);
+        }
+        if (cut || value > max) {
+            throw invalid(key, "must be at most " + wholeUnit.convert(max, TimeUnit.MILLISECONDS) + symbol + written);
         }
         return value;
     }
@@ -710,6 +815,49 @@ public final class ConfigReader {
             return config.getBytes(key);
         } catch (ConfigException.BadValue e) {
             throw invalid(key, "must be a size, but was " + shown(value));
+        }
+    }
+
+    /**
+     * Reads a duration through the configuration library, as whole nanoseconds. One that is too long for
+     * a long is the greatest or the smallest value of a long.
+     *
+     * @throws InvalidConfigurationException if the setting is missing, no duration, a number without a unit
+     *                                       other than {@code 0}, or no whole number
+     */
+    private long nanos(String key) {
+        String written = required(key, "a duration", config::getString).strip();
+        if (written.equals("0")) {
+            return 0;
+        }
+        if (isNumber(written)) {
+            throw invalid(key, "must be a duration with a unit, but was " + written);
+        }
+        Matcher whole = WHOLE_DURATION.matcher(written);
+        boolean isWhole = whole.matches();
+        // The library rejects a number that no long holds as if it were none, and cuts any other down
+        String readable = isWhole
+            ? new BigInteger(whole.group(1)).min(BigInteger.valueOf(Long.MAX_VALUE))
+                .max(BigInteger.valueOf(Long.MIN_VALUE)) + whole.group(2)
+            : written;
+        long nanos;
+        try {
+            nanos = config.withValue(key, ConfigValueFactory.fromAnyRef(readable)).getDuration(key).toNanos();
+        } catch (ConfigException.BadValue e) {
+            throw invalid(key, "must be a duration, but was " + shown(config.getValue(key)));
+        }
+        if (!isWhole) {
+            throw invalid(key, "must be a whole number with a unit, but was " + written);
+        }
+        return nanos;
+    }
+
+    private static boolean isNumber(String text) {
+        try {
+            new BigDecimal(text);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
         }
     }
 

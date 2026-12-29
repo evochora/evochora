@@ -30,7 +30,7 @@ public class MetadataWriterWrapper extends AbstractDatabaseWrapper implements IR
         super(db, context);  // Parent handles connection, error tracking, metrics window, schema creation
         
         // Initialize latency trackers with sliding window
-        this.insertMetadataLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
+        this.insertMetadataLatency = new SlidingWindowPercentiles(metricsWindowMs);
     }
 
     @Override

@@ -157,7 +157,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         private static final String ACCUMULATED_DELTA_INTERVAL = KEYS.add("accumulated-delta-interval");
         private static final String SNAPSHOT_INTERVAL = KEYS.add("snapshot-interval");
         private static final String CHUNK_INTERVAL = KEYS.add("chunk-interval");
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
         private static final String PAUSE_TICKS = KEYS.add("pause-ticks");
         private static final String SEED = KEYS.add("seed");
         private static final String ENVIRONMENT = KEYS.add("environment");
@@ -183,8 +183,8 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         /** How the run is recorded and what the memory estimate assumes about it. */
         private final Recording recording;
 
-        /** The seconds over which the ticks per second are measured. */
-        private final int metricsWindowSeconds;
+        /** The milliseconds over which the ticks per second are measured. */
+        private final long metricsWindowMs;
 
         /** The ticks after which the engine pauses itself; empty for none; unmodifiable. */
         private final List<Long> pauseTicks;
@@ -226,7 +226,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
             resume = new Resume(reader.block(RESUME, Resume.KEYS));
             runtime = new Runtime(reader.block(RUNTIME, Runtime.KEYS));
             recording = new Recording(reader);
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, 0);
             pauseTicks = reader.optional(PAUSE_TICKS, reader::requiredLongList).map(List::copyOf).orElse(List.of());
             seed = reader.optional(SEED, reader::requiredLong);
             environment = new Environment(reader.block(ENVIRONMENT, Environment.KEYS));
@@ -604,7 +604,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
     /** Share of a world's cells that are labels at most; an assumption of the memory estimate. */
     private static final double LABEL_SHARE_OF_CELLS = 0.05;
 
-    private final int metricsWindowSeconds;
+    private final long metricsWindowMs;
 
     /** Ticks after which the service pauses itself, ascending; a primitive array so the per-tick check boxes nothing. */
     private final long[] pauseTicks;
@@ -730,7 +730,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         this.metadataOutput = required(METADATA_OUTPUT);
 
         // Common configuration (intervals come from InitializedState to support resume from metadata)
-        this.metricsWindowSeconds = settings.metricsWindowSeconds;
+        this.metricsWindowMs = settings.metricsWindowMs;
 
         // Mode-specific initialization
         boolean resume = settings.resume.enabled;
@@ -1231,8 +1231,7 @@ public class SimulationEngine extends AbstractService implements IMemoryEstimata
         super.addCustomMetrics(metrics);
         
         long now = System.currentTimeMillis();
-        long windowMs = metricsWindowSeconds * 1000L;
-        if (now - lastMetricTime > windowMs) {
+        if (now - lastMetricTime > metricsWindowMs) {
             ticksPerSecond = (double) (currentTick.get() - lastTickCount) * 1000.0 / (now - lastMetricTime);
             lastMetricTime = now;
             lastTickCount = currentTick.get();

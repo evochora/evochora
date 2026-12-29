@@ -15,7 +15,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testConstructor_ValidWindow() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         assertNotNull(counter);
         assertEquals(0, counter.getBucketCount());
     }
@@ -28,7 +28,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testRecordCount_SingleEvent() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         counter.recordCount();
         
         double rate = counter.getRate();
@@ -38,7 +38,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testRecordCount_MultipleEvents() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         for (int i = 0; i < 10; i++) {
             counter.recordCount();
         }
@@ -50,7 +50,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testRecordSum_CustomValues() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         counter.recordSum(100);
         counter.recordSum(200);
         counter.recordSum(300);
@@ -62,7 +62,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testGetWindowSum() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         counter.recordSum(100);
         counter.recordSum(200);
         counter.recordSum(300);
@@ -73,7 +73,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testEmptyCounter_ReturnsZero() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         
         assertEquals(0.0, counter.getRate());
         assertEquals(0, counter.getWindowSum());
@@ -82,7 +82,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testCleanup_OldBucketsRemoved() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(1);  // 1-second window
+        SlidingWindowCounter counter = new SlidingWindowCounter(1000);  // 1-second window
         long second = java.time.Instant.now().getEpochSecond();
 
         counter.recordCount(second);
@@ -99,7 +99,7 @@ class SlidingWindowCounterTest {
         // Cleanup measures the window from the newest bucket the counter holds. Measuring it from
         // the second just recorded instead puts the cutoff below every bucket already there, so
         // nothing is ever dropped again and the map grows with every recording.
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         long newest = 1_000_000L;
 
         for (int step = 0; step < 100; step++) {
@@ -113,7 +113,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testRate_DecaysOverTime() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(1);  // 1-second window
+        SlidingWindowCounter counter = new SlidingWindowCounter(1000);  // 1-second window
         long second = java.time.Instant.now().getEpochSecond();
 
         for (int i = 0; i < 10; i++) {
@@ -130,7 +130,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testConcurrentRecording() throws InterruptedException {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         int threadCount = 10;
         int eventsPerThread = 100;
         
@@ -154,7 +154,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testGetRate_WithSpecificTimestamp() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         long now = Instant.now().getEpochSecond();
         
         counter.recordCount();
@@ -166,7 +166,7 @@ class SlidingWindowCounterTest {
 
     @Test
     void testGetWindowSum_WithSpecificTimestamp() {
-        SlidingWindowCounter counter = new SlidingWindowCounter(5);
+        SlidingWindowCounter counter = new SlidingWindowCounter(5000);
         long now = Instant.now().getEpochSecond();
         
         counter.recordSum(100);

@@ -53,9 +53,9 @@ class AbstractIndexerTest {
 
     /** The settings an indexer requires. */
     private static final Config SETTINGS = ConfigFactory.parseString("""
-        poll-interval-ms = 1000
-        max-poll-duration-ms = 300000
-        shutdown-timeout = 5
+        poll-interval = 1000ms
+        max-poll-duration = 300000ms
+        shutdown-timeout = 5s
         """);
 
     /** The ports of the indexers of this test: those of every indexer, and one for a database. */
@@ -149,7 +149,7 @@ class AbstractIndexerTest {
 
     @Test
     void discoverRunId_timestampBased_pollsUntilRunAppears() throws IOException, InterruptedException, TimeoutException {
-        Config config = ConfigFactory.parseString("poll-interval-ms = 10").withFallback(SETTINGS);
+        Config config = ConfigFactory.parseString("poll-interval = 10ms").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         when(mockStorage.listRunIds(any(Instant.class)))
@@ -164,7 +164,7 @@ class AbstractIndexerTest {
 
     @Test
     void discoverRunId_timestampBased_throwsTimeoutException() throws IOException {
-        Config config = ConfigFactory.parseString("max-poll-duration-ms = 50, poll-interval-ms = 10").withFallback(SETTINGS);
+        Config config = ConfigFactory.parseString("max-poll-duration = 50ms, poll-interval = 10ms").withFallback(SETTINGS);
         TestIndexer<MetadataInfo, ?> indexer = new TestIndexer<>("test", config, TestBindings.of(resources));
 
         when(mockStorage.listRunIds(any(Instant.class))).thenReturn(Collections.emptyList());
@@ -261,7 +261,7 @@ class AbstractIndexerTest {
             "database", database);
         // The shutdown timeout is an hour, so only an interrupt can end the indexer's wait
         WaitingIndexer indexer = new WaitingIndexer(
-            ConfigFactory.parseString("run-id = \"test-run-configured\"\nshutdown-timeout = 3600").withFallback(SETTINGS), TestBindings.of(withDatabase));
+            ConfigFactory.parseString("run-id = \"test-run-configured\"\nshutdown-timeout = 3600s").withFallback(SETTINGS), TestBindings.of(withDatabase));
 
         indexer.start();
         assertTrue(schemaEntered.await(5, TimeUnit.SECONDS), "the indexer sets its schema");

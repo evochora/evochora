@@ -23,14 +23,14 @@ class DummyReaderServiceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         run-id-prefix = "test"
-        interval-ms = 50
+        poll-interval = 50ms
         validate-data = true
         max-files = 7
-        shutdown-timeout = 5
+        shutdown-timeout = 5s
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"run-id-prefix", "interval-ms", "validate-data", "max-files", "shutdown-timeout"})
+    @ValueSource(strings = {"run-id-prefix", "poll-interval", "validate-data", "max-files", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new DummyReaderService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)

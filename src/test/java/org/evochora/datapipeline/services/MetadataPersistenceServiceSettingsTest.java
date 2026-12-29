@@ -23,13 +23,13 @@ import com.typesafe.config.ConfigFactory;
 class MetadataPersistenceServiceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        retry-backoff-ms = 100
-        max-retry-backoff-ms = 60000
-        shutdown-timeout = 5
+        retry-backoff = 100ms
+        max-retry-backoff = 60000ms
+        shutdown-timeout = 5s
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"retry-backoff-ms", "max-retry-backoff-ms", "shutdown-timeout"})
+    @ValueSource(strings = {"retry-backoff", "max-retry-backoff", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new MetadataPersistenceService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -46,8 +46,8 @@ class MetadataPersistenceServiceSettingsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"retry-backoff-ms, 0, 1", "max-retry-backoff-ms, 0, 1", "max-retries, -1, 0"})
-    void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
+    @CsvSource({"retry-backoff, 0, 1ms", "max-retry-backoff, 0, 1ms", "max-retries, -1, 0"})
+    void aValueBelowItsBoundIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> new MetadataPersistenceService("test",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -57,8 +57,8 @@ class MetadataPersistenceServiceSettingsTest {
     @Test
     void aLongestWaitBelowTheFirstIsRejected() {
         assertThatThrownBy(() -> new MetadataPersistenceService("test",
-                ConfigFactory.parseString("max-retry-backoff-ms = 99").withFallback(COMPLETE), TestBindings.of(Map.of())))
+                ConfigFactory.parseString("max-retry-backoff = 99ms").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100");
+            .hasMessage("setting 'max-retry-backoff' must not be smaller than 'retry-backoff', but was 99ms and 100ms");
     }
 }

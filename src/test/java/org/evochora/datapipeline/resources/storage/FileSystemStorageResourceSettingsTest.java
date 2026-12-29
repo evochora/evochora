@@ -27,20 +27,20 @@ class FileSystemStorageResourceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         folder-structure { levels = [1000000, 1000] }
-        metrics-window-seconds = 15
+        metrics-window = 15s
         compression {
             enabled = true
             codec = "zstd"
             level = 5
         }
-        name-entry-timeout-ms = 250
+        name-entry-timeout = 250ms
         create-if-missing = false
         """).withValue("root-directory", ConfigValueFactory.fromAnyRef(ROOT));
 
     @ParameterizedTest
     @ValueSource(strings = {"root-directory", "folder-structure", "folder-structure.levels",
-        "metrics-window-seconds", "compression", "compression.enabled", "compression.codec", "compression.level",
-        "name-entry-timeout-ms", "create-if-missing"})
+        "metrics-window", "compression", "compression.enabled", "compression.codec", "compression.level",
+        "name-entry-timeout", "create-if-missing"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage", COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -103,23 +103,23 @@ class FileSystemStorageResourceSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, -1})
-    void aMetricsWindowHasToBePositive(int seconds) {
+    @ValueSource(strings = {"0", "-1s", "500ms"})
+    void aMetricsWindowHasToBePositive(String window) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
-                ConfigFactory.parseString("metrics-window-seconds = " + seconds).withFallback(COMPLETE)))
+                ConfigFactory.parseString("metrics-window = " + window).withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
-                + seconds);
+            .hasMessage("setting 'metrics-window' must be at least 1s, but was "
+                + window);
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, -1})
-    void theWaitForAnEntryHasToBePositive(int milliseconds) {
+    @ValueSource(strings = {"0", "-1ms"})
+    void theWaitForAnEntryHasToBePositive(String wait) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
-                ConfigFactory.parseString("name-entry-timeout-ms = " + milliseconds).withFallback(COMPLETE)))
+                ConfigFactory.parseString("name-entry-timeout = " + wait).withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'name-entry-timeout-ms' must be at least 1, but was "
-                + milliseconds);
+            .hasMessage("setting 'name-entry-timeout' must be at least 1ms, but was "
+                + wait);
     }
 
     @ParameterizedTest
@@ -127,12 +127,12 @@ class FileSystemStorageResourceSettingsTest {
         "root-directory = [a]           | 'root-directory' must be a string, but was a list",
         "folder-structure = 1           | 'folder-structure' must be a block, but was 1",
         "folder-structure.levels = [a]  | 'folder-structure.levels' must be a list of integers, but was a list with \"a\"",
-        "metrics-window-seconds = many  | 'metrics-window-seconds' must be an integer, but was \"many\"",
+        "metrics-window = many          | 'metrics-window' must be a duration, but was \"many\"",
         "compression = true             | 'compression' must be a block, but was true",
         "compression.enabled = maybe    | 'compression.enabled' must be a boolean, but was \"maybe\"",
         "compression.codec = [zstd]     | 'compression.codec' must be a string, but was a list",
         "compression.level = high       | 'compression.level' must be an integer, but was \"high\"",
-        "name-entry-timeout-ms = soon   | 'name-entry-timeout-ms' must be an integer, but was \"soon\"",
+        "name-entry-timeout = soon      | 'name-entry-timeout' must be a duration, but was \"soon\"",
         "create-if-missing = perhaps    | 'create-if-missing' must be a boolean, but was \"perhaps\""})
     void aSettingOfTheWrongTypeIsRejected(String setting, String fault) {
         assertThatThrownBy(() -> new FileSystemStorageResource("tick-storage",
@@ -147,7 +147,7 @@ class FileSystemStorageResourceSettingsTest {
                 ConfigFactory.parseString("rootDirectory = \"/data\"").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'rootDirectory'. Known settings: ")
-            .hasMessageContaining("name-entry-timeout-ms");
+            .hasMessageContaining("name-entry-timeout");
     }
 
     @Test

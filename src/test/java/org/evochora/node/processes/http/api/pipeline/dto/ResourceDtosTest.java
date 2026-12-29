@@ -20,7 +20,7 @@ import com.typesafe.config.ConfigFactory;
 @Tag("unit")
 class ResourceDtosTest {
 
-    private final NullQueue<String> queue = new NullQueue<>("ticks", ConfigFactory.parseString("metrics-window-seconds = 30"));
+    private final NullQueue<String> queue = new NullQueue<>("ticks", ConfigFactory.parseString("metrics-window = 30s"));
 
     @Test
     void aBindingIsReportedWithTheClassOfTheBoundObject() {

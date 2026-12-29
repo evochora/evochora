@@ -28,7 +28,7 @@ public class ServiceManagerIntegrationTest {
             resources {
               "message-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 100, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" {
                 class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
@@ -46,7 +46,7 @@ public class ServiceManagerIntegrationTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output { resource = message-queue } }
-                settings { interval-ms = 10, max-messages = 50, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                settings { message-interval = 10ms, max-messages = 50, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               }
               consumer {
                 class-name = "org.evochora.datapipeline.services.DummyConsumerService"
@@ -55,7 +55,7 @@ public class ServiceManagerIntegrationTest {
                   idempotency-tracker { resource = consumer-idempotency-tracker }
                   dlq { resource = consumer-dlq }
                 }
-                settings { processing-delay-ms = 5, max-messages = 50, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
+                settings { processing-delay = 5ms, max-messages = 50, log-received-messages = false, metrics-window = 30s, max-retries = 3, shutdown-timeout = 5s }
               }
             }
         """);

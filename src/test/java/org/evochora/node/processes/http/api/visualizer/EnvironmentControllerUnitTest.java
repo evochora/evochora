@@ -306,7 +306,7 @@ class EnvironmentControllerUnitTest {
             when(reader.extendTickRanges(anyList(), anyLong())).thenReturn(Optional.of(
                 extensionOf(List.of(new SampledTickRange(0L, 190L, 10L)), 0L, 0L, 100L)));
             Config withETag = ConfigFactory.parseString(
-                "http-cache { ticks { enabled = true, max-age = 5, use-etag = true } }")
+                "http-cache { ticks { enabled = true, max-age = 5s, use-etag = true } }")
                 .withFallback(VisualizerSettings.ENVIRONMENT);
             EnvironmentController controller = controllerReading(reader, withETag);
 

@@ -42,7 +42,7 @@ class SimulationEngineSettingsTest {
         accumulated-delta-interval = 3
         snapshot-interval = 4
         chunk-interval = 5
-        metrics-window-seconds = 6
+        metrics-window = 6s
         environment { shape = [64, 32], topology = "BOUND" }
         memory-estimate {
           organism-density-factor = 0.0001
@@ -67,14 +67,14 @@ class SimulationEngineSettingsTest {
           { program = "two.evo", initial-energy = 200, placement { positions = [3, 4] } }
         ]
         metadata { experiment = "e", version = "1" }
-        shutdown-timeout = 7
+        shutdown-timeout = 7s
         """);
 
     @ParameterizedTest
     @ValueSource(strings = {"compiler", "compiler.base-directory", "compiler.source-roots", "resume", "resume.enabled",
         "runtime", "runtime.parallelism", "runtime.parallelism-scaling", "runtime.organism", "runtime.organism.max-energy",
         "runtime.label-matching", "runtime.thermodynamics", "sampling-interval",
-        "accumulated-delta-interval", "snapshot-interval", "chunk-interval", "metrics-window-seconds", "environment",
+        "accumulated-delta-interval", "snapshot-interval", "chunk-interval", "metrics-window", "environment",
         "environment.shape", "environment.topology", "memory-estimate", "memory-estimate.cell-occupancy", "plugins", "plugin-order",
         "organisms", "metadata", "metadata.experiment", "metadata.version", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
@@ -116,7 +116,7 @@ class SimulationEngineSettingsTest {
         return Stream.of(
             Arguments.of("samplingInterval = 1", "unknown setting 'samplingInterval'. Known settings: "
                 + "accumulated-delta-interval, chunk-interval, compiler, environment, memory-estimate, "
-                + "metadata, metrics-window-seconds, organisms, pause-ticks, plugin-order, plugins, resume, runtime, sampling-interval, "
+                + "metadata, metrics-window, organisms, pause-ticks, plugin-order, plugins, resume, runtime, sampling-interval, "
                 + "seed, shutdown-timeout, snapshot-interval"),
             Arguments.of("compiler.unknown = 1",
                 "unknown setting 'compiler.unknown'. Known settings: base-directory, source-roots"),
@@ -133,7 +133,7 @@ class SimulationEngineSettingsTest {
                 "plugin 'idle': unknown setting 'unknown'. Known settings: class-name, settings"),
             Arguments.of("instructionWeights {}", "unknown setting 'instructionWeights'. Known settings: "
                 + "accumulated-delta-interval, chunk-interval, compiler, environment, memory-estimate, "
-                + "metadata, metrics-window-seconds, organisms, pause-ticks, plugin-order, plugins, resume, runtime, "
+                + "metadata, metrics-window, organisms, pause-ticks, plugin-order, plugins, resume, runtime, "
                 + "sampling-interval, seed, shutdown-timeout, snapshot-interval"),
             Arguments.of("metadata.experimant = e",
                 "unknown setting 'metadata.experimant'. Known settings: experiment, version"),

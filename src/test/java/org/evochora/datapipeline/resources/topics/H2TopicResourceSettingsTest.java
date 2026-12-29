@@ -23,8 +23,8 @@ class H2TopicResourceSettingsTest {
         .withFallback(H2TopicConfigs.settings());
 
     @ParameterizedTest
-    @ValueSource(strings = {"jdbc-url", "username", "password", "max-pool-size", "min-idle", "metrics-window-seconds",
-        "claim-timeout", "poll-interval-ms"})
+    @ValueSource(strings = {"jdbc-url", "username", "password", "max-pool-size", "min-idle", "metrics-window",
+        "claim-timeout", "poll-interval"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new H2TopicResource<>("batch-topic", COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -42,9 +42,11 @@ class H2TopicResourceSettingsTest {
     @CsvSource({
         "max-pool-size, 0, at least 1",
         "min-idle, -1, at least 0",
-        "metrics-window-seconds, 0, at least 1",
-        "claim-timeout, -1, at least 0",
-        "poll-interval-ms, 0, at least 1",
+        "metrics-window, 0, at least 1s",
+        "claim-timeout, -1s, at least 0s",
+        "claim-timeout, 1500ms, a whole number of seconds",
+        "claim-timeout, 24856d, at most 2147483647s",
+        "poll-interval, 0, at least 1ms",
         "cache-size, 0, at least 1MiB",
         "cache-size, 64MB, a multiple of 1MiB",
         "cache-size, 4TiB, at most 2097151MiB"})

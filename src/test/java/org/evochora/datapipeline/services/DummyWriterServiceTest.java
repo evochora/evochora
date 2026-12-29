@@ -40,12 +40,12 @@ class DummyWriterServiceTest {
             return new StreamingWriteResult(StoragePath.of("a-batch"), "a-run", 0, 0, batch.size(), 0, 0);
         });
         DummyWriterService writer = new DummyWriterService("writer", ConfigFactory.parseString("""
-            interval-ms = 1
+            write-interval = 1ms
             chunks-per-write = 3
             ticks-per-chunk = 4
             max-writes = 2
             run-id-prefix = "any"
-            shutdown-timeout = 5
+            shutdown-timeout = 5s
             """), TestBindings.of(Map.of("storage", storage)));
 
         writer.start();

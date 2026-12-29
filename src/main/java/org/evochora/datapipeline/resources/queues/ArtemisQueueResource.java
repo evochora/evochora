@@ -86,7 +86,7 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Broker figures:</strong> how many bytes and messages the queue holds only the broker
  * knows. A thread of the resource asks for both at the interval of
- * {@code metrics-refresh-interval-ms} and keeps the last answer; the metrics and the usage
+ * {@code metrics-refresh-interval} and keeps the last answer; the metrics and the usage
  * states read that answer and never ask the broker themselves. They are therefore up to one
  * interval old. While no answer is kept, before the first one and while the broker cannot be
  * asked, the two metrics are left out and the usage state is {@code FAILED}.
@@ -110,8 +110,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
         private static final String QUEUE_NAME = KEYS.add("queue-name");
         private static final String MAX_SIZE = KEYS.add("max-size");
         private static final String PRODUCER_WINDOW_SIZE = KEYS.add("producer-window-size");
-        private static final String COALESCING_DELAY_MS = KEYS.add("coalescing-delay-ms");
-        private static final String METRICS_REFRESH_INTERVAL_MS = KEYS.add("metrics-refresh-interval-ms");
+        private static final String COALESCING_DELAY = KEYS.add("coalescing-delay");
+        private static final String METRICS_REFRESH_INTERVAL = KEYS.add("metrics-refresh-interval");
         private static final String ESTIMATED_ITEM_SIZE = KEYS.add("estimated-item-size");
         private static final String EMPTY_ON_START = KEYS.add("empty-on-start");
         private static final String COMPRESSION = KEYS.add("compression");
@@ -144,13 +144,13 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
          * The milliseconds a consumer waits for further messages after the first one of a batch, when
          * no other message waits; 0 for no wait.
          */
-        private final int coalescingDelayMs;
+        private final long coalescingDelayMs;
 
         /**
          * The milliseconds between two requests in which the resource asks its broker how many bytes
          * and messages the queue holds.
          */
-        private final int metricsRefreshIntervalMs;
+        private final long metricsRefreshIntervalMs;
 
         /**
          * The bytes of one message the memory estimate assumes; 0 takes the size of a chunk as the
@@ -184,8 +184,8 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
             queueName = reader.requiredString(QUEUE_NAME);
             maxSizeBytes = reader.requiredBytes(MAX_SIZE, 1);
             producerWindowSize = (int) reader.requiredBytes(PRODUCER_WINDOW_SIZE, 0, Integer.MAX_VALUE);
-            coalescingDelayMs = reader.requiredInt(COALESCING_DELAY_MS, 0);
-            metricsRefreshIntervalMs = reader.requiredInt(METRICS_REFRESH_INTERVAL_MS, 1);
+            coalescingDelayMs = reader.requiredDuration(COALESCING_DELAY, 0);
+            metricsRefreshIntervalMs = reader.requiredDuration(METRICS_REFRESH_INTERVAL, 1);
             estimatedBytesPerItem = reader.requiredBytes(ESTIMATED_ITEM_SIZE, 0);
             compression = CompressionCodecFactory.read(reader, COMPRESSION);
             emptyOnStart = reader.requiredBoolean(EMPTY_ON_START);
@@ -207,7 +207,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
     private final String queueName;
     private final long maxSizeBytes;
     private final int producerWindowSize;
-    private final int coalescingDelayMs;
+    private final long coalescingDelayMs;
     private final long estimatedBytesPerItem;
 
 
@@ -502,7 +502,7 @@ public class ArtemisQueueResource<T extends Message> extends AbstractQueueResour
      *
      * @return the delay in milliseconds, 0 for none
      */
-    int coalescingDelayMs() {
+    long coalescingDelayMs() {
         return coalescingDelayMs;
     }
 

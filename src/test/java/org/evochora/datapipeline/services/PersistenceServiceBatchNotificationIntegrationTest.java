@@ -195,8 +195,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings {
                   capacity = 1000
-                  metrics-window-seconds = 30
-                  coalescing-delay-ms = 0
+                  metrics-window = 30s
+                  coalescing-delay = 0
                   disable-timestamps = false
                   estimated-item-size = 0
                 }
@@ -206,8 +206,8 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
                 settings {
                   capacity = 10
-                  metrics-window-seconds = 30
-                  coalescing-delay-ms = 0
+                  metrics-window = 30s
+                  coalescing-delay = 0
                   disable-timestamps = false
                   estimated-item-size = 0
                 }
@@ -221,9 +221,9 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   password = ""
                   max-pool-size = 10
                   min-idle = 1
-                  metrics-window-seconds = 30
-                  claim-timeout = 300
-                  poll-interval-ms = 500
+                  metrics-window = 30s
+                  claim-timeout = 300s
+                  poll-interval = 500ms
                 }
               }
             }
@@ -255,7 +255,7 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                   }
                   sampling-interval = 10
                   seed = 42
-                  shutdown-timeout = 5
+                  shutdown-timeout = 5s
                   memory-estimate {
                       organism-density-factor = 0.0001
                       cell-occupancy = 0.5
@@ -294,10 +294,10 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                 }
                 settings {
                   max-batch-size = 100
-                  batch-timeout-seconds = 2
-                  retry-backoff-ms = 100
-                  max-retry-backoff-ms = 1000
-                  shutdown-timeout = 5
+                  batch-timeout = 2s
+                  retry-backoff = 100ms
+                  max-retry-backoff = 1000ms
+                  shutdown-timeout = 5s
                 }
               }
             }
@@ -325,10 +325,10 @@ class PersistenceServiceBatchNotificationIntegrationTest {
                 ),
                 "settings", Map.of(
                     "max-batch-size", 50,
-                    "batch-timeout-seconds", 2,
-                    "retry-backoff-ms", 100,
-                    "max-retry-backoff-ms", 1000,
-                    "shutdown-timeout", 5
+                    "batch-timeout", "2s",
+                    "retry-backoff", "100ms",
+                    "max-retry-backoff", "1000ms",
+                    "shutdown-timeout", "5s"
                 )
             )).root()
         ).withValue("startup.sequence",

@@ -26,7 +26,7 @@ class EmbeddedBrokerConfigurationTest {
             enabled = false
         }
         data-directory = "/tmp/evochora-broker-configuration-test"
-        data-directory-lock-timeout-ms = 5000
+        data-directory-lock-timeout = 5000ms
         persistence-enabled = true
         force-writes-to-disk = true
         journal-retention {
@@ -65,7 +65,7 @@ class EmbeddedBrokerConfigurationTest {
     @Test
     @DisplayName("A broker waits for the lock on its data directory as long as its settings say")
     void aBrokerWaitsForTheLockOnItsDataDirectoryAsLongAsItsSettingsSay() throws Exception {
-        assertThat(configurationWith("data-directory-lock-timeout-ms = 1234").getJournalLockAcquisitionTimeout())
+        assertThat(configurationWith("data-directory-lock-timeout = 1234ms").getJournalLockAcquisitionTimeout())
             .isEqualTo(1234);
     }
 
@@ -76,7 +76,7 @@ class EmbeddedBrokerConfigurationTest {
             journal-retention {
                 enabled = true
                 directory = "/tmp/evochora-broker-configuration-test/history"
-                period-days = 0
+                max-age = 0
                 max-size = 0
             }
             """);

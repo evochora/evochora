@@ -56,7 +56,7 @@ class BrokerManagementTest {
             password = "secret"
             network { enabled = false }
             data-directory = "%s"
-            data-directory-lock-timeout-ms = 5000
+            data-directory-lock-timeout = 5000ms
             persistence-enabled = true
             force-writes-to-disk = false
             journal-retention {

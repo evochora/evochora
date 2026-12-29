@@ -58,11 +58,11 @@ class DummyWriterReaderIntegrationTest {
                 class-name = "org.evochora.datapipeline.services.DummyWriterService"
                 resources { storage { resource = storage-main } }
                 settings {
-                  interval-ms = 1
+                  write-interval = 1ms
                   chunks-per-write = %d
                   ticks-per-chunk = 10
                   max-writes = %d
-                  shutdown-timeout = 5
+                  shutdown-timeout = 5s
                   run-id-prefix = "integration_test"
                 }
               }
@@ -71,10 +71,10 @@ class DummyWriterReaderIntegrationTest {
                 resources { storage { resource = storage-main } }
                 settings {
                   run-id-prefix = "integration_test"
-                  interval-ms = 10 // Polls frequently
+                  poll-interval = 10ms // Polls frequently
                   validate-data = true
                   max-files = -1
-                  shutdown-timeout = 5
+                  shutdown-timeout = 5s
                 }
               }
             }

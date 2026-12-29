@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.evochora.datapipeline.api.resources.storage.CheckedConsumer;
@@ -134,8 +135,8 @@ abstract class AbstractBatchStorageResource extends AbstractResource
         static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
         private static final String COMPRESSION = KEYS.add("compression");
         private static final String FOLDER_STRUCTURE = KEYS.add("folder-structure");
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
-        private static final String NAME_ENTRY_TIMEOUT_MS = KEYS.add("name-entry-timeout-ms");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
+        private static final String NAME_ENTRY_TIMEOUT = KEYS.add("name-entry-timeout");
         private static final String CREATE_IF_MISSING = KEYS.add("create-if-missing");
 
         /**
@@ -148,17 +149,17 @@ abstract class AbstractBatchStorageResource extends AbstractResource
         private final FolderLevels folderLevels;
 
         /**
-         * The seconds over which the throughput and latency metrics are averaged, where a binding names
-         * no window of its own; at least 1.
+         * The milliseconds over which the throughput and latency metrics are averaged, where a binding names
+         * no window of its own; whole seconds, at least one.
          */
-        private final int metricsWindowSeconds;
+        private final long metricsWindowMs;
 
         /**
          * The milliseconds an entry found without content is waited for before it counts as abandoned,
          * and the milliseconds for which the entry of a name that is gone or without content when it is
          * read back is entered again; at least 1.
          */
-        private final int nameEntryTimeoutMs;
+        private final long nameEntryTimeoutMs;
 
         /** Whether a binding for writing creates the storage where the root directory does not hold one. */
         private final boolean createIfMissing;
@@ -177,8 +178,9 @@ abstract class AbstractBatchStorageResource extends AbstractResource
         Settings(ConfigReader reader) {
             compression = CompressionCodecFactory.read(reader, COMPRESSION);
             folderLevels = FolderLevels.read(reader, FOLDER_STRUCTURE);
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
-            nameEntryTimeoutMs = reader.requiredInt(NAME_ENTRY_TIMEOUT_MS, 1);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 1000,
+                SlidingWindowCounter.MAX_WINDOW_MS);
+            nameEntryTimeoutMs = reader.requiredDuration(NAME_ENTRY_TIMEOUT, 1);
             createIfMissing = reader.requiredBoolean(CREATE_IF_MISSING);
         }
     }
@@ -232,13 +234,13 @@ abstract class AbstractBatchStorageResource extends AbstractResource
      * Length in seconds of the sliding window behind the throughput and latency metrics, which a
      * binding takes where it names no window of its own.
      */
-    protected final int metricsWindowSeconds;
+    private final long metricsWindowMs;
     /**
      * Milliseconds for which {@link #enterRunId} enters the run id of a name again, from the first
      * time it reads the entry back gone or without content. A technology that waits for the content
      * of an entry another caller has created waits as long.
      */
-    protected final int nameEntryTimeoutMs;
+    protected final long nameEntryTimeoutMs;
     /**
      * Whether a binding for writing creates the storage where none lies at its location; if not,
      * handing out such a binding fails there and creates nothing.
@@ -311,20 +313,21 @@ abstract class AbstractBatchStorageResource extends AbstractResource
 
         this.folderStructure = settings.folderLevels;
         this.folderLevels = folderStructure.levels();
-        this.metricsWindowSeconds = settings.metricsWindowSeconds;
+        this.metricsWindowMs = settings.metricsWindowMs;
         this.nameEntryTimeoutMs = settings.nameEntryTimeoutMs;
         this.createIfMissing = settings.createIfMissing;
 
         // Initialize performance metrics trackers
-        this.writeOpsCounter = new SlidingWindowCounter(metricsWindowSeconds);
-        this.writeBytesCounter = new SlidingWindowCounter(metricsWindowSeconds);
-        this.writeLatencyTracker = new SlidingWindowPercentiles(metricsWindowSeconds);
-        this.readOpsCounter = new SlidingWindowCounter(metricsWindowSeconds);
-        this.readBytesCounter = new SlidingWindowCounter(metricsWindowSeconds);
-        this.readLatencyTracker = new SlidingWindowPercentiles(metricsWindowSeconds);
+        this.writeOpsCounter = new SlidingWindowCounter(metricsWindowMs);
+        this.writeBytesCounter = new SlidingWindowCounter(metricsWindowMs);
+        this.writeLatencyTracker = new SlidingWindowPercentiles(metricsWindowMs);
+        this.readOpsCounter = new SlidingWindowCounter(metricsWindowMs);
+        this.readBytesCounter = new SlidingWindowCounter(metricsWindowMs);
+        this.readLatencyTracker = new SlidingWindowPercentiles(metricsWindowMs);
 
         log.debug("Storage '{}' initialized: codec={}, level={}, folders={}, metricsWindow={}s",
-            name, codec.getName(), codec.getLevel(), folderLevels, metricsWindowSeconds);
+            name, codec.getName(), codec.getLevel(), folderLevels,
+            TimeUnit.MILLISECONDS.toSeconds(metricsWindowMs));
     }
 
     /**
@@ -1829,7 +1832,7 @@ abstract class AbstractBatchStorageResource extends AbstractResource
             long now = System.nanoTime();
             if (!ownEntryMissing && !existingEntryMissing) {
                 missingSince = now;
-            } else if (now - missingSince >= nameEntryTimeoutMs * 1_000_000L) {
+            } else if (now - missingSince >= TimeUnit.MILLISECONDS.toNanos(nameEntryTimeoutMs)) {
                 throw new IOException("Storage '" + getResourceName() + "' could not enter the run id of name '" + name
                     + "': its entry was gone or without content each time it was read back");
             }
@@ -2156,13 +2159,13 @@ abstract class AbstractBatchStorageResource extends AbstractResource
     public final Optional<IWrappedResource> getWrappedResource(ResourceContext context) {
         Class<?> required = context.requiredInterface();
         if (required == IBatchStorageRead.class || required == IResourceBatchStorageRead.class) {
-            return Optional.of(new MonitoredBatchStorageReader(this, context, metricsWindowSeconds));
+            return Optional.of(new MonitoredBatchStorageReader(this, context, metricsWindowMs));
         }
         IWrappedResource binding;
         if (required == IBatchStorageWrite.class) {
-            binding = new MonitoredBatchStorageWriter(this, context, metricsWindowSeconds);
+            binding = new MonitoredBatchStorageWriter(this, context, metricsWindowMs);
         } else if (required == IBatchStorageRun.class) {
-            binding = new MonitoredBatchStorageRun(this, context, metricsWindowSeconds);
+            binding = new MonitoredBatchStorageRun(this, context, metricsWindowMs);
         } else {
             return Optional.empty();
         }

@@ -68,10 +68,10 @@ public class AnalyticsController implements IController {
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(CardPlacements.Settings.KEYS);
-        private static final String MANIFEST_CACHE_TTL_SECONDS = KEYS.add("analytics-manifest-cache-ttl-seconds");
+        private static final String MANIFEST_CACHE_TTL = KEYS.add("analytics-manifest-cache-ttl");
 
-        /** The seconds the manifest of a run is served from the cache. */
-        private final int manifestCacheTtlSeconds;
+        /** The milliseconds the manifest of a run is served from the cache. */
+        private final long manifestCacheTtlMs;
 
         /** Where the analyzer puts the cards of each plugin; the analytics plugins and the pages say so. */
         private final CardPlacements placements;
@@ -80,13 +80,13 @@ public class AnalyticsController implements IController {
          * Reads the settings of the controller.
          *
          * @param reader the reader of the {@code settings} block of the controller
-         * @throws org.evochora.util.InvalidConfigurationException if {@code analytics-manifest-cache-ttl-seconds} is missing
-         *                                       or no integer, or the plugins, the pages or their order
+         * @throws org.evochora.util.InvalidConfigurationException if {@code analytics-manifest-cache-ttl} is missing,
+         *                                       no duration or negative, or the plugins, the pages or their order
          *                                       are refused, as {@link CardPlacements#read} says; the
          *                                       message names the setting
          */
         private Settings(ConfigReader reader) {
-            manifestCacheTtlSeconds = reader.requiredInt(MANIFEST_CACHE_TTL_SECONDS);
+            manifestCacheTtlMs = reader.requiredDuration(MANIFEST_CACHE_TTL, 0);
             placements = CardPlacements.read(reader);
         }
     }
@@ -144,7 +144,7 @@ public class AnalyticsController implements IController {
     public AnalyticsController(ControllerDependencies dependencies, Config settings) {
         Settings controllerSettings = new Settings(ConfigReader.ofEntry(settings, Settings.KEYS));
         this.reader = dependencies.get(IAnalyticsDataReader.class);
-        this.cacheTtlMs = controllerSettings.manifestCacheTtlSeconds * 1000L;
+        this.cacheTtlMs = controllerSettings.manifestCacheTtlMs;
         this.placements = controllerSettings.placements;
     }
 

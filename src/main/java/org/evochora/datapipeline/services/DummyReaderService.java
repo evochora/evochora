@@ -35,7 +35,7 @@ public class DummyReaderService extends AbstractService {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String RUN_ID_PREFIX = KEYS.add("run-id-prefix");
-        private static final String INTERVAL_MS = KEYS.add("interval-ms");
+        private static final String POLL_INTERVAL = KEYS.add("poll-interval");
         private static final String VALIDATE_DATA = KEYS.add("validate-data");
         private static final String MAX_FILES = KEYS.add("max-files");
 
@@ -43,7 +43,7 @@ public class DummyReaderService extends AbstractService {
         private final String runIdPrefix;
 
         /** The milliseconds between two polling cycles. */
-        private final int intervalMs;
+        private final long pollIntervalMs;
 
         /** Whether the order of the chunks in a batch is checked. */
         private final boolean validateData;
@@ -58,12 +58,12 @@ public class DummyReaderService extends AbstractService {
          * Reads the settings from the block of the service.
          *
          * @param reader the reader of the block
-         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or of the wrong type; the
-         *                                       message names the setting
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out
+         *                                       of its range; the message names the setting
          */
         private Settings(ConfigReader reader) {
             runIdPrefix = reader.requiredString(RUN_ID_PREFIX);
-            intervalMs = reader.requiredInt(INTERVAL_MS);
+            pollIntervalMs = reader.requiredDuration(POLL_INTERVAL, 0);
             validateData = reader.requiredBoolean(VALIDATE_DATA);
             maxFiles = reader.requiredInt(MAX_FILES);
             base = new AbstractService.Settings(reader);
@@ -72,7 +72,7 @@ public class DummyReaderService extends AbstractService {
 
     private final IBatchStorageRead storage;
     private final String runIdPrefix;
-    private final int intervalMs;
+    private final long pollIntervalMs;
     private final boolean validateData;
     private final int maxFiles;
 
@@ -105,7 +105,7 @@ public class DummyReaderService extends AbstractService {
         super(name, settings.base, ports);
         this.storage = required(STORAGE);
         this.runIdPrefix = settings.runIdPrefix;
-        this.intervalMs = settings.intervalMs;
+        this.pollIntervalMs = settings.pollIntervalMs;
         this.validateData = settings.validateData;
         this.maxFiles = settings.maxFiles;
     }
@@ -226,7 +226,7 @@ public class DummyReaderService extends AbstractService {
                 );
             }
 
-            Thread.sleep(intervalMs);
+            Thread.sleep(pollIntervalMs);
         }
         
         if (maxFiles != -1 && filesProcessed >= maxFiles) {

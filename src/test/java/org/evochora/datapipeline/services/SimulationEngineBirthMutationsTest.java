@@ -81,9 +81,9 @@ class SimulationEngineBirthMutationsTest {
         Files.writeString(program, FORKING_PROGRAM);
 
         InMemoryBlockingQueue<TickDataChunk> tickDataQueue = new InMemoryBlockingQueue<>("tick-test",
-                ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0)));
+                ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window", "30s", "coalescing-delay", 0, "disable-timestamps", false, "estimated-item-size", 0)));
         InMemoryBlockingQueue<SimulationMetadata> metadataQueue = new InMemoryBlockingQueue<>("meta-test",
-                ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0)));
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window", "30s", "coalescing-delay", 0, "disable-timestamps", false, "estimated-item-size", 0)));
         Map<String, IResource> resources = new HashMap<>();
         resources.put("tick-data", tickDataQueue);
         resources.put("metadata-output", metadataQueue);
@@ -112,7 +112,7 @@ class SimulationEngineBirthMutationsTest {
                                 "overrides", Map.of("instructions", Map.of(), "families", Map.of())))
         )).withFallback(ConfigFactory.parseString("""
                 plugin-order = [recording]
-                shutdown-timeout = 5
+                shutdown-timeout = 5s
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5

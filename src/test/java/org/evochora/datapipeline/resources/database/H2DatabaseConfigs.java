@@ -19,9 +19,9 @@ public final class H2DatabaseConfigs {
         password = ""
         max-pool-size = 10
         min-idle = 1
-        metrics-window-seconds = 30
+        metrics-window = 30s
         metadata-cache-size = 10
-        reader-connection-warning-threshold-ms = 30000
+        reader-connection-warning-threshold = 30000ms
         environment-strategy {
           class-name = "org.evochora.datapipeline.resources.database.h2.RowPerChunkStrategy"
           settings {

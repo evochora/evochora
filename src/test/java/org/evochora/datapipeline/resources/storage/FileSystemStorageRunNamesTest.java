@@ -181,7 +181,7 @@ class FileSystemStorageRunNamesTest {
         Files.createDirectories(dir.resolve("names"));
         Files.createFile(dir.resolve("names").resolve("name-" + NAME));
         FileSystemStorageResource storage = new FileSystemStorageResource("test-storage",
-            ConfigFactory.parseString("name-entry-timeout-ms = 20").withFallback(FileSystemStorageConfigs.settings(dir)));
+            ConfigFactory.parseString("name-entry-timeout = 20ms").withFallback(FileSystemStorageConfigs.settings(dir)));
 
         assertThat(storage.enterRunId(NAME, FIRST)).isEqualTo(FIRST);
 
@@ -517,9 +517,9 @@ class FileSystemStorageRunNamesTest {
             FileSystemStorageConfigs.settings(missing));
 
         assertThatThrownBy(() -> storage.getWrappedResource(new ResourceContext("test-service", "storage-port",
-                IBatchStorageRun.class, "test-storage", ConfigFactory.parseMap(Map.of("metrics-window-seconds", "0")))).orElseThrow())
+                IBatchStorageRun.class, "test-storage", ConfigFactory.parseMap(Map.of("metrics-window", "0")))).orElseThrow())
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was 0");
+            .hasMessage("setting 'metrics-window' must be at least 1s, but was 0");
         assertThat(missing).doesNotExist();
     }
 

@@ -27,9 +27,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <strong>Settings</strong> (all required, read by {@link JvmMemoryMonitorSettings}, shipped values in
  * {@code reference.conf}):
  * <ul>
- *   <li><strong>window-seconds:</strong> time window for historical metrics and for the garbage-collection
+ *   <li><strong>metrics-window:</strong> time window for historical metrics and for the garbage-collection
  *       warning; 0 disables both</li>
- *   <li><strong>sample-interval-seconds:</strong> interval of the background sampler; 0 samples on demand,
+ *   <li><strong>sample-interval:</strong> interval of the background sampler; 0 samples on demand,
  *       during {@link #getMetrics()} calls only, and disables the garbage-collection warning</li>
  *   <li><strong>gc-time-warn-threshold:</strong> share of a window, between 0 and 1 exclusive, that garbage
  *       collection may hold the node stopped before the warning is logged</li>
@@ -37,11 +37,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>
  * <strong>Sampling Modes:</strong>
  * <ul>
- *   <li><strong>Background Sampling (sample-interval-seconds > 0):</strong> Dedicated thread samples
+ *   <li><strong>Background Sampling (sample-interval > 0):</strong> Dedicated thread samples
  *       metrics at regular intervals. Provides accurate historical data independent of API polling.</li>
- *   <li><strong>On-Demand Sampling (sample-interval-seconds = 0):</strong> Metrics are sampled only
+ *   <li><strong>On-Demand Sampling (sample-interval = 0):</strong> Metrics are sampled only
  *       when {@link #getMetrics()} is called. Historical data reflects API polling frequency.</li>
- *   <li><strong>Live Only (window-seconds = 0):</strong> No historical tracking, only live metrics.</li>
+ *   <li><strong>Live Only (metrics-window = 0):</strong> No historical tracking, only live metrics.</li>
  * </ul>
  * <p>
  * <strong>Garbage-Collection Warning:</strong> With background sampling, each sample also reads the total
@@ -53,14 +53,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <ul>
  *   <li><strong>Live Heap:</strong> jvm_heap_used_mb, jvm_heap_used_percent, jvm_heap_committed_mb</li>
  *   <li><strong>Historical Heap:</strong> jvm_heap_used_mb_max, jvm_heap_used_mb_avg, 
- *       jvm_heap_used_percent_max, jvm_heap_used_percent_avg (if window-seconds > 0)</li>
+ *       jvm_heap_used_percent_max, jvm_heap_used_percent_avg (if metrics-window > 0)</li>
  *   <li><strong>Threads:</strong> jvm_thread_count, jvm_thread_count_max, jvm_thread_count_avg</li>
  *   <li><strong>File Descriptors:</strong> os_open_file_descriptors, os_fd_usage_percent, 
  *       os_fd_usage_percent_max, os_fd_usage_percent_avg</li>
  * </ul>
  * <p>
  * <strong>Performance:</strong> O(1) recording. Metrics retrieval is O(1) for live metrics,
- * O(window-seconds) for historical aggregates.
+ * O(metrics-window) for historical aggregates.
  * <p>
  * <strong>Thread Safety:</strong> All operations are thread-safe. Background sampler thread
  * (if enabled) runs at low priority and is automatically stopped on {@link #close()}.
@@ -75,14 +75,14 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
     private final Runtime runtime;
     private final MemoryMXBean memoryBean;
     private final long startTime;
-    private final int windowSeconds;
-    private final int sampleIntervalSeconds;
+    private final long metricsWindowMs;
+    private final long sampleIntervalMs;
 
     // Garbage-collection warning: the collectors whose time is pause time, and the window over it
     private final GarbageCollectorMXBean[] pauseCollectors;
     private final GcPauseShare gcPauseShare;
     
-    // Historical tracking for key metrics (O(1) recording, O(window-seconds) retrieval)
+    // Historical tracking for key metrics (O(1) recording, O(metrics-window) retrieval)
     private final SlidingWindowCounter heapUsedMbTracker;
     private final SlidingWindowCounter heapUsedPercentTracker;
     private final SlidingWindowCounter threadCountTracker;
@@ -104,18 +104,18 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
         super(name);
 
         JvmMemoryMonitorSettings monitorSettings = JvmMemoryMonitorSettings.fromConfig(settings);
-        this.windowSeconds = monitorSettings.windowSeconds();
-        this.sampleIntervalSeconds = monitorSettings.sampleIntervalSeconds();
+        this.metricsWindowMs = monitorSettings.metricsWindowMs();
+        this.sampleIntervalMs = monitorSettings.sampleIntervalMs();
         this.runtime = Runtime.getRuntime();
         this.memoryBean = ManagementFactory.getMemoryMXBean();
         this.startTime = ManagementFactory.getRuntimeMXBean().getStartTime();
         
         // Initialize sliding window trackers (only if historical tracking enabled)
-        if (windowSeconds > 0) {
-            this.heapUsedMbTracker = new SlidingWindowCounter(windowSeconds);
-            this.heapUsedPercentTracker = new SlidingWindowCounter(windowSeconds);
-            this.threadCountTracker = new SlidingWindowCounter(windowSeconds);
-            this.fdUsagePercentTracker = new SlidingWindowCounter(windowSeconds);
+        if (metricsWindowMs > 0) {
+            this.heapUsedMbTracker = new SlidingWindowCounter(metricsWindowMs);
+            this.heapUsedPercentTracker = new SlidingWindowCounter(metricsWindowMs);
+            this.threadCountTracker = new SlidingWindowCounter(metricsWindowMs);
+            this.fdUsagePercentTracker = new SlidingWindowCounter(metricsWindowMs);
         } else {
             this.heapUsedMbTracker = null;
             this.heapUsedPercentTracker = null;
@@ -128,20 +128,20 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
             .toArray(GarbageCollectorMXBean[]::new);
 
         // Start background sampler thread (only if configured)
-        if (sampleIntervalSeconds > 0 && windowSeconds > 0) {
-            this.gcPauseShare = new GcPauseShare(TimeUnit.SECONDS.toNanos(windowSeconds),
+        if (sampleIntervalMs > 0 && metricsWindowMs > 0) {
+            this.gcPauseShare = new GcPauseShare(TimeUnit.MILLISECONDS.toNanos(metricsWindowMs),
                 monitorSettings.gcTimeWarnThreshold(), System.nanoTime(), pauseMillis());
             this.samplerThread = new Thread(this::samplerLoop, "JvmMemoryMonitor-Sampler");
             this.samplerThread.setDaemon(true);
             this.samplerThread.setPriority(Thread.MIN_PRIORITY);  // Low priority, don't interfere with main work
             this.samplerThread.start();
-            log.debug("JVM memory monitor '{}' started with background sampling (window={}s, sampleInterval={}s)", 
-                name, windowSeconds, sampleIntervalSeconds);
-        } else if (windowSeconds > 0) {
+            log.debug("JVM memory monitor '{}' started with background sampling (window={}s, sampleInterval={}ms)", 
+                name, TimeUnit.MILLISECONDS.toSeconds(metricsWindowMs), sampleIntervalMs);
+        } else if (metricsWindowMs > 0) {
             this.gcPauseShare = null;
             this.samplerThread = null;
             log.debug("JVM memory monitor '{}' started with on-demand sampling (window={}s)", 
-                name, windowSeconds);
+                name, TimeUnit.MILLISECONDS.toSeconds(metricsWindowMs));
         } else {
             this.gcPauseShare = null;
             this.samplerThread = null;
@@ -170,7 +170,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
             log.warn("JVM memory monitor '{}': garbage collection takes {} % of the time; a larger heap makes the node faster (-Xmx)",
                 getResourceName(), percent);
             recordError("GC_TIME_HIGH", "Garbage collection takes too much of the time",
-                "Share: " + percent + " % of " + windowSeconds + " s");
+                "Share: " + percent + " % of " + TimeUnit.MILLISECONDS.toSeconds(metricsWindowMs) + " s");
         }
     }
     
@@ -178,7 +178,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * Background sampler loop that records JVM metrics at regular intervals.
      * <p>
      * This method runs in a separate daemon thread and samples heap, thread, and FD metrics
-     * every {@code sample-interval-seconds}. The loop terminates gracefully when {@link #close()}
+     * every {@code sample-interval}. The loop terminates gracefully when {@link #close()}
      * is called or the thread is interrupted.
      */
     private void samplerLoop() {
@@ -191,7 +191,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
                 checkGcPauseShare();
                 
                 // Sleep until next sample
-                Thread.sleep(sampleIntervalSeconds * 1000L);
+                Thread.sleep(sampleIntervalMs);
                 
             } catch (InterruptedException e) {
                 log.debug("JVM memory monitor '{}' sampler thread interrupted", getResourceName());
@@ -215,7 +215,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * All operations are O(1) thanks to {@link SlidingWindowCounter#recordValue(double)}.
      */
     private void sampleJvmMetrics() {
-        if (windowSeconds == 0) {
+        if (metricsWindowMs == 0) {
             return;  // Historical tracking disabled
         }
         
@@ -262,7 +262,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
     @Override
     protected void addCustomMetrics(Map<String, Number> metrics) {
         // On-demand sampling (if no background thread)
-        if (samplerThread == null && windowSeconds > 0) {
+        if (samplerThread == null && metricsWindowMs > 0) {
             sampleJvmMetrics();
         }
         
@@ -295,7 +295,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
         metrics.put("jvm_heap_committed_percent", (committedMemory * 100.0) / maxMemory);
         
         // --- HISTORICAL HEAP METRICS (only if tracking enabled) ---
-        if (windowSeconds > 0) {
+        if (metricsWindowMs > 0) {
             metrics.put("jvm_heap_used_mb_max", heapUsedMbTracker.getWindowMax());
             metrics.put("jvm_heap_used_mb_avg", heapUsedMbTracker.getWindowAverage());
             metrics.put("jvm_heap_used_percent_max", heapUsedPercentTracker.getWindowMax());
@@ -311,7 +311,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
         metrics.put("jvm_thread_peak_count", peakThreadCount);
         metrics.put("jvm_daemon_thread_count", daemonThreadCount);
         
-        if (windowSeconds > 0) {
+        if (metricsWindowMs > 0) {
             metrics.put("jvm_thread_count_max", threadCountTracker.getWindowMax());
             metrics.put("jvm_thread_count_avg", threadCountTracker.getWindowAverage());
         }
@@ -328,7 +328,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
                 metrics.put("os_max_file_descriptors", maxFDs);
                 metrics.put("os_fd_usage_percent", fdUsagePercent);
                 
-                if (windowSeconds > 0) {
+                if (metricsWindowMs > 0) {
                     metrics.put("os_fd_usage_percent_max", fdUsagePercentTracker.getWindowMax());
                     metrics.put("os_fd_usage_percent_avg", fdUsagePercentTracker.getWindowAverage());
                 }
@@ -342,10 +342,10 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
         metrics.put("jvm_uptime_seconds", uptimeMs / 1000.0);
         
         // Configuration metadata
-        metrics.put("metrics_window_seconds", windowSeconds);
-        if (windowSeconds > 0) {
-            metrics.put("metrics_sample_interval_seconds", sampleIntervalSeconds);
-            metrics.put("metrics_background_sampling", sampleIntervalSeconds > 0 ? 1 : 0);
+        metrics.put("metrics_window_ms", metricsWindowMs);
+        if (metricsWindowMs > 0) {
+            metrics.put("metrics_sample_interval_ms", sampleIntervalMs);
+            metrics.put("metrics_background_sampling", sampleIntervalMs > 0 ? 1 : 0);
         }
     }
     

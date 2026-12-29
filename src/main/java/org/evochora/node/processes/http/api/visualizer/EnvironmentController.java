@@ -112,8 +112,8 @@ public class EnvironmentController extends VisualizerBaseController {
         /** How the recorded ticks of a run are cached. */
         private final CacheConfig ticksCache;
 
-        /** The seconds without a request after which the cached chunk is dropped. */
-        private final int chunkCacheExpireAfterAccess;
+        /** The milliseconds without a request after which the cached chunk is dropped. */
+        private final long chunkCacheExpireAfterAccessMs;
 
         /**
          * Reads the settings of the controller.
@@ -126,7 +126,8 @@ public class EnvironmentController extends VisualizerBaseController {
             final ConfigReader httpCache = reader.block(HTTP_CACHE, HTTP_CACHE_KEYS);
             environmentCache = CacheConfig.read(httpCache, ENVIRONMENT);
             ticksCache = CacheConfig.read(httpCache, TICKS);
-            chunkCacheExpireAfterAccess = reader.block(CHUNK_CACHE, CHUNK_CACHE_KEYS).requiredInt(EXPIRE_AFTER_ACCESS, 0);
+            chunkCacheExpireAfterAccessMs = reader.block(CHUNK_CACHE, CHUNK_CACHE_KEYS)
+                .requiredDuration(EXPIRE_AFTER_ACCESS, 0);
         }
     }
 
@@ -198,7 +199,7 @@ public class EnvironmentController extends VisualizerBaseController {
         // Statistics are not recorded: nothing reads them, and Caffeine keeps counters for them.
         this.chunkCache = Caffeine.newBuilder()
             .maximumSize(1)
-            .expireAfterAccess(Duration.ofSeconds(this.settings.chunkCacheExpireAfterAccess))
+            .expireAfterAccess(Duration.ofMillis(this.settings.chunkCacheExpireAfterAccessMs))
             .build();
         
         // Build environment properties cache (small, long TTL)
@@ -220,8 +221,8 @@ public class EnvironmentController extends VisualizerBaseController {
         // Minimap aggregator is stateless and thread-safe
         this.minimapAggregator = new MinimapAggregator();
 
-        LOGGER.debug("EnvironmentController chunk cache initialized: one chunk, expireAfterAccess={}s",
-            this.settings.chunkCacheExpireAfterAccess);
+        LOGGER.debug("EnvironmentController chunk cache initialized: one chunk, expireAfterAccess={}ms",
+            this.settings.chunkCacheExpireAfterAccessMs);
     }
 
     @Override

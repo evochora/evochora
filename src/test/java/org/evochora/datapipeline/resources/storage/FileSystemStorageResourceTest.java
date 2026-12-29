@@ -355,8 +355,8 @@ class FileSystemStorageResourceTest {
         for (Class<?> requiredInterface : List.of(IBatchStorageRead.class, IBatchStorageWrite.class)) {
             InvalidConfigurationException thrown = assertThrows(InvalidConfigurationException.class,
                 () -> resource.getWrappedResource(new ResourceContext("test-service", "storage-port", requiredInterface,
-                    "test-storage", ConfigFactory.parseMap(Map.of("metrics-window-seconds", window)))).orElseThrow());
-            assertTrue(thrown.getMessage().startsWith("setting 'metrics-window-seconds' must be "), thrown.getMessage());
+                    "test-storage", ConfigFactory.parseMap(Map.of("metrics-window", window)))).orElseThrow());
+            assertTrue(thrown.getMessage().startsWith("setting 'metrics-window' must be "), thrown.getMessage());
         }
         assertFalse(Files.exists(missing), "A writer that is refused must not prepare the storage: " + missing);
     }
@@ -365,7 +365,7 @@ class FileSystemStorageResourceTest {
     void testBindingWindow_NamedOrMissing_IsAccepted() {
         for (Class<?> requiredInterface : List.of(IBatchStorageRead.class, IBatchStorageWrite.class)) {
             assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", requiredInterface,
-                "test-storage", ConfigFactory.parseMap(Map.of("metrics-window-seconds", "10")))).orElseThrow());
+                "test-storage", ConfigFactory.parseMap(Map.of("metrics-window", "10s")))).orElseThrow());
             assertNotNull(storage.getWrappedResource(new ResourceContext("test-service", "storage-port", requiredInterface,
                 "test-storage", ConfigFactory.empty())).orElseThrow());
         }
@@ -376,7 +376,7 @@ class FileSystemStorageResourceTest {
     @ValueSource(ints = {1000, 4000})
     void testMetricsWindow_TheRateOfTheWritesIsAveragedOverIt(int windowSeconds) throws IOException {
         FileSystemStorageResource measured = new FileSystemStorageResource("test-storage", ConfigFactory.parseString(
-            "metrics-window-seconds = " + windowSeconds).withFallback(FileSystemStorageConfigs.settings(tempDir.toAbsolutePath())));
+            "metrics-window = " + windowSeconds + "s").withFallback(FileSystemStorageConfigs.settings(tempDir.toAbsolutePath())));
 
         measured.writeMetadata(createMetadata("measured-run"));
 

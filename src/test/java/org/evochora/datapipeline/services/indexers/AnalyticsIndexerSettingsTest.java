@@ -31,13 +31,13 @@ class AnalyticsIndexerSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         run-id = "20260101-run"
-        metadata-poll-interval-ms = 100
-        metadata-max-poll-duration-ms = 5000
+        metadata-poll-interval = 100ms
+        metadata-max-poll-duration = 5000ms
         insert-batch-size = 3
-        flush-timeout-ms = 2000
-        poll-interval-ms = 1000
-        max-poll-duration-ms = 300000
-        shutdown-timeout = 5
+        flush-timeout = 2000ms
+        poll-interval = 1000ms
+        max-poll-duration = 300000ms
+        shutdown-timeout = 5s
         plugins {
           births { class-name = "a.Births", settings {}, card { full-width = false } }
           age_distribution { class-name = "a.Ages", settings {} }
@@ -64,8 +64,8 @@ class AnalyticsIndexerSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"metadata-poll-interval-ms", "metadata-max-poll-duration-ms", "insert-batch-size",
-        "flush-timeout-ms", "poll-interval-ms", "max-poll-duration-ms",
+    @ValueSource(strings = {"metadata-poll-interval", "metadata-max-poll-duration", "insert-batch-size",
+        "flush-timeout", "poll-interval", "max-poll-duration",
         "shutdown-timeout", "plugins"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new AnalyticsIndexer<>("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
@@ -83,8 +83,9 @@ class AnalyticsIndexerSettingsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"insert-batch-size, 0, 1", "flush-timeout-ms, 0, 1", "max-retries, -1, 0"})
-    void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
+    @CsvSource({"insert-batch-size, 0, 1", "flush-timeout, 0, 1ms", "poll-interval, 0, 1ms",
+        "metadata-poll-interval, 0, 1ms", "max-retries, -1, 0"})
+    void aValueBelowItsBoundIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> new AnalyticsIndexer<>("test",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)

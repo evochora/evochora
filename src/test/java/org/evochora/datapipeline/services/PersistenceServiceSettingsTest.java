@@ -30,14 +30,14 @@ class PersistenceServiceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
         max-batch-size = 10
-        batch-timeout-seconds = 30
-        retry-backoff-ms = 100
-        max-retry-backoff-ms = 60000
-        shutdown-timeout = 5
+        batch-timeout = 30s
+        retry-backoff = 100ms
+        max-retry-backoff = 60000ms
+        shutdown-timeout = 5s
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"max-batch-size", "batch-timeout-seconds", "retry-backoff-ms", "max-retry-backoff-ms",
+    @ValueSource(strings = {"max-batch-size", "batch-timeout", "retry-backoff", "max-retry-backoff",
         "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new PersistenceService("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
@@ -55,8 +55,8 @@ class PersistenceServiceSettingsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"max-batch-size, 0, 1", "batch-timeout-seconds, 0, 1", "retry-backoff-ms, 0, 1", "max-retry-backoff-ms, 0, 1"})
-    void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
+    @CsvSource({"max-batch-size, 0, 1", "batch-timeout, 0, 1ms", "retry-backoff, 0, 1ms", "max-retry-backoff, 0, 1ms"})
+    void aValueBelowItsBoundIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> new PersistenceService("test",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -66,9 +66,9 @@ class PersistenceServiceSettingsTest {
     @Test
     void aLongestWaitBelowTheFirstIsRejected() {
         assertThatThrownBy(() -> new PersistenceService("test",
-                ConfigFactory.parseString("max-retry-backoff-ms = 99").withFallback(COMPLETE), TestBindings.of(Map.of())))
+                ConfigFactory.parseString("max-retry-backoff = 99ms").withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'max-retry-backoff-ms' must not be smaller than 'retry-backoff-ms', but was 99 and 100");
+            .hasMessage("setting 'max-retry-backoff' must not be smaller than 'retry-backoff', but was 99ms and 100ms");
     }
 
     @Test
@@ -77,6 +77,6 @@ class PersistenceServiceSettingsTest {
             "storage", mock(IBatchStorageWrite.class), "topic", mock(ITopicWriter.class));
 
         assertThatCode(() -> new PersistenceService("test",
-            ConfigFactory.parseString("max-retry-backoff-ms = 100").withFallback(COMPLETE), TestBindings.of(resources))).doesNotThrowAnyException();
+            ConfigFactory.parseString("max-retry-backoff = 100ms").withFallback(COMPLETE), TestBindings.of(resources))).doesNotThrowAnyException();
     }
 }

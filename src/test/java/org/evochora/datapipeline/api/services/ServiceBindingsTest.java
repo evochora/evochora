@@ -40,7 +40,7 @@ class ServiceBindingsTest {
     private static final Port<RecordingResource> TRACKER = PORTS.add("tracker", RecordingResource.class);
     private static final Port<IResourceTopicReader<BatchInfo, ?>> TOPIC = PORTS.add("topic", IResourceTopicReader.class);
 
-    private final NullQueue<String> queue = new NullQueue<>("queue", ConfigFactory.parseString("metrics-window-seconds = 30"));
+    private final NullQueue<String> queue = new NullQueue<>("queue", ConfigFactory.parseString("metrics-window = 30s"));
     private final RecordingResource tracker = new RecordingResource("tracker", ConfigFactory.empty());
 
     private ServiceBindings bindings(String block) {
@@ -133,10 +133,10 @@ class ServiceBindingsTest {
     void aFaultInTheSettingsOfAUseIsNamedWithThePort() {
         assertThatThrownBy(() -> bindings("input { resource = queue, settings { consumer-group = a } }").bind(PORTS))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("port 'input': unknown setting 'consumer-group'. Known settings: metrics-window-seconds");
-        assertThatThrownBy(() -> bindings("tracker { resource = tracker, settings { metrics-window-seconds = 5 } }").bind(PORTS))
+            .hasMessage("port 'input': unknown setting 'consumer-group'. Known settings: metrics-window");
+        assertThatThrownBy(() -> bindings("tracker { resource = tracker, settings { metrics-window = 5s } }").bind(PORTS))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("port 'tracker': unknown setting 'metrics-window-seconds'. Known settings: none");
+            .hasMessage("port 'tracker': unknown setting 'metrics-window'. Known settings: none");
     }
 
     /** A resource whose object for a binding cannot be built, though it offers every interface. */

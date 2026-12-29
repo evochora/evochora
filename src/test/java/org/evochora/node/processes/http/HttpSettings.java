@@ -13,7 +13,7 @@ final class HttpSettings {
         network {
           host = "127.0.0.1"
           port = 0
-          thread-pool { min-threads = 8, max-threads = 20, idle-timeout-ms = 60000 }
+          thread-pool { min-threads = 8, max-threads = 20, idle-timeout = 60000ms }
         }
         resource-bindings {}
         static-files {}

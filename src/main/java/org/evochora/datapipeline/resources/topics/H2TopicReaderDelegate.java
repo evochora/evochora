@@ -64,7 +64,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
     private PreparedStatement insertClaimStatement;           // INSERT new claim (first time)
     private PreparedStatement updateClaimStatement;           // UPDATE existing claim (reassignment)
     private PreparedStatement ackStatement;                   // Mark as acknowledged
-    private final int claimTimeout;  // Store for lazy init
+    private final long claimTimeoutMs;  // whole seconds; 0 = a claim never expires
     private final long pollIntervalMs;  // Pause between two read attempts while waiting for a message
     
     // H2-specific metrics (in addition to abstract delegate metrics)
@@ -97,17 +97,17 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
             // Store service name (used for claimed_by column)
             this.serviceName = context.serviceName();
             
-            // Store claim timeout for lazy PreparedStatement initialization
-            this.claimTimeout = parent.getClaimTimeoutSeconds();
+            this.claimTimeoutMs = parent.getClaimTimeoutMs();
             this.pollIntervalMs = parent.getPollIntervalMs();
             
-            this.claimAttemptsWindow = new SlidingWindowCounter(metricsWindowSeconds);
-            this.claimConflictsWindow = new SlidingWindowCounter(metricsWindowSeconds);
+            this.claimAttemptsWindow = new SlidingWindowCounter(metricsWindowMs);
+            this.claimConflictsWindow = new SlidingWindowCounter(metricsWindowMs);
             
             // Note: PreparedStatements will be created in onSimulationRunSet() after schema switch
             
             log.debug("Created H2 reader delegate for topic '{}', consumerGroup='{}', claim-timeout={}s, metrics-window={}s",
-                parent.getResourceName(), consumerGroup, claimTimeout, metricsWindowSeconds);
+                parent.getResourceName(), consumerGroup,
+                TimeUnit.MILLISECONDS.toSeconds(claimTimeoutMs), TimeUnit.MILLISECONDS.toSeconds(metricsWindowMs));
             
         } catch (Exception e) {
             throw new RuntimeException("cannot set up a reader of topic '" + parent.getResourceName()
@@ -232,7 +232,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
      * @return The received envelope with AckToken, or null if no message available.
      */
     private ReceivedEnvelope<AckToken> tryReadMessage() {
-        int claimTimeout = parent.getClaimTimeoutSeconds();
+        int claimTimeoutSeconds = (int) TimeUnit.MILLISECONDS.toSeconds(claimTimeoutMs);
         
         // Clear interrupt flag temporarily to allow H2 operations
         // H2 Database's internal locking mechanism (MVMap.tryLock()) uses Thread.sleep()
@@ -245,7 +245,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
             // Step 1: SELECT candidate messages (up to 10)
             stmt.setString(1, consumerGroup);                    // consumer_group filter in JOIN
             stmt.setString(2, parent.getResourceName());         // topic_name filter
-            stmt.setInt(3, claimTimeout > 0 ? claimTimeout : Integer.MAX_VALUE);  // timeout (or very large value if disabled)
+            stmt.setInt(3, claimTimeoutSeconds > 0 ? claimTimeoutSeconds : Integer.MAX_VALUE);  // timeout (or very large value if disabled)
             
             try (ResultSet rs = stmt.executeQuery()) {
                 // Try to claim each candidate until one succeeds
@@ -280,7 +280,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
                             updateClaimStatement.setString(2, parent.getResourceName());  // topic_name
                             updateClaimStatement.setString(3, consumerGroup);             // consumer_group
                             updateClaimStatement.setString(4, messageId);                 // message_id
-                            updateClaimStatement.setInt(5, claimTimeout > 0 ? claimTimeout : Integer.MAX_VALUE);  // timeout
+                            updateClaimStatement.setInt(5, claimTimeoutSeconds > 0 ? claimTimeoutSeconds : Integer.MAX_VALUE);  // timeout
                             int rowsUpdated = updateClaimStatement.executeUpdate();
                             if (rowsUpdated > 0) {
                                 claimed = true;
@@ -321,7 +321,7 @@ public class H2TopicReaderDelegate<T extends Message> extends AbstractTopicDeleg
                     // Log reassignment if applicable
                     if (isReassignment) {
                         log.debug("Reassigned stuck message from topic '{}': messageId={}, serviceName={}, claimVersion={}, timeout={}s", 
-                            parent.getResourceName(), messageId, serviceName, newClaimVersion, claimTimeout);
+                            parent.getResourceName(), messageId, serviceName, newClaimVersion, claimTimeoutSeconds);
                         parent.recordStuckMessageReassignment();
                     } else {
                         log.debug("Claimed message from topic '{}': messageId={}, serviceName={}, claimVersion={}", 

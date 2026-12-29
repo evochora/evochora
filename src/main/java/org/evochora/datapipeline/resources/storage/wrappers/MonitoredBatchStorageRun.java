@@ -28,14 +28,14 @@ public class MonitoredBatchStorageRun extends MonitoredBatchStorageReader implem
      *
      * @param delegate      the storage every call is forwarded to
      * @param context       the binding, whose settings may name the window of the metrics
-     * @param windowSeconds the seconds over which the sliding metric windows average where the
+     * @param windowMs the milliseconds over which the sliding metric windows average where the
      *                      binding names none
      * @param <S>           the type of the storage, which reads and assigns runs
      * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected
      */
     public <S extends IResourceBatchStorageRead & IBatchStorageRun> MonitoredBatchStorageRun(S delegate,
-            ResourceContext context, int windowSeconds) {
-        super(delegate, context, windowSeconds);
+            ResourceContext context, long windowMs) {
+        super(delegate, context, windowMs);
         this.runDelegate = delegate;
     }
 

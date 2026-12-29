@@ -83,9 +83,9 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         private static final String TOPIC_NAME = KEYS.add("topic-name");
         private static final String CLAIM_TIMEOUT = KEYS.add("claim-timeout");
         private static final String CONSUMER_WINDOW_SIZE = KEYS.add("consumer-window-size");
-        private static final String REDELIVERY_DELAY_MS = KEYS.add("redelivery-delay-ms");
+        private static final String REDELIVERY_DELAY = KEYS.add("redelivery-delay");
         private static final String REDELIVERY_MULTIPLIER = KEYS.add("redelivery-multiplier");
-        private static final String MAX_REDELIVERY_DELAY_MS = KEYS.add("max-redelivery-delay-ms");
+        private static final String MAX_REDELIVERY_DELAY = KEYS.add("max-redelivery-delay");
         private static final String MAX_SIZE = KEYS.add("max-size");
         private static final String PAGE_SIZE = KEYS.add("page-size");
 
@@ -105,10 +105,10 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         private final String topicName;
 
         /**
-         * The seconds after which a message that was delivered and not acknowledged is delivered again;
-         * 0 for never.
+         * The milliseconds after which a message that was delivered and not acknowledged is delivered again;
+         * whole seconds, 0 for never.
          */
-        private final int claimTimeoutSeconds;
+        private final long claimTimeoutMs;
 
         /** The bytes of messages a consumer fetches ahead of its work; 0 for none. */
         private final int consumerWindowSize;
@@ -151,18 +151,19 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             username = reader.requiredString(USERNAME);
             password = reader.requiredString(PASSWORD);
             topicName = reader.requiredString(TOPIC_NAME);
-            claimTimeoutSeconds = reader.requiredInt(CLAIM_TIMEOUT, 0);
+            claimTimeoutMs = reader.requiredDuration(CLAIM_TIMEOUT, TimeUnit.SECONDS, 0, MAX_CLAIM_TIMEOUT_MS);
             consumerWindowSize = (int) reader.requiredBytes(CONSUMER_WINDOW_SIZE, 0, Integer.MAX_VALUE);
-            redeliveryDelayMs = reader.requiredLong(REDELIVERY_DELAY_MS, 0);
+            redeliveryDelayMs = reader.requiredDuration(REDELIVERY_DELAY, 0);
             redeliveryMultiplier = reader.requiredDouble(REDELIVERY_MULTIPLIER, 1);
-            maxRedeliveryDelayMs = reader.requiredLong(MAX_REDELIVERY_DELAY_MS);
+            maxRedeliveryDelayMs = reader.requiredDuration(MAX_REDELIVERY_DELAY, 0);
             maxSizeBytes = reader.requiredBytes(MAX_SIZE, 1);
             pageSizeBytes = (int) reader.requiredBytes(PAGE_SIZE, 1, MAX_PAGE_SIZE_BYTES);
             base = new AbstractTopicResource.Settings(reader);
 
             if (maxRedeliveryDelayMs < redeliveryDelayMs) {
-                throw reader.invalid(MAX_REDELIVERY_DELAY_MS, "must not be smaller than '" + REDELIVERY_DELAY_MS
-                    + "', but was " + maxRedeliveryDelayMs + " and " + redeliveryDelayMs);
+                throw reader.invalid(MAX_REDELIVERY_DELAY, "must not be smaller than '" + REDELIVERY_DELAY
+                    + "', but was " + reader.requiredString(MAX_REDELIVERY_DELAY) + " and "
+                    + reader.requiredString(REDELIVERY_DELAY));
             }
             // The broker rejects such a page size only when the topic is set up for its run
             if (pageSizeBytes > maxSizeBytes) {
@@ -184,7 +185,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     private final String brokerUrl;
     private final int serverId;
     private final String baseTopicName;
-    private final int claimTimeoutSeconds;
+    private final long claimTimeoutMs;
 
     /** The rules of the topic's address at the broker, as the settings give them. */
     private final long redeliveryDelayMs;
@@ -236,7 +237,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         this.serverId = EmbeddedBrokerRegistry.parseInVmServerId(brokerUrl);
         this.baseTopicName = settings.topicName;
         this.effectiveTopicName = this.baseTopicName; // Default to base name until runId is set
-        this.claimTimeoutSeconds = settings.claimTimeoutSeconds;
+        this.claimTimeoutMs = settings.claimTimeoutMs;
         this.redeliveryDelayMs = settings.redeliveryDelayMs;
         this.redeliveryMultiplier = settings.redeliveryMultiplier;
         this.maxRedeliveryDelayMs = settings.maxRedeliveryDelayMs;
@@ -261,7 +262,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
             this.broker = new BrokerManagement(connections, disturbance);
 
             log.debug("Artemis topic resource '{}' initialized (url={}, topic={}, claim-timeout={}s)",
-                name, brokerUrl, effectiveTopicName, claimTimeoutSeconds);
+                name, brokerUrl, effectiveTopicName, TimeUnit.MILLISECONDS.toSeconds(claimTimeoutMs));
 
         } catch (JMSException | RuntimeException e) {
             // Nobody gets hold of a resource whose construction failed, so what it has opened
@@ -273,7 +274,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
         }
         
         // Start watchdog if claim-timeout is enabled
-        if (claimTimeoutSeconds > 0) {
+        if (claimTimeoutMs > 0) {
             this.watchdog = Executors.newSingleThreadScheduledExecutor(
                 r -> {
                     Thread t = new Thread(r, "artemis-watchdog-" + name);
@@ -282,7 +283,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                 });
             
             // Check interval: claim-timeout/10 but at least 10 seconds, at most 60 seconds
-            long checkIntervalSeconds = Math.max(10, Math.min(60, claimTimeoutSeconds / 10));
+            long checkIntervalSeconds = Math.max(10, Math.min(60, TimeUnit.MILLISECONDS.toSeconds(claimTimeoutMs) / 10));
             watchdog.scheduleAtFixedRate(
                 this::checkStuckMessages,
                 checkIntervalSeconds,
@@ -300,15 +301,15 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
      * Checks all reader delegates for stuck messages.
      * <p>
      * Called periodically by the watchdog thread. If a delegate has held a message
-     * longer than {@code claimTimeoutSeconds}, forces session recovery to trigger
+     * longer than {@code claimTimeoutMs}, forces session recovery to trigger
      * broker-side redelivery.
      */
     private void checkStuckMessages() {
-        if (claimTimeoutSeconds <= 0) {
+        if (claimTimeoutMs <= 0) {
             return;
         }
         
-        Instant threshold = Instant.now().minusSeconds(claimTimeoutSeconds);
+        Instant threshold = Instant.now().minusMillis(claimTimeoutMs);
         
         for (ArtemisTopicReaderDelegate<T> reader : readerDelegates) {
             if (reader.isStuck(threshold)) {
@@ -320,7 +321,7 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
                     reader.recover();
                     recordError("STUCK_MESSAGE_RECOVERED", 
                         "Stuck message recovered via session.recover()", 
-                        "Consumer: " + consumerGroup + ", Timeout: " + claimTimeoutSeconds + "s");
+                        "Consumer: " + consumerGroup + ", Timeout: " + TimeUnit.MILLISECONDS.toSeconds(claimTimeoutMs) + "s");
                 } catch (Exception e) {
                     log.error("Failed to recover session for stuck message in topic '{}' (consumer: {})",
                         effectiveTopicName, consumerGroup);
@@ -351,12 +352,12 @@ public class ArtemisTopicResource<T extends Message> extends AbstractTopicResour
     }
     
     /**
-     * Returns the claim timeout in seconds.
+     * Returns the claim timeout in milliseconds.
      *
-     * @return Claim timeout (0 = disabled)
+     * @return Claim timeout, a whole number of seconds (0 = disabled)
      */
-    public int getClaimTimeoutSeconds() {
-        return claimTimeoutSeconds;
+    long getClaimTimeoutMs() {
+        return claimTimeoutMs;
     }
     
     /**

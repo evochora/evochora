@@ -27,20 +27,20 @@ class ArtemisTopicResourceSettingsTest {
         username = "tester"
         password = "secret"
         topic-name = "batches"
-        claim-timeout = 300
+        claim-timeout = 300s
         consumer-window-size = 0
-        metrics-window-seconds = 30
-        redelivery-delay-ms = 5000
+        metrics-window = 30s
+        redelivery-delay = 5000ms
         redelivery-multiplier = 2.0
-        max-redelivery-delay-ms = 300000
+        max-redelivery-delay = 300000ms
         max-size = 20971520
         page-size = 10485760
         """);
 
     @ParameterizedTest
     @ValueSource(strings = {"broker-url", "username", "password", "topic-name", "claim-timeout",
-        "consumer-window-size", "metrics-window-seconds", "redelivery-delay-ms", "redelivery-multiplier",
-        "max-redelivery-delay-ms", "max-size", "page-size"})
+        "consumer-window-size", "metrics-window", "redelivery-delay", "redelivery-multiplier",
+        "max-redelivery-delay", "max-size", "page-size"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic", COMPLETE.withoutPath(setting)))
             .isInstanceOf(InvalidConfigurationException.class)
@@ -53,15 +53,17 @@ class ArtemisTopicResourceSettingsTest {
                 ConfigFactory.parseString("claimTimeout = 1").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'claimTimeout'. Known settings: ")
-            .hasMessageContaining("metrics-window-seconds");
+            .hasMessageContaining("metrics-window");
     }
 
     /** A limit below 1 is rejected too, as Artemis takes -1 for an address without one, whose memory nothing bounds. */
     @ParameterizedTest
     @CsvSource({
-        "redelivery-delay-ms, -1, at least 0, -1",
+        "redelivery-delay, -1ms, at least 0ms, -1ms",
         "redelivery-multiplier, 0.5, at least 1, 0.5",
-        "claim-timeout, -1, at least 0, -1",
+        "claim-timeout, -1s, at least 0s, -1s",
+        "claim-timeout, 1500ms, a whole number of seconds, 1500ms",
+        "claim-timeout, 24856d, at most 2147483647s, 24856d",
         "consumer-window-size, -1, at least 0, -1",
         "consumer-window-size, 2GiB, at most 2147483647, 2GiB",
         "max-size, 0, at least 1, 0",
@@ -78,9 +80,9 @@ class ArtemisTopicResourceSettingsTest {
     @Test
     void theValuesAtTheEdgeOfTheirRangeAreTaken() {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic", ConfigFactory.parseString("""
-                redelivery-delay-ms = 0
+                redelivery-delay = 0
                 redelivery-multiplier = 1
-                max-redelivery-delay-ms = 0
+                max-redelivery-delay = 0
                 max-size = 1073741823
                 page-size = 1073741823
                 """).withFallback(COMPLETE)))
@@ -101,19 +103,19 @@ class ArtemisTopicResourceSettingsTest {
     @Test
     void aLongestRedeliveryDelayBelowTheFirstIsRejected() {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
-                ConfigFactory.parseString("redelivery-delay-ms = 100, max-redelivery-delay-ms = 99").withFallback(COMPLETE)))
+                ConfigFactory.parseString("redelivery-delay = 100ms, max-redelivery-delay = 99ms").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'max-redelivery-delay-ms' must not be smaller than "
-                + "'redelivery-delay-ms', but was 99 and 100");
+            .hasMessage("setting 'max-redelivery-delay' must not be smaller than "
+                + "'redelivery-delay', but was 99ms and 100ms");
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, -1})
-    void theMetricsWindowHasToBeAtLeastOneSecond(int seconds) {
+    @ValueSource(strings = {"0", "-1s", "500ms"})
+    void theMetricsWindowHasToBeAtLeastOneSecond(String window) {
         assertThatThrownBy(() -> new ArtemisTopicResource<>("batch-topic",
-                ConfigFactory.parseString("metrics-window-seconds = " + seconds).withFallback(COMPLETE)))
+                ConfigFactory.parseString("metrics-window = " + window).withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
-                + seconds);
+            .hasMessage("setting 'metrics-window' must be at least 1s, but was "
+                + window);
     }
 }

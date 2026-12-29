@@ -110,7 +110,7 @@ class AnalyticsIndexerEndToEndTest {
 
         testBatchTopic = new H2TopicResource<>("batch-topic", ConfigFactory.parseString(
             "jdbc-url = \"jdbc:h2:mem:test-analytics-topic-" + UUID.randomUUID() + "\"\n"
-                + "poll-interval-ms = 10").withFallback(H2TopicConfigs.settings()));
+                + "poll-interval = 10ms").withFallback(H2TopicConfigs.settings()));
 
         store = new DuckDbAnalyticsResource("analytics-store", ConfigFactory.parseMap(
             AnalyticsStoreSettings.duckDb(DuckDbAnalyticsResource.IN_MEMORY, tempStorageDir.resolve("analytics-tmp"))));
@@ -539,13 +539,13 @@ class AnalyticsIndexerEndToEndTest {
                                         long flushTimeoutMs) {
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 10000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 10000ms
             insert-batch-size = %d
-            flush-timeout-ms = %d
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = %dms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             plugins { %s }
             """.formatted(runId, insertBatchSize, flushTimeoutMs, plugins));
         String name = "indexer-" + UUID.randomUUID();

@@ -103,7 +103,7 @@ import com.typesafe.config.Config;
  *   <li>A transaction that failed on such a conflict is rolled back and run again from its start,
  *       up to {@code max-retries} times; the next attempt reads the state the other transaction
  *       committed. Before an attempt is repeated the thread waits, for a pause that starts at
- *       {@code retry-backoff-ms} and doubles with every further repeat up to a cap, of which a
+ *       {@code retry-backoff} and doubles with every further repeat up to a cap, of which a
  *       random part is taken, so that two callers that met do not meet again at once
  *       ({@link AbstractAnalyticsResource#pauseBeforeRepeat}). An interrupt while waiting ends the
  *       call. A transaction that still fails after the last repeat is a failure of the store.</li>

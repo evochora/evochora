@@ -138,7 +138,7 @@ class EmbeddedBrokerProcessTest {
     void shouldEndTheStartWhenAnotherBrokerHoldsTheDataDirectory() {
         EmbeddedBrokerProcess holder = new EmbeddedBrokerProcess("first-node-broker", Map.of(), brokerSettings(0, "shared", false));
         holder.start();
-        Config sameDirectory = ConfigFactory.parseString("data-directory-lock-timeout-ms = 100")
+        Config sameDirectory = ConfigFactory.parseString("data-directory-lock-timeout = 100ms")
             .withFallback(brokerSettings(1, "shared", false));
         EmbeddedBrokerProcess second = new EmbeddedBrokerProcess("second-node-broker", Map.of(), sameDirectory);
 
@@ -250,14 +250,14 @@ class EmbeddedBrokerProcessTest {
             password = "secret"
             network { enabled = false }
             data-directory = "%s"
-            data-directory-lock-timeout-ms = 5000
+            data-directory-lock-timeout = 5000ms
             persistence-enabled = true
             force-writes-to-disk = %b
             max-disk-usage = -1
             journal-retention {
                 enabled = %b
                 directory = "%s/history"
-                period-days = 0
+                max-age = 0
                 max-size = 0
             }
             """.formatted(serverId, dataDirectory, journalRetention, journalRetention, dataDirectory));

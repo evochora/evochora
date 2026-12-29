@@ -107,7 +107,7 @@ public abstract class AbstractTopicDelegateReader<P extends AbstractTopicResourc
     private AbstractTopicDelegateReader(P parent, Settings settings) {
         super(parent, settings.base);
         this.consumerGroup = settings.consumerGroup;
-        this.readThroughput = new SlidingWindowCounter(metricsWindowSeconds);
+        this.readThroughput = new SlidingWindowCounter(metricsWindowMs);
     }
     
     @Override

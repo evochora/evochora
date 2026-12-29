@@ -25,7 +25,7 @@ class HttpServerProcessSettingsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"network", "network.host", "network.port", "network.thread-pool", "network.thread-pool.min-threads",
-        "network.thread-pool.max-threads", "network.thread-pool.idle-timeout-ms", "resource-bindings", "static-files",
+        "network.thread-pool.max-threads", "network.thread-pool.idle-timeout", "resource-bindings", "static-files",
         "controllers"})
     void requiresEverySetting(String setting) {
         assertRejected(HttpSettings.with("").withoutPath(setting), "setting '" + setting + "' is missing");
@@ -38,7 +38,7 @@ class HttpServerProcessSettingsTest {
         assertRejected(HttpSettings.with("network.threadPool {}"),
             "unknown setting 'network.threadPool'. Known settings: host, port, thread-pool");
         assertRejected(HttpSettings.with("network.thread-pool.minThreads = 1"),
-            "unknown setting 'network.thread-pool.minThreads'. Known settings: idle-timeout-ms, max-threads, min-threads");
+            "unknown setting 'network.thread-pool.minThreads'. Known settings: idle-timeout, max-threads, min-threads");
     }
 
     @Test
@@ -72,8 +72,13 @@ class HttpServerProcessSettingsTest {
     }
 
     @Test
-    void theIdleTimeoutHasNoBound() {
-        assertAccepted("network.thread-pool.idle-timeout-ms = -1");
+    void theIdleTimeoutIsNotNegativeAndFitsAnIntOfMilliseconds() {
+        assertAccepted("network.thread-pool.idle-timeout = 0");
+        assertAccepted("network.thread-pool.idle-timeout = 2147483647ms");
+        assertRejected(HttpSettings.with("network.thread-pool.idle-timeout = -1ms"),
+            "setting 'network.thread-pool.idle-timeout' must be at least 0ms, but was -1ms");
+        assertRejected(HttpSettings.with("network.thread-pool.idle-timeout = 30d"),
+            "setting 'network.thread-pool.idle-timeout' must be at most 2147483647ms, but was 30d");
     }
 
     @Test

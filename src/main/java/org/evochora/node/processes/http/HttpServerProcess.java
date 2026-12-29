@@ -80,7 +80,7 @@ public class HttpServerProcess extends AbstractProcess {
         private static final ConfigReader.Keys THREAD_POOL_KEYS = new ConfigReader.Keys();
         private static final String MIN_THREADS = THREAD_POOL_KEYS.add("min-threads");
         private static final String MAX_THREADS = THREAD_POOL_KEYS.add("max-threads");
-        private static final String IDLE_TIMEOUT_MS = THREAD_POOL_KEYS.add("idle-timeout-ms");
+        private static final String IDLE_TIMEOUT = THREAD_POOL_KEYS.add("idle-timeout");
 
         /** The greatest number a port can have. */
         private static final int GREATEST_PORT = 65535;
@@ -101,7 +101,7 @@ public class HttpServerProcess extends AbstractProcess {
          * The milliseconds after which a thread beyond {@link #minThreads} that has nothing to do ends;
          * with 0 or less no such thread ends.
          */
-        private final int idleTimeoutMs;
+        private final long idleTimeoutMs;
 
         /** The names of the resources by the name of the interface a controller asks for each with. */
         private final Map<String, String> resourceBindings;
@@ -140,7 +140,7 @@ public class HttpServerProcess extends AbstractProcess {
                 throw threadPool.invalid(MAX_THREADS, "must not be smaller than '" + MIN_THREADS + "', but was "
                     + maxThreads + " and " + minThreads);
             }
-            idleTimeoutMs = threadPool.requiredInt(IDLE_TIMEOUT_MS);
+            idleTimeoutMs = threadPool.requiredDuration(IDLE_TIMEOUT, 0, Integer.MAX_VALUE);
             resourceBindings = readResourceBindings(reader);
             staticFiles = readStaticFiles(reader);
             controllers = readControllers(reader);
@@ -375,7 +375,7 @@ public class HttpServerProcess extends AbstractProcess {
             final QueuedThreadPool threadPool = new QueuedThreadPool(
                 serverSettings.maxThreads,
                 serverSettings.minThreads,
-                serverSettings.idleTimeoutMs
+                (int) serverSettings.idleTimeoutMs
             );
             threadPool.setName(processName);
             config.jetty.threadPool = threadPool;

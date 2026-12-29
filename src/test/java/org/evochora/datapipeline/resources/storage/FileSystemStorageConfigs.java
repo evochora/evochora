@@ -17,9 +17,9 @@ public final class FileSystemStorageConfigs {
 
     private static final Config WITHOUT_ROOT_DIRECTORY = ConfigFactory.parseString("""
         folder-structure { levels = [100000000, 100000] }
-        metrics-window-seconds = 30
+        metrics-window = 30s
         compression { enabled = false }
-        name-entry-timeout-ms = 5000
+        name-entry-timeout = 5000ms
         create-if-missing = true
         """);
 

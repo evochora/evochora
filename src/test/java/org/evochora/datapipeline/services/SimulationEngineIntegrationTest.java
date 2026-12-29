@@ -65,9 +65,9 @@ class SimulationEngineIntegrationTest {
         startedEngines = new ArrayList<>();
         
         tickDataQueue = new InMemoryBlockingQueue<TickDataChunk>("tick-test", 
-                ConfigFactory.parseMap(Map.of("capacity", 10000, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0)));
+                ConfigFactory.parseMap(Map.of("capacity", 10000, "metrics-window", "30s", "coalescing-delay", 0, "disable-timestamps", false, "estimated-item-size", 0)));
         metadataQueue = new InMemoryBlockingQueue<>("meta-test", 
-                ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window-seconds", 30, "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0)));
+                ConfigFactory.parseMap(Map.of("capacity", 100, "metrics-window", "30s", "coalescing-delay", 0, "disable-timestamps", false, "estimated-item-size", 0)));
 
         resources = new HashMap<>();
         resources.put("tick-data", tickDataQueue);
@@ -124,7 +124,7 @@ class SimulationEngineIntegrationTest {
                 "seed", 12345L,
                 "runtime", runtimeConfig
         )).withFallback(ConfigFactory.parseString("""
-                shutdown-timeout = 5
+                shutdown-timeout = 5s
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -1016,7 +1016,7 @@ class SimulationEngineIntegrationTest {
     @Test
     void engine_shouldCalculateTicksPerSecond() {
         Config throughputConfig = baseConfig
-                .withValue("metrics-window-seconds", ConfigValueFactory.fromAnyRef(1))
+                .withValue("metrics-window", ConfigValueFactory.fromAnyRef("1s"))
                 .withValue("pause-ticks", ConfigValueFactory.fromAnyRef(List.of(50L)));
 
         SimulationEngine engine = new SimulationEngine("test-engine", throughputConfig, TestBindings.of(resources));

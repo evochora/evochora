@@ -17,24 +17,24 @@ import com.typesafe.config.ConfigFactory;
 @Tag("unit")
 class NullQueueSettingsTest {
 
-    private static final Config COMPLETE = ConfigFactory.parseString("metrics-window-seconds = 30");
+    private static final Config COMPLETE = ConfigFactory.parseString("metrics-window = 30s");
 
     @Test
     void aMissingSettingIsNamed() {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
-                COMPLETE.withoutPath("metrics-window-seconds")))
+                COMPLETE.withoutPath("metrics-window")))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'metrics-window-seconds' is missing");
+            .hasMessage("setting 'metrics-window' is missing");
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, -1})
-    void theMetricsWindowHasToBeAtLeastOneSecond(int seconds) {
+    @ValueSource(strings = {"0", "-1s", "500ms"})
+    void theMetricsWindowHasToBeAtLeastOneSecond(String window) {
         assertThatThrownBy(() -> new NullQueue<>("tick-queue-null",
-                ConfigFactory.parseString("metrics-window-seconds = " + seconds)))
+                ConfigFactory.parseString("metrics-window = " + window)))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'metrics-window-seconds' must be at least 1, but was "
-                + seconds);
+            .hasMessage("setting 'metrics-window' must be at least 1s, but was "
+                + window);
     }
 
     @Test
@@ -43,6 +43,6 @@ class NullQueueSettingsTest {
                 ConfigFactory.parseString("metricsWindowSeconds = 1").withFallback(COMPLETE)))
             .isInstanceOf(InvalidConfigurationException.class)
             .hasMessageStartingWith("unknown setting 'metricsWindowSeconds'. Known settings: ")
-            .hasMessageContaining("metrics-window-seconds");
+            .hasMessageContaining("metrics-window");
     }
 }

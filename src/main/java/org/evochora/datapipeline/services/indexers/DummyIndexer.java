@@ -61,8 +61,8 @@ public class DummyIndexer<ACK> extends AbstractBatchIndexer<ACK> {
         }
     }
 
-    private final int metadataPollIntervalMs;
-    private final int metadataMaxPollDurationMs;
+    private final long metadataPollIntervalMs;
+    private final long metadataMaxPollDurationMs;
 
     /**
      * Creates a new DummyIndexer.

@@ -45,8 +45,8 @@ public class InMemoryBlockingQueueTest {
 
     @BeforeEach
     void setUp() {
-        Config config = ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30,
-                "coalescing-delay-ms", 0, "disable-timestamps", false, "estimated-item-size", 0));
+        Config config = ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window", "30s",
+                "coalescing-delay", 0, "disable-timestamps", false, "estimated-item-size", 0));
         queue = new InMemoryBlockingQueue<>("test-queue", config);
 
         ResourceContext producerContext = new ResourceContext("test-service", "out", IOutputQueueResource.class, "test-queue", ConfigFactory.empty());
@@ -299,7 +299,7 @@ public class InMemoryBlockingQueueTest {
     @Test
     void anInterruptDuringTheCoalescingDelayReturnsTheElementAlreadyTaken() throws Exception {
         InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing",
-                ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 60_000,
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window", "30s", "coalescing-delay", "60000ms",
                         "disable-timestamps", false, "estimated-item-size", 0)));
         AtomicReference<List<String>> received = new AtomicReference<>();
         AtomicBoolean interruptFlagSet = new AtomicBoolean();
@@ -332,7 +332,7 @@ public class InMemoryBlockingQueueTest {
     @Test
     void aBatchThatIsFullDoesNotWaitForMore() throws Exception {
         InMemoryBlockingQueue<String> coalescing = new InMemoryBlockingQueue<>("coalescing-full",
-                ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window-seconds", 30, "coalescing-delay-ms", 60_000,
+                ConfigFactory.parseMap(Map.of("capacity", 10, "metrics-window", "30s", "coalescing-delay", "60000ms",
                         "disable-timestamps", false, "estimated-item-size", 0)));
         AtomicReference<List<String>> received = new AtomicReference<>();
         Thread consumer = new Thread(() -> {
@@ -368,7 +368,7 @@ public class InMemoryBlockingQueueTest {
 
     private static InMemoryBlockingQueue<String> queueWith(String settings) {
         return new InMemoryBlockingQueue<>("test-queue", ConfigFactory.parseString(settings).withFallback(ConfigFactory.parseString("""
-            capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0
+            capacity = 10, metrics-window = 30s, coalescing-delay = 0
             disable-timestamps = false, estimated-item-size = 0
             """)));
     }
@@ -377,7 +377,7 @@ public class InMemoryBlockingQueueTest {
     @ParameterizedTest
     @ValueSource(ints = {1000, 4000})
     void theThroughputIsAveragedOverTheMetricsWindow(int windowSeconds) {
-        InMemoryBlockingQueue<String> measured = queueWith("metrics-window-seconds = " + windowSeconds);
+        InMemoryBlockingQueue<String> measured = queueWith("metrics-window = " + windowSeconds + "s");
 
         measured.offerAll(List.of("a", "b"));
 

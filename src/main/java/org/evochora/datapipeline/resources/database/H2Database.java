@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -63,10 +64,10 @@ public class H2Database extends AbstractDatabaseResource
         private static final String MAX_POOL_SIZE = KEYS.add("max-pool-size");
         private static final String MIN_IDLE = KEYS.add("min-idle");
         private static final String CACHE_SIZE = KEYS.add("cache-size");
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
         private static final String METADATA_CACHE_SIZE = KEYS.add("metadata-cache-size");
-        private static final String READER_CONNECTION_WARNING_THRESHOLD_MS =
-            KEYS.add("reader-connection-warning-threshold-ms");
+        private static final String READER_CONNECTION_WARNING_THRESHOLD =
+            KEYS.add("reader-connection-warning-threshold");
         private static final String ENVIRONMENT_STRATEGY = KEYS.add("environment-strategy");
         private static final String ORGANISM_STRATEGY = KEYS.add("organism-strategy");
 
@@ -88,8 +89,8 @@ public class H2Database extends AbstractDatabaseResource
         /** The size of H2's page cache in bytes; empty to leave the page cache as it is. */
         private final Optional<Long> cacheSize;
 
-        /** The seconds over which the metrics are averaged, where a binding names no window; at least 1. */
-        private final int metricsWindowSeconds;
+        /** The milliseconds over which the metrics are averaged, where a binding names no window; whole seconds, at least one. */
+        private final long metricsWindowMs;
 
         /** Of how many runs the metadata are kept in memory; 0 for none. */
         private final int metadataCacheSize;
@@ -119,9 +120,10 @@ public class H2Database extends AbstractDatabaseResource
             maxPoolSize = reader.requiredInt(MAX_POOL_SIZE, 1);
             minIdle = reader.requiredInt(MIN_IDLE, 0);
             cacheSize = reader.optional(CACHE_SIZE, key -> reader.requiredBytes(key, 0));
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 1000,
+                SlidingWindowCounter.MAX_WINDOW_MS);
             metadataCacheSize = reader.requiredInt(METADATA_CACHE_SIZE, 0);
-            readerConnectionWarningThresholdMs = reader.requiredLong(READER_CONNECTION_WARNING_THRESHOLD_MS, 0);
+            readerConnectionWarningThresholdMs = reader.requiredDuration(READER_CONNECTION_WARNING_THRESHOLD, 0);
             environmentStrategy = new Strategy(reader.block(ENVIRONMENT_STRATEGY, Strategy.KEYS));
             organismStrategy = new Strategy(reader.block(ORGANISM_STRATEGY, Strategy.KEYS));
 
@@ -201,8 +203,8 @@ public class H2Database extends AbstractDatabaseResource
     }
 
     private H2Database(String name, Settings settings) {
-        super(name, settings.metricsWindowSeconds);
-        this.diskWritesCounter = new SlidingWindowCounter(settings.metricsWindowSeconds);
+        super(name, settings.metricsWindowMs);
+        this.diskWritesCounter = new SlidingWindowCounter(settings.metricsWindowMs);
         this.readerConnectionWarningThresholdMs = settings.readerConnectionWarningThresholdMs;
 
         this.orgStorageStrategy = createStrategy("organism strategy", settings.organismStrategy, IH2OrgStorageStrategy.class);

@@ -167,7 +167,7 @@ class OrganismControllerMutationsTest {
                 new LineageMutations(7, 1, 300L, null, 90L, new int[]{2, 3}, StoredMutationEvents.getDefaultInstance())));
         when(reader.getOrganismTickRange()).thenReturn(new TickRange(0, 10));
         when(reader.readOrganismDetails(1, 7)).thenThrow(new OrganismNotFoundException("No state of 7 at tick 1"));
-        serve(ConfigFactory.parseString("http-cache." + cached + " { enabled = true, max-age = 7, use-etag = true }")
+        serve(ConfigFactory.parseString("http-cache." + cached + " { enabled = true, max-age = 7s, use-etag = true }")
                 .withFallback(VisualizerSettings.ORGANISMS));
         Map<String, String> paths = Map.of("organisms", "/1", "organism-details", "/1/7",
                 "organism-mutations", "/1/7/mutations", "ticks", "/ticks");

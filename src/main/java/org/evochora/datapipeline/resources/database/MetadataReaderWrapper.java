@@ -33,7 +33,7 @@ class MetadataReaderWrapper extends AbstractDatabaseWrapper implements IResource
     MetadataReaderWrapper(AbstractDatabaseResource db, ResourceContext context) {
         super(db, context);  // Parent handles connection, error tracking, metrics window
         
-        this.getMetadataLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
+        this.getMetadataLatency = new SlidingWindowPercentiles(metricsWindowMs);
     }
     
     @Override

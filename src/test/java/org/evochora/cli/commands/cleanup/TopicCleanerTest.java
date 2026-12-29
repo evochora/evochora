@@ -64,7 +64,7 @@ class TopicCleanerTest {
             password = "secret"
             network { enabled = false }
             data-directory = "%s"
-            data-directory-lock-timeout-ms = 5000
+            data-directory-lock-timeout = 5000ms
             persistence-enabled = true
             force-writes-to-disk = false
             journal-retention { enabled = false }
@@ -78,10 +78,10 @@ class TopicCleanerTest {
                 topic-name = "batch-topic"
                 claim-timeout = 0
                 consumer-window-size = 0
-                metrics-window-seconds = 30
-                redelivery-delay-ms = 100
+                metrics-window = 30s
+                redelivery-delay = 100ms
                 redelivery-multiplier = 1.0
-                max-redelivery-delay-ms = 100
+                max-redelivery-delay = 100ms
                 max-size = %d
                 page-size = 200000
                 """.formatted(SERVER_ID, MEMORY_LIMIT)))) {

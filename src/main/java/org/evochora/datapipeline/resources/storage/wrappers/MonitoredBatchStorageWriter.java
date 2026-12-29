@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.contracts.SimulationMetadata;
@@ -38,10 +39,10 @@ public class MonitoredBatchStorageWriter implements IBatchStorageWrite, IWrapped
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
-        /** The seconds over which the metrics average, where the binding names them; at least 1. */
-        private final Optional<Integer> metricsWindowSeconds;
+        /** The milliseconds over which the metrics average, where the binding names them; whole seconds, at least one. */
+        private final Optional<Long> metricsWindowMs;
 
         /**
          * Reads the settings from the settings of the binding.
@@ -51,7 +52,8 @@ public class MonitoredBatchStorageWriter implements IBatchStorageWrite, IWrapped
          *                                       range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+            metricsWindowMs = reader.optional(METRICS_WINDOW,
+                key -> reader.requiredDuration(key, TimeUnit.SECONDS, 1000, SlidingWindowCounter.MAX_WINDOW_MS));
         }
     }
 
@@ -78,19 +80,19 @@ public class MonitoredBatchStorageWriter implements IBatchStorageWrite, IWrapped
      *
      * @param delegate      the writer every call is forwarded to
      * @param context       the binding, whose settings may name the window of the metrics
-     * @param windowSeconds the seconds over which the sliding metric windows average where the
+     * @param windowMs the milliseconds over which the sliding metric windows average where the
      *                      binding names none
      * @throws org.evochora.util.InvalidConfigurationException if the settings of the binding are rejected
      */
-    public MonitoredBatchStorageWriter(IBatchStorageWrite delegate, ResourceContext context, int windowSeconds) {
+    public MonitoredBatchStorageWriter(IBatchStorageWrite delegate, ResourceContext context, long windowMs) {
         this.delegate = delegate;
 
         Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
-        int bindingWindowSeconds = settings.metricsWindowSeconds.orElse(windowSeconds);
-        this.batchesCounter = new SlidingWindowCounter(bindingWindowSeconds);
-        this.chunksCounter = new SlidingWindowCounter(bindingWindowSeconds);
-        this.bytesCounter = new SlidingWindowCounter(bindingWindowSeconds);
-        this.latencyTracker = new SlidingWindowPercentiles(bindingWindowSeconds);
+        long bindingWindowMs = settings.metricsWindowMs.orElse(windowMs);
+        this.batchesCounter = new SlidingWindowCounter(bindingWindowMs);
+        this.chunksCounter = new SlidingWindowCounter(bindingWindowMs);
+        this.bytesCounter = new SlidingWindowCounter(bindingWindowMs);
+        this.latencyTracker = new SlidingWindowPercentiles(bindingWindowMs);
     }
 
     /**

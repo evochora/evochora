@@ -78,19 +78,19 @@ public final class AncestryIndexes implements AutoCloseable {
      * @param provider          Source of the readers the catch-ups take
      * @param attributionArrays Roots per run whose attribution array is kept for incremental
      *                          counting of the line sizes (must be &gt;= 0)
-     * @param keepIdleMinutes   Minutes without a request after which the index of a run may be
+     * @param idleTimeoutMs     Milliseconds without a request after which the index of a run may be
      *                          dropped (must be &gt;= 0; 0 keeps the run asked for last only)
-     * @throws IllegalArgumentException if {@code attributionArrays} or {@code keepIdleMinutes} is
+     * @throws IllegalArgumentException if {@code attributionArrays} or {@code idleTimeoutMs} is
      *                                  negative
      */
     public AncestryIndexes(final IDatabaseReaderProvider provider, final int attributionArrays,
-                           final int keepIdleMinutes) {
+                           final long idleTimeoutMs) {
         this(provider, Executors.newSingleThreadExecutor(runnable -> {
             final Thread thread = new Thread(runnable, "ancestry-index");
             thread.setDaemon(true);
             return thread;
         }), AncestryIndex.PAGE_SIZE, System::nanoTime, attributionArrays,
-            TimeUnit.MINUTES.toNanos(keepIdleMinutes));
+            TimeUnit.MILLISECONDS.toNanos(idleTimeoutMs));
     }
 
     /**

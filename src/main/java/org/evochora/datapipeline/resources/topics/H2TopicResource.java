@@ -6,6 +6,7 @@ import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.evochora.datapipeline.api.memory.IMemoryEstimatable;
@@ -81,7 +82,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         private static final String MIN_IDLE = KEYS.add("min-idle");
         private static final String CACHE_SIZE = KEYS.add("cache-size");
         private static final String CLAIM_TIMEOUT = KEYS.add("claim-timeout");
-        private static final String POLL_INTERVAL_MS = KEYS.add("poll-interval-ms");
+        private static final String POLL_INTERVAL = KEYS.add("poll-interval");
 
         /** The JDBC URL of the database. */
         private final String jdbcUrl;
@@ -101,8 +102,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         /** The size of H2's page cache in bytes; empty to leave the page cache as it is. */
         private final Optional<Long> cacheSize;
 
-        /** The seconds after which a claim that was not acknowledged can be taken over; 0 for never. */
-        private final int claimTimeoutSeconds;
+        /** The milliseconds after which a claim that was not acknowledged can be taken over; whole seconds, 0 for never. */
+        private final long claimTimeoutMs;
 
         /** The milliseconds a reader pauses between two attempts while it waits for a message; at least 1. */
         private final long pollIntervalMs;
@@ -126,8 +127,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
             maxPoolSize = reader.requiredInt(MAX_POOL_SIZE, 1);
             minIdle = reader.requiredInt(MIN_IDLE, 0);
             cacheSize = reader.optional(CACHE_SIZE, key -> reader.requiredBytes(key, 0));
-            claimTimeoutSeconds = reader.requiredInt(CLAIM_TIMEOUT, 0);
-            pollIntervalMs = reader.requiredLong(POLL_INTERVAL_MS, 1);
+            claimTimeoutMs = reader.requiredDuration(CLAIM_TIMEOUT, TimeUnit.SECONDS, 0, MAX_CLAIM_TIMEOUT_MS);
+            pollIntervalMs = reader.requiredDuration(POLL_INTERVAL, 1);
             base = new AbstractTopicResource.Settings(reader);
 
             if (minIdle > maxPoolSize) {
@@ -144,7 +145,7 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
     
     private final H2ConnectionPool connectionPool;
     private final int maxPoolSize;
-    private final int claimTimeoutSeconds;  // 0 = disabled, > 0 = timeout for stuck message reassignment
+    private final long claimTimeoutMs;  // 0 = disabled, > 0 = timeout for stuck message reassignment
     private final long pollIntervalMs;  // Pause between two read attempts while a reader waits for a message
     private final AtomicLong stuckMessagesReassigned;  // O(1) metric for reassignments
     // Note: writeThroughput and readThroughput are now inherited from AbstractTopicResource
@@ -180,13 +181,13 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
     private H2TopicResource(String name, Settings settings) {
         super(name, settings.base);
         this.maxPoolSize = settings.maxPoolSize;
-        this.claimTimeoutSeconds = settings.claimTimeoutSeconds;
+        this.claimTimeoutMs = settings.claimTimeoutMs;
         this.pollIntervalMs = settings.pollIntervalMs;
 
         this.connectionPool = H2ConnectionPool.open(name, settings.jdbcUrl, settings.username, settings.password,
             maxPoolSize, settings.minIdle, settings.cacheSize);
         log.debug("H2 topic '{}' connection pool started (max={}, minIdle={}, claim-timeout={}s)", 
-            name, maxPoolSize, settings.minIdle, claimTimeoutSeconds);
+            name, maxPoolSize, settings.minIdle, TimeUnit.MILLISECONDS.toSeconds(claimTimeoutMs));
         
         // Note: Tables are created LAZY in setSimulationRun() for schema isolation
         
@@ -194,7 +195,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
         this.stuckMessagesReassigned = new AtomicLong(0);
         // Note: writeThroughput and readThroughput are initialized by AbstractTopicResource
         
-        log.debug("H2 topic resource '{}' initialized (claim-timeout={}s)", name, claimTimeoutSeconds);
+        log.debug("H2 topic resource '{}' initialized (claim-timeout={}s)", name,
+            TimeUnit.MILLISECONDS.toSeconds(claimTimeoutMs));
     }
 
     /**
@@ -230,8 +232,8 @@ public class H2TopicResource<T extends Message> extends AbstractTopicResource<T,
      *
      * @return Claim timeout (0 = disabled).
      */
-    protected int getClaimTimeoutSeconds() {
-        return claimTimeoutSeconds;
+    protected long getClaimTimeoutMs() {
+        return claimTimeoutMs;
     }
 
     /**

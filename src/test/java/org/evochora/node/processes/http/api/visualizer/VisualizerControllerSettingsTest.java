@@ -38,7 +38,7 @@ class VisualizerControllerSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"descent", "descent.attribution-arrays", "descent.keep-idle-minutes", "http-cache",
+    @ValueSource(strings = {"descent", "descent.attribution-arrays", "descent.ancestry-idle-timeout", "http-cache",
         "http-cache.organisms", "http-cache.organism-details", "http-cache.organism-mutations", "http-cache.ticks"})
     void theOrganismControllerRequiresEverySetting(String setting) {
         assertRejected(OrganismController::new, VisualizerSettings.ORGANISMS.withoutPath(setting),
@@ -66,12 +66,20 @@ class VisualizerControllerSettingsTest {
 
     @Test
     void aNegativeSizeOrTimeIsRejected() {
-        assertRejected(EnvironmentController::new, over("chunk-cache.expire-after-access = -1", VisualizerSettings.ENVIRONMENT),
-            "setting 'chunk-cache.expire-after-access' must be at least 0, but was -1");
+        assertRejected(EnvironmentController::new, over("chunk-cache.expire-after-access = -1s", VisualizerSettings.ENVIRONMENT),
+            "setting 'chunk-cache.expire-after-access' must be at least 0ms, but was -1s");
         assertRejected(OrganismController::new, over("descent.attribution-arrays = -1", VisualizerSettings.ORGANISMS),
             "setting 'descent.attribution-arrays' must be at least 0, but was -1");
-        assertRejected(OrganismController::new, over("descent.keep-idle-minutes = -1", VisualizerSettings.ORGANISMS),
-            "setting 'descent.keep-idle-minutes' must be at least 0, but was -1");
+        assertRejected(OrganismController::new, over("descent.ancestry-idle-timeout = -1m", VisualizerSettings.ORGANISMS),
+            "setting 'descent.ancestry-idle-timeout' must be at least 0ms, but was -1m");
+        assertRejected(EnvironmentController::new, over("http-cache.ticks.max-age = -1s", VisualizerSettings.ENVIRONMENT),
+            "setting 'http-cache.ticks.max-age' must be at least 0s, but was -1s");
+    }
+
+    @Test
+    void theTimeAnAnswerMayBeCachedIsAWholeNumberOfSeconds() {
+        assertRejected(EnvironmentController::new, over("http-cache.ticks.max-age = 1500ms", VisualizerSettings.ENVIRONMENT),
+            "setting 'http-cache.ticks.max-age' must be a whole number of seconds, but was 1500ms");
     }
 
     private static Config over(String settings, Config complete) {

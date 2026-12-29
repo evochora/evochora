@@ -89,7 +89,7 @@ import com.typesafe.config.Config;
  * again.
  * <p>
  * <strong>Settings:</strong> {@code root-directory}, {@code folder-structure} and the settings every
- * analytics store has, among them {@code max-retries} and {@code retry-backoff-ms} for a move Windows
+ * analytics store has, among them {@code max-retries} and {@code retry-backoff} for a move Windows
  * refuses.
  * A DuckDB database in memory, bounded by {@code memory-limit} and {@code threads}, writes the
  * files and computes the answers.

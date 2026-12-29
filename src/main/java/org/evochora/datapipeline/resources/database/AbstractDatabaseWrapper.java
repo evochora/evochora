@@ -3,12 +3,14 @@ package org.evochora.datapipeline.resources.database;
 import org.evochora.datapipeline.api.resources.*;
 import org.evochora.datapipeline.api.resources.database.ISchemaAwareDatabase;
 import org.evochora.datapipeline.api.resources.database.IConnectionManageable;
+import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Abstract base class for all database capability wrappers.
@@ -42,10 +44,10 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
-        /** The seconds over which the metrics average, where the binding names them; at least 1. */
-        private final Optional<Integer> metricsWindowSeconds;
+        /** The milliseconds over which the metrics average, where the binding names them; whole seconds, at least one. */
+        private final Optional<Long> metricsWindowMs;
 
         /**
          * Reads the settings from the settings of the binding.
@@ -55,7 +57,8 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
          *                                       range; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+            metricsWindowMs = reader.optional(METRICS_WINDOW,
+                key -> reader.requiredDuration(key, TimeUnit.SECONDS, 1000, SlidingWindowCounter.MAX_WINDOW_MS));
         }
     }
 
@@ -74,10 +77,10 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
     // Metrics window config (inherited from database resource)
     /**
      * Length in seconds of the sliding windows subclasses size their latency and throughput metrics
-     * with. Taken from the binding's setting {@code metrics-window-seconds}, or the window of the
+     * with. Taken from the binding's setting {@code metrics-window}, or the window of the
      * database where the binding names none.
      */
-    protected final int metricsWindowSeconds;
+    protected final long metricsWindowMs;
     
     /**
      * Creates database wrapper.
@@ -95,7 +98,7 @@ public abstract class AbstractDatabaseWrapper extends org.evochora.datapipeline.
         this.context = context;
         
         Settings settings = new Settings(ConfigReader.ofEntry(context.settings(), Settings.KEYS));
-        this.metricsWindowSeconds = settings.metricsWindowSeconds.orElse(db.metricsWindowSeconds());
+        this.metricsWindowMs = settings.metricsWindowMs.orElse(db.metricsWindowMs());
     }
     
     /**

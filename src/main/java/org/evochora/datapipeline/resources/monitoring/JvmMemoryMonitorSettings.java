@@ -1,5 +1,8 @@
 package org.evochora.datapipeline.resources.monitoring;
 
+import java.util.concurrent.TimeUnit;
+
+import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.util.ConfigReader;
 
 import com.typesafe.config.Config;
@@ -10,18 +13,18 @@ import com.typesafe.config.Config;
  * <p>
  * <strong>Thread Safety:</strong> immutable.
  *
- * @param windowSeconds the seconds over which the historical metrics and the share of garbage
- *                      collection are measured; 0 for neither
- * @param sampleIntervalSeconds the seconds between two background samples; 0 for no background
+ * @param metricsWindowMs the milliseconds over which the historical metrics and the share of garbage
+ *                      collection are measured, whole seconds; 0 for neither
+ * @param sampleIntervalMs the milliseconds between two background samples; 0 for no background
  *                              sampling, which also leaves the share of garbage collection unmeasured
  * @param gcTimeWarnThreshold the share of a window in which garbage collection may hold the node
  *                            stopped before the monitor warns, between 0 and 1, both excluded
  */
-record JvmMemoryMonitorSettings(int windowSeconds, int sampleIntervalSeconds, double gcTimeWarnThreshold) {
+record JvmMemoryMonitorSettings(long metricsWindowMs, long sampleIntervalMs, double gcTimeWarnThreshold) {
 
     private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-    private static final String WINDOW_SECONDS = KEYS.add("window-seconds");
-    private static final String SAMPLE_INTERVAL_SECONDS = KEYS.add("sample-interval-seconds");
+    private static final String METRICS_WINDOW = KEYS.add("metrics-window");
+    private static final String SAMPLE_INTERVAL = KEYS.add("sample-interval");
     private static final String GC_TIME_WARN_THRESHOLD = KEYS.add("gc-time-warn-threshold");
 
     /**
@@ -34,13 +37,14 @@ record JvmMemoryMonitorSettings(int windowSeconds, int sampleIntervalSeconds, do
      */
     static JvmMemoryMonitorSettings fromConfig(Config config) {
         ConfigReader reader = ConfigReader.ofEntry(config, KEYS);
-        int windowSeconds = reader.requiredInt(WINDOW_SECONDS, 0);
-        int sampleIntervalSeconds = reader.requiredInt(SAMPLE_INTERVAL_SECONDS, 0);
+        long metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 0,
+            SlidingWindowCounter.MAX_WINDOW_MS);
+        long sampleIntervalMs = reader.requiredDuration(SAMPLE_INTERVAL, 0);
         double gcTimeWarnThreshold = reader.requiredDouble(GC_TIME_WARN_THRESHOLD);
         if (!(gcTimeWarnThreshold > 0.0 && gcTimeWarnThreshold < 1.0)) {
             throw reader.invalid(GC_TIME_WARN_THRESHOLD,
                 "must lie between 0 and 1, both excluded, but was " + gcTimeWarnThreshold);
         }
-        return new JvmMemoryMonitorSettings(windowSeconds, sampleIntervalSeconds, gcTimeWarnThreshold);
+        return new JvmMemoryMonitorSettings(metricsWindowMs, sampleIntervalMs, gcTimeWarnThreshold);
     }
 }

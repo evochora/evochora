@@ -3,10 +3,12 @@ package org.evochora.datapipeline.resources.topics;
 import org.evochora.datapipeline.api.resources.IWrappedResource;
 import org.evochora.datapipeline.api.resources.topics.ISimulationRunAwareTopic;
 import org.evochora.datapipeline.resources.AbstractResource;
+import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.util.ConfigReader;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Abstract base class for all topic delegates (readers and writers).
@@ -48,10 +50,10 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
 
         /** The keys of these settings, with which the keys of a reader begin. */
         static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
 
-        /** The seconds over which the metrics average, where the binding names them; at least 1. */
-        private final Optional<Integer> metricsWindowSeconds;
+        /** The milliseconds over which the metrics average, where the binding names them; whole seconds, at least one. */
+        private final Optional<Long> metricsWindowMs;
 
         /**
          * Reads the settings from the settings of the binding.
@@ -61,15 +63,16 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
          *                                       range; the message names the setting
          */
         Settings(ConfigReader reader) {
-            metricsWindowSeconds = reader.optional(METRICS_WINDOW_SECONDS, key -> reader.requiredInt(key, 1));
+            metricsWindowMs = reader.optional(METRICS_WINDOW,
+                key -> reader.requiredDuration(key, TimeUnit.SECONDS, 1000, SlidingWindowCounter.MAX_WINDOW_MS));
         }
     }
 
     /** Topic resource this delegate belongs to; it owns the transport and the aggregate counters this delegate contributes to. */
     protected final P parent;
 
-    /** The seconds over which this delegate averages its throughput: the window of its binding, or that of the topic. */
-    final int metricsWindowSeconds;
+    /** The milliseconds over which this delegate averages its throughput: the window of its binding, or that of the topic. */
+    final long metricsWindowMs;
     
     /**
      * The simulation run ID for this delegate.
@@ -86,7 +89,7 @@ public abstract class AbstractTopicDelegate<P extends AbstractTopicResource<?, ?
     AbstractTopicDelegate(P parent, Settings settings) {
         super(parent.getResourceName());
         this.parent = parent;
-        this.metricsWindowSeconds = settings.metricsWindowSeconds.orElse(parent.metricsWindowSeconds());
+        this.metricsWindowMs = settings.metricsWindowMs.orElse(parent.metricsWindowMs());
     }
     
     @Override

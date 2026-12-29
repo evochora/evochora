@@ -70,7 +70,7 @@ class H2TopicIntegrationTest {
         assertThat(this.topic.getResourceName()).isEqualTo("test-topic");
         assertThat(this.topic.getMessagesTable()).isEqualTo("topic_messages");
         assertThat(this.topic.getConsumerGroupTable()).isEqualTo("topic_consumer_group");
-        assertThat(this.topic.getClaimTimeoutSeconds()).isEqualTo(300);
+        assertThat(this.topic.getClaimTimeoutMs()).isEqualTo(300_000);
         
         // Verify HikariCP pool is active
         assertThat(this.topic.getWriteUsageState()).isEqualTo(UsageState.ACTIVE);
@@ -82,12 +82,12 @@ class H2TopicIntegrationTest {
     void shouldRejectNonPositivePollInterval() {
         Config config = ConfigFactory.parseString("""
             jdbc-url = "jdbc:h2:mem:h2-topic-poll-interval-invalid"
-            poll-interval-ms = 0
+            poll-interval = 0
             """);
 
         assertThatThrownBy(() -> new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings())))
             .isInstanceOf(InvalidConfigurationException.class)
-            .hasMessage("setting 'poll-interval-ms' must be at least 1, but was 0");
+            .hasMessage("setting 'poll-interval' must be at least 1ms, but was 0");
     }
 
     @Test
@@ -96,7 +96,7 @@ class H2TopicIntegrationTest {
         // Given - A reader that pauses 10ms between read attempts
         Config config = ConfigFactory.parseString("""
             jdbc-url = "jdbc:h2:mem:h2-topic-poll-interval"
-            poll-interval-ms = 10
+            poll-interval = 10ms
             """);
         this.topic = new H2TopicResource<>("batch-topic", config.withFallback(H2TopicConfigs.settings()));
         assertThat(this.topic.getPollIntervalMs()).isEqualTo(10L);
@@ -137,7 +137,7 @@ class H2TopicIntegrationTest {
     void shouldReportAndCountAnUnreadableMessage() throws Exception {
         Config config = ConfigFactory.parseString("""
             jdbc-url = "jdbc:h2:mem:h2-topic-unreadable"
-            poll-interval-ms = 10
+            poll-interval = 10ms
             """);
         this.topic = new H2TopicResource<>("batch-topic", config.withFallback(H2TopicConfigs.settings()));
 
@@ -394,7 +394,7 @@ class H2TopicIntegrationTest {
     @DisplayName("Should reassign stuck messages after claim timeout")
     void shouldReassignStuckMessages() throws Exception {
         // Given - Setup topic with SHORT claim timeout (1 second)
-        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-stuck\"\nclaim-timeout = 1");
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-stuck\"\nclaim-timeout = 1s");
         this.topic = new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings()));
         
         @SuppressWarnings("unchecked")
@@ -444,7 +444,7 @@ class H2TopicIntegrationTest {
     @ExpectLog(level = LogLevel.WARN, messagePattern = "Stale ACK rejected.*")
     void shouldRejectStaleAckAfterReassignment() throws Exception {
         // Given - Setup topic with SHORT claim timeout
-        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-stale-ack\"\nclaim-timeout = 1");
+        Config config = ConfigFactory.parseString("jdbc-url = \"jdbc:h2:mem:h2-stale-ack\"\nclaim-timeout = 1s");
         this.topic = new H2TopicResource<>("test-topic", config.withFallback(H2TopicConfigs.settings()));
         
         @SuppressWarnings("unchecked")

@@ -48,6 +48,7 @@ simulation, a thermodynamic policy, the label matching strategy. Its form is the
 ## What holds for every setting
 
 - **Sizes**: a size is read with `ConfigReader.requiredBytes` and written with a unit, `256MB` or `20MiB`; its key names no unit. A number without a unit is a number of bytes
+- **Times**: a time is read with `ConfigReader.requiredDuration` and written as a whole number with a unit, `30s` or `500ms`; its key names no unit. Only `0` stands without a unit. A class holds a time as a `long` of milliseconds and hands it on as such; where a value reaches something that works in whole seconds only, the class reads it with `TimeUnit.SECONDS`
 - **Names**: keys are written in kebab-case. A key that begins with `x-` belongs to whoever writes the configuration and passes every check; it holds a value of theirs that other settings refer to
 - **A Block of Settings May Be Absent**: the `settings` of an entry that sets nothing need not be written, and neither does `resources` of a service that binds nothing. Whoever reads the entry takes the block with `reader.optional(SETTINGS, reader::freeBlock)` and hands an empty one on. Every setting inside stays required: a class that needs one reports that setting as missing
 - **No Default in the Code**: every setting is required and has its default and its explanation in `reference.conf`. A setting is optional only where its absence means something, and then it is read with `ConfigReader.optional`

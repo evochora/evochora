@@ -125,7 +125,7 @@ class ServiceManagerMemoryEstimateTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 10, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               %s
             }
@@ -133,11 +133,11 @@ class ServiceManagerMemoryEstimateTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output { resource = test-queue } }
-                settings { interval-ms = 60000, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                settings { message-interval = 60000ms, max-messages = -1, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               }
               simulation {
                 class-name = "org.evochora.datapipeline.ServiceManagerMemoryEstimateTest$SimulationSource"
-                settings { shutdown-timeout = 5 }
+                settings { shutdown-timeout = 5s }
                 resources {}
               }
               "simulation-engine" {
@@ -145,7 +145,7 @@ class ServiceManagerMemoryEstimateTest {
                 resources {}
                 settings {
                   environment { shape = [32, 32] }
-                  shutdown-timeout = 5
+                  shutdown-timeout = 5s
                   memory-estimate {
                       organism-density-factor = 0.0001
                       cell-occupancy = 0.5

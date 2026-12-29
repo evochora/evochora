@@ -11,7 +11,7 @@ public final class VisualizerSettings {
 
     /** The settings of an {@link EnvironmentController}. */
     public static final Config ENVIRONMENT = ConfigFactory.parseString("""
-        chunk-cache { expire-after-access = 60 }
+        chunk-cache { expire-after-access = 60s }
         http-cache {
           environment { enabled = false, max-age = 0, use-etag = false }
           ticks { enabled = false, max-age = 0, use-etag = false }
@@ -26,7 +26,7 @@ public final class VisualizerSettings {
           organism-mutations { enabled = false, max-age = 0, use-etag = false }
           ticks { enabled = false, max-age = 0, use-etag = false }
         }
-        descent { attribution-arrays = 2, keep-idle-minutes = 10 }
+        descent { attribution-arrays = 2, ancestry-idle-timeout = 10m }
         """);
 
     /** The settings of a {@link SimulationController}. */

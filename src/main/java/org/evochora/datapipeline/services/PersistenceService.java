@@ -48,8 +48,8 @@ import com.typesafe.config.Config;
  * cannot be persisted stays in it, the queue fills, and the producer waits.
  * <p>
  * <strong>Pause after a failure:</strong> After a batch that could not be persisted the service
- * waits before it takes the next one, {@code retry-backoff-ms} at first and twice as long after every
- * further failure, up to {@code max-retry-backoff-ms}. The first batch that is committed again ends
+ * waits before it takes the next one, {@code retry-backoff} at first and twice as long after every
+ * further failure, up to {@code max-retry-backoff}. The first batch that is committed again ends
  * that: the wait after a later failure starts over.
  * <p>
  * Multiple instances can run concurrently as competing consumers on the same queue.
@@ -77,21 +77,21 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
         private static final String MAX_BATCH_SIZE = KEYS.add("max-batch-size");
-        private static final String BATCH_TIMEOUT_SECONDS = KEYS.add("batch-timeout-seconds");
-        private static final String RETRY_BACKOFF_MS = KEYS.add("retry-backoff-ms");
-        private static final String MAX_RETRY_BACKOFF_MS = KEYS.add("max-retry-backoff-ms");
+        private static final String BATCH_TIMEOUT = KEYS.add("batch-timeout");
+        private static final String RETRY_BACKOFF = KEYS.add("retry-backoff");
+        private static final String MAX_RETRY_BACKOFF = KEYS.add("max-retry-backoff");
 
         /** The chunks of a batch at most; at least 1. */
         private final int maxBatchSize;
 
-        /** The seconds the service waits for a batch to fill; at least 1. */
-        private final int batchTimeoutSeconds;
+        /** The milliseconds the service waits for a batch to fill; at least 1. */
+        private final long batchTimeoutMs;
 
         /** The milliseconds the service waits after the first failed batch; at least 1. */
-        private final int retryBackoffMs;
+        private final long retryBackoffMs;
 
         /** The milliseconds the wait grows to at most; not below {@code retryBackoffMs}. */
-        private final int maxRetryBackoffMs;
+        private final long maxRetryBackoffMs;
 
         /** The settings every service has. */
         private final AbstractService.Settings base;
@@ -106,14 +106,15 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
          */
         private Settings(ConfigReader reader) {
             maxBatchSize = reader.requiredInt(MAX_BATCH_SIZE, 1);
-            batchTimeoutSeconds = reader.requiredInt(BATCH_TIMEOUT_SECONDS, 1);
-            retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 1);
-            maxRetryBackoffMs = reader.requiredInt(MAX_RETRY_BACKOFF_MS, 1);
+            batchTimeoutMs = reader.requiredDuration(BATCH_TIMEOUT, 1);
+            retryBackoffMs = reader.requiredDuration(RETRY_BACKOFF, 1);
+            maxRetryBackoffMs = reader.requiredDuration(MAX_RETRY_BACKOFF, 1);
             base = new AbstractService.Settings(reader);
 
             if (maxRetryBackoffMs < retryBackoffMs) {
-                throw reader.invalid(MAX_RETRY_BACKOFF_MS, "must not be smaller than '" + RETRY_BACKOFF_MS
-                    + "', but was " + maxRetryBackoffMs + " and " + retryBackoffMs);
+                throw reader.invalid(MAX_RETRY_BACKOFF, "must not be smaller than '" + RETRY_BACKOFF
+                    + "', but was " + reader.requiredString(MAX_RETRY_BACKOFF) + " and "
+                    + reader.requiredString(RETRY_BACKOFF));
             }
         }
     }
@@ -128,10 +129,10 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
 
     // Configuration
     private final int maxBatchSize;
-    private final int batchTimeoutSeconds;
-    private final int retryBackoffMs;
+    private final long batchTimeoutMs;
+    private final long retryBackoffMs;
     /** The longest wait after a failed batch, in milliseconds; the doubling does not exceed it. */
-    private final int maxRetryBackoffMs;
+    private final long maxRetryBackoffMs;
 
     // Metrics
     private final AtomicLong batchesWritten = new AtomicLong(0);
@@ -179,18 +180,18 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
         this.idempotencyTracker = optional(IDEMPOTENCY_TRACKER).orElse(null);
 
         this.maxBatchSize = settings.maxBatchSize;
-        this.batchTimeoutSeconds = settings.batchTimeoutSeconds;
+        this.batchTimeoutMs = settings.batchTimeoutMs;
         this.retryBackoffMs = settings.retryBackoffMs;
         this.maxRetryBackoffMs = settings.maxRetryBackoffMs;
 
-        log.debug("PersistenceService initialized: maxBatchSize={}, batchTimeout={}s, idempotency={}",
-            maxBatchSize, batchTimeoutSeconds, idempotencyTracker != null ? "enabled" : "disabled");
+        log.debug("PersistenceService initialized: maxBatchSize={}, batchTimeout={}ms, idempotency={}",
+            maxBatchSize, batchTimeoutMs, idempotencyTracker != null ? "enabled" : "disabled");
     }
 
     @Override
     protected void logStarted() {
-        log.debug("PersistenceService started: batch=[size={}, timeout={}s], idempotency={}",
-            maxBatchSize, batchTimeoutSeconds, idempotencyTracker != null ? "enabled" : "disabled");
+        log.debug("PersistenceService started: batch=[size={}, timeout={}ms], idempotency={}",
+            maxBatchSize, batchTimeoutMs, idempotencyTracker != null ? "enabled" : "disabled");
     }
 
     /**
@@ -207,13 +208,13 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
      */
     @Override
     protected void run() throws InterruptedException {
-        int backoffMs = retryBackoffMs;
+        long backoffMs = retryBackoffMs;
         while (!isStopRequested() && !Thread.currentThread().isInterrupted()) {
             checkPause();
 
             boolean failed = false;
 
-            try (var batch = inputQueue.receiveBatch(maxBatchSize, batchTimeoutSeconds, TimeUnit.SECONDS)) {
+            try (var batch = inputQueue.receiveBatch(maxBatchSize, batchTimeoutMs, TimeUnit.MILLISECONDS)) {
                 if (batch.size() == 0) {
                     currentBatchSize.set(0);
                     continue;
@@ -289,7 +290,7 @@ public class PersistenceService extends AbstractService implements IMemoryEstima
             if (failed) {
                 // In phase WAITING, so that a stop interrupts it
                 Thread.sleep(backoffMs);
-                backoffMs = (int) Math.min(2L * backoffMs, maxRetryBackoffMs);
+                backoffMs = Math.min(2 * backoffMs, maxRetryBackoffMs);
             }
 
             Thread.yield();

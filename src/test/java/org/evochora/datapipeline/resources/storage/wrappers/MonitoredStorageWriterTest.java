@@ -36,7 +36,7 @@ class MonitoredStorageWriterTest {
     void setUp() {
         mockDelegate = mock(IBatchStorageWrite.class);
         ResourceContext context = new ResourceContext("test-service", "test-port", IBatchStorageWrite.class, "test-resource", ConfigFactory.empty());
-        monitoredWriter = new MonitoredBatchStorageWriter(mockDelegate, context, 30);
+        monitoredWriter = new MonitoredBatchStorageWriter(mockDelegate, context, 30_000);
     }
 
     private TickDataChunk createChunk(long firstTick, long lastTick) {

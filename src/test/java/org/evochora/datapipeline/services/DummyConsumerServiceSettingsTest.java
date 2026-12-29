@@ -23,16 +23,16 @@ import com.typesafe.config.ConfigFactory;
 class DummyConsumerServiceSettingsTest {
 
     private static final Config COMPLETE = ConfigFactory.parseString("""
-        processing-delay-ms = 50
+        processing-delay = 50ms
         log-received-messages = true
         max-messages = 100
-        metrics-window-seconds = 30
+        metrics-window = 30s
         max-retries = 3
-        shutdown-timeout = 5
+        shutdown-timeout = 5s
         """);
 
     @ParameterizedTest
-    @ValueSource(strings = {"processing-delay-ms", "log-received-messages", "max-messages", "metrics-window-seconds",
+    @ValueSource(strings = {"processing-delay", "log-received-messages", "max-messages", "metrics-window",
         "max-retries", "shutdown-timeout"})
     void aMissingSettingIsNamed(String setting) {
         assertThatThrownBy(() -> new DummyConsumerService<>("test", COMPLETE.withoutPath(setting), TestBindings.of(Map.of())))
@@ -50,8 +50,8 @@ class DummyConsumerServiceSettingsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"metrics-window-seconds, 0, 1"})
-    void aValueBelowItsBoundIsRejected(String setting, int value, int bound) {
+    @CsvSource({"metrics-window, 0, 1s"})
+    void aValueBelowItsBoundIsRejected(String setting, String value, String bound) {
         assertThatThrownBy(() -> new DummyConsumerService<>("test",
                 ConfigFactory.parseString(setting + " = " + value).withFallback(COMPLETE), TestBindings.of(Map.of())))
             .isInstanceOf(InvalidConfigurationException.class)

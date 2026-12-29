@@ -58,7 +58,7 @@ class NodeIntegrationTest {
               resources {
                 test-queue {
                   class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                  settings { capacity = 10, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                  settings { capacity = 10, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
                 }
                 test-consumer-dlq {
                   class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
@@ -73,7 +73,7 @@ class NodeIntegrationTest {
               services {
                 test-consumer {
                   class-name = "org.evochora.datapipeline.services.DummyConsumerService"
-                  settings { max-messages = -1, processing-delay-ms = 0, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
+                  settings { max-messages = -1, processing-delay = 0, log-received-messages = false, metrics-window = 30s, max-retries = 3, shutdown-timeout = 5s }
                   resources {
                     input { resource = test-queue }
                     idempotency-tracker { resource = test-idempotency-tracker }
@@ -83,7 +83,7 @@ class NodeIntegrationTest {
                 test-producer {
                   class-name = "org.evochora.datapipeline.services.DummyProducerService"
                   resources { output { resource = test-queue } }
-                  settings { interval-ms = 1000, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                  settings { message-interval = 1000ms, max-messages = -1, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
                 }
               }
             }
@@ -102,7 +102,7 @@ class NodeIntegrationTest {
                     network {
                       host = "127.0.0.1"
                       port = %d
-                      thread-pool { min-threads = 8, max-threads = 20, idle-timeout-ms = 60000 }
+                      thread-pool { min-threads = 8, max-threads = 20, idle-timeout = 60000ms }
                     }
                     resource-bindings {}
                     static-files {}

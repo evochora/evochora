@@ -45,7 +45,7 @@ public class AbstractServiceTest {
 
     @BeforeEach
     void setUp() {
-        config = ConfigFactory.parseString("shutdown-timeout = 5");
+        config = ConfigFactory.parseString("shutdown-timeout = 5s");
         resources = new HashMap<>();
     }
 
@@ -470,7 +470,7 @@ public class AbstractServiceTest {
         // interrupt of the WAITING phase can end it: that stop() returns at all is the proof, and
         // the timeout of this test turns its absence into a failure rather than a hanging build.
         // A stopwatch would say the same and would fail on a stalled machine.
-        Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(3600));
+        Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef("3600s"));
         WaitingPhaseService service = new WaitingPhaseService("waiting-svc", longTimeout, TestBindings.of(resources));
         service.start();
         assertTrue(service.runningLatch.await(2, TimeUnit.SECONDS), "Service should be running");
@@ -509,7 +509,7 @@ public class AbstractServiceTest {
         // The stop finds the service processing and leaves it alone; afterwards the service waits
         // for ever and its shutdown timeout is an hour. Only the interrupt that the switch back to
         // WAITING delivers can end it: that stop() returns at all is the proof.
-        Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(3600));
+        Config longTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef("3600s"));
         StopDuringProcessingService service = new StopDuringProcessingService("stop-during-processing", longTimeout, TestBindings.of(resources));
         service.start();
         assertTrue(service.processingLatch.await(2, TimeUnit.SECONDS), "Service should be processing");
@@ -538,7 +538,7 @@ public class AbstractServiceTest {
 
     /** A service that is still processing when its shutdown timeout is over is interrupted all the same. */
     @Test
-    @ExpectLog(level = LogLevel.WARN, messagePattern = "ProcessingPhaseService did not stop within 0s, forcing interrupt")
+    @ExpectLog(level = LogLevel.WARN, messagePattern = "ProcessingPhaseService did not stop within 0ms, forcing interrupt")
     void aServiceStillProcessingAfterItsShutdownTimeoutIsInterrupted() throws InterruptedException {
         Config noTimeout = config.withValue("shutdown-timeout", ConfigValueFactory.fromAnyRef(0));
         ProcessingPhaseService service = new ProcessingPhaseService("processing-svc", noTimeout, TestBindings.of(resources), Long.MAX_VALUE);

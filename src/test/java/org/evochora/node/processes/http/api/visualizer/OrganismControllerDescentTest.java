@@ -283,7 +283,7 @@ class OrganismControllerDescentTest {
 
     @Test
     void theETagNamesTheRootAndTheStateAndVersionOfTheIndex() {
-        serve(ConfigFactory.parseString("http-cache.organisms { enabled = true, max-age = 60, use-etag = true }")
+        serve(ConfigFactory.parseString("http-cache.organisms { enabled = true, max-age = 60s, use-etag = true }")
             .withFallback(VisualizerSettings.ORGANISMS));
 
         // Root as requested, state, version, cursor and newest total of the index, root's death tick

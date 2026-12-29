@@ -127,7 +127,7 @@ class SimulationEngineTest {
                 "seed", 12345L,
                 "runtime", runtimeConfig
         )).withFallback(ConfigFactory.parseString("""
-                shutdown-timeout = 5
+                shutdown-timeout = 5s
                 memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5

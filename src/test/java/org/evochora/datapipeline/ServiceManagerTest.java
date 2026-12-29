@@ -65,7 +65,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 100, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" {
                 class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
@@ -83,7 +83,7 @@ public class ServiceManagerTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output { resource = test-queue } }
-                settings { interval-ms = 10, max-messages = %s, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                settings { message-interval = 10ms, max-messages = %s, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               }
               consumer {
                 class-name = "org.evochora.datapipeline.services.DummyConsumerService"
@@ -92,7 +92,7 @@ public class ServiceManagerTest {
                   idempotency-tracker { resource = consumer-idempotency-tracker }
                   dlq { resource = consumer-dlq }
                 }
-                settings { max-messages = %s, processing-delay-ms = 0, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
+                settings { max-messages = %s, processing-delay = 0, log-received-messages = false, metrics-window = 30s, max-retries = 3, shutdown-timeout = 5s }
               }
             }
         """, maxMessages, maxMessages));
@@ -404,7 +404,7 @@ public class ServiceManagerTest {
     @Test
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'bound': unknown setting 'resources\\.prot'\\. Known settings: port")
     @ExpectLog(level = LogLevel.ERROR, messagePattern = "Service 'bound': port 'output': unknown setting 'consumer-group'\\. "
-            + "Known settings: metrics-window-seconds")
+            + "Known settings: metrics-window")
     void aFaultOfABindingThatShowsWhenTheServiceIsBuiltNamesTheServiceOnce() {
         Config config = configWithRecordedBinding("BoundIdleService");
         ServiceManager withUnknownPort = new ServiceManager(
@@ -412,7 +412,7 @@ public class ServiceManagerTest {
         ServiceManager withUnknownSetting = new ServiceManager(ConfigFactory.parseString("""
             services.bound {
               class-name = "org.evochora.datapipeline.services.DummyProducerService"
-              settings { interval-ms = 10, max-messages = 1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+              settings { message-interval = 10ms, max-messages = 1, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               resources { output { resource = test-queue, settings { consumer-group = a } } }
             }
             """).withFallback(createTestConfig(true)));
@@ -565,7 +565,7 @@ public class ServiceManagerTest {
         Config config = ConfigFactory.parseString("""
             services.persistence-service-1 {
               class-name = "org.evochora.datapipeline.ServiceManagerTest$PersistenceServiceOnMocks"
-              settings { batch-timeout-seconds = 1, retry-backoff-ms = 1, max-retry-backoff-ms = 1, shutdown-timeout = 5 }
+              settings { batch-timeout = 1s, retry-backoff = 1ms, max-retry-backoff = 1ms, shutdown-timeout = 5s }
               resources {}
             }
             """).withFallback(recordingConfig());
@@ -619,8 +619,8 @@ public class ServiceManagerTest {
             services.first {
               class-name = "org.evochora.datapipeline.ServiceManagerTest$AnalyticsIndexerOnMocks"
               settings {
-                insert-batch-size = 1, flush-timeout-ms = 1000, metadata-poll-interval-ms = 1, metadata-max-poll-duration-ms = 1000
-                poll-interval-ms = 1000, max-poll-duration-ms = 300000, shutdown-timeout = 5
+                insert-batch-size = 1, flush-timeout = 1000ms, metadata-poll-interval = 1ms, metadata-max-poll-duration = 1000ms
+                poll-interval = 1000ms, max-poll-duration = 300000ms, shutdown-timeout = 5s
                 plugins.m { class-name = "%s", settings { %s } }
               }
             }
@@ -728,7 +728,7 @@ public class ServiceManagerTest {
             startup.auto-start = true
             startup.sequence = ["first", "broken", "last"]
             startup.excluded-resources = []
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings { shutdown-timeout = 5 }, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings { shutdown-timeout = 5s }, resources {} }
         """).withFallback(recordingConfig());
 
         ServiceStartException thrown = assertThrows(ServiceStartException.class, () -> new ServiceManager(config));
@@ -746,7 +746,7 @@ public class ServiceManagerTest {
     void aSingleStartPassesADefectOnWithoutLoggingIt() {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = false
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings { shutdown-timeout = 5 }, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$ConstructionFailingService", settings { shutdown-timeout = 5s }, resources {} }
         """).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -766,7 +766,7 @@ public class ServiceManagerTest {
             startup.auto-start = true
             startup.sequence = ["first", "broken", "last"]
             startup.excluded-resources = []
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService", settings { shutdown-timeout = 5 }, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$StartAnnouncementFailingService", settings { shutdown-timeout = 5s }, resources {} }
         """).withFallback(recordingConfig());
 
         ServiceStartException thrown = assertThrows(ServiceStartException.class, () -> new ServiceManager(config));
@@ -818,7 +818,7 @@ public class ServiceManagerTest {
     private void assertOutOfMemoryAtStartLeavesTheServiceStopped(String serviceClass) {
         Config config = ConfigFactory.parseString("""
             startup.auto-start = false
-            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$%s", settings { shutdown-timeout = 5 }, resources {} }
+            services.broken = { class-name = "org.evochora.datapipeline.ServiceManagerTest$%s", settings { shutdown-timeout = 5s }, resources {} }
         """.formatted(serviceClass)).withFallback(createTestConfig(true));
 
         ServiceManager sm = new ServiceManager(config);
@@ -916,7 +916,7 @@ public class ServiceManagerTest {
             services {
               bound {
                 class-name = "org.evochora.datapipeline.ServiceManagerTest$%s"
-                settings { shutdown-timeout = 5 }
+                settings { shutdown-timeout = 5s }
                 resources { port { resource = recorded } }
               }
             }
@@ -994,11 +994,11 @@ public class ServiceManagerTest {
             resources {
               ticks {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 1, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               metadata {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 1, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 1, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
             }
             services {
@@ -1008,7 +1008,7 @@ public class ServiceManagerTest {
                 settings {
                   environment { shape = [524256, 524256, 524256, 524256, 524256], topology = "TORUS" }
                   organisms = [{ program = "never-compiled.evo" }]
-                  shutdown-timeout = 5
+                  shutdown-timeout = 5s
                   memory-estimate {
                     organism-density-factor = 0.0001
                     cell-occupancy = 0.5
@@ -1182,7 +1182,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 100, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" {
                 class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue"
@@ -1197,7 +1197,7 @@ public class ServiceManagerTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output { resource = test-queue } }
-                settings { interval-ms = 10, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                settings { message-interval = 10ms, max-messages = -1, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               }
               consumer {
                 class-name = "org.evochora.datapipeline.services.DummyConsumerService"
@@ -1206,12 +1206,12 @@ public class ServiceManagerTest {
                   idempotency-tracker { resource = consumer-idempotency-tracker }
                   dlq { resource = consumer-dlq }
                 }
-                settings { max-messages = -1, processing-delay-ms = 0, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
+                settings { max-messages = -1, processing-delay = 0, log-received-messages = false, metrics-window = 30s, max-retries = 3, shutdown-timeout = 5s }
               }
               "extra-producer" {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output { resource = test-queue } }
-                settings { interval-ms = 10, max-messages = -1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                settings { message-interval = 10ms, max-messages = -1, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               }
             }
         """);
@@ -1359,7 +1359,7 @@ public class ServiceManagerTest {
         FirstConstructionFailingService.reset();
         ServiceManager sm = new ServiceManager(ConfigFactory.parseString("""
             services.producer.class-name = "org.evochora.datapipeline.ServiceManagerTest$FirstConstructionFailingService"
-            services.producer.settings { shutdown-timeout = 5 }
+            services.producer.settings { shutdown-timeout = 5s }
             """).withFallback(createTestConfig(true).withoutPath("services.producer.settings").withoutPath("services.producer.resources")));
         java.util.concurrent.atomic.AtomicReference<RuntimeException> firstFailure = new java.util.concurrent.atomic.AtomicReference<>();
         Thread first = new Thread(() -> {
@@ -1458,7 +1458,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 100, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               gone = null
             }
@@ -1466,7 +1466,7 @@ public class ServiceManagerTest {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output { resource = test-queue } }
-                settings { interval-ms = 10, max-messages = 1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                settings { message-interval = 10ms, max-messages = 1, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               }
             }
             """));
@@ -1490,14 +1490,14 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 100, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
             }
             services {
               producer {
                 class-name = "org.evochora.datapipeline.services.DummyProducerService"
                 resources { output { resource = test-queue } }
-                settings { interval-ms = 10, max-messages = 1, message-prefix = "Message", metrics-window-seconds = 30, shutdown-timeout = 5 }
+                settings { message-interval = 10ms, max-messages = 1, message-prefix = "Message", metrics-window = 30s, shutdown-timeout = 5s }
               }
               gone = null
             }
@@ -1521,7 +1521,7 @@ public class ServiceManagerTest {
             resources {
               "test-queue" {
                 class-name = "org.evochora.datapipeline.resources.queues.InMemoryBlockingQueue"
-                settings { capacity = 100, metrics-window-seconds = 30, coalescing-delay-ms = 0, disable-timestamps = false, estimated-item-size = 0 }
+                settings { capacity = 100, metrics-window = 30s, coalescing-delay = 0, disable-timestamps = false, estimated-item-size = 0 }
               }
               "consumer-dlq" { class-name = "org.evochora.datapipeline.resources.queues.NullDeadLetterQueue" }
             }
@@ -1533,7 +1533,7 @@ public class ServiceManagerTest {
                   dlq { resource = consumer-dlq }
                   idempotency-tracker = null
                 }
-                settings { max-messages = -1, processing-delay-ms = 0, log-received-messages = false, metrics-window-seconds = 30, max-retries = 3, shutdown-timeout = 5 }
+                settings { max-messages = -1, processing-delay = 0, log-received-messages = false, metrics-window = 30s, max-retries = 3, shutdown-timeout = 5s }
               }
             }
             """));

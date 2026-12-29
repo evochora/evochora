@@ -38,7 +38,7 @@ class AbstractTopicResourceTest {
         private WriterWithFailingSetup writer;
 
         TopicWithFailingSetup(int failures) {
-            super("topic-under-test", new Settings(ConfigReader.ofEntry(ConfigFactory.parseString("metrics-window-seconds = 30"), Settings.KEYS)));
+            super("topic-under-test", new Settings(ConfigReader.ofEntry(ConfigFactory.parseString("metrics-window = 30s"), Settings.KEYS)));
             this.failuresLeft = failures;
         }
 
@@ -166,11 +166,11 @@ class AbstractTopicResourceTest {
     void theMetricsWindowOfABindingHasToBeAPositiveWholeNumber(String window) throws Exception {
         try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
             ResourceContext binding = new ResourceContext("test-service", "port", ITopicWriter.class, "topic-under-test",
-                ConfigFactory.parseMap(Map.of("metrics-window-seconds", window)));
+                ConfigFactory.parseMap(Map.of("metrics-window", window)));
 
             assertThatThrownBy(() -> topic.getWrappedResource(binding).orElseThrow())
                 .isInstanceOf(InvalidConfigurationException.class)
-                .hasMessageStartingWith("setting 'metrics-window-seconds' must be ");
+                .hasMessageStartingWith("setting 'metrics-window' must be ");
         }
     }
 
@@ -187,11 +187,11 @@ class AbstractTopicResourceTest {
     void aBindingTakesTheWindowItNamesOrElseTheWindowOfTheTopic() throws Exception {
         try (TopicWithFailingSetup topic = new TopicWithFailingSetup(0)) {
             topic.getWrappedResource(new ResourceContext("test-service", "port", ITopicWriter.class,
-                "topic-under-test", ConfigFactory.parseString("metrics-window-seconds = 10"))).orElseThrow();
-            assertThat(topic.writer.metricsWindowSeconds).isEqualTo(10);
+                "topic-under-test", ConfigFactory.parseString("metrics-window = 10s"))).orElseThrow();
+            assertThat(topic.writer.metricsWindowMs).isEqualTo(10_000);
             topic.getWrappedResource(new ResourceContext("test-service", "port", ITopicWriter.class,
                 "topic-under-test", ConfigFactory.empty())).orElseThrow();
-            assertThat(topic.writer.metricsWindowSeconds).isEqualTo(30);
+            assertThat(topic.writer.metricsWindowMs).isEqualTo(30_000);
         }
     }
 }

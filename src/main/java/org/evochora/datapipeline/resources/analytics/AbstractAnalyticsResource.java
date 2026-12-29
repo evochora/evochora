@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
@@ -49,6 +50,7 @@ import org.evochora.datapipeline.api.resources.analytics.IAnalyticsDataWriter;
 import org.evochora.datapipeline.api.resources.database.dto.TickRange;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.resources.analytics.wrappers.MonitoredAnalyticsDataWriter;
+import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowPercentiles;
 import org.evochora.util.CauseChain;
 import org.evochora.util.ConfigReader;
@@ -125,9 +127,9 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         private static final String MEMORY_LIMIT = KEYS.add("memory-limit");
         private static final String MAX_CONCURRENT_READS = KEYS.add("max-concurrent-reads");
         private static final String THREADS = KEYS.add("threads");
-        private static final String METRICS_WINDOW_SECONDS = KEYS.add("metrics-window-seconds");
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
         private static final String MAX_RETRIES = KEYS.add("max-retries");
-        private static final String RETRY_BACKOFF_MS = KEYS.add("retry-backoff-ms");
+        private static final String RETRY_BACKOFF = KEYS.add("retry-backoff");
 
         /**
          * The directory in which the Parquet file of an answer is written before it is streamed, and
@@ -145,8 +147,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         /** DuckDB's {@code threads}; at least 1. */
         private final int threads;
 
-        /** The seconds over which the latencies are averaged, where a binding names no window; at least 1. */
-        private final int metricsWindowSeconds;
+        /** The milliseconds over which the latencies are averaged, where a binding names no window; whole seconds, at least one. */
+        private final long metricsWindowMs;
 
         /**
          * How often a store repeats an attempt that met another caller reaching for the same thing at the
@@ -160,7 +162,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
          * AbstractAnalyticsResource#pauseBeforeRepeat} doubles it with
          * every further repeat up to that limit and takes a random part of it.
          */
-        private final int retryBackoffMs;
+        private final long retryBackoffMs;
 
         /**
          * Reads these settings from the block of a store.
@@ -174,9 +176,10 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
             memoryLimitBytes = reader.requiredBytes(MEMORY_LIMIT, 1);
             maxConcurrentReads = reader.requiredInt(MAX_CONCURRENT_READS, 1);
             threads = reader.requiredInt(THREADS, 1);
-            metricsWindowSeconds = reader.requiredInt(METRICS_WINDOW_SECONDS, 1);
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 1000,
+                SlidingWindowCounter.MAX_WINDOW_MS);
             maxRetries = reader.requiredInt(MAX_RETRIES, 0);
-            retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 0, MAX_RETRY_BACKOFF_MS);
+            retryBackoffMs = reader.requiredDuration(RETRY_BACKOFF, 0, MAX_RETRY_BACKOFF_MS);
         }
 
         /**
@@ -201,7 +204,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     public static final String IN_MEMORY = ":memory:";
 
     /** The longest pause before a repeat, in milliseconds, however often the pause has doubled. */
-    public static final int MAX_RETRY_BACKOFF_MS = 320;
+    public static final long MAX_RETRY_BACKOFF_MS = 320;
 
     /** Name of the first column of every table. */
     protected static final String TICK = "tick";
@@ -224,8 +227,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     /** Writes and reads the descriptions of tables and cards as JSON. */
     protected final Gson gson = new Gson();
 
-    /** The seconds over which the latencies, and the metrics of a binding that names no window, are averaged. */
-    private final int metricsWindowSeconds;
+    /** The milliseconds over which the latencies, and the metrics of a binding that names no window, are averaged. */
+    private final long metricsWindowMs;
     private final String database;
     private final long memoryLimitBytes;
     private final int maxRetries;
@@ -264,7 +267,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
     protected AbstractAnalyticsResource(String name, Settings settings, String database) {
         super(name);
         this.memoryLimitBytes = settings.memoryLimitBytes;
-        this.metricsWindowSeconds = settings.metricsWindowSeconds;
+        this.metricsWindowMs = settings.metricsWindowMs;
         this.maxRetries = settings.maxRetries;
         this.retryBackoffMs = settings.retryBackoffMs;
         this.readPermits = new Semaphore(settings.maxConcurrentReads, true);
@@ -281,8 +284,8 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
             closeQuietly(engine);
             throw e;
         }
-        this.writeLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
-        this.readLatency = new SlidingWindowPercentiles(metricsWindowSeconds);
+        this.writeLatency = new SlidingWindowPercentiles(metricsWindowMs);
+        this.readLatency = new SlidingWindowPercentiles(metricsWindowMs);
         log.debug("Analytics store '{}' opened {} (memory-limit={}, max-concurrent-reads={}, threads={}, temp-directory={})",
             name, database,
             SimulationParameters.formatBytes(memoryLimitBytes), settings.maxConcurrentReads, settings.threads, tempDirectory);
@@ -952,7 +955,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
 
     /**
      * Waits before an attempt that met another caller is repeated, for the pause
-     * {@link #retryPauseMillis} gives for the configured {@code retry-backoff-ms} and a random part.
+     * {@link #retryPauseMillis} gives for the configured {@code retry-backoff} and a random part.
      *
      * @param repeat Which repeat follows, counted from 1
      * @param what   What is repeated, for the messages
@@ -978,7 +981,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
      * random part between half and the whole is taken, so that two callers that met fall apart.
      *
      * @param repeat    Which repeat follows, counted from 1
-     * @param backoffMs The longest pause before the first repeat, {@code retry-backoff-ms}
+     * @param backoffMs The longest pause before the first repeat, {@code retry-backoff}
      * @param fraction  A random number from 0 up to but excluding 1, which picks the part
      * @return The pause in milliseconds
      */
@@ -1194,7 +1197,7 @@ public abstract class AbstractAnalyticsResource extends AbstractResource
         if (context.requiredInterface() != IAnalyticsDataWriter.class) {
             return Optional.empty();
         }
-        return Optional.of(new MonitoredAnalyticsDataWriter(this, context, metricsWindowSeconds));
+        return Optional.of(new MonitoredAnalyticsDataWriter(this, context, metricsWindowMs));
     }
 
     /**

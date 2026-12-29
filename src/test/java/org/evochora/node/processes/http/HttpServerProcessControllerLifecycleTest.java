@@ -230,7 +230,7 @@ class HttpServerProcessControllerLifecycleTest {
     void aControllerWhoseResourceIsNotBoundEndsTheStartNamingTheInterface() {
         final HttpServerProcess process = new HttpServerProcess("http-test", Map.of("service-manager", serviceManager()),
             HttpSettings.with(controller("analytics", AnalyticsController.class,
-                "analytics-manifest-cache-ttl-seconds = 30, plugins {}, pages {}, page-order = []")));
+                "analytics-manifest-cache-ttl = 30s, plugins {}, pages {}, page-order = []")));
 
         assertStartEndsWith(process, "controller 'analytics': needs " + IAnalyticsDataReader.class.getName()
             + ", which setting 'resource-bindings' does not bind to a resource");
@@ -305,7 +305,7 @@ class HttpServerProcessControllerLifecycleTest {
               class-name = "%s"
               path = /analyzer
               settings {
-                analytics-manifest-cache-ttl-seconds = 30
+                analytics-manifest-cache-ttl = 30s
                 plugins.births { class-name = X, settings {}, card { full-width = true, colour = red } }
                 pages.a { title = A, cards = [births] }
                 page-order = []

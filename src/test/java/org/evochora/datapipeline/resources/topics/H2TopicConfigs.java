@@ -15,9 +15,9 @@ public final class H2TopicConfigs {
         password = ""
         max-pool-size = 10
         min-idle = 1
-        metrics-window-seconds = 30
-        claim-timeout = 300
-        poll-interval-ms = 500
+        metrics-window = 30s
+        claim-timeout = 300s
+        poll-interval = 500ms
         """);
 
     private H2TopicConfigs() {

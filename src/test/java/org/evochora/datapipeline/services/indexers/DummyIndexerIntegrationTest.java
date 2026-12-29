@@ -102,7 +102,7 @@ class DummyIndexerIntegrationTest {
         String topicJdbcUrl = "jdbc:h2:mem:test-batch-topic-" + UUID.randomUUID();
         Config topicConfig = ConfigFactory.parseString(
             "jdbc-url = \"" + topicJdbcUrl + "\"\n" +
-            "poll-interval-ms = 10"
+            "poll-interval = 10ms"
         ).withFallback(H2TopicConfigs.settings());
         testBatchTopic = new H2TopicResource<>("batch-topic", topicConfig);
         
@@ -146,13 +146,13 @@ class DummyIndexerIntegrationTest {
         // Configure DummyIndexer in post-mortem mode
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 5
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         
         indexer = createDummyIndexer("test-indexer", config);
@@ -188,13 +188,13 @@ class DummyIndexerIntegrationTest {
 
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 5
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
 
         indexer = createDummyIndexer("test-indexer", config);
@@ -229,13 +229,13 @@ class DummyIndexerIntegrationTest {
 
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 300
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 300ms
             insert-batch-size = 5
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
 
         indexer = createDummyIndexer("test-indexer", config);
@@ -258,13 +258,13 @@ class DummyIndexerIntegrationTest {
     void testMetadataReading_ParallelMode() throws Exception {
         // Given: Setup DummyIndexer in parallel mode (no runId specified)
         Config config = ConfigFactory.parseString("""
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 5
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """);
         
         indexer = createDummyIndexer("test-indexer", config);
@@ -319,13 +319,13 @@ class DummyIndexerIntegrationTest {
         // Create indexer with real topic (not mock!)
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 3
-            flush-timeout-ms = 5000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 5000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         
         indexer = createDummyIndexerWithRealTopic("test-indexer", config);
@@ -376,13 +376,13 @@ class DummyIndexerIntegrationTest {
         // Create indexer WITH buffering (insert-batch-size=3 chunks)
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 3
-            flush-timeout-ms = 10000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 10000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);
@@ -420,13 +420,13 @@ class DummyIndexerIntegrationTest {
         // Create indexer with short flush timeout (insert-batch-size=10 chunks, but only 1 chunk sent)
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 10
-            flush-timeout-ms = 300
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 300ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);
@@ -468,13 +468,13 @@ class DummyIndexerIntegrationTest {
         
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 3
-            flush-timeout-ms = 500
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 500ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);
@@ -525,13 +525,13 @@ class DummyIndexerIntegrationTest {
         
         Config config = ConfigFactory.parseString("""
             run-id = "%s"
-            metadata-poll-interval-ms = 100
-            metadata-max-poll-duration-ms = 5000
+            metadata-poll-interval = 100ms
+            metadata-max-poll-duration = 5000ms
             insert-batch-size = 2
-            flush-timeout-ms = 60000
-            poll-interval-ms = 1000
-            max-poll-duration-ms = 300000
-            shutdown-timeout = 5
+            flush-timeout = 60000ms
+            poll-interval = 1000ms
+            max-poll-duration = 300000ms
+            shutdown-timeout = 5s
             """.formatted(runId));
         
         indexer = createDummyIndexerWithBuffering("test-indexer", config);

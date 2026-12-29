@@ -42,7 +42,7 @@ import com.typesafe.config.Config;
  * <p>
  * Until the metadata is written, the run cannot be resumed or forked and is not indexed. A write
  * that fails is tried again after a wait that doubles with every attempt, up to
- * {@code max-retry-backoff-ms}. The first failure is logged as WARN and recorded, further ones at
+ * {@code max-retry-backoff}. The first failure is logged as WARN and recorded, further ones at
  * DEBUG, and a write that succeeds after failures is logged at INFO.
  * <ul>
  *   <li><strong>Without a dead letter queue</strong> the metadata is never given up: it is tried
@@ -75,9 +75,9 @@ import com.typesafe.config.Config;
  *     topic { resource = metadata-topic }
  *   }
  *   settings {
- *     retry-backoff-ms = 1000
- *     max-retry-backoff-ms = 60000
- *     shutdown-timeout = 5
+ *     retry-backoff = 1000ms
+ *     max-retry-backoff = 60000ms
+ *     shutdown-timeout = 5s
  *   }
  * }
  * </pre>
@@ -102,15 +102,15 @@ public class MetadataPersistenceService extends AbstractService {
     private static final class Settings {
 
         private static final ConfigReader.Keys KEYS = new ConfigReader.Keys(AbstractService.Settings.KEYS);
-        private static final String RETRY_BACKOFF_MS = KEYS.add("retry-backoff-ms");
-        private static final String MAX_RETRY_BACKOFF_MS = KEYS.add("max-retry-backoff-ms");
+        private static final String RETRY_BACKOFF = KEYS.add("retry-backoff");
+        private static final String MAX_RETRY_BACKOFF = KEYS.add("max-retry-backoff");
         private static final String MAX_RETRIES = KEYS.add("max-retries");
 
         /** The milliseconds the service waits after the first failed attempt; at least 1. */
-        private final int retryBackoffMs;
+        private final long retryBackoffMs;
 
         /** The milliseconds the wait grows to at most; not below {@code retryBackoffMs}. */
-        private final int maxRetryBackoffMs;
+        private final long maxRetryBackoffMs;
 
         /** How often the metadata may fail before it is handed to the dead letter queue. */
         private final MaxRetries maxRetries;
@@ -127,14 +127,15 @@ public class MetadataPersistenceService extends AbstractService {
          *                                       smaller than the first; the message names the setting
          */
         private Settings(ConfigReader reader) {
-            retryBackoffMs = reader.requiredInt(RETRY_BACKOFF_MS, 1);
-            maxRetryBackoffMs = reader.requiredInt(MAX_RETRY_BACKOFF_MS, 1);
+            retryBackoffMs = reader.requiredDuration(RETRY_BACKOFF, 1);
+            maxRetryBackoffMs = reader.requiredDuration(MAX_RETRY_BACKOFF, 1);
             maxRetries = new MaxRetries(reader, MAX_RETRIES);
             base = new AbstractService.Settings(reader);
 
             if (maxRetryBackoffMs < retryBackoffMs) {
-                throw reader.invalid(MAX_RETRY_BACKOFF_MS, "must not be smaller than '" + RETRY_BACKOFF_MS
-                    + "', but was " + maxRetryBackoffMs + " and " + retryBackoffMs);
+                throw reader.invalid(MAX_RETRY_BACKOFF, "must not be smaller than '" + RETRY_BACKOFF
+                    + "', but was " + reader.requiredString(MAX_RETRY_BACKOFF) + " and "
+                    + reader.requiredString(RETRY_BACKOFF));
             }
         }
     }
@@ -150,9 +151,9 @@ public class MetadataPersistenceService extends AbstractService {
     // Configuration
     /** How often the metadata may fail before it is given up; present exactly with a dead letter queue. */
     private final OptionalInt maxRetries;
-    private final int retryBackoffMs;
+    private final long retryBackoffMs;
     /** The longest wait between two attempts, in milliseconds; the doubling does not exceed it. */
-    private final int maxRetryBackoffMs;
+    private final long maxRetryBackoffMs;
 
     // Metrics
     private final AtomicLong metadataWritten = new AtomicLong(0);
@@ -287,7 +288,7 @@ public class MetadataPersistenceService extends AbstractService {
     private void writeMetadataWithRetry(SimulationMetadata metadata) throws InterruptedException {
         String runId = metadata.getSimulationRunId();
         int failures = 0;
-        int backoff = retryBackoffMs;
+        long backoff = retryBackoffMs;
 
         while (true) {
             StoragePath storagePath;
@@ -313,7 +314,7 @@ public class MetadataPersistenceService extends AbstractService {
                     return;
                 }
                 waitBeforeNextAttempt(backoff, runId);
-                backoff = (int) Math.min(2L * backoff, maxRetryBackoffMs);
+                backoff = Math.min(2 * backoff, maxRetryBackoffMs);
                 continue;
             }
 
@@ -414,7 +415,7 @@ public class MetadataPersistenceService extends AbstractService {
      * @param runId the run whose metadata is written, for the log
      * @throws InterruptedException if the service is stopped during the wait
      */
-    private void waitBeforeNextAttempt(int backoffMs, String runId) throws InterruptedException {
+    private void waitBeforeNextAttempt(long backoffMs, String runId) throws InterruptedException {
         setShutdownPhase(ShutdownPhase.WAITING);
         try {
             Thread.sleep(backoffMs);

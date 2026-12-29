@@ -162,7 +162,6 @@ Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.c
 Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.folderLevels is protected, and no other class uses it
 Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.lastReadBatchSizeMB is protected, and no other class uses it
 Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.maxReadBatchSizeMB is protected, and no other class uses it
-Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.metricsWindowSeconds is protected, and no other class uses it
 Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.readErrors is protected, and no other class uses it
 Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.readOperations is protected, and no other class uses it
 Field org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.writeErrors is protected, and no other class uses it
@@ -533,7 +532,6 @@ Method org.evochora.datapipeline.resources.storage.AbstractBatchStorageResource.
 Method org.evochora.datapipeline.resources.topics.AbstractTopicDelegate.getWrappedResource() is public, and no other class uses it
 Method org.evochora.datapipeline.resources.topics.AbstractTopicResource.getSimulationRunId() is public, and no other package uses it
 Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getBaseTopicName() is public, and no other package uses it
-Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getClaimTimeoutSeconds() is public, and no other package uses it
 Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.getTopicName() is public, and no other package uses it
 Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.resetKnownSubscriptionsForTesting() is package-private, and no other class uses it
 Method org.evochora.datapipeline.resources.topics.ArtemisTopicResource.retryIntervalMs() is package-private, and no other class uses it

@@ -29,9 +29,9 @@ public final class AnalyticsStoreSettings {
         settings.put("memory-limit", "256MB");
         settings.put("max-concurrent-reads", 10);
         settings.put("threads", 1);
-        settings.put("metrics-window-seconds", 30);
+        settings.put("metrics-window", "30s");
         settings.put("max-retries", 9);
-        settings.put("retry-backoff-ms", 5);
+        settings.put("retry-backoff", "5ms");
         settings.put("temp-directory", tempDirectory.toString());
         return settings;
     }

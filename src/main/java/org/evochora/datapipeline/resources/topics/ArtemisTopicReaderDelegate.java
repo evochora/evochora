@@ -99,7 +99,7 @@ public class ArtemisTopicReaderDelegate<T extends Message>
         parent.registerReader(this);
 
         log.debug("Created Artemis reader delegate for consumer group='{}', claim-timeout={}s",
-            consumerGroup, parent.getClaimTimeoutSeconds());
+            consumerGroup, TimeUnit.MILLISECONDS.toSeconds(parent.getClaimTimeoutMs()));
     }
 
     @Override

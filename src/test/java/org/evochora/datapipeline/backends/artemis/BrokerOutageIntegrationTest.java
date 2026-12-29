@@ -115,13 +115,13 @@ class BrokerOutageIntegrationTest {
                 port = %d
             }
             data-directory = "%s"
-            data-directory-lock-timeout-ms = 5000
+            data-directory-lock-timeout = 5000ms
             persistence-enabled = true
             force-writes-to-disk = true
             journal-retention {
                 enabled = true
                 directory = "%s/history"
-                period-days = 0
+                max-age = 0
                 max-size = 0
             }
             max-disk-usage = -1
@@ -726,14 +726,14 @@ class BrokerOutageIntegrationTest {
             username = "tester"
             password = "secret"
             max-size = 10000000
-            coalescing-delay-ms = 0
+            coalescing-delay = 0
             producer-window-size = 0
-            metrics-window-seconds = 30
+            metrics-window = 30s
             estimated-item-size = 0
             compression { enabled = false }
             empty-on-start = true
             """).withFallback(ConfigFactory.parseMap(Map.of("broker-url", brokerUrl, "queue-name", name,
-                "metrics-refresh-interval-ms", metricsRefreshIntervalMs))));
+                "metrics-refresh-interval", metricsRefreshIntervalMs + "ms"))));
         resources.add(queue);
         return queue;
     }
@@ -742,14 +742,14 @@ class BrokerOutageIntegrationTest {
         ArtemisTopicResource<BatchInfo> topic = new ArtemisTopicResource<>(name, ConfigFactory.parseString("""
             username = "tester"
             password = "secret"
-            claim-timeout = 300
+            claim-timeout = 300s
             consumer-window-size = 0
-            redelivery-delay-ms = 0
+            redelivery-delay = 0
             redelivery-multiplier = 1.0
-            max-redelivery-delay-ms = 0
+            max-redelivery-delay = 0
             max-size = 20971520
             page-size = 1048576
-            metrics-window-seconds = 30
+            metrics-window = 30s
             """).withFallback(ConfigFactory.parseMap(Map.of("broker-url", brokerUrl, "topic-name", name))));
         resources.add(topic);
         return topic;

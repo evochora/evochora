@@ -46,7 +46,7 @@ import static org.mockito.Mockito.*;
  * Tests cover configuration validation, message processing, the retries that go on until the
  * metadata is written or, with a dead letter queue, given up, and one-shot service lifecycle.
  * The wait between two attempts is
- * {@code retry-backoff-ms = 1}, so that no test waits for it.
+ * {@code retry-backoff = 1ms}, so that no test waits for it.
  */
 @Tag("unit")
 @ExtendWith(MockitoExtension.class)
@@ -77,9 +77,9 @@ class MetadataPersistenceServiceTest {
         resources.put("topic", mockTopic);
 
         config = ConfigFactory.parseMap(Map.of(
-            "retry-backoff-ms", 1,
-            "max-retry-backoff-ms", 1,
-            "shutdown-timeout", 5
+            "retry-backoff", "1ms",
+            "max-retry-backoff", "1ms",
+            "shutdown-timeout", "5s"
         ));
     }
 
@@ -120,7 +120,7 @@ class MetadataPersistenceServiceTest {
 
     @Test
     void aCapOfTheWaitEqualToTheFirstWaitIsAccepted() {
-        Config capped = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 100, "max-retry-backoff-ms", 100)).withFallback(config);
+        Config capped = ConfigFactory.parseMap(Map.of("retry-backoff", "100ms", "max-retry-backoff", "100ms")).withFallback(config);
 
         assertDoesNotThrow(() -> new MetadataPersistenceService("test-metadata-persistence", capped, TestBindings.of(resources)));
     }
@@ -307,7 +307,7 @@ class MetadataPersistenceServiceTest {
     @ExpectLog(level = LogLevel.WARN, loggerPattern = ".*MetadataPersistenceService.*",
                messagePattern = "Metadata of run sim-stop could not be written and is tried again; .*")
     void aStopEndsTheWaitBetweenTwoAttemptsAndLeavesTheMessageUncommitted() throws Exception {
-        Config longWait = ConfigFactory.parseMap(Map.of("retry-backoff-ms", 60000, "max-retry-backoff-ms", 60000, "shutdown-timeout", 1)).withFallback(config);
+        Config longWait = ConfigFactory.parseMap(Map.of("retry-backoff", "60000ms", "max-retry-backoff", "60000ms", "shutdown-timeout", "1s")).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", longWait, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -337,7 +337,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "Metadata of run sim-456 given up after 2 retries and moved to the dead letter queue")
     void withADeadLetterQueueMetadataIsGivenUpAfterMoreThanMaxRetriesFailures() throws Exception {
         resources.put("dlq", mockDLQ);
-        Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
+        Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff", "1ms", "max-retry-backoff", "1ms")).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         SimulationMetadata metadata = createTestMetadata("sim-456");
@@ -378,7 +378,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "MetadataPersistenceService stopped with ERROR")
     void aDeadLetterQueueThatFailsToTakeTheMetadataEndsTheServiceWithoutCommitting() throws Exception {
         resources.put("dlq", mockDLQ);
-        Config noRetry = ConfigFactory.parseMap(Map.of("max-retries", 0, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
+        Config noRetry = ConfigFactory.parseMap(Map.of("max-retries", 0, "retry-backoff", "1ms", "max-retry-backoff", "1ms")).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", noRetry, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
@@ -404,7 +404,7 @@ class MetadataPersistenceServiceTest {
                messagePattern = "Metadata without a simulation run ID handed to the dead letter queue")
     void withADeadLetterQueueMetadataWithoutARunIdIsHandedToIt() throws Exception {
         resources.put("dlq", mockDLQ);
-        Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff-ms", 1, "max-retry-backoff-ms", 1)).withFallback(config);
+        Config twoRetries = ConfigFactory.parseMap(Map.of("max-retries", 2, "retry-backoff", "1ms", "max-retry-backoff", "1ms")).withFallback(config);
         service = new MetadataPersistenceService("test-metadata-persistence", twoRetries, TestBindings.of(resources));
         AtomicBoolean committed = new AtomicBoolean();
         when(mockInputQueue.receiveBatch(anyInt(), anyLong(), any(TimeUnit.class)))
