@@ -16,19 +16,27 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.typesafe.config.Config;
 
 /**
- * The settings of the {@link HttpServerProcess}: every setting is required, a key it does not know is
- * rejected, and a path begins with a slash and is given once among the static files and once among the
- * controllers. The exception names the setting, and the controller where there is one.
+ * The settings of the {@link HttpServerProcess}: every setting but the resource bindings and the static
+ * files is required, a key it does not know is rejected, and a path begins with a slash and is given
+ * once among the static files and once among the controllers. The exception names the setting, and the
+ * controller where there is one.
  */
 @Tag("unit")
 class HttpServerProcessSettingsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"network", "network.host", "network.port", "network.thread-pool", "network.thread-pool.min-threads",
-        "network.thread-pool.max-threads", "network.thread-pool.idle-timeout", "resource-bindings", "static-files",
-        "controllers"})
-    void requiresEverySetting(String setting) {
+        "network.thread-pool.max-threads", "network.thread-pool.idle-timeout", "controllers"})
+    void requiresEverySettingThatIsNoBlockOfNames(String setting) {
         assertRejected(HttpSettings.with("").withoutPath(setting), "setting '" + setting + "' is missing");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"resource-bindings", "static-files"})
+    void aBlockOfNamesMayBeMissingButIsABlock(String setting) {
+        assertThatCode(() -> build(HttpSettings.with("").withoutPath(setting))).doesNotThrowAnyException();
+        assertRejected(HttpSettings.with(setting + " = 5"),
+            "setting '" + setting + "' must be a block of named entries, but was 5");
     }
 
     @Test

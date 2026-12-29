@@ -181,9 +181,16 @@ class WeightedOpcodesTest {
     @Test
     void aMissingSettingIsNamed() {
         assertRejected("families {}", "setting 'default' is missing");
-        assertRejected("default = 1", "setting 'families' is missing");
         assertRejected(family("weight = 1"), "setting " + FAMILY + ".default' is missing");
         assertRejected(family("default = 1"), "setting " + FAMILY + ".weight' is missing");
+    }
+
+    @Test
+    void withoutFamiliesEveryInstructionHasTheDefaultWeight() {
+        WeightedOpcodes opcodes = WeightedOpcodes.ofRegistered(weights("default = 1"), id -> true);
+
+        assertThat(opcodes.size()).isEqualTo(Instruction.getInstructionSetInfo().size());
+        assertRejected("default = 1, families = 5", "setting 'families' must be a block of named entries, but was 5");
     }
 
     @Test

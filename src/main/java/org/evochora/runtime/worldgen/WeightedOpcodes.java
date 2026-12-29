@@ -34,7 +34,8 @@ final class WeightedOpcodes {
      * {@code opcodes}; a family without an entry weighs the top-level {@code default}, and each of its
      * opcodes one. A weight of zero leaves an opcode out. With a top-level {@code default} of one the
      * families name what is left out; with zero they name what is drawn, and an instruction added later
-     * is not. Every setting but {@code opcodes} is required.
+     * is not. Every setting but {@code families} and {@code opcodes} is required; a
+     * block that is missing has no entries.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -68,8 +69,7 @@ final class WeightedOpcodes {
 
         private static Map<String, Family> readFamilies(ConfigReader reader) {
             Map<String, Family> families = new HashMap<>();
-            for (String className : reader.optionalEntryNames(FAMILIES)
-                    .orElseThrow(() -> reader.invalid(FAMILIES, "is missing"))) {
+            for (String className : reader.optionalEntryNames(FAMILIES).orElse(List.of())) {
                 String key = ConfigUtil.joinPath(FAMILIES, className);
                 if (Instruction.getInstructionSetInfo().stream().noneMatch(info -> info.family().getName().equals(className))) {
                     throw reader.invalid(key, "names no class that registers instructions");

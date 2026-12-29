@@ -55,12 +55,14 @@ public class HttpServerProcess extends AbstractProcess {
 
     /**
      * The settings of an {@link HttpServerProcess}, read from its {@code settings} block. Every
-     * setting is required; the shipped values stand in {@code reference.conf}.
+     * setting but {@code resource-bindings} and {@code static-files} is required; the shipped values
+     * stand in {@code reference.conf}.
      * <p>
      * The keys of {@code resource-bindings} are the types the controllers ask for, those of {@code
      * static-files} the paths under which files are served, and those of {@code controllers} the names
      * the user gives the controllers. An entry of one of these blocks that is set to {@code null} is
-     * not there.
+     * not there, and without {@code resource-bindings} or {@code static-files} there is no entry of
+     * the block.
      * <p>
      * <strong>Thread Safety:</strong> immutable.
      */
@@ -147,18 +149,16 @@ public class HttpServerProcess extends AbstractProcess {
         }
 
         private static Map<String, String> readResourceBindings(final ConfigReader reader) {
-            reader.freeBlock(RESOURCE_BINDINGS);
             final Map<String, String> bindings = new LinkedHashMap<>();
-            for (final String interfaceName : reader.optionalEntryNames(RESOURCE_BINDINGS).orElseThrow()) {
+            for (final String interfaceName : reader.optionalEntryNames(RESOURCE_BINDINGS).orElse(List.of())) {
                 bindings.put(interfaceName, reader.requiredString(ConfigUtil.joinPath(RESOURCE_BINDINGS, interfaceName)));
             }
             return Collections.unmodifiableMap(bindings);
         }
 
         private static Map<String, String> readStaticFiles(final ConfigReader reader) {
-            reader.freeBlock(STATIC_FILES);
             final Map<String, String> directories = new LinkedHashMap<>();
-            for (final String key : reader.optionalEntryNames(STATIC_FILES).orElseThrow()) {
+            for (final String key : reader.optionalEntryNames(STATIC_FILES).orElse(List.of())) {
                 final String setting = ConfigUtil.joinPath(STATIC_FILES, key);
                 if (!key.startsWith("/")) {
                     throw reader.invalid(setting, "must have a path that begins with '/' as its key");
