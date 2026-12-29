@@ -4,6 +4,7 @@ import com.typesafe.config.Config;
 import org.evochora.datapipeline.api.resources.IResource;
 import org.evochora.datapipeline.resources.AbstractResource;
 import org.evochora.datapipeline.utils.monitoring.SlidingWindowCounter;
+import org.evochora.util.ConfigReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * configurable time window using {@link SlidingWindowCounter}. Historical tracking can be enabled
  * via background sampling or on-demand during metrics collection.
  * <p>
- * <strong>Settings</strong> (all required, read by {@link JvmMemoryMonitorSettings}, shipped values in
+ * <strong>Settings</strong> (all required, shipped values in
  * {@code reference.conf}):
  * <ul>
  *   <li><strong>metrics-window:</strong> time window for historical metrics and for the garbage-collection
@@ -70,6 +71,56 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable {
     
+    /**
+     * The settings of a {@link JvmMemoryMonitor}, read from its {@code settings} block. Every setting is
+     * required; the shipped values stand in {@code reference.conf}.
+     * <p>
+     * <strong>Thread Safety:</strong> immutable.
+     */
+    private static final class Settings {
+
+        private static final ConfigReader.Keys KEYS = new ConfigReader.Keys();
+        private static final String METRICS_WINDOW = KEYS.add("metrics-window");
+        private static final String SAMPLE_INTERVAL = KEYS.add("sample-interval");
+        private static final String GC_TIME_WARN_THRESHOLD = KEYS.add("gc-time-warn-threshold");
+
+        /**
+         * The milliseconds over which the historical metrics and the share of garbage collection are
+         * measured, whole seconds; 0 for neither.
+         */
+        private final long metricsWindowMs;
+
+        /**
+         * The milliseconds between two background samples; 0 for no background sampling, which also
+         * leaves the share of garbage collection unmeasured.
+         */
+        private final long sampleIntervalMs;
+
+        /**
+         * The share of a window in which garbage collection may hold the node stopped before the monitor
+         * warns, between 0 and 1, both excluded.
+         */
+        private final double gcTimeWarnThreshold;
+
+        /**
+         * Reads the settings from the block of the resource.
+         *
+         * @param reader the reader of the block
+         * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, of the wrong type or out of
+         *                                       its range; the message names the setting
+         */
+        private Settings(ConfigReader reader) {
+            metricsWindowMs = reader.requiredDuration(METRICS_WINDOW, TimeUnit.SECONDS, 0,
+                SlidingWindowCounter.MAX_WINDOW_MS);
+            sampleIntervalMs = reader.requiredDuration(SAMPLE_INTERVAL, 0);
+            gcTimeWarnThreshold = reader.requiredDouble(GC_TIME_WARN_THRESHOLD);
+            if (!(gcTimeWarnThreshold > 0.0 && gcTimeWarnThreshold < 1.0)) {
+                throw reader.invalid(GC_TIME_WARN_THRESHOLD,
+                    "must lie between 0 and 1, both excluded, but was " + gcTimeWarnThreshold);
+            }
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(JvmMemoryMonitor.class);
     
     private final Runtime runtime;
@@ -96,16 +147,19 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
      * Creates a new JVM memory monitor with optional historical tracking.
      *
      * @param name The resource name (from configuration).
-     * @param settings Configuration settings, all required, as {@link JvmMemoryMonitorSettings} reads
-     *                 them.
-     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing or out of range.
+     * @param settings Configuration settings, all required, as {@link Settings} reads them.
+     * @throws org.evochora.util.InvalidConfigurationException if a setting is missing, unknown, of the wrong type or out
+     *                                       of its range.
      */
     public JvmMemoryMonitor(String name, Config settings) {
+        this(name, new Settings(ConfigReader.ofEntry(settings, Settings.KEYS)));
+    }
+
+    private JvmMemoryMonitor(String name, Settings settings) {
         super(name);
 
-        JvmMemoryMonitorSettings monitorSettings = JvmMemoryMonitorSettings.fromConfig(settings);
-        this.metricsWindowMs = monitorSettings.metricsWindowMs();
-        this.sampleIntervalMs = monitorSettings.sampleIntervalMs();
+        this.metricsWindowMs = settings.metricsWindowMs;
+        this.sampleIntervalMs = settings.sampleIntervalMs;
         this.runtime = Runtime.getRuntime();
         this.memoryBean = ManagementFactory.getMemoryMXBean();
         this.startTime = ManagementFactory.getRuntimeMXBean().getStartTime();
@@ -130,7 +184,7 @@ public class JvmMemoryMonitor extends AbstractResource implements AutoCloseable 
         // Start background sampler thread (only if configured)
         if (sampleIntervalMs > 0 && metricsWindowMs > 0) {
             this.gcPauseShare = new GcPauseShare(TimeUnit.MILLISECONDS.toNanos(metricsWindowMs),
-                monitorSettings.gcTimeWarnThreshold(), System.nanoTime(), pauseMillis());
+                settings.gcTimeWarnThreshold, System.nanoTime(), pauseMillis());
             this.samplerThread = new Thread(this::samplerLoop, "JvmMemoryMonitor-Sampler");
             this.samplerThread.setDaemon(true);
             this.samplerThread.setPriority(Thread.MIN_PRIORITY);  // Low priority, don't interfere with main work

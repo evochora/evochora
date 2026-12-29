@@ -23,7 +23,7 @@ described here and is the authority for it; this file says which form belongs wh
 | The situation | The form | Examples |
 |---|---|---|
 | A block belongs to one class | A nested type `Settings` in that class, with the one constructor `Settings(ConfigReader)`. The class builds the reader of its block with `ConfigReader.ofEntry(settings, Settings.KEYS)` | `PersistenceService`, `FileSystemStorageResource`, `DeathsPlugin`, `UniversalThermodynamicPolicy` |
-| Several classes of one component work with the values of one block | A class in a file of its own beside the component, named after it and ending in `Settings`, built by a static `fromConfig(Config)` | `EmbeddedBrokerSettings`, `NodeCommandSettings`, `JvmMemoryMonitorSettings` |
+| Several classes of one component work with the values of one block | A class in a file of its own beside the component, named after it and ending in `Settings`, built by a static `fromConfig(Config)` | `EmbeddedBrokerSettings`, `NodeCommandSettings` |
 | Classes derived from one base class share the keys the base class reads | The nested `Settings` of the base class. A derived class takes its keys over with `new ConfigReader.Keys(Base.Settings.KEYS)` and builds it with its own reader, `base = new Base.Settings(reader)` | `AbstractService.Settings`, `AbstractAnalyticsPlugin.Settings`, `AbstractQueueResource.Settings` |
 | An entry names the class that is to be built from it, with `class-name` | A definition, see below | `ServiceDefinition`, `ControllerDefinition` |
 
