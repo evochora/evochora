@@ -17,7 +17,7 @@ import picocli.CommandLine.Model.CommandSpec;
  * {@link NodeCommandSettings}), and it prints the welcome message before they start a node.
  * <p>
  * Its subcommands are, in the order its help lists them, one per entry of its setting
- * {@code commands}, in the order of {@code help-order}, each built by {@link NodeEntryCommand},
+ * {@code commands}, in the order of {@code help-order}, each built by {@link ConfiguredNodeCommand},
  * then {@code resume} and {@code fork}, which are classes of their own. A subcommand of an entry
  * is carried out by laying the layer of the call, which {@link CallLayer} builds from the overrides
  * of the command and the switches given, over the configuration, reading the settings again from
@@ -53,7 +53,7 @@ public class NodeCommand extends AbstractCommandGroup<NodeCommandSettings> {
     @Override
     protected void completeSpec(CommandSpec spec) {
         for (NodeCommandSettings.CommandEntry entry : settings().commands()) {
-            spec.addSubcommand(entry.name(), new NodeEntryCommand(this, entry, settings().switches()).spec());
+            spec.addSubcommand(entry.name(), new ConfiguredNodeCommand(this, entry, settings().switches()).spec());
         }
         addSubcommand(spec, new CommandLine(new NodeResumeCommand()));
         addSubcommand(spec, new CommandLine(new NodeForkCommand()));

@@ -29,7 +29,7 @@ import picocli.CommandLine.Model.OptionSpec;
  * <p>
  * <strong>Thread Safety:</strong> not thread-safe; it is built and carried out on one thread.
  */
-final class NodeEntryCommand implements Callable<Integer> {
+final class ConfiguredNodeCommand implements Callable<Integer> {
 
     private final NodeCommand node;
     private final NodeCommandSettings.CommandEntry entry;
@@ -46,8 +46,8 @@ final class NodeEntryCommand implements Callable<Integer> {
      * @param switches the switches of the command {@code node}, keyed by their names; holds every
      *                 switch the entry lists
      */
-    NodeEntryCommand(NodeCommand node, NodeCommandSettings.CommandEntry entry,
-                     Map<String, NodeCommandSettings.SwitchEntry> switches) {
+    ConfiguredNodeCommand(NodeCommand node, NodeCommandSettings.CommandEntry entry,
+                          Map<String, NodeCommandSettings.SwitchEntry> switches) {
         this.node = node;
         this.entry = entry;
         this.spec = CommandSpec.wrapWithoutInspection(this);
