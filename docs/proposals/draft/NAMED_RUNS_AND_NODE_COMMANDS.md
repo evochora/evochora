@@ -307,12 +307,6 @@ the run, whatever profile the configuration names by then. `insertBatchSize` and
 of a continued run may therefore be written at another density from there on; the recorded data
 are not affected.
 
-An entry of the plugin list has a part for each of its two readers: `settings` is what the plugin
-reads, `card` is where its card stands in the analyzer, which the HTTP server reads, and
-`metric-id` stands at the entry because both need it. Each reader checks its part and knows no key
-of the other. A plugin that does not fix its analysis interval must be given one, and the name of
-another metric a plugin builds on must be given as well; no such value stands in the code.
-
 For a run made from another run, the values that depend on the size must fit the environment of the
 source run, whatever environment the configuration names by then. The start of the node sees to
 it: it reads the shape of the source run from its metadata, takes the smallest environment entry
@@ -434,44 +428,16 @@ the keys of its block, and every other key is reported by name. It holds for one
 with freely chosen names, such as the flags of an organism or the overrides of a command, is read as
 it stands and is not checked against a list.
 
-A block of entries under freely chosen names, such as the services of the pipeline or the switches
-of a command, is read through `ConfigReader` as well: it hands out each entry with its name and a
-reader that knows the keys of an entry. Every part that has a settings class reads such a block
-this way, the service manager and the command line included.
-
-A setting is optional only where its absence has a meaning of its own, as a card without an upper
-bound of its points has. A value that would otherwise stand in the code is no reason: it stands in
-`reference.conf`, and the setting is required.
-
-A key that begins with `x-` is the writer's: no code reads it, and the check lets it pass in every
-block. It is the place for a value that several entries of one block refer to, such as the weights
-the mutation plugins of the engine share. Docker Compose does the same with its extension fields.
-
 A block that a settings class reads refers to single values in `shared` and does not inherit a
 whole block from there: the block of a broker, for example, holds values for the broker process
 and for the resources that connect to it, and each of the two would otherwise receive the keys of
 the other.
 
-A class does not read its block itself: it receives its settings as a checked object. That object
-is a type named `Settings` inside the class that reads it, a base class and a class derived from
-it alike. The `Settings` of a derived class hold its own settings and, as one part, those of its
-base class; it starts its keys from the keys of its base class, lets the base class read its part
-and hands that part on in its constructor. A level therefore knows only the level directly above
-it. The constructor the service manager calls for every resource and service stays as it is and
-only builds the `Settings`; behind it no class holds the unread block. The classes of a broker
-share their settings, which therefore stand in a file beside them. The stages of this proposal
-bring the storage, the queue and the topic to this form, and then every other settings class; the
-services follow with the engine.
-
 Settings classes are new for the simulation engine, the service manager, the base class of the
-analytics plugins, the file system storage, the database, the topic kept in H2, the analytics
-stores, the two trackers, the lease resource and the block `commandline`. The
+analytics plugins, the file system storage, the lease resource and the block `commandline`. The
 six that exist adopt the check and kebab-case: those of the embedded broker, the Artemis queue,
 the Artemis topic, the in-memory queue, the null queue and the memory monitor. The engine reads
-all its settings before it compiles anything and has no default left in its code. The key that
-names the class of an entry is `class-name` everywhere. A size is written with a unit, such as
-`256MB` or `20MiB`, and its key names none. A time is written as a whole number with a unit, such as
-`30s` or `500ms`, and its key names none; only `0` stands without a unit.
+all its settings before it compiles anything and has no default left in its code.
 
 For the blocks it covers, this is a part of
 [#228](https://github.com/evochora/evochora/issues/228).
@@ -592,13 +558,6 @@ stopped.
   before its class is loaded, `init`; an entry of a service holds `class-name`, `settings` and
   `resources`. A block `settings` that sets nothing need not be written. One class reads the entry of a resource and builds the resource, for the service
   manager and for the commands alike. A command reads and builds only the resource it names.
-- A service class names its ports, each with the interface it works with there, and whether a port
-  has to be bound stands where the service asks for it. An entry of `resources` binds one port: it
-  names the `resource` and holds, in `settings`, what applies to this one use, such as the consumer
-  group of a service that reads from a topic. The resource builds the object that has the interface
-  the port asks for, and that object reads the settings of its binding. A binding to a port the
-  service does not have, a required port that is not bound and a resource that does not offer the
-  interface each end the start of the service with one line that names the setting.
 - An architecture test checks that only `CommandLineInterface` uses `ConfigLoader`. A test of the
   shipped configuration checks the rule for references.
 
@@ -772,14 +731,12 @@ such a run always come from the metadata of the source run.
 
 ### Logging
 
-The logging is set up after the first load, from the configuration file, `--set` and the system
-properties, so that every later fault of the call is reported in the format that is set. It is set
-up again only when the command or a switch changed the block `logging`, right after the second
-load and before the start looks anything up. Before the first load the start takes
-`logging.format` from the Java system properties if it is given there, so that a node in a
-container reports a configuration file it cannot load in its format too. The flag in
-`LoggingConfigurator` that guards the levels for the whole process goes, together with `reset()`,
-which only tests use.
+The logging follows the configuration in force. It is set up after the first load, from the
+configuration file, `--set` and the system properties, so that every later fault of the call is
+reported as the configuration says, and again when the command or a switch changed the block
+`logging`, right after the second load and before the start looks anything up. Before the first
+load it is set up from what is known without the configuration file, so that a node in a
+container reports a file it cannot load in its format too.
 
 ## What goes
 
@@ -791,7 +748,6 @@ which only tests use.
   metadata state none
 - the rule that the chunks of a fork divide those of its source run, and `ForkOrigin.last_tick`
 - the place in the service manager that reads the shape of the environment from the engine's settings
-- the binding of a port as one text with a usage type and parameters, and the usage type itself
 - the setting `enabled` of the broker processes and of the two H2 processes, the requirement of the
   pipeline process on the brokers, and the ordering of the processes by the node
 - the default of `insertBatchSize` beside its reference to the recording
@@ -820,8 +776,7 @@ which only tests use.
   ([#123](https://github.com/evochora/evochora/issues/123)).
 - The logging of the tests, and what the demo shows. The configurations of the demo express what
   they express today in the new settings.
-- Settings classes for the set-up of the logging and for the parts of `cleanup` that open the
-  database and start a broker beside the resources.
+- Kebab-case and settings classes for the parts this proposal does not touch.
 - The database and the topics removing a run themselves, as the storage and the analytics store
   do ([#237](https://github.com/evochora/evochora/issues/237)).
 - Separating, for the database and the brokers, where they are reached from how the embedded ones
@@ -861,12 +816,10 @@ configurations of the repository it touches.
 
    Between 5b and 5c: the queue and the topic take over the rules of their addresses, and the
    persistence service waits after a batch it could not write; the block of an entry is renamed
-   to `settings` and that of a command to `overrides`; the settings classes of the storage, the
-   queue and the topic take the form described under "Settings classes", and then every other
-   one.
+   to `settings` and that of a command to `overrides`.
 6. Complete metadata: the link between organisms and programs, and the initial state built from
    metadata.
-7. The run: the `Settings` of the engine and of every other service, the four settings, the seed
+7. The run: the settings class of the engine, the four settings, the seed
    derived from the run id, the two storage ports, the states of a name, the lease taken before
    the name is entered, the stop at a complete chunk, the indexers finding their run by its name,
    the switches of the run and what the start looks up. The commands `resume` and `fork` go.
