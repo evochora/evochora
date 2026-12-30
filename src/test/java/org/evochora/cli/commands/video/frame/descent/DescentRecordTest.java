@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -57,7 +59,7 @@ class DescentRecordTest {
     private static DescentRenderer prepare(final DescentRunFixture run, final String runId, final String... args)
             throws Exception {
         final DescentRenderer renderer = new DescentRenderer();
-        new CommandLine(renderer).parseArgs(args);
+        new CommandLine(renderer).setOut(new PrintWriter(new StringWriter())).parseArgs(args);
         renderer.init(new EnvironmentProperties(new int[]{100, 100}, false));
         renderer.prepare(run.storage(), run.paths, runId, 0, 4, 1);
         return renderer;

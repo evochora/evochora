@@ -53,7 +53,6 @@ import org.evochora.datapipeline.resources.topics.H2TopicResource;
 import org.evochora.datapipeline.services.indexers.EnvironmentIndexer;
 import org.evochora.junit.extensions.logging.ExpectLog;
 import org.evochora.junit.extensions.logging.LogLevel;
-import org.evochora.junit.extensions.logging.LogTimeline;
 import org.evochora.junit.extensions.logging.AllowLog;
 import org.evochora.junit.extensions.logging.LogWatchExtension;
 import org.evochora.node.spi.ControllerDependencies;
@@ -91,7 +90,6 @@ import io.restassured.response.Response;
  */
 @Tag("integration")
 @ExtendWith(LogWatchExtension.class)
-@LogTimeline
 @AllowLog(level = LogLevel.WARN, loggerPattern = ".*EnvironmentIndexer.*", messagePattern = "Run .* was written by .* and is read by .*")
 class EnvironmentControllerIntegrationTest {
 

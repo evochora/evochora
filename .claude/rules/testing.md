@@ -49,6 +49,8 @@ paths:
 - **NEVER use `@AllowLog(level=WARN/ERROR)` without patterns** - this defeats the purpose of LogWatchExtension
 - Only use `@ExpectLog` for logs you explicitly provoked in the test
 - The level of `@ExpectLog` and `@AllowLog` means that level only: an ERROR neither meets an expectation of a WARN nor is allowed by an allowance for one
+- A test that fails carries its log in the test report: `LogWatchExtension` keeps what the test logged, from DEBUG on for Evochora's own loggers, and attaches it to the failure. A green test leaves no log behind
+- A test writes nothing to `System.out` or `System.err`. A command under test is given an output of the test, which the test can read
 
 **Defect tests:**
 - **Test first**: a bugfix starts with a test that reproduces the defect and fails; the fix makes it pass. No fix without the red test before it

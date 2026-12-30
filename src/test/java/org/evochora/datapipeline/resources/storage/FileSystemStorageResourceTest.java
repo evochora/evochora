@@ -1,5 +1,6 @@
 package org.evochora.datapipeline.resources.storage;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,11 +19,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.evochora.datapipeline.api.contracts.CellDataColumns;
 import org.evochora.datapipeline.api.contracts.DeltaType;
@@ -148,7 +150,7 @@ class FileSystemStorageResourceTest {
         int numThreads = 10;
         ExecutorService executor = Executors.newFixedThreadPool(numThreads);
         CountDownLatch latch = new CountDownLatch(numThreads);
-        AtomicBoolean failed = new AtomicBoolean(false);
+        Queue<Throwable> failures = new ConcurrentLinkedQueue<>();
 
         for (int i = 0; i < numThreads; i++) {
             executor.submit(() -> {
@@ -157,18 +159,17 @@ class FileSystemStorageResourceTest {
                     storage.forEachChunk(batchPath, readBatch::add);
                     assertEquals(batch.size(), readBatch.size());
                     assertEquals(batch, readBatch);
-                } catch (Exception e) {
-                    failed.set(true);
-                    e.printStackTrace();
+                } catch (Throwable e) {
+                    failures.add(e);
                 } finally {
                     latch.countDown();
                 }
             });
         }
 
-        latch.await(10, TimeUnit.SECONDS);
+        assertTrue(latch.await(10, TimeUnit.SECONDS), "every read ends");
         executor.shutdown();
-        assertFalse(failed.get(), "Concurrent read test failed");
+        assertThat(failures).as("failures of the concurrent reads").isEmpty();
     }
 
     @Test

@@ -26,13 +26,14 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -654,7 +655,7 @@ class H2TopicIntegrationTest {
         // When - Phase 1: 3 writers each write 10 messages concurrently
         ExecutorService writeExecutor = Executors.newFixedThreadPool(3);
         CountDownLatch writeLatch = new CountDownLatch(30); // 3 writers × 10 messages
-        AtomicInteger writeErrors = new AtomicInteger(0);
+        Queue<Throwable> writeErrors = new ConcurrentLinkedQueue<>();
         
         for (int writerIdx = 0; writerIdx < 3; writerIdx++) {
             final int writerId = writerIdx;
@@ -675,19 +676,18 @@ class H2TopicIntegrationTest {
                         writeLatch.countDown();
                     }
                 } catch (Exception e) {
-                    writeErrors.incrementAndGet();
-                    e.printStackTrace();
+                    writeErrors.add(e);
                 }
             });
         }
         
         // Wait for all writes to complete
-        await().atMost(10, TimeUnit.SECONDS).until(() -> writeLatch.getCount() == 0);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> writeLatch.getCount() == 0 || !writeErrors.isEmpty());
         writeExecutor.shutdown();
         assertThat(writeExecutor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
         
         // Verify no write errors
-        assertThat(writeErrors.get()).isEqualTo(0);
+        assertThat(writeErrors).isEmpty();
         
         // Then - Phase 2: Create 2 consumer groups with 2 readers each (4 readers total)
         // Group A: 2 competing consumers
@@ -717,7 +717,7 @@ class H2TopicIntegrationTest {
         
         // Track total reads (should be 60: 30 for group A + 30 for group B)
         CountDownLatch readLatch = new CountDownLatch(60);
-        AtomicInteger readErrors = new AtomicInteger(0);
+        Queue<Throwable> readErrors = new ConcurrentLinkedQueue<>();
         
         // Reader A1 (group-a)
         readExecutor.submit(() -> consumeMessages(readerA1, groupAMessages, readLatch, readErrors));
@@ -732,12 +732,12 @@ class H2TopicIntegrationTest {
         readExecutor.submit(() -> consumeMessages(readerB2, groupBMessages, readLatch, readErrors));
         
         // Wait for all reads to complete (60 total: 30 + 30)
-        await().atMost(15, TimeUnit.SECONDS).until(() -> readLatch.getCount() == 0);
+        await().atMost(15, TimeUnit.SECONDS).until(() -> readLatch.getCount() == 0 || !readErrors.isEmpty());
         readExecutor.shutdownNow(); // Stop readers
         assertThat(readExecutor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
         
         // Verify no read errors
-        assertThat(readErrors.get()).isEqualTo(0);
+        assertThat(readErrors).isEmpty();
         
         // Verify pub/sub: Both groups received all 30 messages
         assertThat(groupAMessages).hasSize(30);
@@ -765,7 +765,7 @@ class H2TopicIntegrationTest {
             ITopicReader<BatchInfo, AckToken> reader,
             Set<String> processedKeys,
             CountDownLatch latch,
-            AtomicInteger errors) {
+            Queue<Throwable> errors) {
         try {
             while (latch.getCount() > 0) {
                 var msg = reader.poll(200, TimeUnit.MILLISECONDS);
@@ -774,8 +774,7 @@ class H2TopicIntegrationTest {
                     boolean added = processedKeys.add(msg.payload().getStoragePath());
                     if (!added) {
                         // Duplicate detected! This should NEVER happen within a consumer group
-                        errors.incrementAndGet();
-                        System.err.println("DUPLICATE MESSAGE DETECTED: " + msg.payload().getStoragePath());
+                        errors.add(new AssertionError("Duplicate message: " + msg.payload().getStoragePath()));
                     }
                     
                     // Acknowledge message
@@ -786,8 +785,7 @@ class H2TopicIntegrationTest {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // Restore interrupt status
         } catch (Exception e) {
-            errors.incrementAndGet();
-            e.printStackTrace();
+            errors.add(e);
         }
     }
 }

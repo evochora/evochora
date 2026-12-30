@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.Rectangle;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.List;
 
 import org.evochora.cli.commands.TestCommandContext;
@@ -73,7 +75,7 @@ class DescentRendererTest {
     /** A renderer in a world with the given options, prepared on the whole run. */
     private static DescentRenderer prepared(final EnvironmentProperties env, final String... args) throws Exception {
         final DescentRenderer renderer = new DescentRenderer();
-        new CommandLine(renderer).parseArgs(args);
+        new CommandLine(renderer).setOut(new PrintWriter(new StringWriter())).parseArgs(args);
         renderer.init(env);
         final DescentRunFixture run = new DescentRunFixture()
             .batch(0, TICKS[0], TICKS[1], TICKS[2], TICKS[3], TICKS[4])
@@ -112,7 +114,7 @@ class DescentRendererTest {
     @Test
     void aTickOfAChunkOutsideTheRangeIsDrawnAsBackgroundAlone() throws Exception {
         final DescentRenderer renderer = new DescentRenderer();
-        new CommandLine(renderer).parseArgs("--scale", "0.5");
+        new CommandLine(renderer).setOut(new PrintWriter(new StringWriter())).parseArgs("--scale", "0.5");
         renderer.init(ENV);
         final DescentRunFixture run = new DescentRunFixture()
             .batch(0, TICKS[0], TICKS[1], TICKS[2], TICKS[3], TICKS[4]);
@@ -133,7 +135,7 @@ class DescentRendererTest {
     @Test
     void aSampleTickIsShownByTheRecordedTickBeforeTheRange() throws Exception {
         final DescentRenderer renderer = new DescentRenderer();
-        new CommandLine(renderer).parseArgs("--scale", "0.5");
+        new CommandLine(renderer).setOut(new PrintWriter(new StringWriter())).parseArgs("--scale", "0.5");
         renderer.init(ENV);
         // Recorded ticks 0, 10 and 20; the range begins at the sample tick 15, shown by tick 10
         final DescentRunFixture run = new DescentRunFixture();

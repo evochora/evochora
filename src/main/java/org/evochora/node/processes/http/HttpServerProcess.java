@@ -354,11 +354,8 @@ public class HttpServerProcess extends AbstractProcess {
             compression.setPreferredCompressors(List.of(CompressionType.ZSTD, CompressionType.GZIP));
             config.http.compressionStrategy = compression;
             
-            config.requestLogger.http((ctx, ms) -> {
-                if (LOGGER.isDebugEnabled()) {
-                    LOGGER.debug("Request: {} {} (completed in {} ms)", ctx.method(), ctx.path(), ms);
-                }
-            });
+            config.requestLogger.http((ctx, ms) ->
+                LOGGER.debug("Request: {} {} (completed in {} ms)", ctx.method(), ctx.path(), ms));
 
             // An Error a handler throws gets a line in the log: Javalin answers it with status 500
             // and reports it only to its own logger

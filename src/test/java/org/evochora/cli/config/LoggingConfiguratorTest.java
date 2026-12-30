@@ -110,10 +110,10 @@ class LoggingConfiguratorTest {
     void aSecondBlockReplacesEverySettingOfTheFirst() {
         TestLogging.use("logback.xml");
         configurator.configure(block("format = JSON, levels { \"org.evochora.test\" = DEBUG }"));
-        configurator.configure(block("default-level = DEBUG"));
+        configurator.configure(block("default-level = ERROR"));
 
         assertThat(appender()).isEqualTo("PLAIN");
-        assertThat(level(Logger.ROOT_LOGGER_NAME)).isEqualTo(Level.DEBUG);
+        assertThat(level(Logger.ROOT_LOGGER_NAME)).isEqualTo(Level.ERROR);
         assertThat(level("org.evochora.test")).isNull();
     }
 

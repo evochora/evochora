@@ -6,12 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.UUID;
 
@@ -41,7 +38,6 @@ import com.typesafe.config.ConfigFactory;
 class H2DatabaseTest {
 
     private H2Database database;
-    private Path tempDbDirectory;
 
     @BeforeEach
     void setUp() {
@@ -56,18 +52,6 @@ class H2DatabaseTest {
     void tearDown() throws Exception {
         if (database != null) {
             database.close();
-        }
-        // Clean up temporary database directories created during tests
-        if (tempDbDirectory != null && Files.exists(tempDbDirectory)) {
-            Files.walk(tempDbDirectory)
-                .sorted(Comparator.reverseOrder())
-                .map(Path::toFile)
-                .forEach(file -> {
-                    if (!file.delete()) {
-                        System.err.println("Failed to delete: " + file);
-                    }
-                });
-            tempDbDirectory = null;
         }
     }
 

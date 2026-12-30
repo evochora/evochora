@@ -960,6 +960,19 @@ tasks.withType<Tar> {
 // forks doubled the summed test time and finished later than two.
 val testForks = 2
 
+// The console shows a line for each test and the exception of a failed one. What a failed test logged
+// stands in the test report alone.
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("passed", "skipped", "failed")
+        showStandardStreams = false
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
     // A test class is one whose name ends in Test or Tests. A test of a JUnit extension nests the
@@ -985,15 +998,6 @@ tasks.test {
     jvmArgs("-Xshare:off")
     jvmArgs(headless, enableNativeAccess, allowUnsafeMemoryAccess)
     finalizedBy(tasks.jacocoTestReport)
-    testLogging {
-        events("passed", "skipped", "failed")
-        // Only show output for failed tests (silent on success)
-        showStandardStreams = false
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-        showExceptions = true
-        showCauses = true
-        showStackTraces = true
-    }
     include("org/evochora/**")
     // Läuft alle Tests außer Benchmarks - für CI/CD und vollständige Test-Suite
 }
@@ -1010,10 +1014,6 @@ tasks.register<Test>("unit") {
     jvmArgs("-Duser.language=en", "-Duser.country=US")
     jvmArgs("-Xshare:off")
     jvmArgs(headless, enableNativeAccess, allowUnsafeMemoryAccess)
-    testLogging {
-        events("passed", "skipped", "failed")
-        showStandardStreams = false
-    }
     // Explicitly configure classpath and test classes for Gradle 9 compatibility
     classpath = sourceSets.test.get().runtimeClasspath
     testClassesDirs = sourceSets.test.get().output.classesDirs
@@ -1030,6 +1030,8 @@ tasks.register<JavaExec>("platformFingerprint") {
     mainClass.set("org.evochora.determinism.PlatformFingerprint")
     maxHeapSize = "2g"
     jvmArgs(enableNativeAccess, allowUnsafeMemoryAccess)
+    // A run of the program, not a test: it logs as the program does, not at the levels of the tests
+    systemProperty("logback.configurationFile", "logback.xml")
     args(
         providers.gradleProperty("platformFingerprint.lastTick").getOrElse("2000000"),
         layout.buildDirectory.file("platform-fingerprint/fingerprint.txt").get().asFile.path
@@ -1047,15 +1049,6 @@ tasks.register<Test>("integration") {
     maxParallelForks = testForks
     jvmArgs("-Xshare:off")
     jvmArgs(headless, enableNativeAccess, allowUnsafeMemoryAccess)
-    testLogging {
-        events("passed", "skipped", "failed")
-        // Only show output for failed tests (silent on success)
-        showStandardStreams = false
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-        showExceptions = true
-        showCauses = true
-        showStackTraces = true
-    }
     // Explicitly configure classpath and test classes for Gradle 9 compatibility
     classpath = sourceSets.test.get().runtimeClasspath
     testClassesDirs = sourceSets.test.get().output.classesDirs

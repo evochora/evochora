@@ -4,56 +4,37 @@
     <resetJUL>true</resetJUL>
   </contextListener>
 
+  <!-- Only warnings and errors are written. The loggers let DEBUG pass all the same, so that code that
+       asks whether DEBUG is enabled logs, and LogWatchExtension keeps its lines for a failed test. -->
   <appender name="PLAIN" class="ch.qos.logback.core.ConsoleAppender">
     <target>System.out</target>
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+      <level>WARN</level>
+    </filter>
     <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
       <pattern>%d{yyyy-MM-dd HH:mm:ss} %highlight(%-5level) [%thread] %replace(%X{service}){'^(.+)$', '[$1] '}%logger{1.}: %msg%n</pattern>
     </encoder>
   </appender>
 
-  <!-- Suppress ALL framework logs completely -->
-  <logger name="SLF4J" level="OFF" additivity="false"/>
-  <logger name="org.slf4j" level="OFF" additivity="false"/>
-  <logger name="ch.qos.logback" level="OFF" additivity="false"/>
-  <logger name="ch.qos.logback.classic" level="OFF" additivity="false"/>
-  <logger name="ch.qos.logback.core" level="OFF" additivity="false"/>
-  <logger name="ch.qos.logback.classic.joran" level="OFF" additivity="false"/>
-
-  <!-- Suppress Javalin/Jetty completely -->
-  <logger name="io.javalin" level="OFF" additivity="false"/>
-  <logger name="org.eclipse.jetty" level="OFF" additivity="false"/>
-  <logger name="org.eclipse.jetty.server" level="OFF" additivity="false"/>
-  <logger name="org.eclipse.jetty.util" level="OFF" additivity="false"/>
-  <logger name="org.eclipse.jetty.io" level="OFF" additivity="false"/>
-  <logger name="org.eclipse.jetty.http" level="OFF" additivity="false"/>
+  <!-- Suppress the logging libraries and the web server completely -->
+  <logger name="SLF4J" level="OFF"/>
+  <logger name="org.slf4j" level="OFF"/>
+  <logger name="ch.qos.logback" level="OFF"/>
+  <logger name="io.javalin" level="OFF"/>
+  <logger name="org.eclipse.jetty" level="OFF"/>
 
   <!-- Artemis: warnings only, and nothing from inside the broker, which reports a harmless race at every shutdown -->
   <logger name="org.apache.activemq.artemis" level="WARN"/>
   <logger name="org.apache.activemq.artemis.core.server" level="OFF"/>
   <logger name="org.apache.activemq.audit" level="OFF"/>
 
-  <!-- Evochora-specific loggers - suppress INFO logs during tests -->
-  <!-- Compiler logger specifically suppressed -->
-  <logger name="org.evochora.compiler.diagnostics.CompilerLogger" level="WARN" additivity="false">
-    <appender-ref ref="PLAIN" />
-  </logger>
+  <!-- The tests of LogWatchExtension log warnings and errors nobody announced. The extension sees a
+       call before the level of its logger does, so nothing is lost to it, and nothing is written. -->
+  <logger name="org.evochora.junit.extensions.logging" level="OFF"/>
 
-  <!-- ServiceManager and services suppressed -->
-  <logger name="org.evochora.datapipeline.ServiceManager" level="WARN" additivity="false">
-    <appender-ref ref="PLAIN" />
-  </logger>
-
-  <logger name="org.evochora.datapipeline.services" level="WARN" additivity="false">
-    <appender-ref ref="PLAIN" />
-  </logger>
-
-  <!-- Catch-all for other evochora loggers -->
-  <logger name="org.evochora" level="WARN" additivity="false">
-    <appender-ref ref="PLAIN" />
-  </logger>
-
-  <!-- Root logger set to WARN to show only important logs during tests -->
-  <root level="WARN">
+  <!-- The level stands at the root alone: a test that sets the logging up from a configuration sets the
+       level of the root, and a level at a logger of Evochora would hide it. -->
+  <root level="DEBUG">
     <appender-ref ref="PLAIN" />
   </root>
 

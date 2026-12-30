@@ -6,15 +6,20 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.LoggerContextListener;
 import ch.qos.logback.classic.turbo.TurboFilter;
 import ch.qos.logback.core.spi.FilterReply;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.AfterTestExecutionCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
+import org.junit.jupiter.api.extension.DynamicTestInvocationContext;
 import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.TestExecutionExceptionHandler;
+import org.junit.jupiter.api.extension.TestWatcher;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
+import org.slf4j.helpers.FormattingTuple;
 import org.slf4j.helpers.MessageFormatter;
 
 import java.util.ArrayDeque;
@@ -22,22 +27,34 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
+/**
+ * Watches the log of every test: a test that logs at WARN or above without announcing it with
+ * {@link ExpectLog} or {@link AllowLog} fails, and so does one whose expected log never comes.
+ * <p>
+ * A test that fails carries its log in the test report, attached to its failure as a suppressed
+ * exception: first what was logged while the classes around the test were set up, from the outermost
+ * class to its own, then what the test logged. The log holds the calls of the loggers of Evochora
+ * from DEBUG on and those of all others from INFO on, whatever level the loggers have. A test that
+ * passes leaves nothing.
+ */
 public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback, AfterAllCallback,
-        AfterTestExecutionCallback, AfterEachCallback, TestExecutionExceptionHandler {
+        AfterTestExecutionCallback, AfterEachCallback, TestExecutionExceptionHandler, TestWatcher,
+        InvocationInterceptor {
 
     private static final String STORE_NAMESPACE = "org.evochora.junit.extensions.logging.LogWatchExtension";
+    private static final String LOG_OF_THE_TEST = "Log of the test";
 
     @Override
     public void beforeAll(ExtensionContext context) {
         ExtensionContext.Store store = context.getStore(ExtensionContext.Namespace.create(STORE_NAMESPACE));
         ValidationRules rules = resolveRules(context);
         LoggerContext lc = (LoggerContext) LoggerFactory.getILoggerFactory();
-        TestScopedTurboFilter filter = new TestScopedTurboFilter(rules);
-        context.getTestClass().map(c -> c.getAnnotation(LogTimeline.class))
-                .ifPresent(timeline -> filter.recordTimeline(timeline.level(), timeline.limit()));
+        TestScopedTurboFilter filter = new TestScopedTurboFilter(rules,
+                context.getRequiredTestClass().getSimpleName(), filterOf(context));
         filter.start();
         lc.addTurboFilter(filter);
         lc.addListener(filter);
@@ -47,12 +64,17 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
         filter.clearEvents();
     }
 
+    /** The watch of the class of the context or, before that class has one, of the class around it; {@code null} if there is none. */
+    private static TestScopedTurboFilter filterOf(ExtensionContext context) {
+        return context.getStore(ExtensionContext.Namespace.create(STORE_NAMESPACE))
+                .get("filter", TestScopedTurboFilter.class);
+    }
+
     @Override
     public void beforeEach(ExtensionContext context) {
         // Clear events from previous test FIRST to ensure clean slate
         // Then update rules for current test method
-        ExtensionContext.Store store = context.getStore(ExtensionContext.Namespace.create(STORE_NAMESPACE));
-        TestScopedTurboFilter filter = store.get("filter", TestScopedTurboFilter.class);
+        TestScopedTurboFilter filter = filterOf(context);
         if (filter != null) {
             // CRITICAL: Clear events BEFORE updating rules to ensure proper isolation
             filter.clearEvents();
@@ -76,8 +98,7 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
      */
     @Override
     public void afterTestExecution(ExtensionContext context) {
-        ExtensionContext.Store store = context.getStore(ExtensionContext.Namespace.create(STORE_NAMESPACE));
-        TestScopedTurboFilter filter = store.get("filter", TestScopedTurboFilter.class);
+        TestScopedTurboFilter filter = filterOf(context);
         if (filter != null) {
             filter.testMethodEnded();
         }
@@ -89,17 +110,77 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
         TestScopedTurboFilter filter = store.remove("filter", TestScopedTurboFilter.class);
 
         if (filter != null) {
+            context.getExecutionException().ifPresent(failure ->
+                    filter.attachLogTo(failure, "Log since the last test ended"));
             LoggerContext lc = (LoggerContext) LoggerFactory.getILoggerFactory();
             lc.removeListener(filter);
             lc.getTurboFilterList().remove(filter);
             filter.stop();
+            filter.classEnded();
+        }
+    }
+
+    /** Called once everything that belongs to the test is over, its teardown and the check of its log included. */
+    @Override
+    public void testFailed(ExtensionContext context, Throwable cause) {
+        TestScopedTurboFilter filter = filterOf(context);
+        if (filter != null) {
+            filter.attachLogTo(cause, LOG_OF_THE_TEST);
+            filter.testEnded();
+        }
+    }
+
+    @Override
+    public void testSuccessful(ExtensionContext context) {
+        dropLog(context);
+    }
+
+    @Override
+    public void testAborted(ExtensionContext context, Throwable cause) {
+        dropLog(context);
+    }
+
+    private static void dropLog(ExtensionContext context) {
+        TestScopedTurboFilter filter = filterOf(context);
+        if (filter != null) {
+            filter.testEnded();
+        }
+    }
+
+    /**
+     * JUnit tells a {@link TestWatcher} nothing of a dynamic test, so its failure gets the log here:
+     * what its factory logged up to then, the dynamic tests before it included.
+     */
+    @Override
+    public void interceptDynamicTest(Invocation<Void> invocation, DynamicTestInvocationContext dynamicTest,
+                                     ExtensionContext context) throws Throwable {
+        try {
+            invocation.proceed();
+        } catch (Throwable failure) {
+            TestScopedTurboFilter filter = filterOf(context);
+            if (filter != null) {
+                filter.attachLogTo(failure, LOG_OF_THE_TEST);
+            }
+            throw failure;
         }
     }
 
     @Override
     public void afterEach(ExtensionContext context) {
-        ExtensionContext.Store store = context.getStore(ExtensionContext.Namespace.create(STORE_NAMESPACE));
-        TestScopedTurboFilter filter = store.get("filter", TestScopedTurboFilter.class);
+        AssertionError violation = checkLog(context);
+        if (context.getRequiredTestMethod().isAnnotationPresent(TestFactory.class)) {
+            // The factory itself is no test a TestWatcher is told of either
+            Optional.<Throwable>ofNullable(violation).or(context::getExecutionException)
+                    .ifPresentOrElse(failure -> testFailed(context, failure), () -> dropLog(context));
+        }
+        if (violation != null) {
+            throw violation;
+        }
+    }
+
+    /** Checks the log of the test against its rules and returns the violation, or {@code null} if there is none. */
+    private AssertionError checkLog(ExtensionContext context) {
+        TestScopedTurboFilter filter = filterOf(context);
 
         if (filter != null) {
             // Resolve rules for the current test method (not class-level rules)
@@ -119,18 +200,13 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
                     sb.append("Missing expected logs:\n");
                     missingExpected.forEach(msg -> sb.append("  ").append(msg).append('\n'));
                 }
-                List<String> timeline = filter.getTimeline();
-                if (!timeline.isEmpty()) {
-                    sb.append("Log timeline of the test, every entry from level ")
-                            .append(filter.timelineLevel()).append(" on:\n");
-                    timeline.forEach(line -> sb.append("  ").append(line).append('\n'));
-                }
-                throw new AssertionError(sb.toString());
+                return new AssertionError(sb.toString());
             }
 
             // NOTE: Events are NOT cleared here - they will be cleared in beforeEach() of the next test
             // This ensures proper isolation and prevents race conditions between tests
         }
+        return null;
     }
 
     private ValidationRules resolveRules(ExtensionContext context) {
@@ -257,18 +333,26 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
      */
     private static class TestScopedTurboFilter extends TurboFilter implements LoggerContextListener {
         private final List<CapturedEvent> events = new CopyOnWriteArrayList<>();
-        /** The timeline of the test, oldest entry first; guarded by itself. */
-        private final Deque<String> timeline = new ArrayDeque<>();
+        private final String className;
+        /** The watch of the class around this one, {@code null} if there is none. */
+        private final TestScopedTurboFilter outer;
+        /** What was logged from the beginning of the class to its first test. */
+        private final LogPart setup = new LogPart();
+        /** What was logged since the last test ended, which is the log of the test while one runs. */
+        private final LogPart test = new LogPart();
+        /** The part that takes up what is logged now, {@code null} while a class nested in this one runs. */
+        private volatile LogPart recording = setup;
         private volatile long testStartNanos = System.nanoTime();
         private volatile boolean testMethodEnded;
         private volatile ValidationRules rules;
-        /** The lowest level an entry needs to enter the timeline, {@code null} when none is kept. */
-        private volatile LogLevel timelineLevel;
-        private int timelineLimit;
-        private int timelineDropped;
 
-        TestScopedTurboFilter(ValidationRules rules) {
+        TestScopedTurboFilter(ValidationRules rules, String className, TestScopedTurboFilter outer) {
             this.rules = rules;
+            this.className = className;
+            this.outer = outer;
+            if (outer != null) {
+                outer.recording = null;
+            }
         }
 
         @Override
@@ -305,7 +389,7 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
          * Sees every log call of the test before the logger's level filters it, and also every
          * question whether a level is enabled, such as {@code isWarnEnabled()}, which Logback
          * passes here without message, arguments or exception. Such a question logs nothing, so
-         * it is neither counted nor kept in the timeline. A log call with a {@code null} message
+         * it is neither counted nor kept in the log of the test. A log call with a {@code null} message
          * and nothing else arrives in the same form and is passed over as well.
          */
         @Override
@@ -313,18 +397,23 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
             if (format == null && params == null && t == null) {
                 return FilterReply.NEUTRAL;
             }
+            LogPart part = recording;
+            boolean kept = part != null && level.isGreaterOrEqual(
+                    logger.getName().startsWith("org.evochora.") ? Level.DEBUG : Level.INFO);
+            boolean watched = level.isGreaterOrEqual(toLogback(rules.minLevel));
+            if (!kept && !watched) {
+                return FilterReply.NEUTRAL;
+            }
             long millis = (System.nanoTime() - testStartNanos) / 1_000_000L;
             boolean teardown = testMethodEnded;
             String thread = Thread.currentThread().getName();
-            LogLevel kept = timelineLevel;
-            if (kept != null && level.isGreaterOrEqual(toLogback(kept))) {
-                recordInTimeline(String.format("%6d ms [%s] %s - %s (thread %s%s)", millis, level, logger.getName(),
-                        formatMessage(format, params), thread, teardown ? ", teardown" : ""));
+            FormattingTuple formatted = MessageFormatter.arrayFormat(format, params);
+            String message = format == null ? "" : formatted.getMessage();
+            Throwable thrown = t != null ? t : formatted.getThrowable();
+            if (kept) {
+                part.add(new LogEntry(millis, level, logger.getName(), message, describe(thrown), thread, teardown));
             }
-            if (level.isGreaterOrEqual(toLogback(rules.minLevel))) {
-                Throwable thrown = t != null ? t
-                        : (format == null ? null : MessageFormatter.arrayFormat(format, params).getThrowable());
-                String message = formatMessage(format, params);
+            if (watched) {
                 boolean allowed = isAllowedLocal(logger.getName(), level, message, rules.allows);
                 boolean expected = isExpectedLocal(logger.getName(), level, message, rules.expects);
                 boolean reported = !rules.disabled && !allowed && !expected;
@@ -339,33 +428,39 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
             return FilterReply.NEUTRAL;
         }
 
-        void recordTimeline(LogLevel level, int limit) {
-            this.timelineLevel = level;
-            this.timelineLimit = limit;
-        }
-
-        LogLevel timelineLevel() {
-            return timelineLevel;
-        }
-
-        private void recordInTimeline(String line) {
-            synchronized (timeline) {
-                if (timeline.size() >= timelineLimit) {
-                    timeline.removeFirst();
-                    timelineDropped++;
-                }
-                timeline.addLast(line);
+        /**
+         * Attaches the log to a failure, by which the test report shows it with the test that failed.
+         *
+         * @param failure the failure
+         * @param heading what the log after the setup of the classes is
+         */
+        void attachLogTo(Throwable failure, String heading) {
+            StringBuilder log = new StringBuilder();
+            appendSetup(log);
+            test.appendTo(log, heading);
+            if (!log.isEmpty()) {
+                failure.addSuppressed(new AttachedLog(log.toString()));
             }
         }
 
-        /** The timeline of the test, oldest entry first, headed by a count of dropped entries if any. */
-        List<String> getTimeline() {
-            synchronized (timeline) {
-                List<String> lines = new ArrayList<>(timeline);
-                if (timelineDropped > 0) {
-                    lines.add(0, "... " + timelineDropped + " earlier entries dropped");
-                }
-                return lines;
+        /** Appends what was logged during the setup of the classes, the outermost first. */
+        private void appendSetup(StringBuilder log) {
+            if (outer != null) {
+                outer.appendSetup(log);
+            }
+            setup.appendTo(log, "Log of the setup of " + className);
+        }
+
+        /** Drops the log of the test that ended; from here on the log is that of the next one. */
+        void testEnded() {
+            test.clear();
+            testStarted();
+        }
+
+        /** Hands the recording back to the class around this one, whose setup is over with it. */
+        void classEnded() {
+            if (outer != null) {
+                outer.testEnded();
             }
         }
 
@@ -437,6 +532,7 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
         }
 
         void testStarted() {
+            recording = test;
             testStartNanos = System.nanoTime();
             testMethodEnded = false;
         }
@@ -447,10 +543,6 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
 
         void clearEvents() {
             events.clear();
-            synchronized (timeline) {
-                timeline.clear();
-                timelineDropped = 0;
-            }
         }
 
         /**
@@ -491,10 +583,6 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
             return trace.indent(8).stripTrailing();
         }
 
-        private String formatMessage(String format, Object[] params) {
-            return (format == null) ? "" : MessageFormatter.arrayFormat(format, params).getMessage();
-        }
-
         private static boolean isExpectedLocal(String loggerName, Level level, String message, ExpectLog[] expects) {
             for (ExpectLog exp : expects) {
                 if (level.isGreaterOrEqual(toLogback(exp.level())) &&
@@ -515,6 +603,74 @@ public class LogWatchExtension implements BeforeAllCallback, BeforeEachCallback,
                 }
             }
             return false;
+        }
+    }
+
+    /** One part of the log, the last entries of it, oldest first. */
+    private static class LogPart {
+        private static final int LIMIT = 2000;
+
+        private final Deque<LogEntry> entries = new ArrayDeque<>();
+        private int dropped;
+
+        synchronized void add(LogEntry entry) {
+            if (entries.size() == LIMIT) {
+                entries.removeFirst();
+                dropped++;
+            }
+            entries.addLast(entry);
+        }
+
+        synchronized void clear() {
+            entries.clear();
+            dropped = 0;
+        }
+
+        /** Appends the entries under the heading, and nothing if there are none. */
+        synchronized void appendTo(StringBuilder log, String heading) {
+            if (entries.isEmpty()) {
+                return;
+            }
+            log.append(heading).append(":\n");
+            if (dropped > 0) {
+                log.append("  ... ").append(dropped).append(" earlier entries dropped\n");
+            }
+            entries.forEach(entry -> log.append("  ").append(entry).append('\n'));
+        }
+    }
+
+    /**
+     * One log call.
+     *
+     * @param millis how long after the beginning of the setup or of the test it was logged
+     * @param level the level
+     * @param logger the name of the logger
+     * @param message the message with its arguments
+     * @param thrown what was thrown, by class and message along its causes; empty if nothing
+     * @param thread the thread that logged it
+     * @param teardown whether the test method had ended
+     */
+    private record LogEntry(long millis, Level level, String logger, String message, String thrown, String thread,
+                            boolean teardown) {
+        @Override
+        public String toString() {
+            return String.format("%6d ms [%s] %s - %s%s (thread %s%s)", millis, level, logger, message,
+                    thrown.isEmpty() ? "" : " | " + thrown, thread, teardown ? ", teardown" : "");
+        }
+    }
+
+    /** Carries the log to the report, where a suppressed exception is printed with the failure; it has no stack trace. */
+    private static final class AttachedLog extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        AttachedLog(String log) {
+            super(log, null, false, false);
+        }
+
+        /** The log alone, without the name of this class. */
+        @Override
+        public String toString() {
+            return getMessage();
         }
     }
 
